@@ -137,6 +137,7 @@ YES_NO = [['yes', 'Yes'], ['no', 'No']]
 TEMP_TYPES = [['generic', 'Generic'], ['fridge', 'Fridge'], ['freezer', 'Freezer'],
               ['room', 'Room'], ['outdoor', 'Outdoor'], ['battery', 'Battery'],
               ['waterheater', 'Water heater']]
+INPUT_MODES = [['alarm', 'Alarm'], ['warning', 'Warning'], ['status', 'Status only'], ['off', 'Not used']]
 FLUID_TYPES = [['0', 'Fuel'], ['1', 'Fresh water'], ['2', 'Waste water'], ['5', 'Black water'],
                ['8', 'LPG'], ['11', 'Raw water']]
 
@@ -194,6 +195,49 @@ SCHEMA = {
             {'label': 'Propane 5 kg (12 L), straight cylinder',
              'values': {'capacity_l': '12', 'level_curve': ''}},
         ],
+    },
+    'io_board': {
+        'title': 'I/O board',
+        'fields': [
+            F('custom_name', 'text', 'Name', 'Shown in Venus OS and VRM (switch pane group).', default='I/O board'),
+            F('connection', 'select', 'Connection to the board', 'Wi-Fi: every 2 s over the network (the board must be '
+              'on the same Wi-Fi as the Pi). Bluetooth: every 30 s, for vans without Wi-Fi.',
+              options=[['wifi', 'Wi-Fi network'], ['ble', 'Bluetooth']], default='wifi'),
+            F('sensor_host', 'text', 'Board address', 'Optional: its IP address. Empty: the address the water '
+              'driver found, else watertank.local.'),
+            F('device_id', 'int', 'Board ID', 'Bluetooth only: DEVICE_ID in the firmware.', min=0, max=255, default='1'),
+            F('mac', 'mac', 'Board Bluetooth address', 'Bluetooth only, optional: found from its broadcast.', advanced=True),
+            F('sender_password', 'secret', 'Board password', 'Bluetooth only: the password of its own Wi-Fi '
+              '(the same as for the water tank).', default='watertank'),
+            F('in1_mode', 'select', 'Input 1', 'What an active input does in Venus OS.', options=INPUT_MODES, default='alarm'),
+            F('in1_name', 'text', 'Input 1 name', '', default='Gas alarm'),
+            F('in2_mode', 'select', 'Input 2', '', options=INPUT_MODES, default='off'),
+            F('in2_name', 'text', 'Input 2 name', '', default='Input 2'),
+            F('in3_mode', 'select', 'Input 3', '', options=INPUT_MODES, default='off'),
+            F('in3_name', 'text', 'Input 3 name', '', default='Input 3'),
+            F('mains_input', 'bool', 'Mains present', 'The EBL\'s mains signal as a status in Venus OS.',
+              options=YES_NO, default='yes'),
+            F('movement_alarm', 'bool', 'Movement alarm', 'Alarm in Venus OS while the tilt sensor feels the van move.',
+              options=YES_NO, default='no'),
+            F('dew_warning', 'bool', 'Condensation warning', 'Warning when the room temperature comes close to the dew point.',
+              options=YES_NO, default='yes'),
+            F('dew_margin', 'float', 'Condensation margin', 'Warn below this distance to the dew point.', unit='°C',
+              min=0.5, max=10, step=0.5, default='2'),
+            F('climate_service', 'bool', 'Publish room climate', 'The SHT40 on the board as a temperature sensor '
+              'with humidity.', options=YES_NO, default='yes'),
+            F('climate_name', 'text', 'Room climate name', '', default='Living area'),
+            F('climate_type', 'select', 'Room climate type', '', options=TEMP_TYPES, default='room', advanced=True),
+            F('interval', 'int', 'Wi-Fi interval', 'Seconds between readings over Wi-Fi.', unit='s', min=1, max=60,
+              default='2', advanced=True),
+            F('ble_interval', 'int', 'Bluetooth interval', 'Seconds between readings over Bluetooth.', unit='s',
+              min=10, max=600, default='30', advanced=True),
+            F('timeout', 'int', 'Disconnected after', 'Seconds without an answer.', unit='s', min=10, max=3600,
+              default='60', advanced=True),
+            F('water_service', 'text', 'Water driver service', 'Its saved address is used when no address is set.',
+              default='esp32_hydro', advanced=True),
+            F('service', 'text', 'Service name', 'D-Bus name; changing it creates new devices.', readonly=True, advanced=True),
+        ] + COMMON,
+        'presets': [],
     },
     'esp32': {
         'title': 'I/O extension (ESP32)',
@@ -391,7 +435,7 @@ SCHEMA = {
 def kind_of(section, values=None):
     """Which driver a config section belongs to, by its `driver =` key or its name."""
     name = ((values or {}).get('driver') or section).lower()
-    for prefix in ('mopeka', 'esp32', 'fridge', 'starlink', 'telegram', 'web'):
+    for prefix in ('mopeka', 'esp32', 'io_board', 'fridge', 'starlink', 'telegram', 'web'):
         if name.startswith(prefix):
             return prefix
     return None

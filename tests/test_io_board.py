@@ -1,0 +1,160 @@
+"""
+Tests of the I/O board driver (data/shared_drivers/io_board.py): parsing the board's "io" answer,
+the switch pane commands, inputs, climate and the exchange with the board. Runs on any PC.
+"""
+
+import configparser
+import json
+import os
+import sys
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(HERE, '..', 'data', 'shared_drivers'))
+
+import fakes  # noqa: E402,F401  (replaces dbus, gi, vedbus)
+import io_board  # noqa: E402
+from io_board import IoBoardDriver  # noqa: E402
+
+# what firmware 5.0 answers to "io" (cmd.cpp ioJson)
+IO = {
+    'io': 1, 'fw': '5.0',
+    'power': {'v': 12.74, 'low': False, 'low_v': 11.8, 'cal': 1.0},
+    'ebl': {'on': True, 'mains': True, 'busy': False, 'result': 'on'},
+    'fresh': {'mm': 412, 'l': 28.9, 'cap': 100, 'pct': 28.9},
+    'water': {'present': True, 'c': 9.4, 'name': 'Water temperature'},
+    'grey': {'rods': 4, 'mask': 3, 'wet': 2, 'fault': False},
+    'out': [{'n': 1, 'name': 'Light', 'on': True, 'relay': False, 'load': True, 'mode': 'twoway'},
+            {'n': 2, 'name': 'Output 2', 'on': False, 'relay': False, 'load': False, 'mode': 'direct'}],
+    'in': [{'n': 1, 'name': 'Gas alarm', 'v': True, 'active': True, 'when': 'high'},
+           {'n': 2, 'name': 'Door', 'v': True, 'active': True, 'when': 'high'},
+           {'n': 3, 'name': 'Input 3', 'v': False, 'active': False, 'when': 'high'}],
+    'usb': {'on': False},
+    'tilt': {'ok': True, 'pitch': 1.2, 'roll': -0.6, 'moving': True, 'raise': 91, 'wheels': [0, 28, 72, 91]},
+    'climate': {'ok': True, 'c': 14.0, 'rh': 85, 'dew': 12.5, 'off': 0, 'name': 'Living area'},
+    'truma': {}, 'lin': {}, 'exp': {'int': False, 'found': [0x20]},
+}
+
+
+def section(text=''):
+    cp = configparser.ConfigParser()
+    cp.read_string('[io_board]\nsensor_host = 192.168.0.110\n' + text)
+    return cp['io_board']
+
+
+class FakeClient(object):
+    """WifiClient stand-in: answers each command frame, records them."""
+    def __init__(self, on_notify, answers):
+        self.on_notify, self.answers, self.sent, self.busy = on_notify, answers, [], False
+
+    def exchange(self, frames, done):
+        for f in frames:
+            cmd = f[1:].decode()
+            self.sent.append(cmd)
+            if not cmd.startswith('auth '):
+                self.on_notify((self.answers.get(cmd, 'ok') + '\x04').encode())
+        done(True, None)
+
+    def finish(self):
+        pass
+
+
+class HelperTests(unittest.TestCase):
+    def test_parse(self):
+        self.assertEqual(io_board.parse('io ' + json.dumps(IO))['fw'], '5.0')
+        self.assertEqual(io_board.parse(json.dumps(IO))['power']['v'], 12.74)
+        self.assertIsNone(io_board.parse('truma {"en":1}'))
+        self.assertIsNone(io_board.parse('{"fw":"4.17"}'))       # 4.17 has no io
+        self.assertIsNone(io_board.parse('io {broken'))
+        self.assertIsNone(io_board.parse(''))
+
+    def test_input_level(self):
+        self.assertEqual(io_board.input_level('alarm', True), 2)
+        self.assertEqual(io_board.input_level('warning', True), 1)
+        self.assertEqual(io_board.input_level('status', True), 0)
+        self.assertEqual(io_board.input_level('alarm', False), 0)
+
+    def test_switch_command(self):
+        self.assertEqual(io_board.switch_command('ebl', True), 'ebl on')
+        self.assertEqual(io_board.switch_command('out2', False), 'out 2 off')
+        self.assertEqual(io_board.switch_command('usb', True), 'usb on')
+        with self.assertRaises(ValueError):
+            io_board.switch_command('x', True)
+
+    def test_channel_states(self):
+        self.assertEqual(io_board.channel_states(IO), {'ebl': 1, 'out1': 1, 'out2': 0, 'usb': 0})
+        self.assertEqual(io_board.channel_states({'io': 1}), {'ebl': None, 'out1': None, 'out2': None, 'usb': None})
+
+    def test_dew_risk(self):
+        self.assertTrue(io_board.dew_risk(14.0, 12.5, 2))
+        self.assertFalse(io_board.dew_risk(20.0, 10.0, 2))
+        self.assertTrue(io_board.dew_risk(14.3, 12.0, 2, was=True))     # hysteresis
+        self.assertFalse(io_board.dew_risk(None, 10.0, 2))
+
+
+class DriverTests(unittest.TestCase):
+    def test_publishes_everything(self):
+        d = IoBoardDriver('io_board', section('in2_mode = status\nin2_name = Door\nmovement_alarm = yes\n'))
+        d.apply(IO)
+        s = d.switch.service
+        self.assertEqual(s['/SwitchableOutput/ebl/State'], 1)
+        self.assertEqual(s['/SwitchableOutput/out1/State'], 1)
+        self.assertEqual(s['/SwitchableOutput/usb/State'], 0)
+        self.assertEqual(s['/SwitchableOutput/usb/Status'], 0x00)
+        self.assertEqual(s['/IoBoard/BatteryVoltage'], 12.74)
+        self.assertEqual(s['/IoBoard/Mains'], 1)
+        self.assertEqual(s['/IoBoard/RaiseMm'], 91)
+        self.assertEqual(s['/IoBoard/Expansion'], '[32]')
+        self.assertEqual(s['/Connected'], 1)
+        n1, n2, n3 = d.inputs
+        self.assertEqual(n1[2].service['/Alarm'], 2)                  # gas alarm active
+        self.assertEqual(n2[2].service['/Alarm'], 0)                  # status only
+        self.assertEqual(n2[2].service['/State'], io_board.STATE_ON)
+        self.assertIsNone(n3[2])                                      # input 3 off by default
+        self.assertEqual(d.mains.service['/State'], io_board.STATE_ON)
+        self.assertEqual(d.move.service['/Alarm'], 2)
+        self.assertEqual(d.climate.service['/Temperature'], 14.0)
+        self.assertEqual(d.climate.service['/Humidity'], 85)
+        self.assertEqual(d.dew.service['/Alarm'], 1)                  # 14.0 - 12.5 < 2
+
+    def test_not_available_before_an_answer(self):
+        d = IoBoardDriver('io_board', section())
+        self.assertEqual(d.switch.service['/SwitchableOutput/ebl/Status'], 0x20)
+        self.assertIsNone(d.move)
+
+    def test_switch_pane_change_goes_to_the_board(self):
+        d = IoBoardDriver('io_board', section())
+        d._client = FakeClient(d._on_notify, {'io': 'io ' + json.dumps(IO), 'out 2 on': 'ok out 2 on'})
+        d.request(io_board.switch_command('out2', True))
+        d._tick()
+        self.assertEqual(d._client.sent, ['out 2 on', 'io'])
+        self.assertEqual(d.last_result, 'out 2 on: ok out 2 on')
+        self.assertEqual(d.switch.service['/SwitchableOutput/ebl/State'], 1)
+        self.assertEqual(d._queue, [])
+
+    def test_failed_exchange_keeps_the_command(self):
+        d = IoBoardDriver('io_board', section())
+
+        class Failing(FakeClient):
+            def exchange(self, frames, done):
+                done(False, 'no answer')
+        d._client = Failing(d._on_notify, {})
+        d.request('usb off')
+        d._tick()
+        self.assertEqual(d._queue, ['usb off'])
+
+    def test_bluetooth_authenticates_first(self):
+        d = IoBoardDriver('io_board', section('connection = ble\nmac = AA:BB:CC:DD:EE:FF\nsender_password = secret1\n'))
+        d._client = FakeClient(d._on_notify, {'io': 'io ' + json.dumps(IO)})
+        d._tick()
+        self.assertEqual(d._client.sent, ['auth secret1', 'io'])
+
+    def test_host_from_the_water_driver(self):
+        cp = configparser.ConfigParser()
+        cp.read_string('[io_board]\nwater_service = does_not_exist\n')
+        self.assertEqual(IoBoardDriver('io_board', cp['io_board']).host, 'watertank.local')
+
+
+if __name__ == '__main__':
+    unittest.main()

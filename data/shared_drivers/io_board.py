@@ -1,0 +1,322 @@
+#!/usr/bin/env python3
+"""
+Venus OS driver for the I/O board's own devices (hardware/io-board, firmware 5.0).
+
+The board also carries the fresh / grey water tanks, the water temperature and the Truma heater:
+those stay with esp32_hydro_tank.py and truma_heater.py (unchanged, firmware 5.0 is
+protocol-compatible). This driver publishes the rest:
+
+  com.victronenergy.switch.io_board          switch pane: 12 V system (EBL), Output 1, Output 2, USB socket
+      /SwitchableOutput/<ebl|out1|out2|usb>/State   -> board command "ebl on", "out 1 off", "usb on", ...
+      /IoBoard/BatteryVoltage, BatteryLow, Mains, Pitch, Roll, Moving, RaiseMm, Expansion, Firmware, LastResult
+  com.victronenergy.digitalinput.io_board_in1..3    inputs 1-3: alarm, warning or status (config)
+  com.victronenergy.digitalinput.io_board_mains     mains present (status)
+  com.victronenergy.digitalinput.io_board_move      movement alarm (optional)
+  com.victronenergy.digitalinput.io_board_dew       condensation warning (optional)
+  com.victronenergy.temperature.io_board_climate    room temperature, /Humidity, /DewPoint
+
+Connection:
+  wifi  GET /api/io?pi=1 every `interval` s, commands as POST /api/cmd?pi=1 (esp32_wifi_link).
+        The address: sensor_host, else the one the water driver found (state/<water_service>.ip),
+        else watertank.local.
+  ble   Bluetooth GATT like the water driver ("auth <password>", then "io"), every `ble_interval` s.
+        Slower: use it only without Wi-Fi.
+"""
+
+import json
+import logging
+import os
+
+from gi.repository import GLib
+
+import esp32_hydro_protocol as proto
+import esp32_wifi_link as wifilink
+from venus_service import BleDriver, DigitalInputDevice, SwitchDevice, TemperatureDevice, TEMPERATURE_TYPES
+
+log = logging.getLogger('io_board')
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+INPUT_MODES = ('alarm', 'warning', 'status', 'off')
+CHANNELS = (('ebl', '12 V system'), ('out1', 'Output 1'), ('out2', 'Output 2'), ('usb', 'USB socket'))
+STATE_OFF, STATE_ON = 2, 3          # digitalinput /State: "Off" / "On"
+
+
+# ------------------------------------------------------------------ pure helpers (tested)
+
+def parse(reply):
+    """'io {...}' (command answer) or '{...}' (/api/io) -> dict, None for anything else."""
+    if not reply:
+        return None
+    text = reply.strip()
+    if text.startswith('io '):
+        text = text[3:]
+    if not text.startswith('{'):
+        return None
+    try:
+        d = json.loads(text)
+    except ValueError:
+        return None
+    return d if isinstance(d, dict) and d.get('io') else None
+
+
+def input_level(mode, active):
+    """Venus OS /Alarm for an input: alarm -> 2, warning -> 1 while active; status / off -> 0."""
+    if not active:
+        return 0
+    return {'alarm': 2, 'warning': 1}.get(mode, 0)
+
+
+def switch_command(channel, on):
+    """The board command for a switch pane change."""
+    word = 'on' if on else 'off'
+    if channel == 'ebl':
+        return 'ebl ' + word
+    if channel in ('out1', 'out2'):
+        return 'out %s %s' % (channel[-1], word)
+    if channel == 'usb':
+        return 'usb ' + word
+    raise ValueError('unknown channel %r' % channel)
+
+
+def channel_states(d):
+    """{channel: 0/1 or None} from an io answer."""
+    outs = dict((o.get('n'), o) for o in d.get('out') or [] if isinstance(o, dict))
+    def onoff(v):
+        return None if v is None else int(bool(v))
+    return {
+        'ebl': onoff((d.get('ebl') or {}).get('on')),
+        'out1': onoff((outs.get(1) or {}).get('on')),
+        'out2': onoff((outs.get(2) or {}).get('on')),
+        'usb': onoff((d.get('usb') or {}).get('on')),
+    }
+
+
+def dew_risk(temp_c, dew_c, margin, was=False):
+    """Condensation warning: room temperature within `margin` C of the dew point (0.5 C hysteresis)."""
+    if temp_c is None or dew_c is None:
+        return False
+    gap = temp_c - dew_c
+    return gap < margin + (0.5 if was else 0)
+
+
+def saved_host(water_service):
+    """The address the water driver learned (state/<service>.ip), or ''."""
+    try:
+        with open(os.path.join(HERE, 'state', '%s.ip' % water_service)) as f:
+            return f.read().strip()
+    except OSError:
+        return ''
+
+
+# ------------------------------------------------------------------ the driver
+
+class IoBoardDriver(BleDriver):
+    DEFAULT_SECTION = 'io_board'
+    USES_SCANNER = False
+    SO = '/SwitchableOutput/%s/%s'
+
+    def __init__(self, section, config):
+        super(IoBoardDriver, self).__init__(section, config)
+        c = config
+        self.uid = c.get('service', 'io_board') or 'io_board'
+        self.transport = (c.get('connection', 'wifi') or 'wifi').strip().lower()
+        if self.transport not in ('wifi', 'ble'):
+            self.transport = 'wifi'
+        self.USES_SCANNER = self.transport == 'ble' and not self.mac
+        self.device_id = c.getint('device_id', 1)
+        self.password = c.get('sender_password', 'watertank') or 'watertank'
+        self.host = (c.get('sensor_host', '').strip() or saved_host(c.get('water_service', 'esp32_hydro'))
+                     or 'watertank.local')
+        self.interval = max(1, c.getint('interval', 2))
+        self.ble_interval = max(10, c.getint('ble_interval', 30))
+        self.timeout = c.getint('timeout', 60)
+        self.name = c.get('custom_name', 'I/O board') or 'I/O board'
+        inst = c.getint('device_instance', 40)
+        conn = 'I/O board (%s)' % ('Wi-Fi' if self.transport == 'wifi' else 'Bluetooth')
+        self.state = None
+        self.last_result = ''
+        self._queue = []             # commands waiting to go out
+        self._busy = False
+        self._client = None
+        self._collector = None
+        self._sent = []
+
+        self.switch = SwitchDevice(
+            self.bus, self.uid, product_name='I/O board', connection=conn, default_instance=inst,
+            custom_name=self.name, timeout_s=self.timeout, setup=self._add_controls,
+            extra_paths=('/IoBoard/BatteryVoltage', '/IoBoard/BatteryLow', '/IoBoard/Mains', '/IoBoard/Pitch',
+                         '/IoBoard/Roll', '/IoBoard/Moving', '/IoBoard/RaiseMm', '/IoBoard/Expansion',
+                         '/IoBoard/Firmware', '/IoBoard/LastResult'))
+        self.devices = [self.switch]
+
+        self.inputs = []
+        for n in (1, 2, 3):
+            mode = (c.get('in%d_mode' % n, 'alarm' if n == 1 else 'off') or 'off').strip().lower()
+            if mode not in INPUT_MODES:
+                mode = 'off'
+            if mode == 'off':
+                self.inputs.append((n, mode, None))
+                continue
+            dev = DigitalInputDevice(
+                self.bus, '%s_in%d' % (self.uid, n), product_name='I/O board input %d' % n, connection=conn,
+                default_instance=inst + n, custom_name=c.get('in%d_name' % n, '') or ('Gas alarm' if n == 1 else 'Input %d' % n),
+                timeout_s=self.timeout)
+            self.inputs.append((n, mode, dev))
+            self.devices.append(dev)
+
+        self.mains = self._optional_input(c, 'mains_input', True, 'mains', 'Mains (230 V)', inst + 4, conn)
+        self.move = self._optional_input(c, 'movement_alarm', False, 'move', 'Van moving', inst + 5, conn)
+        self.dew = self._optional_input(c, 'dew_warning', True, 'dew', 'Condensation', inst + 6, conn)
+        self.dew_margin = c.getfloat('dew_margin', 2.0)
+        self._dew_on = False
+
+        self.climate = None
+        if c.getboolean('climate_service', True):
+            self.climate = TemperatureDevice(
+                self.bus, self.uid + '_climate', product_name='I/O board climate (SHT40)', connection=conn,
+                temperature_type=TEMPERATURE_TYPES.get(c.get('climate_type', 'room'), TEMPERATURE_TYPES['room']),
+                default_instance=inst + 7, custom_name=c.get('climate_name', '') or 'Living area',
+                timeout_s=self.timeout, extra_paths=('/Humidity', '/DewPoint'))
+            self.devices.append(self.climate)
+
+    def _optional_input(self, c, key, default, suffix, name, inst, conn):
+        if not c.getboolean(key, default):
+            return None
+        dev = DigitalInputDevice(self.bus, '%s_%s' % (self.uid, suffix), product_name='I/O board ' + name.lower(),
+                                 connection=conn, default_instance=inst, custom_name=name, timeout_s=self.timeout)
+        self.devices.append(dev)
+        return dev
+
+    # ------------------------------------------------------------ switch pane
+    def _add_controls(self, svc):
+        for ch, name in CHANNELS:
+            so = lambda p, ch=ch: self.SO % (ch, p)
+            svc.add_path(so('Name'), name)
+            svc.add_path(so('Status'), 0x20)               # "not available" until the board answers
+            svc.add_path(so('State'), 0, writeable=True,
+                         onchangecallback=lambda p, v, ch=ch: self.request(switch_command(ch, bool(int(v)))))
+            svc.add_path(so('Settings/Type'), 1)           # toggle
+            svc.add_path(so('Settings/ValidTypes'), 1 << 1)
+            svc.add_path(so('Settings/CustomName'), name)
+            svc.add_path(so('Settings/Group'), self.name)
+            svc.add_path(so('Settings/ShowUIControl'), 1)
+            svc.add_path(so('Settings/Adjustable'), 0)
+
+    def request(self, cmd):
+        """A command for the board (from the switch pane); goes out with the next exchange, at once."""
+        if not cmd:
+            return False
+        log.info('command: %s', cmd)
+        self._queue.append(cmd)
+        GLib.timeout_add(0, lambda: (self._tick(), False)[1])
+        return True
+
+    # ------------------------------------------------------------ talking to the board
+    def start(self):
+        if self.transport == 'wifi':
+            self._client = wifilink.WifiClient(self.host, self._on_notify)
+        GLib.timeout_add_seconds(self.interval if self.transport == 'wifi' else self.ble_interval, self._tick)
+        GLib.timeout_add(500, lambda: (self._tick(), False)[1])
+
+    def handle_advertisement(self, mac, manufacturer_data, rssi):
+        r = proto.parse(manufacturer_data.get(proto.COMPANY_ID))
+        if r is not None and r.device_id == self.device_id and mac != self.mac:
+            log.info('board found over Bluetooth: %s', mac)
+            self.mac = mac
+
+    def _ble_client(self):
+        if self._client is None and self.mac:
+            from ble_gatt import GattClient
+            self._client = GattClient(self.bus, self.mac, proto.LINK_CMD_UUID, proto.LINK_REPLY_UUID,
+                                      self._on_notify, adapter=self.cfg.get('adapter', 'hci0'), timeout_s=30,
+                                      scanner=getattr(self, 'scanner', None), connect_attempts=2)
+        return self._client
+
+    def _tick(self):
+        if self._busy:
+            return True
+        client = self._client if self.transport == 'wifi' else self._ble_client()
+        if client is None:
+            return True
+        cmds, self._queue = self._queue, []
+        frames = [('C' + x).encode('utf-8') for x in cmds + ['io']]
+        if self.transport == 'ble':
+            frames.insert(0, ('Cauth ' + self.password).encode('utf-8'))
+        self._busy = True
+        self._sent = cmds
+        self._collector = proto.ReplyCollector()
+        client.exchange(frames, self._on_done)
+        return True
+
+    def _on_notify(self, data):
+        if self._collector is None:
+            return
+        replies = self._collector.feed(bytes(data))
+        if len(replies) >= len(self._sent) + 1:
+            self._client.finish()
+
+    def _on_done(self, ok, error):
+        self._busy = False
+        replies = self._collector.replies if self._collector else []
+        self._collector = None
+        if not ok:
+            log.debug('exchange failed: %s', error)
+            self._queue = self._sent + self._queue      # try the commands again next time
+            return
+        for cmd, reply in zip(self._sent, replies):
+            self.last_result = '%s: %s' % (cmd, reply.strip()[:80])
+            log.info(self.last_result)
+        for reply in replies:
+            d = parse(reply)
+            if d is not None:
+                self.apply(d)
+
+    # ------------------------------------------------------------ publishing
+    def apply(self, d):
+        """Publish one io answer."""
+        self.state = d
+        s = self.switch.service
+        for ch, value in channel_states(d).items():
+            s[self.SO % (ch, 'State')] = value if value is not None else 0
+            s[self.SO % (ch, 'Status')] = 0x20 if value is None else (0x09 if value else 0x00)
+        pw, tl, ex = d.get('power') or {}, d.get('tilt') or {}, d.get('exp') or {}
+        ebl = d.get('ebl') or {}
+        s['/IoBoard/BatteryVoltage'] = pw.get('v')
+        s['/IoBoard/BatteryLow'] = int(bool(pw.get('low')))
+        s['/IoBoard/Mains'] = int(bool(ebl.get('mains')))
+        s['/IoBoard/Pitch'] = tl.get('pitch')
+        s['/IoBoard/Roll'] = tl.get('roll')
+        s['/IoBoard/Moving'] = int(bool(tl.get('moving')))
+        s['/IoBoard/RaiseMm'] = tl.get('raise')
+        s['/IoBoard/Expansion'] = json.dumps(ex.get('found') or [])
+        s['/IoBoard/Firmware'] = d.get('fw')
+        s['/IoBoard/LastResult'] = self.last_result or ebl.get('result') or ''
+        self.switch.publish()
+
+        ins = dict((i.get('n'), i) for i in d.get('in') or [] if isinstance(i, dict))
+        for n, mode, dev in self.inputs:
+            if dev is None:
+                continue
+            i = ins.get(n) or {}
+            active = bool(i.get('active'))
+            dev.publish(input_level(mode, active))
+            if mode == 'status':
+                dev['/State'] = STATE_ON if active else STATE_OFF
+        if self.mains is not None:
+            self.mains.publish(0)
+            self.mains['/State'] = STATE_ON if ebl.get('mains') else STATE_OFF
+        if self.move is not None:
+            self.move.publish(2 if tl.get('moving') else 0)
+        cl = d.get('climate') or {}
+        if self.climate is not None and cl.get('ok'):
+            self.climate.publish(cl.get('c'), extra={'/Humidity': cl.get('rh'), '/DewPoint': cl.get('dew')})
+        if self.dew is not None:
+            on = dew_risk(cl.get('c'), cl.get('dew'), self.dew_margin, self._dew_on) if cl.get('ok') else False
+            if on != self._dew_on:
+                log.info('condensation warning %s', 'on' if on else 'off')
+            self._dew_on = on
+            self.dew.publish(1 if on else 0)
+
+
+if __name__ == '__main__':
+    IoBoardDriver.main()

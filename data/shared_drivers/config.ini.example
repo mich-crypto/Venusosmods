@@ -94,6 +94,32 @@ sender_password = watertank
 link = yes
 link_interval = 300
 
+[io_board]
+# I/O board (hardware/io-board, firmware 5.0): 12 V system (EBL), Output 1/2, USB socket,
+# inputs 1-3, room climate, tilt. Tanks, water temperature and the Truma heater of the same
+# board stay in [esp32_hydro]. Enable with: sh /data/shared_drivers/install.sh io_board
+custom_name = I/O board
+#   wifi = over the Wi-Fi network (every 2 s), ble = Bluetooth (every 30 s, slower)
+connection = wifi
+# empty: the address the water driver found, else watertank.local
+#sensor_host = 192.168.0.110
+# Bluetooth only: the board's DEVICE_ID, its password (= sender_password in [esp32_hydro])
+device_id = 1
+sender_password = watertank
+# inputs: alarm | warning | status | off
+in1_mode = alarm
+in1_name = Gas alarm
+in2_mode = off
+in2_name = Input 2
+in3_mode = off
+in3_name = Input 3
+mains_input = yes
+movement_alarm = no
+dew_warning = yes
+dew_margin = 2
+climate_service = yes
+climate_name = Living area
+
 [fridge]
 # Compressor fridge with the "Alpicool" Bluetooth controller. Run
 #   python3 /data/shared_drivers/diagnostics/fridge_probe.py

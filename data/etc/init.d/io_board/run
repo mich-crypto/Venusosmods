@@ -1,0 +1,5 @@
+#!/bin/sh
+# daemontools service for io_board - started by svscan via /service/io_board
+exec 2>&1
+cd /data/shared_drivers
+exec python3 /data/shared_drivers/io_board.py --section io_board

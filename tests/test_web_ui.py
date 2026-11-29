@@ -285,7 +285,7 @@ class DriverConfigTests(AppTestCase):
     def test_get_lists_sections_and_hides_secrets(self):
         d = body_of(self.get('/api/driver_config'))
         by = dict((s['section'], s) for s in d['sections'])
-        self.assertEqual(sorted(by), ['esp32_hydro', 'fridge', 'mopeka_standard', 'web'])
+        self.assertEqual(sorted(by), ['esp32_hydro', 'fridge', 'io_board', 'mopeka_standard', 'web'])
         self.assertEqual(by['fridge']['values']['mac'], 'ED:67:39:CB:69:6C')
         self.assertEqual(by['web']['values']['password'], '')
         self.assertTrue(by['web']['secret_set']['password'])

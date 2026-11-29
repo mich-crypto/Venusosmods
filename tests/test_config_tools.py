@@ -61,7 +61,7 @@ class DriverSchemaTests(unittest.TestCase):
     def test_example_config_is_understood(self):
         cfg = ct.read_driver_config(EXAMPLE)
         kinds = dict((c['section'], c['kind']) for c in cfg)
-        self.assertEqual(kinds, {'mopeka_standard': 'mopeka', 'esp32_hydro': 'esp32',
+        self.assertEqual(kinds, {'mopeka_standard': 'mopeka', 'esp32_hydro': 'esp32', 'io_board': 'io_board',
                                  'fridge': 'fridge', 'web': 'web', 'starlink': 'starlink',
                                  'telegram': 'telegram'})
         mop = [c for c in cfg if c['kind'] == 'mopeka'][0]
