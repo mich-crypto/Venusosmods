@@ -150,7 +150,7 @@ const $=id=>document.getElementById(id);
 const TABS=[['overview','Overview'],['power','Battery'],['ebl','12 V system'],['fresh','Fresh water'],['grey','Grey water'],['outputs','Outputs'],['inputs','Inputs'],['usb','USB'],['tilt','Tilt'],['climate','Climate'],['truma','Truma'],['exp','Expansion'],['system','System']];
 let S=null,tab=(location.hash||'#overview').slice(1);
 function show(t){tab=TABS.some(x=>x[0]===t)?t:'overview';location.hash=tab;
- $('tabs').innerHTML=TABS.map(([k,n])=>`<button class="${k===tab?'on':''}" onclick="show('${k}')">${n}</button>`).join('');
+ $('tabs').innerHTML=TABS.filter(([k])=>!(devkit&&BOARD_ONLY.includes(k))).map(([k,n])=>`<button class="${k===tab?'on':''}" onclick="show('${k}')">${n}</button>`).join('');
  for(const[k]of TABS)$('t-'+k).classList.toggle('on',k===tab);
  $('tabs').querySelector('.on').scrollIntoView({inline:'center',block:'nearest'});}
 const f=(v,d=1,u='')=>v===null||v===undefined||isNaN(v)?'–':Number(v).toFixed(d)+u;
@@ -204,12 +204,15 @@ function tcode(t){const k=t.ecls+t.err,c=TCODES[k];
  return {title:t.ecls+' '+t.err+' H'+(c?': '+c[0]:''),help:(c?'What to do: '+c[1]:(t.ecls==='E'?'Error: the heater stops.':'Warning: the heater keeps running.')+' Not in Truma\'s published list for the gas Combi: note the code and contact Truma Service.'),ack:t.ecls==='E'?TACK:''}}
 const AX=['+x','-x','+y','-y','+z','-z'];
 $('ax-f').innerHTML=AX.map(a=>`<option>${a}</option>`).join('');$('ax-l').innerHTML=AX.map(a=>`<option>${a}</option>`).join('');$('ax-l').value='+y';
+let devkit=false;
+const BOARD_ONLY=['power','ebl','outputs','inputs','usb','tilt','climate','exp'];
 function render(){const s=S,io=s.io||{},pw=io.power||{},e=io.ebl||{},fr=io.fresh||{},g=s.grey||{},cl=io.climate||{},tl=io.tilt||{},tr=s.truma||{},lin=io.lin||{},ex=io.exp||{};
  const venus=s.pi_ago_s>=0&&s.pi_ago_s<300;
- $('pills').innerHTML=`<span class="pill"><span class="dot ${venus?'bt':''}"></span>Venus OS</span> <span class="pill"><span class="dot ${s.ap_on||s.sta_ip?'ok':''}"></span>${s.sta_ip?esc(s.sta_ssid):s.ap_on?'own Wi-Fi':'Wi-Fi off'}</span> <span class="pill">${esc(s.version)}</span>`;
+ if((io.board==='devkit')!==devkit){devkit=io.board==='devkit';show(devkit&&BOARD_ONLY.includes(tab)?'overview':tab);}
+ $('pills').innerHTML=`<span class="pill"><span class="dot ${venus?'bt':''}"></span>Venus OS</span> <span class="pill"><span class="dot ${s.ap_on||s.sta_ip?'ok':''}"></span>${s.sta_ip?esc(s.sta_ssid):s.ap_on?'own Wi-Fi':'Wi-Fi off'}</span> <span class="pill">${esc(s.version)}${devkit?' dev board':''}</span>`;
  // overview
  const outs=io.out||[],ins=io.in||[];
- const T=(t,label,val,sub='')=>`<div class="tile" onclick="show('${t}')"><span class="mut">${label}</span><b>${val}</b>${sub?`<span class="mut">${sub}</span>`:''}</div>`;
+ const T=(t,label,val,sub='')=>devkit&&BOARD_ONLY.includes(t)?'':`<div class="tile" onclick="show('${t}')"><span class="mut">${label}</span><b>${val}</b>${sub?`<span class="mut">${sub}</span>`:''}</div>`;
  $('ov').innerHTML=T('power','Battery',f(pw.v,2,' V'),pw.low?'<span class="bad-txt">LOW</span>':'')+T('ebl','12 V system',onoff(e.on),e.mains?'mains present':'no mains')
   +T('fresh','Fresh water',f(fr.pct,0,' %'),f(fr.l,0,' L'))+T('grey','Grey water',g.rods?g.wet+' / '+g.rods:'–',g.fault?'<span class="bad-txt">rod fault</span>':'rods wet')
   +outs.map(o=>T('outputs',esc(o.name),onoff(o.on))).join('')+ins.map(i=>T('inputs',esc(i.name),i.active?'<span class="bad-txt">ACTIVE</span>':'<span class="off-txt">inactive</span>')).join('')

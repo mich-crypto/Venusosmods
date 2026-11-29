@@ -111,7 +111,7 @@ String infoJson() {
   for (uint8_t i = 0; i < MAX_TEMPS; i++) { if (i) j += ','; j += "\"" + jsonEsc(temp_present(i) ? temp_name(i) : String()) + "\""; }
   j += "]";
   if (USE_TRUMA) j += ",\"tr\":1";
-  j += ",\"io\":1}";
+  j += ",\"io\":1,\"board\":\"" + String(BOARD_DEVKIT ? "devkit" : "io") + "\"}";
   return j;
 }
 

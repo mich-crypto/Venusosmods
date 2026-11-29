@@ -2,12 +2,19 @@
 #pragma once
 
 #define FW_VERSION           "5.0"
+
+// Which hardware: 0 = the I/O board (hardware/io-board), 1 = an ESP32-S3 dev board (DevKitC or clone)
+// for testing: fresh water level, water temperature (2 probes), grey rods, Truma LIN, links.
+// The ready-made files in firmware/bin are built both ways (*_io_board*, *_devboard*).
+#ifndef BOARD_DEVKIT
+#define BOARD_DEVKIT         0
+#endif
 #define DEVICE_ID            1      // must match device_id in config.ini on the Pi
 
 // ---------------------------------------------------------------- fresh water (pressure sensor, ST2)
 // QDY30A 0-3.3 V on ST2 yellow; on the board 10 k in series and 1 M to GND (R21/R22),
 // so the pin sees 1 M / 1.01 M of the sensor's voltage.
-#define DIVIDER_RATIO        1.01f
+#define DIVIDER_RATIO        1.01f  // dev board: wire the same 10 k / 1 M (docs/wiring.md)
 #define SIGNAL_AT_ZERO       0.0f   // V at 0 pressure
 #define SIGNAL_AT_FULL       3.3f   // V at full scale
 #define SENSOR_RANGE_MM      2000.0f// full scale in mm of water (2 m H2O)
@@ -44,7 +51,13 @@
 // ---------------------------------------------------------------- grey water (rods, ST3)
 // Board: common through 1 k (R30), each rod 100 k to GND (R4x), 10 k + 100 nF to the pin (R3x/C3x).
 // Wet rod: about 3.2 V, dry: 0 V. The RC needs about 5 ms to settle.
+#if BOARD_DEVKIT
+#define GREY_THRESHOLD_MV    400    // dev board: rods straight on the pins, the ESP32's own pulls (~45 k)
+#define GREY_NVS_KEY         "thr"  // the same setting as firmware 4.x
+#else
 #define GREY_THRESHOLD_MV    1200   // above this a rod counts as wet (about 170 k between the rods)
+#define GREY_NVS_KEY         "thr5"
+#endif
 #define GREY_SETTLE_MS       8
 #define GREY_PERIOD_MS       5000
 #define GREY_CONFIRM         3

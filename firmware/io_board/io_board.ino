@@ -1,5 +1,6 @@
 /*
  * I/O board rev 0.4 for Victron Venus OS - firmware 5.0
+ * (BOARD_DEVKIT 1 in config.h: the same firmware on an ESP32-S3 dev board, for testing)
  *
  * One tab per device (dev_*.cpp), the links in link_ble.cpp / link_wifi.cpp, commands in
  * cmd.cpp, the board's own web page in web_page.h. Pins: pins.h, settings: config.h.
@@ -70,7 +71,8 @@ void setup() {
   wifi_loadSettings();    // first: the Wi-Fi password is the Bluetooth key, "bt off" is stored there
   ble_begin();
   wifi_begin();
-  Serial.println("I/O board " FW_VERSION ". Type 'help' for the commands.");
+  Serial.println(BOARD_DEVKIT ? "I/O extension " FW_VERSION " (dev board). Type 'help' for the commands."
+                              : "I/O board " FW_VERSION ". Type 'help' for the commands.");
 }
 
 void loop() {

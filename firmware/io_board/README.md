@@ -33,7 +33,15 @@ Open `io_board.ino` in the Arduino IDE: every file below is a tab.
 | `web_page.h` | the board's own page, **one tab per device** (Overview, Battery, 12 V system, Fresh water, Grey water, Outputs, Inputs, USB, Tilt, Climate, Truma, Expansion, System) |
 | `util.cpp` | debug log, JSON helpers |
 
-## Build
+## Two builds: I/O board and dev board
+
+`BOARD_DEVKIT` in `config.h`: `0` = the I/O board, `1` = an ESP32-S3 dev board for testing (fresh
+water, water temperature with 2 probes on GPIO5/6, grey rods with the ESP32's own pulls, Truma LIN on
+GPIO17/18, the links). The board-only devices then do nothing and their tabs are hidden on the page.
+With arduino-cli: `--build-property compiler.cpp.extra_flags=-DBOARD_DEVKIT=1`, Flash Size 4MB,
+partition scheme *Minimal SPIFFS (1.9MB APP with OTA)*.
+
+## Build (I/O board)
 
 Arduino IDE or arduino-cli, **esp32 core 3.3.x**, board **ESP32S3 Dev Module**:
 USB CDC On Boot *Enabled*, Flash Size *8MB*, PSRAM *Disabled*,

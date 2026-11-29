@@ -19,6 +19,7 @@ static void scan() {
 }
 
 void expansion_begin() {
+  if (!HAS_BOARD_IO) return;
   pinMode(PIN_EXP_INT, INPUT);                      // 10 k pull-up on the board (R93)
   irq.state = irq.cand = digitalRead(PIN_EXP_INT) == LOW;
   scan();
@@ -26,6 +27,7 @@ void expansion_begin() {
 }
 
 void expansion_poll() {
+  if (!HAS_BOARD_IO) return;
   static uint32_t last = 0;
   if (irq.update(digitalRead(PIN_EXP_INT) == LOW) && irq.state) dlog("expansion: interrupt");
   if (millis() - last > 60000) {                    // a board plugged in later
@@ -49,6 +51,10 @@ const char *expansion_help() {
 }
 
 bool expansion_cmd(const String &cmd, String &rest) {
+  if (!HAS_BOARD_IO) {
+    if (cmd == "exp") { out->println("Not on the dev board (BOARD_DEVKIT 1)."); return true; }
+    return false;
+  }
   if (cmd != "exp") return false;
   scan();
   out->printf("Expansion: interrupt %s, %u board(s) found", irq.state ? "ACTIVE" : "idle", nFound);

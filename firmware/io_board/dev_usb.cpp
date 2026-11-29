@@ -7,6 +7,7 @@ static bool on = true;
 static void apply() { digitalWrite(PIN_USB_EN, on ? HIGH : LOW); }
 
 void usb_begin() {
+  if (!HAS_BOARD_IO) return;
   prefs.begin("io", true);
   on = prefs.getBool("usb", true);
   prefs.end();
@@ -25,6 +26,10 @@ const char *usb_help() {
 }
 
 bool usb_cmd(const String &cmd, String &rest) {
+  if (!HAS_BOARD_IO) {
+    if (cmd == "usb") { out->println("Not on the dev board (BOARD_DEVKIT 1)."); return true; }
+    return false;
+  }
   if (cmd != "usb") return false;
   String a = rest; a.toLowerCase();
   if (a == "on" || a == "off") {

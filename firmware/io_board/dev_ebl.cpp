@@ -23,6 +23,7 @@ static void pulse(bool on) {
 }
 
 void ebl_begin() {
+  if (!HAS_BOARD_IO) return;
   pinMode(PIN_EBL_ON, OUTPUT); digitalWrite(PIN_EBL_ON, LOW);
   pinMode(PIN_EBL_OFF, OUTPUT); digitalWrite(PIN_EBL_OFF, LOW);
   pinMode(PIN_EBL_12V, INPUT);      // 10 k pull-up on the board (R15)
@@ -32,6 +33,7 @@ void ebl_begin() {
 }
 
 void ebl_poll() {
+  if (!HAS_BOARD_IO) return;
   uint32_t now = millis();
   if (pulseUntil && (int32_t)(now - pulseUntil) >= 0) { digitalWrite(pulsePin, LOW); pulseUntil = 0; }
   if (on12.update(digitalRead(PIN_EBL_12V) == LOW)) dlog("EBL: 12 V %s", on12.state ? "on" : "off");
@@ -57,6 +59,10 @@ const char *ebl_help() {
 }
 
 bool ebl_cmd(const String &cmd, String &rest) {
+  if (!HAS_BOARD_IO) {
+    if (cmd == "ebl") { out->println("Not on the dev board (BOARD_DEVKIT 1)."); return true; }
+    return false;
+  }
   if (cmd != "ebl") return false;
   String a = rest; a.toLowerCase();
   if (a == "on" || a == "off" || a == "toggle") {

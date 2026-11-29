@@ -11,6 +11,7 @@ static String names[3];
 static bool active(uint8_t i) { return in[i].state != activeLow[i]; }
 
 void inputs_begin() {
+  if (!HAS_BOARD_IO) return;
   prefs.begin("in", true);
   for (uint8_t i = 0; i < 3; i++) {
     activeLow[i] = prefs.getBool(("l" + String(i)).c_str(), false);
@@ -24,12 +25,14 @@ void inputs_begin() {
 }
 
 void inputs_poll() {
+  if (!HAS_BOARD_IO) return;
   for (uint8_t i = 0; i < 3; i++)
     if (in[i].update(digitalRead(pins[i]) == LOW))
       dlog("input %u (%s): %s", i + 1, names[i].c_str(), active(i) ? "ACTIVE" : "inactive");
 }
 
 String inputs_json() {
+  if (!HAS_BOARD_IO) return "[]";
   String j = "[";
   for (uint8_t i = 0; i < 3; i++) {
     if (i) j += ',';
@@ -48,6 +51,10 @@ const char *inputs_help() {
 }
 
 bool inputs_cmd(const String &cmd, String &rest) {
+  if (!HAS_BOARD_IO) {
+    if (cmd == "in") { out->println("Not on the dev board (BOARD_DEVKIT 1)."); return true; }
+    return false;
+  }
   if (cmd != "in") return false;
   String num, sub, arg, tmp;
   splitWord(rest, num, tmp);

@@ -1,15 +1,20 @@
 # Ready-made firmware: I/O extension 5.0
 
-Built from `firmware/io_board` for the I/O board (`hardware/io-board`, ESP32-S3-WROOM-1-N8):
-board *ESP32S3 Dev Module*, esp32 core 3.3.13, USB CDC On Boot enabled, Flash Size 8MB,
-PSRAM disabled, partition scheme *8M with spiffs (3MB APP/1.5MB SPIFFS)*. Device id 1, own Wi-Fi
-`IOextension-1` / password `watertank`.
+Built from `firmware/io_board`, esp32 core 3.3.13, board *ESP32S3 Dev Module*, USB CDC On Boot
+enabled, PSRAM disabled. Device id 1, own Wi-Fi `IOextension-1` / password `watertank`.
+Two builds of the same firmware:
 
-| File | Use it for |
-|---|---|
-| `FLASH-AT-0x0_io_board_full.bin` | **First flash** over the board's USB-C programming socket, in the browser: https://espressif.github.io/esptool-js/ (Chrome/Edge on a computer), address **0x0** |
-| `WEBPAGE-UPDATE-ONLY_io_board.bin` | **Updates**: from the Venus OS page (Water → Firmware), or on the board's own page (join `IOextension-1`, http://192.168.4.1, System → Firmware); keeps the settings and calibration |
-| `VERSION` | the version of these files; the Venus OS page compares it with the board's |
+| Hardware | First flash over USB, address **0x0** | Updates (Venus OS page, or the board's own page) |
+|---|---|---|
+| **I/O board** (`hardware/io-board`), 8 MB flash, partitions *8M with spiffs* | `FLASH-AT-0x0_io_board_full.bin` | `WEBPAGE-UPDATE-ONLY_io_board.bin` |
+| **ESP32-S3 dev board** (DevKitC or clone, for testing), 4 MB layout *Minimal SPIFFS (1.9MB APP with OTA)*: works on 4, 8 and 16 MB boards | `FLASH-AT-0x0_devboard_full.bin` | `WEBPAGE-UPDATE-ONLY_devboard.bin` |
 
-Pins are the I/O board's (`firmware/io_board/pins.h`): do not use these files on a bare ESP32 dev board
-(with PSRAM it may crash: GPIO35-37 are outputs here). Other settings: `firmware/io_board/config.h`.
+`VERSION` is the version of these files; the Venus OS page compares it with the board's and picks the
+right update file by itself (the board reports which hardware it is; firmware 4.x counts as a dev board).
+
+* First flash in the browser: https://espressif.github.io/esptool-js/ (Chrome/Edge on a computer).
+* Board's own page: join `IOextension-1` (or `Watertank-1` while it still runs 4.x), open
+  http://192.168.4.1, *Firmware update* (System → Firmware in 5.0), upload the `WEBPAGE-UPDATE-ONLY_…` file.
+* The dev-board build only uses GPIO4, 5, 6 (water), 1, 2, 7, 8, 9 (grey rods), 17, 18 (Truma LIN),
+  48 (LED) and 0 (BOOT): wiring in `docs/wiring.md` ("Testing on a dev board"). Never put the
+  I/O board build on a dev board: it drives GPIO35-37, which are the PSRAM on N8R8 / N16R8 modules.

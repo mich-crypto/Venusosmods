@@ -75,6 +75,7 @@ static float maxRaise() {
 }
 
 void tilt_begin() {
+  if (!HAS_BOARD_IO) return;
   prefs.begin("tilt", true);
   pitch0 = prefs.getFloat("p0", 0); roll0 = prefs.getFloat("r0", 0);
   fwdAxis = prefs.getChar("fa", 1); leftAxis = prefs.getChar("la", 2);
@@ -87,6 +88,7 @@ void tilt_begin() {
 }
 
 void tilt_poll() {
+  if (!HAS_BOARD_IO) return;
   static uint32_t last = 0, retry = 0;
   static uint8_t fails = 0;
   uint32_t now = millis();
@@ -135,6 +137,10 @@ static int8_t parseAxis(String s) {
 static String axisName(int8_t a) { return String(a < 0 ? "-" : "+") + (char)('x' + abs(a) - 1); }
 
 bool tilt_cmd(const String &cmd, String &rest) {
+  if (!HAS_BOARD_IO) {
+    if (cmd == "tilt") { out->println("Not on the dev board (BOARD_DEVKIT 1)."); return true; }
+    return false;
+  }
   if (cmd != "tilt") return false;
   String sub, arg; splitWord(rest, sub, arg); sub.toLowerCase();
   if (sub == "level") {

@@ -49,6 +49,7 @@ bool climate_setName(String n) {
 }
 
 void climate_begin() {
+  if (!HAS_BOARD_IO) return;
   Wire.begin(PIN_SDA, PIN_SCL, 100000);
   prefs.begin("climate", true);
   offsetC = prefs.getFloat("off", CLIMATE_OFFSET_C);
@@ -59,6 +60,7 @@ void climate_begin() {
 }
 
 void climate_poll() {
+  if (!HAS_BOARD_IO) return;
   static uint32_t last = 0;
   static bool waiting = false;
   uint32_t now = millis();
@@ -92,6 +94,10 @@ const char *climate_help() {
 }
 
 bool climate_cmd(const String &cmd, String &rest) {
+  if (!HAS_BOARD_IO) {
+    if (cmd == "climate") { out->println("Not on the dev board (BOARD_DEVKIT 1)."); return true; }
+    return false;
+  }
   if (cmd != "climate") return false;
   String sub, arg; splitWord(rest, sub, arg);
   if (sub == "offset") {

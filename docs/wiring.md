@@ -85,3 +85,21 @@ Most grey tanks have a rod sender: a common rod plus up to 4 level rods (¼, ½,
   the sensor outside the tank in a T-piece on the drain at the lowest point.
 * **Through the lid:** most installs lower the probe through a cable gland (PG9/PG11) in the tank's
   inspection lid, so no new hole below the water line.
+
+## Testing on a dev board
+
+Before the I/O board exists, the same firmware runs on an ESP32-S3 dev board (DevKitC or clone):
+`FLASH-AT-0x0_devboard_full.bin` / `WEBPAGE-UPDATE-ONLY_devboard.bin` in `firmware/bin`, or
+`BOARD_DEVKIT 1` in `firmware/io_board/config.h`. It uses only these pins:
+
+| What | GPIO | Wiring |
+|---|---|---|
+| Pressure sensor (QDY30A 0–3.3 V) | 4 | yellow → 10 kΩ → GPIO4, 100 nF and 1 MΩ from GPIO4 to GND; red to 5 V, green to GND |
+| Temperature probe 1 / 2 (DS18B20) | 5 / 6 | data to the pin, 4.7 kΩ from the pin to 3V3; red to 3V3, black to GND |
+| Grey rods: common / level 1–4 | 9 / 1, 2, 7, 8 | straight to the pins, no resistors (the ESP32's own pulls); the van's display unplugged |
+| Truma LIN: RXD / TXD | 17 / 18 | a TJA1020 or TJA1021 module: RXD → 17, TXD → 18, SLP/EN → 3V3, LIN → RJ12 pin 3, GND → RJ12 pin 5 and ESP32 GND, VBAT → 12 V. No 1 kΩ master pull-up (the board is a slave). |
+| Status LED | 48 | on the dev board (v1.1 boards have it on GPIO38: change `PIN_LED` in `pins.h`) |
+
+Power the pressure sensor from a 5 V supply (not the ESP32's 3V3). The grey threshold on the dev
+board is 400 mV (`grey threshold <mV>`), as with firmware 4.x. Truma: see [truma.md](truma.md)
+("The LIN part") for the steps at the heater.

@@ -31,6 +31,7 @@
 // a small queue and are written to the debug log there.
 #include "devices.h"
 #include "truma_lin.h"
+#include <driver/gpio.h>
 
 // ------------------------------------------------------------------ what loop() works with
 struct TrumaState {
@@ -400,10 +401,13 @@ void truma_begin() {
   answerOn = prefs.getBool("answer", TRUMA_ANSWER);
   prefs.end();
   truma_lin_reset(L, answerOn);
-  pinMode(PIN_LIN_SLP, OUTPUT);
-  digitalWrite(PIN_LIN_SLP, HIGH);          // TJA1021 normal mode
+  if (PIN_LIN_SLP >= 0) {
+    pinMode(PIN_LIN_SLP, OUTPUT);
+    digitalWrite(PIN_LIN_SLP, HIGH);        // TJA1021 normal mode
+  }
   Serial1.setRxBufferSize(512);
   Serial1.begin(LIN_BAUD, SERIAL_8N1, PIN_LIN_RX, PIN_LIN_TX);
+  gpio_pullup_en((gpio_num_t)PIN_LIN_RX);  // RXD is open drain on most transceiver modules
   Serial1.setRxFIFOFull(1);                 // every byte at once: the answer must start within the frame
   Serial1.setRxTimeout(1);
   Serial1.onReceiveError(linOnError);

@@ -18,7 +18,7 @@ static const HelpFn helps[] = {
 };
 
 String ioJson() {
-  String j = "{\"io\":1,\"fw\":\"" FW_VERSION "\"";
+  String j = "{\"io\":1,\"fw\":\"" FW_VERSION "\",\"board\":\"" + String(BOARD_DEVKIT ? "devkit" : "io") + "\"";
   j += ",\"power\":" + power_json();
   j += ",\"ebl\":" + ebl_json();
   j += ",\"fresh\":" + fresh_json();
@@ -51,7 +51,10 @@ static void printHelp() {
     "  bt on | off         Bluetooth on/off (off: the Pi talks over Wi-Fi; restarts)\n"
     "  fwget <url>[\\t<wifi>\\t<password>]  download and install firmware over Wi-Fi\n"
     "  ota begin|status|end|abort   firmware over Bluetooth (used by the Pi)");
-  for (HelpFn h : helps) out->print(h());
+  for (HelpFn h : helps) {
+    bool boardOnly = h != fresh_help && h != watertemp_help && h != grey_help && h != truma_help;
+    if (HAS_BOARD_IO || !boardOnly) out->print(h());
+  }
 }
 
 void handleCommand(String line) {

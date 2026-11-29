@@ -40,6 +40,7 @@ static void setOutput(uint8_t i, bool on) {
 }
 
 void outputs_begin() {
+  if (!HAS_BOARD_IO) return;
   outs[0].drv = PIN_OUT1_DRV; outs[0].sense = PIN_OUT1_SENSE;
   outs[1].drv = PIN_OUT2_DRV; outs[1].sense = PIN_OUT2_SENSE;
   prefs.begin("out", true);
@@ -58,6 +59,7 @@ void outputs_begin() {
 }
 
 void outputs_poll() {
+  if (!HAS_BOARD_IO) return;
   for (uint8_t i = 0; i < 2; i++) {
     if (outs[i].load.update(digitalRead(outs[i].sense) == HIGH) && outs[i].twoway)
       dlog("output %u (%s): load %s%s", i + 1, outs[i].name.c_str(), outs[i].load.state ? "on" : "off",
@@ -66,6 +68,7 @@ void outputs_poll() {
 }
 
 String outputs_json() {
+  if (!HAS_BOARD_IO) return "[]";
   String j = "[";
   for (uint8_t i = 0; i < 2; i++) {
     if (i) j += ',';
@@ -86,6 +89,10 @@ const char *outputs_help() {
 }
 
 bool outputs_cmd(const String &cmd, String &rest) {
+  if (!HAS_BOARD_IO) {
+    if (cmd == "out") { out->println("Not on the dev board (BOARD_DEVKIT 1)."); return true; }
+    return false;
+  }
   if (cmd != "out") return false;
   String num, sub, arg, tmp;
   splitWord(rest, num, tmp);

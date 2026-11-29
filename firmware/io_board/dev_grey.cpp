@@ -5,6 +5,7 @@
 //            don't corrode; then the rod pins low for a moment (empties the 100 nF) and back to input.
 // Between the pulses no current flows.
 #include "devices.h"
+#include <driver/gpio.h>
 
 static const int8_t greyPins[] = GREY_PINS;
 static const uint8_t RODS = sizeof(greyPins) / sizeof(greyPins[0]);
@@ -25,7 +26,34 @@ static uint16_t readMv(int pin) {
   return max(min(a, b), min(max(a, b), c));             // median of three
 }
 
-static void measure() {
+#if BOARD_DEVKIT
+// Dev board: the rods are straight on the pins, no resistors. The ESP32's own pulls do the work,
+// set through the IDF so the pin stays attached to the ADC (pinMode would detach it).
+static void pull(int pin, bool up, bool down) {
+  gpio_num_t g = (gpio_num_t)pin;
+  if (up) gpio_pullup_en(g); else gpio_pullup_dis(g);
+  if (down) gpio_pulldown_en(g); else gpio_pulldown_dis(g);
+}
+
+static uint8_t readRods() {
+  for (uint8_t i = 0; i < RODS; i++) pull(greyPins[i], false, true);
+  uint32_t t0 = micros();
+  digitalWrite(PIN_GREY_COMMON, HIGH);
+  delay(2);
+  uint8_t raw = 0;
+  for (uint8_t i = 0; i < RODS; i++) {
+    mv[i] = readMv(greyPins[i]);
+    if (mv[i] >= thresholdMv) raw |= 1 << i;
+  }
+  digitalWrite(PIN_GREY_COMMON, LOW);
+  uint32_t dt = micros() - t0;
+  for (uint8_t i = 0; i < RODS; i++) pull(greyPins[i], true, false);    // the same time the other way
+  delayMicroseconds(dt);
+  for (uint8_t i = 0; i < RODS; i++) pull(greyPins[i], false, false);   // rest: no current
+  return raw;
+}
+#else
+static uint8_t readRods() {
   for (uint8_t i = 0; i < RODS; i++) pinMode(greyPins[i], INPUT);
   uint32_t t0 = millis();
   digitalWrite(PIN_GREY_COMMON, HIGH);
@@ -42,7 +70,12 @@ static void measure() {
   for (uint8_t i = 0; i < RODS; i++) digitalWrite(greyPins[i], LOW);
   delay(2);
   for (uint8_t i = 0; i < RODS; i++) pinMode(greyPins[i], INPUT);
+  return raw;
+}
+#endif
 
+static void measure() {
+  uint8_t raw = readRods();
   if (!ready) { ready = true; mask = cand = raw; candN = GREY_CONFIRM; return; }
   if (raw == cand) { if (candN < GREY_CONFIRM) candN++; }
   else { cand = raw; candN = 1; }
@@ -63,9 +96,14 @@ String grey_liveFields() {
 void grey_begin() {
   pinMode(PIN_GREY_COMMON, OUTPUT);
   digitalWrite(PIN_GREY_COMMON, LOW);
+#if BOARD_DEVKIT
+  gpio_set_drive_capability((gpio_num_t)PIN_GREY_COMMON, GPIO_DRIVE_CAP_0);   // weakest: a short draws a few mA
+  for (uint8_t i = 0; i < RODS; i++) { analogReadMilliVolts(greyPins[i]); pull(greyPins[i], false, false); }
+#else
   for (uint8_t i = 0; i < RODS; i++) pinMode(greyPins[i], INPUT);
+#endif
   prefs.begin("grey", true);
-  thresholdMv = prefs.getUShort("thr5", GREY_THRESHOLD_MV);
+  thresholdMv = prefs.getUShort(GREY_NVS_KEY, GREY_THRESHOLD_MV);
   prefs.end();
   measure();
 }
@@ -92,7 +130,7 @@ const char *grey_help() {
   return
     "Grey water (rods, ST3):\n"
     "  grey                each rod's voltage, wet or dry\n"
-    "  grey threshold <mV> a rod counts as wet above this (default " "1200" ")\n";
+    "  grey threshold <mV> a rod counts as wet above this\n";
 }
 
 bool grey_cmd(const String &cmd, String &rest) {
@@ -102,7 +140,7 @@ bool grey_cmd(const String &cmd, String &rest) {
     int t = v.toInt();
     if (t < 100 || t > 3000) { out->print("grey threshold <100..3000 mV>   (now " + String(thresholdMv) + " mV)"); return true; }
     thresholdMv = t;
-    prefs.begin("grey", false); prefs.putUShort("thr5", thresholdMv); prefs.end();
+    prefs.begin("grey", false); prefs.putUShort(GREY_NVS_KEY, thresholdMv); prefs.end();
     ready = false;
     out->print("ok grey threshold " + String(thresholdMv) + " mV");
     return true;

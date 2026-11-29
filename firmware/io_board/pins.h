@@ -2,6 +2,10 @@
 // Active levels from the circuit there.
 #pragma once
 
+#if !BOARD_DEVKIT
+#define HAS_BOARD_IO      1    // EBL, outputs, inputs, USB, battery voltage, I2C sensors, expansion
+#define PIN_ONEWIRE2      -1   // temperature 2 is the SHT40
+
 // ST2 fresh water
 #define PIN_PRESSURE      4    // FRESH_PRESSURE: 10 k + 100 nF, 1 M to GND (ADC1)
 #define PIN_ONEWIRE       5    // FRESH_TEMP: DS18B20, 4.7 k to 3.3 V on the board
@@ -45,3 +49,37 @@
 // Status LED, buttons
 #define PIN_LED           48   // SK6812MINI-HS
 #define PIN_BOOT_BUTTON   0
+
+#else   // ---------------------------------------------------------- ESP32-S3 dev board (testing)
+// Only what a dev board has: fresh water, water temperature, grey rods, Truma LIN, LED, BOOT.
+// GPIO35-37 are never used (octal PSRAM on N8R8 / N16R8 modules).
+#define HAS_BOARD_IO      0
+#define PIN_PRESSURE      4    // 10 k in series, 100 nF + 1 M to GND (docs/wiring.md)
+#define PIN_ONEWIRE       5    // temperature probe 1 (4.7 k to 3V3)
+#define PIN_ONEWIRE2      6    // temperature probe 2 (4.7 k to 3V3)
+#define PIN_GREY_COMMON   9
+#define GREY_PINS         { 1, 2, 7, 8 }
+#define PIN_LIN_RX        17   // TJA1020 / TJA1021 module RXD
+#define PIN_LIN_TX        18   // TXD
+#define PIN_LIN_SLP       -1   // SLP / EN tied to 3V3 on the module
+#define PIN_LED           48   // DevKitC-1 v1.0 and most clones; v1.1: 38
+#define PIN_BOOT_BUTTON   0
+// not on a dev board: the devices using these do nothing
+#define PIN_VBAT          -1
+#define PIN_EBL_ON        -1
+#define PIN_EBL_OFF       -1
+#define PIN_EBL_12V       -1
+#define PIN_EBL_MAINS     -1
+#define PIN_IN1           -1
+#define PIN_IN2           -1
+#define PIN_IN3           -1
+#define PIN_OUT1_DRV      -1
+#define PIN_OUT2_DRV      -1
+#define PIN_OUT1_SENSE    -1
+#define PIN_OUT2_SENSE    -1
+#define PIN_USB_EN        -1
+#define PIN_SDA           -1
+#define PIN_SCL           -1
+#define PIN_TILT_INT      -1
+#define PIN_EXP_INT       -1
+#endif

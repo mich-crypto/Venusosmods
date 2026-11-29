@@ -534,11 +534,16 @@ class ShippedFilesTests(unittest.TestCase):
             sketch = f.read()
         with open(os.path.join(ROOT, 'firmware', 'bin', 'VERSION')) as f:
             self.assertEqual(f.read().strip(), version)
-        with open(os.path.join(ROOT, 'firmware', 'bin', 'WEBPAGE-UPDATE-ONLY_io_board.bin'), 'rb') as f:
-            app = f.read()
-        self.assertEqual((app[0], app[27]), (0xE9, 0x3C))                    # an app image, not the full flash
-        self.assertIn(version.encode(), app)                                 # the binary is built from this sketch
-        self.assertIn(b'fwget', app)
+        for name in ('io_board', 'devboard'):
+            with open(os.path.join(ROOT, 'firmware', 'bin', 'WEBPAGE-UPDATE-ONLY_%s.bin' % name), 'rb') as f:
+                app = f.read()
+            self.assertEqual((app[0], app[27]), (0xE9, 0x3C))                # an app image, not the full flash
+            self.assertIn(version.encode(), app)                             # the binary is built from this sketch
+            self.assertIn(b'fwget', app)
+            self.assertEqual(b'(dev board)' in app, name == 'devboard')      # built with the right BOARD_DEVKIT
+            with open(os.path.join(ROOT, 'firmware', 'bin', 'FLASH-AT-0x0_%s_full.bin' % name), 'rb') as f:
+                full = f.read()
+            self.assertEqual((full[0], full[0x10000]), (0xE9, 0xE9))         # bootloader at 0, app at 0x10000
         for uuid in (proto.LINK_SERVICE_UUID, proto.LINK_CMD_UUID, proto.LINK_REPLY_UUID):
             self.assertIn(uuid, sketch)
 

@@ -1403,7 +1403,19 @@ class App(object):
     #    Wi-Fi name and password from the settings,
     # 4. the sensor joins the van Wi-Fi, downloads, installs and restarts,
     # 5. its next check-in reports the new version.
-    FW_URL = 'https://raw.githubusercontent.com/%s/master/firmware/bin/WEBPAGE-UPDATE-ONLY_io_board.bin'
+    FW_URLS = {'io': 'https://raw.githubusercontent.com/%s/master/firmware/bin/WEBPAGE-UPDATE-ONLY_io_board.bin',
+               'devkit': 'https://raw.githubusercontent.com/%s/master/firmware/bin/WEBPAGE-UPDATE-ONLY_devboard.bin'}
+
+    def sender_board(self):
+        """'io' only when the sensor says it is the I/O board; anything else gets the dev-board build,
+        which is safe on both (it only uses the pins both have)."""
+        sec = self.sender_section()
+        if not sec:
+            return 'devkit'
+        try:
+            return 'io' if self.sender_device(sec)[1].get('/Hydro/Board') == 'io' else 'devkit'
+        except Exception:
+            return 'devkit'
     FW_FILE = '/tmp/venusosmods-sensor-fw.bin'
     FW_OFFER_S = 600
 
@@ -1458,7 +1470,7 @@ class App(object):
         self.fw_log('Downloading the latest sensor firmware from GitHub ...')
         script = ('curl -fsSL -m 120 -o "$2" "$1" 2>&1 && exit 0; '
                   'wget -q -T 120 -O "$2" "$1" 2>&1 && exit 0; exit 1')
-        starlink_hub.run_async(['sh', '-c', script, 'fetch', self.FW_URL % self.UPDATE_REPO, self.FW_FILE],
+        starlink_hub.run_async(['sh', '-c', script, 'fetch', self.FW_URLS[self.sender_board()] % self.UPDATE_REPO, self.FW_FILE],
                                self._fw_downloaded, timeout=150, with_errors=True)
         return jsonr({'ok': True, 'message': 'Update started over %s.' % ('Wi-Fi' if via == 'wifi' else self.fw_job['link'])})
 

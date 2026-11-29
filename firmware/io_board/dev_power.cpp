@@ -15,6 +15,7 @@ static float readVolts() {
 }
 
 void power_begin() {
+  if (!HAS_BOARD_IO) return;
   pinMode(PIN_VBAT, INPUT);
   prefs.begin("io", true);
   cal = prefs.getFloat("vcal", 1.0f);
@@ -24,6 +25,7 @@ void power_begin() {
 }
 
 void power_poll() {
+  if (!HAS_BOARD_IO) return;
   static uint32_t last = 0;
   if (millis() - last < VBAT_PERIOD_MS) return;
   last = millis();
@@ -45,6 +47,10 @@ const char *power_help() {
 }
 
 bool power_cmd(const String &cmd, String &rest) {
+  if (!HAS_BOARD_IO) {
+    if (cmd == "vbat") { out->println("Not on the dev board (BOARD_DEVKIT 1)."); return true; }
+    return false;
+  }
   if (cmd != "vbat") return false;
   String sub, arg; splitWord(rest, sub, arg);
   if (sub == "cal") {
