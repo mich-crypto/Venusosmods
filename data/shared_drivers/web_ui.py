@@ -1279,7 +1279,8 @@ class App(object):
 
     def api_update_check(self, req):
         info = self.update_info or {}
-        stale = time.time() - info.get('checked', 0) > 6 * 3600
+        board = self.sender_board()
+        stale = time.time() - info.get('checked', 0) > 6 * 3600 or info.get('board', board) != board
         if (req.query.get('refresh') == '1' or stale) and not info.get('checking'):
             self.update_info = info = dict(info, checking=True, error=None)   # an old error is not shown while checking again
 
@@ -1330,7 +1331,8 @@ class App(object):
     def api_sender_fw(self, req):
         """Latest sensor firmware on GitHub (firmware/bin/VERSION), checked at most every 6 h."""
         info = getattr(self, 'sender_fw_info', None) or {}
-        stale = time.time() - info.get('checked', 0) > 6 * 3600
+        board = self.sender_board()
+        stale = time.time() - info.get('checked', 0) > 6 * 3600 or info.get('board', board) != board
         if (req.query.get('refresh') == '1' or stale) and not info.get('checking'):
             self.sender_fw_info = info = dict(info, checking=True)
 
@@ -1338,11 +1340,12 @@ class App(object):
                 raw = out.decode('utf-8', 'replace')
                 text = raw.strip() if rc == 0 else ''
                 ok = bool(re.match(r'^\d+(\.\d+)+$', text))
-                self.sender_fw_info = {'checked': time.time(), 'checking': False,
-                                       'latest': text if ok else info.get('latest'),
+                self.sender_fw_info = {'checked': time.time(), 'checking': False, 'board': board,
+                                       'latest': text if ok else (info.get('latest') if info.get('board', board) == board else None),
                                        'error': None if ok else self.fetch_error(rc, raw)}
-            starlink_hub.run_async(self.fetch_argv('https://raw.githubusercontent.com/%s/master/firmware/bin/VERSION'
-                                                   % self.UPDATE_REPO), got, timeout=25, with_errors=True)
+            starlink_hub.run_async(self.fetch_argv('https://raw.githubusercontent.com/%s/master/firmware/bin/%s'
+                                                   % (self.UPDATE_REPO, self.FW_VERSION_FILE[board])),
+                                   got, timeout=25, with_errors=True)
         info = getattr(self, 'sender_fw_info', None) or {}
         return jsonr({'ok': True, 'latest': info.get('latest'), 'error': info.get('error'),
                       'checking': bool(info.get('checking')), 'running': self.sender_update_running()})
@@ -1373,7 +1376,19 @@ class App(object):
     #    Wi-Fi name and password from the settings,
     # 4. the sensor joins the van Wi-Fi, downloads, installs and restarts,
     # 5. its next check-in reports the new version.
-    FW_URL = 'https://raw.githubusercontent.com/%s/master/firmware/bin/WEBPAGE-UPDATE-ONLY_esp32_hydro_tank.bin'
+    FW_URLS = {'tank': 'https://raw.githubusercontent.com/%s/master/firmware/bin/WEBPAGE-UPDATE-ONLY_esp32_hydro_tank.bin',
+               'io': 'https://raw.githubusercontent.com/%s/master/firmware/bin/WEBPAGE-UPDATE-ONLY_io_board.bin'}
+    FW_VERSION_FILE = {'tank': 'VERSION', 'io': 'VERSION_io_board'}
+
+    def sender_board(self):
+        """'io' when the sensor is the I/O board (firmware 5.0+ reports it), else 'tank' (the ESP32 dev board)."""
+        sec = self.sender_section()
+        if not sec:
+            return 'tank'
+        try:
+            return 'io' if self.sender_device(sec)[1].get('/Hydro/Board') == 'io' else 'tank'
+        except Exception:
+            return 'tank'
     FW_FILE = '/tmp/venusosmods-sensor-fw.bin'
     FW_OFFER_S = 600
 
@@ -1428,7 +1443,7 @@ class App(object):
         self.fw_log('Downloading the latest sensor firmware from GitHub ...')
         script = ('curl -fsSL -m 120 -o "$2" "$1" 2>&1 && exit 0; '
                   'wget -q -T 120 -O "$2" "$1" 2>&1 && exit 0; exit 1')
-        starlink_hub.run_async(['sh', '-c', script, 'fetch', self.FW_URL % self.UPDATE_REPO, self.FW_FILE],
+        starlink_hub.run_async(['sh', '-c', script, 'fetch', self.FW_URLS[self.sender_board()] % self.UPDATE_REPO, self.FW_FILE],
                                self._fw_downloaded, timeout=150, with_errors=True)
         return jsonr({'ok': True, 'message': 'Update started over %s.' % ('Wi-Fi' if via == 'wifi' else self.fw_job['link'])})
 

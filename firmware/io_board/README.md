@@ -73,5 +73,5 @@ Checked: compiles without errors or warnings with core 3.3.13 (1.43 MB of the 3 
 * Tilt: set `tilt axes` to how the casing sits, then `tilt level` on level ground.
 * Outputs: the load sense threshold (about 30 mA) comes from the parts values, not measured.
 * Expansion: U92 (PCA9615) is not fitted in rev 0.4, so no expansion board can answer yet.
-* Not done yet: the Venus OS driver for the new devices (`io_board.py`), a 5.0 file in
-  `firmware/bin`, and an I/O board card on the mods page.
+* Venus OS side: `data/shared_drivers/io_board.py` (switch pane, inputs, climate), the *I/O board* tab
+  on the mods page, and the ready-made files in `firmware/bin` (`*_io_board*`).

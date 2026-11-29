@@ -190,7 +190,7 @@ static void handleUpdateDone() {
   bool ok = !Update.hasError() && !wrongImage;
   server.send(200, "text/plain", ok ? "Update OK. The board restarts; reload the page in ~10 s."
               : wrongImage ? (fwBusy ? "Refused: the board is downloading an update over Wi-Fi right now. Try again in a minute."
-                                     : "Wrong file: this is the full flash file for the USB flasher. Upload the app (.ino.bin) file here. Nothing was changed.")
+                                     : "Wrong file: this is the full flash file for the USB flasher. Upload WEBPAGE-UPDATE-ONLY_io_board.bin here. Nothing was changed.")
                            : String("Update failed: ") + Update.errorString());
   if (ok) { delay(500); ESP.restart(); }
 }

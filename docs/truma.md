@@ -72,19 +72,22 @@ for `truma` at every check-in and publishes:
 below the frost limit (default 5 °C) and the heating is off, the driver switches it
 on at 2 °C above the limit, once per cold spell.
 
-## What's left (the LIN part)
+## The LIN part (I/O board, firmware 5.0)
 
-In `trumaPoll()` in the sketch, with `USE_TRUMA 1`:
+On the I/O board (`firmware/io_board`) the LIN part is written: `truma_lin.cpp` answers the CP plus
+like an iNet box (registration, status buffers, heater and timer updates), from the protocol the
+open-source projects inetbox.py and esphome-truma_inetbox recorded on real heaters. It is tested on
+a PC with those recordings (`tests/firmware/test_truma_lin.cpp`), **not yet at a heater**.
 
-1. `Serial1` at 9600 baud on GPIO17/18; detect the LIN break and sync byte, read the
-   protected ID.
-2. Answer the frame IDs the CP plus polls for the iNet box; read the status frames
-   (room and water temperature, set points, heating state, error code) into `truma.*`
-   and set `truma.lastFrame`.
-3. While `truma.wantPending`: send the wanted settings with the transport layer
-   (multi-frame, like the iNet box), then clear it.
-4. Test at the heater step by step: first only listen and log the frames (`dlog`),
-   then answer, then send one setting.
+At the heater:
+
+1. Plug the board into the CP plus's RJ12 chain, then on the CP plus: Settings → **PR SET** ("Init…").
+2. `truma lin` on the board's page (System → Console): headers and frames counted, "status received".
+3. `truma` shows the room and water temperature; then try one setting (`truma set heat=on room=20`).
+4. Something odd: `truma log on` writes every new frame to the debug log; `truma answer off` makes
+   the board only listen again.
+
+The old ESP32 dev board (firmware 4.17) still has only the simulation (`truma sim on`).
 
 ## Settings and status (what the CP plus exchanges with an iNet box)
 

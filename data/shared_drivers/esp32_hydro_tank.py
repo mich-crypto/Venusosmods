@@ -149,7 +149,7 @@ class Esp32HydroDriver(BleDriver):
                          '/Hydro/Sloshing', '/Hydro/Fault', '/Hydro/Temperature2',
                          # Bluetooth link (firmware 2.7+)
                          '/Hydro/WifiMode', '/Hydro/AccessPoint', '/Hydro/WifiIp',
-                         '/Hydro/WifiSsid', '/Hydro/WifiKnown', '/Hydro/Uptime',
+                         '/Hydro/WifiSsid', '/Hydro/WifiKnown', '/Hydro/Uptime', '/Hydro/Board',
                          '/Hydro/Bluetooth',   # the sensor's own Bluetooth: 1 on, 0 off ("bt off"), None not known
                          '/Hydro/Truma',   # the heater's last status as JSON, for the settings page
                          '/Hydro/Transport',   # 'bluetooth' or 'wifi': how the Pi reaches the sensor
@@ -882,6 +882,7 @@ class Esp32HydroDriver(BleDriver):
         if 'bt' in info:
             self.tank['/Hydro/Bluetooth'] = int(bool(info.get('bt')))
         self.tank['/Hydro/WifiIp'] = info.get('ip') or ''
+        self.tank['/Hydro/Board'] = 'io' if info.get('io') else 'tank'   # firmware 5.0+ on the I/O board
         self._set_host(info.get('ip'))
         if info.get('ip') and info.get('ip') != self._saved_ip():
             try:
