@@ -1,0 +1,263 @@
+// The board's own web page (http://192.168.4.1): one tab per device. Reads /api/status every 2 s,
+// sends commands to /api/cmd. Truma code texts from the 4.17 page.
+#pragma once
+#include <Arduino.h>
+
+static const char PAGE[] PROGMEM = R"HTML(<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>I/O extension</title>
+<style>
+:root{--bg:#fff;--fg:#111;--mut:#666;--line:#ddd;--card:#f6f6f6;--acc:#111;--accfg:#fff;--bad:#c62828;--ok:#2e7d32;--warn:#d89a00;--bt:#1e6fe8;--water:#3b82d6;--grey:#8a7f6a}
+@media(prefers-color-scheme:dark){:root{--bg:#000;--fg:#eee;--mut:#999;--line:#333;--card:#111;--acc:#eee;--accfg:#000;--bad:#ef5350;--ok:#66bb6a;--warn:#f0b400;--bt:#4d94ff;--water:#3b82d6;--grey:#a89c84}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.4 -apple-system,system-ui,sans-serif}
+main{max-width:620px;margin:0 auto;padding:12px 16px 40px}h1{font-size:20px;margin:0}h2{font-size:16px;margin:0 0 8px}
+header{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin:4px 0 10px}
+.pill{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line);border-radius:999px;padding:3px 9px;font-size:13px;white-space:nowrap}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--mut)}.dot.ok{background:var(--ok)}.dot.bad{background:var(--bad)}.dot.bt{background:var(--bt)}
+nav{display:flex;gap:6px;overflow-x:auto;padding-bottom:8px;margin-bottom:8px;border-bottom:1px solid var(--line);scrollbar-width:thin}
+nav button{flex:none;padding:6px 11px;border-radius:999px;font-size:14px}nav button.on{background:var(--acc);color:var(--accfg);border-color:var(--acc);font-weight:600}
+section{display:none}section.on{display:block}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
+.big{font-size:40px;font-weight:700;line-height:1.1}.mut{color:var(--mut);font-size:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px 12px}.grid b{display:block;font-size:18px}
+.tile{cursor:pointer;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+.chip{display:inline-block;border:1px solid var(--line);border-radius:10px;padding:1px 8px;font-size:13px;margin:4px 4px 0 0}
+.chip.bad{color:var(--bad);border-color:var(--bad)}.chip.ok{color:var(--ok);border-color:var(--ok)}.chip.warn{color:var(--warn);border-color:var(--warn)}
+button,input,select{font:inherit;border-radius:8px;border:1px solid var(--line);padding:8px 12px;background:var(--bg);color:var(--fg)}
+button{cursor:pointer}button.p{background:var(--acc);color:var(--accfg);border-color:var(--acc)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}.row input{flex:1;min-width:0}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{border:0;border-radius:0;border-right:1px solid var(--line);padding:7px 11px}.seg button:last-child{border-right:0}
+.seg button.on{background:var(--acc);color:var(--accfg);font-weight:600}
+.item{display:flex;align-items:center;gap:8px;padding:9px 0;border-top:1px solid var(--line);flex-wrap:wrap}.item:first-child{border-top:0}
+.item .nm{flex:1;min-width:120px}
+.bar{height:14px;border-radius:7px;background:var(--line);overflow:hidden}.bar i{display:block;height:100%;background:var(--water)}
+.rods{display:flex;flex-direction:column-reverse;gap:4px;width:100%}.rod{display:flex;gap:8px;align-items:center}
+.rod span{flex:none;width:70px;padding:3px 0;text-align:center;border-radius:6px;border:1px solid var(--line);font-size:13px}.rod span.wet{background:var(--grey);color:#fff;border-color:var(--grey)}
+.van{display:grid;grid-template-columns:1fr 1fr;gap:6px;max-width:240px;margin:8px auto}.van div{border:1px solid var(--line);border-radius:8px;padding:6px;text-align:center}
+table{border-collapse:collapse;width:100%;font-size:13px}td,th{text-align:left;padding:3px 6px;border-bottom:1px solid var(--line)}td.mono{font-family:ui-monospace,monospace}
+pre{white-space:pre-wrap;word-break:break-word;font-size:12px;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px;max-height:320px;overflow:auto;margin:6px 0}
+.on-txt{color:var(--ok);font-weight:600}.off-txt{color:var(--mut)}.bad-txt{color:var(--bad);font-weight:600}
+</style></head><body><main>
+<header><h1>I/O extension</h1><div id="pills"></div></header>
+<nav id="tabs"></nav>
+
+<section id="t-overview"><div class="card"><div class="grid" id="ov"></div></div><p class="mut" id="ovmsg"></p></section>
+
+<section id="t-power"><div class="card"><h2>Leisure battery</h2>
+ <div class="big" id="pw-v">–</div><div id="pw-st"></div>
+ <p class="mut">Measured on the EBL cable's blue wire (ST1). Warning below <span id="pw-low"></span> V; the EBL itself cuts the loads at 10.5 V.</p>
+ <div class="row"><input id="pw-cal" type="number" step="0.01" placeholder="voltage a meter shows now"><button onclick="cmd('vbat cal '+$('pw-cal').value)">Calibrate</button><button onclick="cmd('vbat cal reset')">Reset</button></div>
+ <div class="mut" id="pw-calv"></div></div></section>
+
+<section id="t-ebl"><div class="card"><h2>12 V system (EBL 119)</h2>
+ <div class="big" id="ebl-on">–</div><div id="ebl-st"></div>
+ <div class="row"><button class="p" onclick="cmd('ebl on')">12 V on</button><button onclick="cmd('ebl off')">12 V off</button></div>
+ <p class="mut">Sends a short pulse on the green (on) or yellow (off) wire, like the LT 100's buttons; the white wire confirms. The two buttons on the front plate work the same way, also when the board's software is off.</p></div></section>
+
+<section id="t-fresh"><div class="card"><h2>Fresh water</h2>
+ <div class="big" id="fr-pct">–</div><div class="bar"><i id="fr-bar" style="width:0"></i></div>
+ <div class="grid" style="margin-top:10px"><div><span class="mut">Litres</span><b id="fr-l">–</b></div><div><span class="mut">Height</span><b id="fr-mm">–</b></div>
+ <div><span class="mut">Signal</span><b id="fr-sig">–</b></div><div><span class="mut" id="fr-tn">Water temperature</span><b id="fr-t">–</b></div></div>
+ <div id="fr-flags"></div></div>
+ <div class="card"><h2>Tank</h2><div class="row"><select id="fr-tank" onchange="cmd('tank use '+this.value)"></select></div>
+ <div class="row"><button onclick="if(confirm('Is the tank EMPTY?'))cmd('zero')">Zero (tank empty)</button><span class="mut" id="fr-zero"></span></div></div>
+ <div class="card"><h2>Calibrate a tank</h2>
+ <p class="mut">Empty tank: Start. Then pour in a known amount, wait about 30 s and Add the litres. Repeat up to full, then Save with a name.</p>
+ <div class="row"><button onclick="cmd('cal start')">Start (empty)</button><input id="cal-l" type="number" step="0.1" placeholder="litres poured in"><button onclick="cmd('cal add '+$('cal-l').value)">Add</button></div>
+ <div class="row"><button onclick="cmd('cal undo')">Undo</button><input id="cal-n" placeholder="name of the tank"><button class="p" onclick="cmd('cal save '+$('cal-n').value)">Save</button><button onclick="cmd('cal cancel')">Cancel</button></div>
+ <div id="cal-pts" class="mut"></div></div>
+ <div class="card"><h2>Test</h2><div class="row"><input id="sim" placeholder="e.g. 50% or 300 (mm)"><button onclick="cmd('sim '+$('sim').value)">Simulate</button><button onclick="cmd('sim off')">Off</button><button onclick="cmd('fast')">Fast 15 min</button></div>
+ <div class="row"><input id="t1n" placeholder="name of the water temperature"><button onclick="cmd('name 1 '+$('t1n').value)">Rename</button></div></div></section>
+
+<section id="t-grey"><div class="card"><h2>Grey water</h2>
+ <div class="big" id="gr-lv">–</div><div id="gr-flags"></div>
+ <div class="rods" id="gr-rods" style="margin-top:10px"></div>
+ <div class="row"><input id="gr-thr" type="number" placeholder="threshold mV"><button onclick="cmd('grey threshold '+$('gr-thr').value)">Set threshold</button></div>
+ <p class="mut">A rod counts as wet above the threshold (wet about 3200 mV, dry 0). A wet rod above a dry one is a fault (grease, a broken wire).</p></div></section>
+
+<section id="t-outputs"><div class="card"><h2>Outputs</h2><div id="outs"></div></div>
+ <div class="card"><h2>Settings</h2><div class="row"><select id="o-n"><option value="1">Output 1</option><option value="2">Output 2</option></select>
+ <span class="seg"><button onclick="cmd('out '+$('o-n').value+' mode direct')">Direct</button><button onclick="cmd('out '+$('o-n').value+' mode twoway')">Two-way</button></span></div>
+ <div class="row"><input id="o-name" placeholder="new name"><button onclick="cmd('out '+$('o-n').value+' name '+$('o-name').value)">Rename</button></div>
+ <p class="mut">Direct: the load on NO. Two-way: an ON-ON wall switch on NO and NC (stairway circuit); the state comes from the load current, so the wall switch keeps working.</p></div></section>
+
+<section id="t-inputs"><div class="card"><h2>Inputs</h2><div id="ins"></div></div>
+ <div class="card"><h2>Settings</h2><div class="row"><select id="i-n"><option>1</option><option>2</option><option>3</option></select>
+ <span class="seg"><button onclick="cmd('in '+$('i-n').value+' active high')">Active with voltage</button><button onclick="cmd('in '+$('i-n').value+' active low')">Active without</button></span></div>
+ <div class="row"><input id="i-name" placeholder="new name"><button onclick="cmd('in '+$('i-n').value+' name '+$('i-name').value)">Rename</button></div>
+ <p class="mut">9–30 V between the input and COM switches an input on. What an active input does (alarm, warning, status) is set on the Venus OS mods page.</p></div></section>
+
+<section id="t-usb"><div class="card"><h2>USB-C charging socket</h2>
+ <div class="big" id="usb-on">–</div>
+ <div class="row"><button class="p" onclick="cmd('usb on')">On</button><button onclick="cmd('usb off')">Off</button></div>
+ <p class="mut">The tablet socket in the front plate (USB PD, fed from 12 V AUX). The setting is kept over a restart.</p></div></section>
+
+<section id="t-tilt"><div class="card"><h2>Tilt</h2>
+ <div class="grid"><div><span class="mut">Pitch (front up +)</span><b id="tl-p">–</b></div><div><span class="mut">Roll (left up +)</span><b id="tl-r">–</b></div></div>
+ <div id="tl-flags"></div>
+ <p class="mut" style="text-align:center;margin:10px 0 0">Raise each wheel by (mm), front at the top:</p>
+ <div class="van"><div id="w0">–</div><div id="w1">–</div><div id="w2">–</div><div id="w3">–</div></div>
+ <div class="row"><button onclick="if(confirm('Does the van stand level now?'))cmd('tilt level')">Set as level</button></div></div>
+ <div class="card"><h2>Mounting and van</h2>
+ <div class="row"><span class="mut">Board axis forward / left</span><select id="ax-f"></select><select id="ax-l"></select><button onclick="cmd('tilt axes '+$('ax-f').value+' '+$('ax-l').value)">Set</button></div>
+ <div class="row"><input id="tl-wb" type="number" placeholder="wheelbase mm"><input id="tl-tr" type="number" placeholder="track mm"><button onclick="cmd('tilt wheelbase '+$('tl-wb').value+' '+$('tl-tr').value)">Set</button></div>
+ <div class="mut" id="tl-dim"></div></div></section>
+
+<section id="t-climate"><div class="card"><h2 id="cl-name">Living area</h2>
+ <div class="big" id="cl-t">–</div>
+ <div class="grid"><div><span class="mut">Humidity</span><b id="cl-rh">–</b></div><div><span class="mut">Dew point</span><b id="cl-dew">–</b></div></div>
+ <div id="cl-flags"></div>
+ <div class="row"><input id="cl-off" type="number" step="0.1" placeholder="offset °C"><button onclick="cmd('climate offset '+$('cl-off').value)">Set offset</button></div>
+ <div class="row"><input id="cl-nm" placeholder="name"><button onclick="cmd('name 2 '+$('cl-nm').value)">Rename</button></div>
+ <p class="mut">SHT40 on the board, behind the vent slot. It is also temperature 2 for Venus OS.</p></div></section>
+
+<section id="t-truma"><div class="card"><h2>Truma heater</h2>
+ <div id="tr-st"></div>
+ <div class="grid" style="margin-top:8px"><div><span class="mut">Room</span><b id="tr-room">–</b></div><div><span class="mut">Set point</span><b id="tr-set">–</b></div>
+ <div><span class="mut">Water</span><b id="tr-water">–</b></div><div><span class="mut">Status</span><b id="tr-op">–</b></div></div>
+ <div id="tr-err"></div></div>
+ <div class="card"><h2>Settings</h2>
+ <div class="row"><span class="seg"><button onclick="tset('heat=on')">Heating on</button><button onclick="tset('heat=off')">Off</button></span>
+ <input id="tr-r" type="number" min="5" max="30" placeholder="room °C" style="max-width:110px"><button onclick="tset('room='+$('tr-r').value)">Set</button></div>
+ <div class="row"><span class="mut">Hot water</span><span class="seg"><button onclick="tset('water=off')">Off</button><button onclick="tset('water=eco')">Eco</button><button onclick="tset('water=hot')">Hot</button><button onclick="tset('water=boost')">Boost</button></span></div>
+ <p class="mut" id="tr-pend"></p>
+ <div class="row"><button onclick="cmd('truma sim on')">Simulation on</button><button onclick="cmd('truma sim off')">Off</button></div></div>
+ <div class="card"><h2>LIN bus</h2><div class="mut" id="lin-sum"></div>
+ <div class="row"><button onclick="cmd('truma log on')">Log frames</button><button onclick="cmd('truma log off')">Stop log</button></div>
+ <table><thead><tr><th>ID</th><th>Data</th><th>Count</th><th>Age</th></tr></thead><tbody id="lin-t"></tbody></table></div></section>
+
+<section id="t-exp"><div class="card"><h2>Expansion port</h2>
+ <div id="ex-st"></div><div class="row"><button onclick="cmd('exp')">Scan</button></div>
+ <p class="mut">RJ45 for expansion boards (not Ethernet). Needs U92 (PCA9615) fitted on the board; rev 0.4 is ordered without it.</p></div></section>
+
+<section id="t-system"><div class="card"><h2>Wi-Fi</h2><div id="wf-st" class="mut"></div>
+ <div class="row"><span class="seg" id="wf-mode"></span></div>
+ <div class="row"><input id="wf-s" placeholder="network name"><input id="wf-p" type="password" placeholder="password"><button onclick="wjoin()">Join</button></div>
+ <div class="row"><button onclick="scan()">Search networks</button><span id="wf-scan" class="mut"></span></div>
+ <div class="row"><input id="ap-p" type="password" placeholder="new password for this board's Wi-Fi"><button onclick="appass()">Save</button></div></div>
+ <div class="card"><h2>Firmware</h2><div class="mut" id="fw"></div>
+ <form class="row" method="POST" action="/update" enctype="multipart/form-data"><input type="file" name="f" accept=".bin"><button class="p">Upload</button></form>
+ <div class="row"><button onclick="if(confirm('Restart the board?'))cmd('reboot')">Restart</button></div></div>
+ <div class="card"><h2>Console</h2><div class="row"><input id="con" placeholder="command, e.g. help" onkeydown="if(event.key==='Enter')cmd(this.value)"><button onclick="cmd($('con').value)">Send</button></div>
+ <div class="row"><button onclick="dlog()">Debug log</button></div></div></section>
+
+<div class="card" id="replyc" style="display:none"><div class="row" style="margin:0"><b style="flex:1">Answer</b><button onclick="$('replyc').style.display='none'">×</button></div><pre id="reply"></pre></div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const TABS=[['overview','Overview'],['power','Battery'],['ebl','12 V system'],['fresh','Fresh water'],['grey','Grey water'],['outputs','Outputs'],['inputs','Inputs'],['usb','USB'],['tilt','Tilt'],['climate','Climate'],['truma','Truma'],['exp','Expansion'],['system','System']];
+let S=null,tab=(location.hash||'#overview').slice(1);
+function show(t){tab=TABS.some(x=>x[0]===t)?t:'overview';location.hash=tab;
+ $('tabs').innerHTML=TABS.map(([k,n])=>`<button class="${k===tab?'on':''}" onclick="show('${k}')">${n}</button>`).join('');
+ for(const[k]of TABS)$('t-'+k).classList.toggle('on',k===tab);
+ $('tabs').querySelector('.on').scrollIntoView({inline:'center',block:'nearest'});}
+const f=(v,d=1,u='')=>v===null||v===undefined||isNaN(v)?'–':Number(v).toFixed(d)+u;
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const chip=(t,c='')=>`<span class="chip ${c}">${esc(t)}</span>`;
+const onoff=(b,a='on',o='off')=>`<span class="${b?'on-txt':'off-txt'}">${b?a:o}</span>`;
+async function cmd(c,quiet){if(!c)return;try{const r=await fetch('/api/cmd',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'c='+encodeURIComponent(c)});
+ const t=await r.text();if(!quiet){$('reply').textContent=t;$('replyc').style.display='block';}refresh();return t;}catch(e){$('reply').textContent='No answer: '+e;$('replyc').style.display='block';}}
+function tset(kv){cmd('truma set '+kv)}
+async function dlog(){const r=await fetch('/api/dlog');$('reply').textContent=await r.text();$('replyc').style.display='block'}
+async function scan(){$('wf-scan').textContent='searching…';const r=await fetch('/api/wifiscan');const l=await r.json();
+ $('wf-scan').innerHTML=l.map(n=>`<button onclick="$('wf-s').value=this.dataset.s" data-s="${esc(n.s)}">${esc(n.s)} ${n.r}</button>`).join(' ')||'none found'}
+function wjoin(){const s=$('wf-s').value.trim();if(s)cmd('wifi join '+s+($('wf-p').value?'\t'+$('wf-p').value:''))}
+async function appass(){const r=await fetch('/api/password',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'p='+encodeURIComponent($('ap-p').value)});alert(await r.text())}
+const TCODES={W17:["Water overtemperature (hot water mode with an empty water container)","Switch the heater off, let it cool down completely, fill the water container, then switch it on again."],
+ W18:["Air overtemperature: warm-air ducts not connected, outlets or recirculation intake blocked","Connect all warm-air ducts and check them for kinks, clear the outlets and the recirculation intake, ventilate the installation space."],
+ W24:["Imminent undervoltage: battery below 10.4 V","Check with the engine running; charge the battery, check the contacts, replace an old battery."],
+ E29:["FrostControl heating element draws too much current","The FrostControl heating element needs replacing."],
+ W42:["Window above the flue open","Close and lock the window above or next to the flue cowl: its window switch stops the heater."],
+ E43:["Overvoltage: 12 V supply above 16.4 V","Make sure the heater gets a proper 12 V under load; as a test, disconnect the charger and the solar charger."],
+ E44:["Undervoltage: battery below 10.0 V","Charge the battery, check the contacts, replace an old battery."],
+ W45:["No 230 V supply or 230 V overheating protection tripped (Combi E)","Make sure the heater has 230 V; have the 230 V fuse checked by a qualified person; reset the 230 V overheating protection."],
+ E111:["Fault in the electronics","Make sure the heater gets a proper 12 V under load; as a test, disconnect the charger and the solar charger. If it stays: Truma Service."],
+ E112:["Flame out or not detected, gas supply interrupted","Check the gas: bottle not empty and open, quick-closing valve in the gas line open, regulator not iced up (a regulator heater such as EisEx helps), propane rather than butane (butane does not work well below 10 °C), and the flue cowl outside free of snow, ice or leaves. A faulty gas regulator is a job for a gas engineer."],
+ E121:["Flame unstable or out, gas supply interrupted","Check the gas: bottle not empty and open, quick-closing valve in the gas line open, regulator not iced up (a regulator heater such as EisEx helps), propane rather than butane (butane does not work well below 10 °C), and the flue cowl outside free of snow, ice or leaves. A faulty gas regulator is a job for a gas engineer."],
+ E122:["Flame not detected, gas supply interrupted","Check the gas: bottle not empty and open, quick-closing valve in the gas line open, regulator not iced up (a regulator heater such as EisEx helps), propane rather than butane (butane does not work well below 10 °C), and the flue cowl outside free of snow, ice or leaves. A faulty gas regulator is a job for a gas engineer. Also possible: flue blocked, regulator or electronics faulty (then Truma Service)."],
+ E202:["Flame out or not detected, gas supply interrupted","Check the gas: bottle not empty and open, quick-closing valve in the gas line open, regulator not iced up (a regulator heater such as EisEx helps), propane rather than butane (butane does not work well below 10 °C), and the flue cowl outside free of snow, ice or leaves. A faulty gas regulator is a job for a gas engineer."],
+ E211:["Flame out or not detected, gas supply interrupted","Check the gas: bottle not empty and open, quick-closing valve in the gas line open, regulator not iced up (a regulator heater such as EisEx helps), propane rather than butane (butane does not work well below 10 °C), and the flue cowl outside free of snow, ice or leaves. A faulty gas regulator is a job for a gas engineer."],
+ E212:["Flame not detected: gas, flue or electronics","Check the gas: bottle not empty and open, quick-closing valve in the gas line open, regulator not iced up (a regulator heater such as EisEx helps), propane rather than butane (butane does not work well below 10 °C), and the flue cowl outside free of snow, ice or leaves. A faulty gas regulator is a job for a gas engineer. Also possible: flue blocked, regulator or electronics faulty (then Truma Service)."],
+ W255:["No 12 V at the heater or no connection to the control panel","Switch the heater's 12 V back on (often on the vehicle's own control panel), check that the panel cable sits firmly at the CP plus and the heater, check the fuses. Do NOT run RESET → PR SET. The warning goes away by itself."],
+ W301:["Overvoltage: 12 V supply too high","Make sure the heater gets a proper 12 V under load; as a test, disconnect the charger and the solar charger."],
+ W417:["Overvoltage: 12 V supply too high","Make sure the heater gets a proper 12 V under load; as a test, disconnect the charger and the solar charger."],
+ W302:["Undervoltage: battery too low","Charge the battery, check the contacts, replace an old battery."],
+ W418:["Undervoltage: battery too low","Charge the battery, check the contacts, replace an old battery."],
+ W303:["Imminent undervoltage: battery below 10.4 V","Check with the engine running; charge the battery, check the contacts, replace an old battery."],
+ W411:["Imminent undervoltage: battery below 10.4 V","Check with the engine running; charge the battery, check the contacts, replace an old battery."],
+ W401:["Hot water mode with an empty water container","Switch the heater off, let it cool down completely, fill the water container, then switch it on again."],
+ W402:["Air overtemperature","Connect all warm-air ducts and check them for kinks, clear the outlets and the recirculation intake, ventilate the installation space."],
+ W407:["No 230 V supply (Combi E)","Make sure the heater has 230 V; have the 230 V fuse checked by a qualified person."],
+ W408:["Gas supply interrupted in mixed mode (Combi E)","Restore the gas supply, start in gas mode, acknowledge the fault, then switch back to mixed mode."],
+ W412:["Window above the flue open","Close and lock the window above or next to the flue cowl: its window switch stops the heater."],
+ E507:["Gas supply interrupted","Check the gas: bottle not empty and open, quick-closing valve in the gas line open, regulator not iced up (a regulator heater such as EisEx helps), propane rather than butane (butane does not work well below 10 °C), and the flue cowl outside free of snow, ice or leaves. A faulty gas regulator is a job for a gas engineer."],
+ E516:["Gas supply interrupted","Check the gas: bottle not empty and open, quick-closing valve in the gas line open, regulator not iced up (a regulator heater such as EisEx helps), propane rather than butane (butane does not work well below 10 °C), and the flue cowl outside free of snow, ice or leaves. A faulty gas regulator is a job for a gas engineer."],
+ E517:["Gas supply interrupted","Check the gas: bottle not empty and open, quick-closing valve in the gas line open, regulator not iced up (a regulator heater such as EisEx helps), propane rather than butane (butane does not work well below 10 °C), and the flue cowl outside free of snow, ice or leaves. A faulty gas regulator is a job for a gas engineer."],
+ E607:["Heater locked: more than four fault resets within 15 minutes","Remove the actual cause first, wait 15 minutes, then acknowledge the fault."],
+ E621:["Room temperature sensor or its cable faulty","If the code flashes, wait out the 15-minute lockout and acknowledge. If it stays: check the cable and connectors; the sensor reads about 12.6 kΩ at 20 °C; replace it if faulty."],
+ E624:["Short circuit in the FrostControl heating element","The FrostControl heating element needs replacing."],
+ E632:["230 V overheating protection tripped (Combi E)","Reset the 230 V overheating protection (reset button, see the Combi manual)."]};
+const TACK="Acknowledge on the CP plus: press the knob (from standby twice). Do not switch the CP plus off and on (it locks the heater for 15 minutes), and no more than 4 resets in 15 minutes (E 607 H). A flashing code: a 15-minute lockout is running, wait.";
+function tcode(t){const k=t.ecls+t.err,c=TCODES[k];
+ return {title:t.ecls+' '+t.err+' H'+(c?': '+c[0]:''),help:(c?'What to do: '+c[1]:(t.ecls==='E'?'Error: the heater stops.':'Warning: the heater keeps running.')+' Not in Truma\'s published list for the gas Combi: note the code and contact Truma Service.'),ack:t.ecls==='E'?TACK:''}}
+const AX=['+x','-x','+y','-y','+z','-z'];
+$('ax-f').innerHTML=AX.map(a=>`<option>${a}</option>`).join('');$('ax-l').innerHTML=AX.map(a=>`<option>${a}</option>`).join('');$('ax-l').value='+y';
+function render(){const s=S,io=s.io||{},pw=io.power||{},e=io.ebl||{},fr=io.fresh||{},g=s.grey||{},cl=io.climate||{},tl=io.tilt||{},tr=s.truma||{},lin=io.lin||{},ex=io.exp||{};
+ const venus=s.pi_ago_s>=0&&s.pi_ago_s<300;
+ $('pills').innerHTML=`<span class="pill"><span class="dot ${venus?'bt':''}"></span>Venus OS</span> <span class="pill"><span class="dot ${s.ap_on||s.sta_ip?'ok':''}"></span>${s.sta_ip?esc(s.sta_ssid):s.ap_on?'own Wi-Fi':'Wi-Fi off'}</span> <span class="pill">${esc(s.version)}</span>`;
+ // overview
+ const outs=io.out||[],ins=io.in||[];
+ const T=(t,label,val,sub='')=>`<div class="tile" onclick="show('${t}')"><span class="mut">${label}</span><b>${val}</b>${sub?`<span class="mut">${sub}</span>`:''}</div>`;
+ $('ov').innerHTML=T('power','Battery',f(pw.v,2,' V'),pw.low?'<span class="bad-txt">LOW</span>':'')+T('ebl','12 V system',onoff(e.on),e.mains?'mains present':'no mains')
+  +T('fresh','Fresh water',f(fr.pct,0,' %'),f(fr.l,0,' L'))+T('grey','Grey water',g.rods?g.wet+' / '+g.rods:'–',g.fault?'<span class="bad-txt">rod fault</span>':'rods wet')
+  +outs.map(o=>T('outputs',esc(o.name),onoff(o.on))).join('')+ins.map(i=>T('inputs',esc(i.name),i.active?'<span class="bad-txt">ACTIVE</span>':'<span class="off-txt">inactive</span>')).join('')
+  +T('usb','USB socket',onoff((io.usb||{}).on))+T('climate',esc(cl.name||'Climate'),f(cl.c,1,' °C'),f(cl.rh,0,' %'))
+  +T('tilt','Tilt',f(tl.pitch,1,'°')+' / '+f(tl.roll,1,'°'),tl.moving?'moving':'')+T('truma','Truma',esc(tr.lin||'–'),tr.room!==null&&tr.room!==undefined?f(tr.room,1,' °C'):'');
+ $('ovmsg').textContent=s.wifi_reason?'Own Wi-Fi on: '+s.wifi_reason:'';
+ // power
+ $('pw-v').textContent=f(pw.v,2,' V');$('pw-st').innerHTML=pw.low?chip('LOW','bad'):chip('ok','ok');$('pw-low').textContent=f(pw.low_v,1);$('pw-calv').textContent='calibration factor '+f(pw.cal,4);
+ // ebl
+ $('ebl-on').innerHTML=e.on?'<span class="on-txt">12 V on</span>':'<span class="off-txt">12 V off</span>';
+ $('ebl-st').innerHTML=chip(e.mains?'mains present':'no mains',e.mains?'ok':'')+(e.busy?chip('switching…','warn'):'')+(e.result?chip('last: '+e.result,/stayed/.test(e.result)?'bad':''):'');
+ // fresh
+ $('fr-pct').textContent=f(fr.pct,0,' %');$('fr-bar').style.width=Math.max(0,Math.min(100,fr.pct||0))+'%';$('fr-l').textContent=f(fr.l,1)+' / '+f(fr.cap,0)+' L';
+ $('fr-mm').textContent=f(fr.mm,0,' mm');$('fr-sig').textContent=f(fr.v,3,' V');const w=io.water||{};$('fr-tn').textContent=w.name||'Water temperature';$('fr-t').textContent=f(w.c,1,' °C');
+ $('fr-flags').innerHTML=(fr.fault?chip('sensor fault','bad'):'')+(fr.slosh?chip('sloshing','warn'):'')+(fr.fill?chip('filling','ok'):'')+(fr.drain?chip('draining'):'')+(fr.sim?chip('SIMULATION','warn'):'')+(s.fast_s?chip('fast mode '+s.fast_s+' s','warn'):'')+(w.present?'':chip('no water temperature probe'));
+ const sel=$('fr-tank');if(document.activeElement!==sel)sel.innerHTML=(s.tanks||[]).map(t=>`<option value="${t.n}" ${t.n==s.tank?'selected':''}>${esc(t.name)} (${f(t.cap,0)} L)</option>`).join('');
+ $('fr-zero').textContent='zero offset '+f(s.zero_mm,1,' mm');
+ $('cal-pts').innerHTML=s.cal_active?'Points: '+(s.cal_points||[]).map(p=>p[0]+' mm = '+p[1]+' L').join(', '):'';
+ // grey
+ $('gr-lv').textContent=g.rods?g.wet+' of '+g.rods+' rods':'–';$('gr-flags').innerHTML=g.fault?chip('a rod above a dry one: check the rods','bad'):'';
+ const lv=['¼','½','¾','full'];$('gr-rods').innerHTML=(g.mv||[]).map((m,i)=>`<div class="rod"><span class="${g.mask>>i&1?'wet':''}">${g.rods===4?lv[i]:'rod '+(i+1)}</span><span class="mut" style="border:0;width:auto">${m} mV · GPIO${g.pins[i]}</span></div>`).join('');
+ if(document.activeElement!==$('gr-thr'))$('gr-thr').placeholder='threshold mV (now '+g.thr+')';
+ // outputs, inputs
+ $('outs').innerHTML=outs.map(o=>`<div class="item"><div class="nm"><b>${esc(o.name)}</b><div class="mut">${o.mode==='twoway'?'two-way':'direct'} · relay ${o.relay?'on':'off'} · current ${o.load?'yes':'no'}</div></div>${onoff(o.on,'ON','off')}<span class="seg"><button class="${o.on?'on':''}" onclick="cmd('out ${o.n} on',1)">On</button><button class="${o.on?'':'on'}" onclick="cmd('out ${o.n} off',1)">Off</button></span></div>`).join('');
+ $('ins').innerHTML=ins.map(i=>`<div class="item"><div class="nm"><b>${esc(i.name)}</b><div class="mut">voltage ${i.v?'on':'off'} · active ${i.when==='low'?'without':'with'} voltage</div></div>${i.active?'<span class="bad-txt">ACTIVE</span>':'<span class="off-txt">inactive</span>'}</div>`).join('');
+ $('usb-on').innerHTML=onoff((io.usb||{}).on);
+ // tilt
+ $('tl-p').textContent=f(tl.pitch,1,'°');$('tl-r').textContent=f(tl.roll,1,'°');$('tl-flags').innerHTML=(tl.ok?'':chip('LIS3DH not found','bad'))+(tl.moving?chip('moving','warn'):'');
+ (tl.wheels||[]).forEach((v,i)=>$('w'+i).textContent=['front left','front right','rear left','rear right'][i]+': '+f(v,0));
+ $('tl-dim').textContent='wheelbase '+tl.wb+' mm, track '+tl.track+' mm';
+ // climate
+ $('cl-name').textContent=cl.name||'Climate';$('cl-t').textContent=f(cl.c,1,' °C');$('cl-rh').textContent=f(cl.rh,0,' %');$('cl-dew').textContent=f(cl.dew,1,' °C');
+ $('cl-flags').innerHTML=(cl.ok?'':chip('SHT40 not found','bad'))+(cl.ok&&cl.c-cl.dew<3?chip('condensation risk','warn'):'')+chip('offset '+f(cl.off,1,' °C'));
+ // truma
+ $('tr-st').innerHTML=chip('LIN: '+(tr.lin||'–'),tr.lin==='ok'?'ok':'')+(tr.sim?chip('SIMULATION','warn'):'');
+ $('tr-room').textContent=f(tr.room,1,' °C');$('tr-set').textContent=(tr.heat?'':'off · ')+f(tr.set,0,' °C');$('tr-water').textContent=(tr.water||'–')+' · '+f(tr.wt,0,' °C');$('tr-op').textContent=tr.op||'–';
+ if(tr.err&&typeof tcode==='function'){const c=tcode(tr);$('tr-err').innerHTML=`<p class="bad-txt">${esc(c.title)}</p><p class="mut">${esc(c.help)}</p><p class="mut">${esc(c.ack)}</p>`}else $('tr-err').innerHTML='';
+ $('tr-pend').textContent=tr.pend?'Waiting for the CP plus to take the new settings…':'';
+ $('lin-sum').textContent=`${lin.bytes||0} bytes, ${lin.headers||0} headers, ${lin.frames||0} answered frames, ${lin.bad||0} bad checksums${lin.log?' · logging':''}`;
+ $('lin-t').innerHTML=(lin.ids||[]).map(x=>`<tr><td class="mono">${x.id.toString(16).toUpperCase().padStart(2,'0')}</td><td class="mono">${x.d.replace(/(..)/g,'$1 ')}</td><td>${x.n}</td><td>${x.ago} s</td></tr>`).join('');
+ // expansion
+ $('ex-st').innerHTML=chip('interrupt '+(ex.int?'ACTIVE':'idle'),ex.int?'warn':'')+((ex.found||[]).length?(ex.found||[]).map(a=>chip('0x'+a.toString(16))).join(''):chip('no boards found'));
+ // system
+ $('wf-st').textContent=(s.sta_ip?'Connected to '+s.sta_ssid+' ('+s.sta_ip+')':'Not connected to a Wi-Fi network')+' · own Wi-Fi '+(s.ap_on?'on':'off')+' · Bluetooth '+(s.bt?'on':'off');
+ $('wf-mode').innerHTML=[['auto','Bluetooth only'],['van','Wi-Fi network'],['ap','Own Wi-Fi always'],['off','Off']].map(([m,n])=>`<button class="${s.wifi_mode===m?'on':''}" onclick="cmd('wifi mode ${m}',1)">${n}</button>`).join('');
+ $('fw').textContent='Firmware '+s.version+' · device '+s.device_id+' · up '+Math.floor(s.uptime_s/3600)+' h '+Math.floor(s.uptime_s/60)%60+' min · MAC '+(s.mac||'–');}
+async function refresh(){try{const r=await fetch('/api/status');S=await r.json();render()}catch(e){}}
+function loop(){refresh().finally(()=>setTimeout(loop,2000))}
+show(tab);loop();
+</script></body></html>
+)HTML";

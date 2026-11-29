@@ -1,0 +1,74 @@
+# I/O board firmware 5.0
+
+Firmware for the **I/O board rev 0.4** (`hardware/io-board`, ESP32-S3-WROOM-1-N8). It replaces
+`firmware/esp32_hydro_tank` (4.17) on that board and talks to Venus OS in the same way.
+
+## Tabs
+
+Open `io_board.ino` in the Arduino IDE: every file below is a tab.
+
+| Tab | What |
+|---|---|
+| `io_board.ino` | `setup()` / `loop()` only |
+| `config.h` | settings (filter, thresholds, Wi-Fi name, intervals) |
+| `pins.h` | pin plan, 1:1 from `hardware/io-board/tools/parts.py` |
+| `common.h`, `devices.h` | shared declarations; every device has `<name>_begin/_poll/_cmd/_json/_help` |
+| `dev_power.cpp` | battery voltage (ST1 blue, 100 k / 22 k on GPIO10), `vbat cal` |
+| `dev_ebl.cpp` | EBL 119: ON/OFF pulses (GPIO35/36), "12 V on" and mains (GPIO37/42) |
+| `dev_fresh.cpp` | fresh water: pressure sensor, filter, fill tracking, calibration, tanks (as 4.17) |
+| `dev_watertemp.cpp` | water temperature probe (DS18B20, GPIO5); temperature 2 is the SHT40 |
+| `dev_grey.cpp` | grey water rods (GPIO9 common, GPIO1/2/7/8), pulsed both ways |
+| `dev_outputs.cpp` | Output 1/2 relays (GPIO38/39), load sense (GPIO14/6), `direct` or `twoway` |
+| `dev_inputs.cpp` | inputs 1–3 (GPIO11/12/13), name, active high/low |
+| `dev_usb.cpp` | USB-C tablet socket on/off (GPIO41) |
+| `dev_tilt.cpp` | LIS3DH: pitch, roll, mm to raise each wheel, movement |
+| `dev_climate.cpp` | SHT40: temperature, humidity, dew point |
+| `dev_truma.cpp` | Truma CP plus: LIN listener (GPIO17/18/21) + the 4.17 settings and simulation |
+| `dev_expansion.cpp` | RJ45 expansion port: I2C scan, interrupt (GPIO40) |
+| `dev_led.cpp` | status LED (GPIO48) |
+| `link_ble.cpp` | Bluetooth broadcast ("VH" v1, 19 bytes, name "VHT") + GATT link + firmware over Bluetooth |
+| `link_wifi.cpp` | Wi-Fi modes, web server, `fwget`, firmware upload |
+| `cmd.cpp` | command dispatcher, `help`, `io` |
+| `web_page.h` | the board's own page, **one tab per device** (Overview, Battery, 12 V system, Fresh water, Grey water, Outputs, Inputs, USB, Tilt, Climate, Truma, Expansion, System) |
+| `util.cpp` | debug log, JSON helpers |
+
+## Build
+
+Arduino IDE or arduino-cli, **esp32 core 3.3.x**, board **ESP32S3 Dev Module**:
+USB CDC On Boot *Enabled*, Flash Size *8MB*, PSRAM *Disabled*,
+Partition Scheme *8M with spiffs (3MB APP/1.5MB SPIFFS)*. Libraries: OneWire, DallasTemperature.
+
+```bash
+arduino-cli compile --fqbn esp32:esp32:esp32s3:FlashSize=8M,PartitionScheme=default_8MB,CDCOnBoot=cdc,PSRAM=disabled firmware/io_board
+```
+
+Checked: compiles without errors or warnings with core 3.3.13 (1.43 MB of the 3 MB app slot,
+58 kB RAM). The page was checked in a browser against made-up data (all tabs, no script errors).
+**Not run on the board yet**: it has not been built.
+
+## Wi-Fi and Venus OS
+
+* Own Wi-Fi: **IOextension-1** (password `watertank` until changed on the page), page at
+  http://192.168.4.1 or http://watertank.local (the Pi falls back to that name).
+* Same Bluetooth broadcast and commands as 4.17, so `esp32_hydro_tank.py` and `truma_heater.py`
+  work unchanged. `info` has `"io":1`; `io` (command) and `GET /api/io` return everything the
+  devices report; `/api/status` has the 4.17 fields plus `"io"`.
+
+## New commands
+
+`io`, `vbat [cal <V> | cal reset]`, `ebl [on|off|toggle]`, `out [<n> on|off|toggle | mode direct|twoway | name <text>]`,
+`in [<n> active high|low | name <text>]`, `usb [on|off]`, `tilt [level | axes <fwd> <left> | wheelbase <mm> [<track>]]`,
+`climate [offset <C>]`, `exp`, `truma lin`, `truma log on|off`. All 4.17 commands are kept; `help` lists them.
+
+## Not done / to check at bring-up
+
+* **Truma**: the LIN listener records frames; answering like an iNet box is not written
+  (`TRUMA_ANSWER 0`, hook `linAnswer()`), it needs the frames recorded at the real heater.
+  It assumes the ESP32 UART puts a `0x00` byte in the receive buffer for the LIN break: check
+  with `truma lin` (headers counted) at the heater.
+* Grey rods: threshold 1200 mV assumes the board's 1 k / 100 k network; check wet/dry values with `grey`.
+* Tilt: set `tilt axes` to how the casing sits, then `tilt level` on level ground.
+* Outputs: the load sense threshold (about 30 mA) comes from the parts values, not measured.
+* Expansion: U92 (PCA9615) is not fitted in rev 0.4, so no expansion board can answer yet.
+* Not done yet: the Venus OS driver for the new devices (`io_board.py`), a 5.0 file in
+  `firmware/bin`, and an I/O board card on the mods page.

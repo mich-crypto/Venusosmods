@@ -1,0 +1,446 @@
+// Wi-Fi: own network "IOextension-<id>" with the page (http://192.168.4.1), the van Wi-Fi, firmware
+// over Wi-Fi. Modes (as 4.17): auto = Bluetooth only, own Wi-Fi as fallback | van | ap | off.
+//   GET  /             the page (web_page.h): one tab per device
+//   GET  /api/status   4.17 fields + "io" (everything the devices report)
+//   GET  /api/io       only "io"
+//   POST /api/cmd c=   any command, the answer as text   (?pi=1: from Venus OS)
+//   POST /update       firmware file upload;  fwget <url>: download from the Pi
+#include "devices.h"
+#include <WiFi.h>
+#include <WebServer.h>
+#include <Update.h>
+#include <DNSServer.h>
+#include <HTTPUpdate.h>
+#include <ESPmDNS.h>
+#include <esp_coexist.h>
+#include "web_page.h"
+
+String apPassword;
+uint32_t lastPiHeard = 0, lastPiWifi = 0, lastPiBt = 0;
+bool cmdFromWeb = false;
+static String fwError, fwUrl, fwSsid, fwPass;
+static bool fwPending = false, fwBusy = false;
+static volatile bool webOtaActive = false;
+
+static String wifiMode = WIFI_MODE_DEFAULT;
+static String staSsid, staPass;
+static String knownSsid[MAX_KNOWN], knownPass[MAX_KNOWN];
+static bool staDirty = false, apOn = false, staOn = false, webUp = false;
+static uint32_t apOnSince = 0, buttonUntil = 0, lastWebUse = 0;
+static const char *wifiReason = "";
+
+static WebServer server(80);
+static DNSServer dns;
+
+bool piWifiRecent() { return lastPiWifi && millis() - lastPiWifi < PI_WIFI_SILENT_MS; }
+bool piRecent() { return piWifiRecent() || (lastPiBt && millis() - lastPiBt < PI_SILENT_MS); }
+bool wifi_apOn() { return apOn; }
+bool wifi_otaBusy() { return fwBusy || webOtaActive; }
+bool staConnected() { return staOn && WiFi.status() == WL_CONNECTED; }
+String staIp() { return staConnected() ? WiFi.localIP().toString() : String(); }
+
+static void saveWifiSetting(const char *key, const String &value) { prefs.begin("wifi", false); prefs.putString(key, value); prefs.end(); }
+
+static int knownIndex(const String &ssid) {
+  if (!ssid.length()) return -1;
+  for (uint8_t i = 0; i < MAX_KNOWN; i++) if (knownSsid[i] == ssid) return i;
+  return -1;
+}
+
+static void saveKnown() {
+  prefs.begin("wifi", false);
+  for (uint8_t i = 0; i < MAX_KNOWN; i++) {
+    prefs.putString(("k" + String(i)).c_str(), knownSsid[i]);
+    prefs.putString(("q" + String(i)).c_str(), knownPass[i]);
+  }
+  prefs.end();
+}
+
+static void rememberNetwork(const String &ssid, const String &pass) {
+  if (!ssid.length()) return;
+  int at = knownIndex(ssid);
+  if (at == 0 && knownPass[0] == pass) return;
+  int from = at < 0 ? MAX_KNOWN - 1 : at;
+  for (int i = from; i > 0; i--) { knownSsid[i] = knownSsid[i - 1]; knownPass[i] = knownPass[i - 1]; }
+  knownSsid[0] = ssid; knownPass[0] = pass;
+  saveKnown();
+}
+
+static bool forgetNetwork(const String &ssid) {
+  int at = knownIndex(ssid);
+  if (at < 0) return false;
+  for (int i = at; i < MAX_KNOWN - 1; i++) { knownSsid[i] = knownSsid[i + 1]; knownPass[i] = knownPass[i + 1]; }
+  knownSsid[MAX_KNOWN - 1] = ""; knownPass[MAX_KNOWN - 1] = "";
+  saveKnown();
+  return true;
+}
+
+void wifi_loadSettings() {
+  prefs.begin("wifi", true);
+  apPassword = prefs.getString("appass", AP_PASSWORD_DEFAULT);
+  wifiMode = prefs.getString("mode", WIFI_MODE_DEFAULT);
+  staSsid = prefs.getString("ssid", "");
+  staPass = prefs.getString("pass", "");
+  btEnabled = prefs.getBool("bt", true);
+  for (uint8_t i = 0; i < MAX_KNOWN; i++) {
+    knownSsid[i] = prefs.getString(("k" + String(i)).c_str(), "");
+    knownPass[i] = prefs.getString(("q" + String(i)).c_str(), "");
+  }
+  prefs.end();
+  if (apPassword.length() < 8) apPassword = AP_PASSWORD_DEFAULT;
+  if (wifiMode != "auto" && wifiMode != "van" && wifiMode != "ap" && wifiMode != "off") wifiMode = WIFI_MODE_DEFAULT;
+}
+
+static String knownJson() {
+  String j = "[";
+  for (uint8_t i = 0, k = 0; i < MAX_KNOWN; i++)
+    if (knownSsid[i].length()) { if (k++) j += ','; j += "\"" + jsonEsc(knownSsid[i]) + "\""; }
+  return j + "]";
+}
+
+// What the Pi reads: firmware, Wi-Fi state, temperature names; "io":1 = this is the I/O board
+String infoJson() {
+  String j = "{\"fw\":\"" FW_VERSION "\",\"id\":" + String(DEVICE_ID);
+  j += ",\"mode\":\"" + wifiMode + "\",\"ap\":" + String(apOn ? 1 : 0);
+  j += ",\"sta\":" + String(staConnected() ? 1 : 0) + ",\"ip\":\"" + staIp() + "\"";
+  j += ",\"ssid\":\"" + jsonEsc(staSsid) + "\",\"up\":" + String(millis() / 1000);
+  j += ",\"pi_ago\":" + String(lastPiHeard ? (long)((millis() - lastPiHeard) / 1000) : -1L);
+  j += ",\"fw_err\":\"" + jsonEsc(fwError) + "\",\"bt\":" + String(btEnabled ? 1 : 0);
+  j += ",\"kn\":" + knownJson();
+  j += ",\"tn\":[";
+  for (uint8_t i = 0; i < MAX_TEMPS; i++) { if (i) j += ','; j += "\"" + jsonEsc(temp_present(i) ? temp_name(i) : String()) + "\""; }
+  j += "]";
+  if (USE_TRUMA) j += ",\"tr\":1";
+  j += ",\"io\":1}";
+  return j;
+}
+
+// ------------------------------------------------------------------ web handlers
+static void webSeen() {
+  if (server.hasArg("pi")) {
+    if (!lastPiHeard || millis() - lastPiHeard > 60000)
+      dlog("Venus OS in touch over Wi-Fi (%s)", lastPiHeard ? "again" : "first time since start");
+    lastPiHeard = nonZero(millis());
+    lastPiWifi = lastPiHeard;
+  } else {
+    lastWebUse = millis();
+  }
+}
+
+static void handleStatus() {
+  webSeen();
+  String j = "{\"version\":\"" FW_VERSION "\",\"device_id\":" + String(DEVICE_ID) + ",\"board\":\"io\"";
+  j += ",\"mac\":\"" + ble_mac() + "\",\"uptime_s\":" + String(millis() / 1000);
+  j += ",\"wifi_mode\":\"" + wifiMode + "\",\"pi_ago_s\":" + String(lastPiHeard ? (long)((millis() - lastPiHeard) / 1000) : -1L);
+  j += ",\"sta_ip\":\"" + staIp() + "\",\"ap_on\":" + jb(apOn) + ",\"sta_ssid\":\"" + jsonEsc(staSsid) + "\"";
+  j += String(",\"bt\":") + jb(btEnabled) + ",\"ble_adv\":" + jb(ble_advertising()) + ",\"ble_conn\":" + String(ble_connections());
+  j += ",\"ble_restarts\":" + String(ble_restarts()) + ",\"wifi_reason\":\"" + String(wifiReason) + "\",";
+  fresh_statusJson(j);
+  j += ",\"temps\":" + temps_json() + ",\"temp_probe\":true";
+  j += ",\"truma\":" + trumaJson().substring(6);
+  j += ",\"grey\":" + grey_json();
+  j += ",\"known\":" + knownJson();
+  j += ",\"io\":" + ioJson() + "}";
+  server.sendHeader("Cache-Control", "no-store");
+  server.send(200, "application/json", j);
+}
+
+static void handleIo() {
+  webSeen();
+  server.sendHeader("Cache-Control", "no-store");
+  server.send(200, "application/json", ioJson());
+}
+
+static void handleCmd() {
+  webSeen();
+  String c = server.arg("c");
+  if (server.hasArg("pi") && !(c == "hb" || c == "info" || c == "dlog new" || c == "truma" || c == "live" || c == "fast" || c == "io"))
+    dlog("cmd %s (Wi-Fi)", dlogCmd(c).c_str());
+  cmdFromWeb = true;
+  StringOut reply;
+  out = &reply;
+  handleCommand(c);
+  out = &Serial;
+  cmdFromWeb = false;
+  if (reply.text.length() == 0) reply.text = "OK";
+  server.send(200, "text/plain; charset=utf-8", reply.text);
+}
+
+static void startAp() {
+  String ssid = String(AP_SSID_PREFIX) + DEVICE_ID;
+  bool ok = WiFi.softAP(ssid.c_str(), apPassword.c_str(), AP_CHANNEL);
+  if (ok) { dns.setErrorReplyCode(DNSReplyCode::NoError); dns.start(53, "*", WiFi.softAPIP()); }
+  Serial.printf("Own Wi-Fi %s '%s', page http://%s\n", ok ? "on:" : "FAILED to start", ssid.c_str(), WiFi.softAPIP().toString().c_str());
+}
+
+static void handlePassword() {
+  String p = server.arg("p");
+  if (p.length() < 8 || p.length() > 63) { server.send(400, "text/plain", "The password needs 8 to 63 characters."); return; }
+  prefs.begin("wifi", false); prefs.putString("appass", p); prefs.end();
+  server.send(200, "text/plain", "Saved. The Wi-Fi restarts now: join it again with the new password. "
+                                 "Enter the same password as 'Sender password' on the Venus OS page.");
+  delay(500);
+  apPassword = p;
+  if (apOn) { dns.stop(); WiFi.softAPdisconnect(false); startAp(); }
+}
+
+static bool wrongImage = false;
+
+static void handleUpdateDone() {
+  bool ok = !Update.hasError() && !wrongImage;
+  server.send(200, "text/plain", ok ? "Update OK. The board restarts; reload the page in ~10 s."
+              : wrongImage ? (fwBusy ? "Refused: the board is downloading an update over Wi-Fi right now. Try again in a minute."
+                                     : "Wrong file: this is the full flash file for the USB flasher. Upload the app (.ino.bin) file here. Nothing was changed.")
+                           : String("Update failed: ") + Update.errorString());
+  if (ok) { delay(500); ESP.restart(); }
+}
+
+static void handleUpdateUpload() {
+  HTTPUpload &u = server.upload();
+  if (u.status == UPLOAD_FILE_START) {
+    wrongImage = false;
+    ble_otaAbort();                          // the person at the board wins over a Bluetooth upload
+    if (fwBusy) { wrongImage = true; return; }
+    webOtaActive = true;
+    if (!Update.begin(UPDATE_SIZE_UNKNOWN)) Update.printError(Serial);
+  } else if (u.status == UPLOAD_FILE_WRITE) {
+    if (wrongImage) return;
+    if (u.totalSize == 0 && u.currentSize >= 28 && u.buf[27] != 0x3C) { wrongImage = true; Update.abort(); return; }
+    if (Update.write(u.buf, u.currentSize) != u.currentSize) Update.printError(Serial);
+  } else if (u.status == UPLOAD_FILE_END) {
+    if (!wrongImage && !Update.end(true)) Update.printError(Serial);
+    webOtaActive = false;
+  } else if (u.status == UPLOAD_FILE_ABORTED) {
+    if (!wrongImage) Update.abort();
+    webOtaActive = false;
+  }
+}
+
+static String fwErrorText(int code) {
+  switch (code) {
+    case UPDATE_ERROR_STREAM: return "the download stalled (Wi-Fi too weak or busy)";
+    case UPDATE_ERROR_WRITE: case UPDATE_ERROR_ERASE: case UPDATE_ERROR_READ: return "flash write failed";
+    case UPDATE_ERROR_SPACE: case UPDATE_ERROR_SIZE: return "file too big for the update slot";
+    case UPDATE_ERROR_MD5: return "file damaged (checksum)";
+    case UPDATE_ERROR_MAGIC_BYTE: return "not a firmware file";
+    default: return "download failed: " + httpUpdate.getLastErrorString();
+  }
+}
+
+static void fwGet() {
+  fwPending = false;
+  fwBusy = true;
+  ble_pause(true);                          // one radio: give Wi-Fi all of it
+  esp_coex_preference_set(ESP_COEX_PREFER_WIFI);
+  dlog("Wi-Fi update: joining '%s'", fwSsid.length() ? fwSsid.c_str() : WiFi.SSID().c_str());
+  if (!staConnected()) {
+    WiFi.mode(apOn ? WIFI_AP_STA : WIFI_STA);
+    WiFi.begin(fwSsid.c_str(), fwPass.c_str());
+    for (uint32_t t0 = millis(); WiFi.status() != WL_CONNECTED && millis() - t0 < 25000; ) { led_poll(); delay(50); }
+  }
+  if (WiFi.status() != WL_CONNECTED) {
+    fwError = "could not join the Wi-Fi '" + fwSsid + "'";
+  } else {
+    WiFiClient client;
+    httpUpdate.rebootOnUpdate(true);
+    httpUpdate.onProgress([](int done, int total) {
+      bool g = (done >> 14) & 1;
+      led_write(g ? 0 : STATUS_LED_MAX, g ? STATUS_LED_MAX : 0, 0);
+    });
+    client.setTimeout(20);
+    dlog("Wi-Fi update: joined (signal %d dBm), downloading", WiFi.RSSI());
+    t_httpUpdate_return r = httpUpdate.update(client, fwUrl);
+    if (r == HTTP_UPDATE_NO_UPDATES) fwError = "the Pi had no file";
+    else fwError = httpUpdate.getLastError() > 0 ? fwErrorText(httpUpdate.getLastError()) : "download failed: " + httpUpdate.getLastErrorString();
+  }
+  esp_coex_preference_set(ESP_COEX_PREFER_BALANCE);
+  ble_pause(false);
+  dlog("Wi-Fi update failed: %s", fwError.c_str());
+  staDirty = true;
+  fwBusy = false;
+}
+
+static String wifiScanJson(int maxN) {
+  if (!(WiFi.getMode() & WIFI_STA)) WiFi.enableSTA(true);
+  int n = WiFi.scanNetworks();
+  String j = "[";
+  int shown = 0;
+  for (int i = 0; i < n && shown < maxN; i++) {
+    String ssid = WiFi.SSID(i);
+    if (ssid.length() == 0) continue;
+    bool dup = false;
+    for (int k = 0; k < i; k++) if (WiFi.SSID(k) == ssid) { dup = true; break; }
+    if (dup) continue;
+    if (shown++) j += ',';
+    j += "{\"s\":\"" + jsonEsc(ssid) + "\",\"r\":" + String(WiFi.RSSI(i)) + "}";
+  }
+  WiFi.scanDelete();
+  staDirty = !staOn;
+  return j + "]";
+}
+
+// Decide every second which Wi-Fi is on
+static void updateWifi() {
+  static uint32_t last = 0;
+  static bool mdnsUp = false, wasStaUp = false;
+  uint32_t now = millis();
+  if (now - last < 1000) return;
+  last = now;
+  if (digitalRead(PIN_BOOT_BUTTON) == LOW) {
+    if (!buttonUntil || (int32_t)(buttonUntil - now) < (int32_t)(BUTTON_AP_MS - 5000)) Serial.println("BOOT pressed: own Wi-Fi on for 30 minutes.");
+    buttonUntil = nonZero(now + BUTTON_AP_MS);
+  }
+  bool button = buttonUntil && (int32_t)(buttonUntil - now) > 0;
+  bool wantSta = wifiMode == "van" && staSsid.length() > 0;
+  bool wantAp = wifiMode == "off" ? button : wifiMode == "ap" || now < BOOT_AP_MS || button || !piRecent();
+  wifiReason = button ? "BOOT button pressed" : wifiMode == "ap" ? "set to always on"
+             : wifiMode == "off" ? "" : now < BOOT_AP_MS ? "first 10 minutes after power-on"
+             : !piRecent() ? "no contact with Venus OS (fallback)" : "";
+  bool phoneUsing = WiFi.softAPgetStationNum() > 0 && lastWebUse && now - lastWebUse < WEB_IDLE_MS;
+  if (apOn && !wantAp && (phoneUsing || now - apOnSince < AP_MIN_ON_MS)) {
+    wantAp = true;
+    wifiReason = phoneUsing ? "a phone is using the page" : "only just switched on";
+  }
+  if (wantAp != apOn || wantSta != staOn || staDirty) {
+    wifi_mode_t m = wantAp && wantSta ? WIFI_AP_STA : wantAp ? WIFI_AP : wantSta ? WIFI_STA : WIFI_OFF;
+    if (!wantAp && apOn) { dns.stop(); WiFi.softAPdisconnect(true); dlog("own Wi-Fi (AP) off"); }
+    if ((!wantSta || staDirty) && staOn) WiFi.disconnect(false);
+    WiFi.mode(m);
+    if (wantAp && !apOn) { startAp(); apOnSince = now; dlog("own Wi-Fi (AP) on: %s", wifiReason); }
+    if (wantSta && (!staOn || staDirty)) {
+      WiFi.setAutoReconnect(true);
+      WiFi.begin(staSsid.c_str(), staPass.c_str());
+      dlog("joining Wi-Fi '%s'", staSsid.c_str());
+    }
+    apOn = wantAp; staOn = wantSta; staDirty = false;
+    if (m == WIFI_OFF && mdnsUp) { MDNS.end(); mdnsUp = false; }
+  }
+  if (!mdnsUp && (apOn || staConnected()) && MDNS.begin(MDNS_NAME)) { MDNS.addService("http", "tcp", 80); mdnsUp = true; }
+  if (staConnected() != wasStaUp) {
+    wasStaUp = staConnected();
+    if (wasStaUp) dlog("Wi-Fi '%s' connected: %s, signal %d dBm", WiFi.SSID().c_str(), WiFi.localIP().toString().c_str(), WiFi.RSSI());
+    else dlog("Wi-Fi network lost");
+  }
+  webUp = apOn || staConnected();
+}
+
+void wifi_begin() {
+  pinMode(PIN_BOOT_BUTTON, INPUT_PULLUP);
+  updateWifi();
+  server.on("/", HTTP_GET, []() { server.send_P(200, "text/html", PAGE); });
+  server.on("/api/status", HTTP_GET, handleStatus);
+  server.on("/api/io", HTTP_GET, handleIo);
+  server.on("/api/cmd", HTTP_POST, handleCmd);
+  server.on("/api/wifiscan", HTTP_GET, []() { lastWebUse = millis(); server.send(200, "application/json", wifiScanJson(25)); });
+  server.on("/api/dlog", HTTP_GET, []() { server.sendHeader("Cache-Control", "no-store"); server.send(200, "text/plain; charset=utf-8", dlogText()); });
+  server.on("/api/password", HTTP_POST, handlePassword);
+  server.on("/update", HTTP_POST, handleUpdateDone, handleUpdateUpload);
+  server.onNotFound([]() {                 // phones' internet checks: show the page ("sign in to network")
+    String host = server.hostHeader();
+    String self = staConnected() && host == WiFi.localIP().toString() ? host : WiFi.softAPIP().toString();
+    server.sendHeader("Location", "http://" + self + "/");
+    server.send(302, "text/plain", "");
+  });
+  server.begin();
+  Serial.printf("Web page: http://%s or http://%s.local\n", WiFi.softAPIP().toString().c_str(), MDNS_NAME);
+}
+
+void wifi_poll() {
+  if (fwPending) fwGet();
+  updateWifi();
+  if (apOn) dns.processNextRequest();
+  server.handleClient();
+}
+
+bool wifi_cmd(const String &cmd, String &rest) {
+  if (cmd == "hb") {
+    lastPiHeard = nonZero(millis());
+    if (!cmdFromWeb) lastPiBt = lastPiHeard;
+    out->print("ok");
+  } else if (cmd == "info") {
+    out->print(infoJson());
+  } else if (cmd == "fwget") {
+    int t1 = rest.indexOf('\t');
+    String url = t1 < 0 ? rest : rest.substring(0, t1);
+    String creds = t1 < 0 ? String() : rest.substring(t1 + 1);
+    int t2 = creds.indexOf('\t');
+    url.trim();
+    if (!url.startsWith("http://")) { out->print("error fwget: needs an http:// address"); return true; }
+    if (ble_otaActive()) { out->print("error fwget: a Bluetooth update is running"); return true; }
+    fwUrl = url;
+    fwSsid = t2 < 0 ? creds : creds.substring(0, t2);
+    fwPass = t2 < 0 ? String() : creds.substring(t2 + 1);
+    if (fwSsid.length() == 0) { fwSsid = staSsid; fwPass = staPass; }
+    if (fwSsid.length() == 0 && !staConnected()) { out->print("error fwget: no Wi-Fi to download over (connect the board to a Wi-Fi network first)"); return true; }
+    fwError = "";
+    fwPending = true;
+    out->print("ok fwget: joining the Wi-Fi and downloading");
+  } else if (cmd == "wifi") {
+    String sub, arg;
+    int sp = rest.indexOf(' ');
+    sub = sp < 0 ? rest : rest.substring(0, sp);
+    arg = sp < 0 ? String() : rest.substring(sp + 1);   // not trimmed: a password may start with a space
+    sub.toLowerCase();
+    if (sub == "mode") {
+      arg.toLowerCase(); arg.trim();
+      if (arg != "auto" && arg != "van" && arg != "ap" && arg != "off") { out->println("wifi mode auto | van | ap | off"); return true; }
+      if (!btEnabled && (arg == "auto" || arg == "off")) { out->println("error wifi mode: Bluetooth is off, so the board must stay on Wi-Fi (van or ap)"); return true; }
+      if (arg != wifiMode) { wifiMode = arg; saveWifiSetting("mode", arg); }
+      out->printf("ok wifi mode %s\n", wifiMode.c_str());
+    } else if (sub == "ssid") {
+      if (arg == "-") arg = "";
+      if (arg.length() > 32) { out->println("ssid too long"); return true; }
+      if (arg != staSsid) {
+        staSsid = arg; saveWifiSetting("ssid", arg); staDirty = true;
+        int k = knownIndex(arg);
+        staPass = k < 0 ? String() : knownPass[k];
+        saveWifiSetting("pass", staPass);
+      }
+      out->println("ok wifi ssid");
+    } else if (sub == "pass") {
+      if (arg.length() > 63) { out->println("password too long"); return true; }
+      if (arg.length() == 0 && knownIndex(staSsid) >= 0) arg = knownPass[knownIndex(staSsid)];
+      if (arg != staPass) { staPass = arg; saveWifiSetting("pass", arg); staDirty = true; }
+      rememberNetwork(staSsid, staPass);
+      out->println("ok wifi pass");
+    } else if (sub == "join") {
+      int t = arg.indexOf('\t');
+      String ssid = t < 0 ? arg : arg.substring(0, t);
+      String pass = t < 0 ? String() : arg.substring(t + 1);
+      ssid.trim();
+      if (!ssid.length() || ssid.length() > 32 || pass.length() > 63) { out->println("Usage: wifi join <name>[TAB<password>]"); return true; }
+      if (t < 0 && knownIndex(ssid) >= 0) pass = knownPass[knownIndex(ssid)];
+      staSsid = ssid; staPass = pass;
+      saveWifiSetting("ssid", ssid); saveWifiSetting("pass", pass);
+      rememberNetwork(ssid, pass);
+      if (wifiMode != "van") { wifiMode = "van"; saveWifiSetting("mode", "van"); }
+      staDirty = true;
+      out->printf("ok joining '%s'\n", ssid.c_str());
+    } else if (sub == "forget") {
+      if (!forgetNetwork(arg)) { out->printf("'%s' is not a known network\n", arg.c_str()); return true; }
+      if (arg == staSsid) { staSsid = ""; staPass = ""; saveWifiSetting("ssid", ""); saveWifiSetting("pass", ""); staDirty = true; }
+      out->printf("ok forgot '%s'\n", arg.c_str());
+    } else if (sub == "scan") {
+      out->print(wifiScanJson(15));
+    } else if (sub == "known") {
+      for (uint8_t i = 0; i < MAX_KNOWN; i++)
+        if (knownSsid[i].length()) out->printf("  %s%s\n", knownSsid[i].c_str(), knownSsid[i] == staSsid ? "   (selected)" : "");
+    } else {
+      out->println(infoJson());
+    }
+  } else if (cmd == "bt") {
+    String a = rest; a.toLowerCase();
+    if (a != "on" && a != "off") { out->printf("Bluetooth %s. bt on | off\n", btEnabled ? "on" : "off"); return true; }
+    bool on = a == "on";
+    if (!on && !staSsid.length()) { out->print("error bt: connect the board to a Wi-Fi network first"); return true; }
+    if (on == btEnabled) { out->printf("ok bluetooth already %s", a.c_str()); return true; }
+    prefs.begin("wifi", false); prefs.putBool("bt", on); prefs.end();
+    if (!on && wifiMode == "auto") { wifiMode = "van"; saveWifiSetting("mode", "van"); }
+    dlog("Bluetooth switched %s: restarting", on ? "on" : "off");
+    rebootAt = nonZero(millis() + 1500);
+    out->printf("ok bluetooth %s, restarting", on ? "on" : "off");
+  } else {
+    return false;
+  }
+  return true;
+}

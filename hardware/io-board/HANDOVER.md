@@ -27,8 +27,8 @@ State on 2026-11-28, branch `claude/inspiring-einstein-00bds5`, last commit `60d
 3. Truma RJ12 pinout (pin 3 LIN, pin 5 GND) is from inetbox.py – measure in the van.
 4. The planning images in `docs/io-board/` (3D views, schematic sheets, placement) are old;
    the docs say the KiCad files take precedence.
-5. Firmware does not yet use the board's pin plan (`docs/io-board.md`, "Pin plan"): tilt INT on
-   GPIO47, expansion INT on GPIO40, LMV331 outputs on GPIO14/6, etc.
+5. ~~Firmware does not yet use the board's pin plan~~ Done: `firmware/io_board` (firmware 5.0)
+   uses the pin plan from `tools/parts.py` (`pins.h`). Compiled, not yet run on a board.
 6. After the prototype arrives: bring-up step by step (README), then rev 0.5 from what is found.
 
 ## How the design is built (source of truth: `tools/parts.py`)

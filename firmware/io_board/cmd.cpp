@@ -1,0 +1,99 @@
+// Commands: from the Serial Monitor (115200 baud), the page (/api/cmd) and the Pi (Bluetooth or Wi-Fi).
+// Each device answers its own commands (<name>_cmd); "help" lists them all.
+#include "devices.h"
+
+bool serialLog = SERIAL_LOG;
+uint32_t rebootAt = 0;
+
+typedef bool (*CmdFn)(const String &, String &);
+static const CmdFn handlers[] = {
+  wifi_cmd, ble_cmd,
+  power_cmd, ebl_cmd, fresh_cmd, watertemp_cmd, grey_cmd, outputs_cmd, inputs_cmd, usb_cmd,
+  tilt_cmd, climate_cmd, truma_cmd, expansion_cmd,
+};
+typedef const char *(*HelpFn)();
+static const HelpFn helps[] = {
+  power_help, ebl_help, fresh_help, watertemp_help, grey_help, outputs_help, inputs_help, usb_help,
+  tilt_help, climate_help, truma_help, expansion_help,
+};
+
+String ioJson() {
+  String j = "{\"io\":1,\"fw\":\"" FW_VERSION "\"";
+  j += ",\"power\":" + power_json();
+  j += ",\"ebl\":" + ebl_json();
+  j += ",\"fresh\":" + fresh_json();
+  j += ",\"water\":" + watertemp_json();
+  j += ",\"grey\":" + grey_json();
+  j += ",\"out\":" + outputs_json();
+  j += ",\"in\":" + inputs_json();
+  j += ",\"usb\":" + usb_json();
+  j += ",\"tilt\":" + tilt_json();
+  j += ",\"climate\":" + climate_json();
+  j += ",\"truma\":" + truma_json();
+  j += ",\"lin\":" + truma_linJson();
+  j += ",\"exp\":" + expansion_json();
+  return j + "}";
+}
+
+static void printHelp() {
+  out->println(
+    "I/O board " FW_VERSION " - commands (end with Enter):\n"
+    "  help                this list\n"
+    "  io                  everything the board reports, as JSON (the Pi asks for it)\n"
+    "  info                firmware and Wi-Fi state as JSON\n"
+    "  log                 toggle the periodic status line\n"
+    "  reboot              restart (settings are kept)\n"
+    "  dlog [clear]        debug log: links, updates, device events\n"
+    "Links:\n"
+    "  wifi                Wi-Fi state;  wifi mode auto | van | ap | off\n"
+    "  wifi join <name>[TAB<password>] | wifi ssid <name> | wifi pass <text>\n"
+    "  wifi known | wifi forget <name> | wifi scan\n"
+    "  bt on | off         Bluetooth on/off (off: the Pi talks over Wi-Fi; restarts)\n"
+    "  fwget <url>[\\t<wifi>\\t<password>]  download and install firmware over Wi-Fi\n"
+    "  ota begin|status|end|abort   firmware over Bluetooth (used by the Pi)");
+  for (HelpFn h : helps) out->print(h());
+}
+
+void handleCommand(String line) {
+  line.trim();
+  if (line.length() == 0) return;
+  int sp = line.indexOf(' ');
+  String cmd = sp < 0 ? line : line.substring(0, sp);
+  String rest = sp < 0 ? String() : line.substring(sp + 1);
+  rest.trim();
+  cmd.toLowerCase();
+
+  if (cmd == "help" || cmd == "?") { printHelp(); return; }
+  if (cmd == "io") { out->print("io " + ioJson()); return; }
+  if (cmd == "log") { serialLog = !serialLog; out->printf("Periodic log %s\n", serialLog ? "on" : "off"); return; }
+  if (cmd == "dlog") {
+    if (rest == "clear") { dlogClear(); out->print("ok log cleared"); }
+    else if (rest == "new") out->print(dlogNew());
+    else out->print(dlogText());
+    return;
+  }
+  if (cmd == "reboot" || cmd == "restart") {
+    if (wifi_otaBusy()) { out->print("error reboot: a firmware update is being written"); return; }
+    ble_otaAbort();
+    dlog("restart asked for");
+    rebootAt = nonZero(millis() + 1500);
+    out->print("ok rebooting: back in about 10 s");
+    return;
+  }
+  for (CmdFn f : handlers) if (f(cmd, rest)) return;
+  out->printf("Unknown command '%s' - type help\n", cmd.c_str());
+}
+
+void pollSerial() {
+  static String buf;
+  while (Serial.available()) {
+    char c = (char)Serial.read();
+    if (c == '\n' || c == '\r') { if (buf.length()) handleCommand(buf); buf = ""; }
+    else if (buf.length() < 120) buf += c;
+  }
+  if (rebootAt && (int32_t)(millis() - rebootAt) >= 0) {
+    Serial.println("Restarting.");
+    delay(100);
+    ESP.restart();
+  }
+}
