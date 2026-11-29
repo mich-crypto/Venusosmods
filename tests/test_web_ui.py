@@ -813,6 +813,38 @@ class VenusFeatureTests(AppTestCase):
         self.assertEqual(self.post('/api/fridge_set', {'output': 'power', 'value': '1'}, csrf=False).status, 403)
         self.assertEqual(self.get('/api/fridge', auth=False).status, 401)
 
+    # --- I/O board
+    def ioboard(self):
+        base = '/SwitchableOutput/%s/'
+        v = {'/Mgmt/ProcessName': 'io_board.py', '/Connected': 1, '/CustomName': 'I/O board',
+             '/IoBoard/BatteryVoltage': 12.7, '/IoBoard/Mains': 1}
+        for ch, name, state in (('ebl', '12 V system', 1), ('out1', 'Output 1', 0), ('out2', 'Output 2', 0), ('usb', 'USB socket', 1)):
+            v.update({base % ch + 'Name': name, base % ch + 'State': state, base % ch + 'Status': 0x09 if state else 0})
+        others = [('com.victronenergy.digitalinput.io_board_in1', {'/CustomName': 'Gas alarm', '/Alarm': 0, '/State': 8}),
+                  ('com.victronenergy.temperature.io_board_climate', {'/CustomName': 'Living area', '/Temperature': 19.5,
+                                                                      '/Humidity': 55, '/DewPoint': 10.2, '/Connected': 1})]
+        return 'com.victronenergy.switch.io_board', v, others
+
+    def test_ioboard_not_running(self):
+        self.app.ioboard_services = lambda: (None, {}, [])
+        self.assertEqual(body_of(self.get('/api/ioboard')), {'ok': True, 'available': False})
+        self.assertEqual(self.post('/api/ioboard_set', {'output': 'ebl', 'value': '0'}).status, 409)
+
+    def test_ioboard_state_and_controls(self):
+        self.app.ioboard_services = self.ioboard
+        d = body_of(self.get('/api/ioboard'))
+        self.assertEqual([(o['output'], o['state']) for o in d['outputs']], [('ebl', 1), ('out1', 0), ('out2', 0), ('usb', 1)])
+        self.assertEqual(d['io']['BatteryVoltage'], 12.7)
+        self.assertEqual(d['climate']['rh'], 55)
+        self.assertEqual(d['inputs'][0]['name'], 'Gas alarm')
+        self.assertEqual(self.post('/api/ioboard_set', {'output': 'out1', 'value': '1'}).status, 200)
+        self.assertEqual([(c[0], c[1], c[5]) for c in self.sent],
+                         [('com.victronenergy.switch.io_board', '/SwitchableOutput/out1/State', 1.0)])
+        for form in ({'output': 'out3', 'value': '1'}, {'output': 'usb', 'value': '2'}, {'output': 'ebl', 'value': ''}):
+            self.assertEqual(self.post('/api/ioboard_set', form).status, 400, form)
+        self.assertEqual(self.post('/api/ioboard_set', {'output': 'usb', 'value': '1'}, auth=False).status, 401)
+        self.assertEqual(self.post('/api/ioboard_set', {'output': 'usb', 'value': '1'}, csrf=False).status, 403)
+
     # --- Starlink as a Venus OS device
     def test_starlink_in_venus_os(self):
         import test_starlink as tsl

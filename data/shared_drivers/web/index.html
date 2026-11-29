@@ -267,7 +267,7 @@ dialog#wiz { max-width:min(680px,96vw); max-height:92vh; padding:0; overflow:hid
 // ---------------------------------------------------------------- helpers
 const S = { auth: null, tab: 'overview', state: null, driver: null, sb: null, forms: {}, logTimer: null, sbCtl: {} };
 const TABS = [['overview', 'Overview'], ['fridge', 'Fridge'], ['gas', 'Gas'], ['water', 'Water'], ['heater', 'Heater'],
-              ['battery', 'Battery'], ['starlink', 'Starlink'], ['geofence', 'Geofence'], ['notify', 'Notifications'], ['debug', 'Debug'], ['update', 'Update']];
+              ['ioboard', 'I/O board'], ['battery', 'Battery'], ['starlink', 'Starlink'], ['geofence', 'Geofence'], ['notify', 'Notifications'], ['debug', 'Debug'], ['update', 'Update']];
 
 function h(tag, attrs, ...kids) {
   const el = document.createElement(tag);
@@ -445,8 +445,93 @@ async function renderTab() {
   hideSaveBar();                                   // a redraw (save, discard) starts with no pending changes
   const main = clear($('#main'));
   const f = { overview: tabOverview, fridge: () => tabDevice('fridge'), gas: () => tabDevice('mopeka'),
-              water: () => tabDevice('esp32'), heater: tabHeater, battery: tabBattery, starlink: tabStarlink, geofence: tabGeofence, notify: tabNotify, debug: tabDebug, update: tabUpdate }[S.tab];
+              water: () => tabDevice('esp32'), heater: tabHeater, ioboard: tabIoBoard, battery: tabBattery, starlink: tabStarlink, geofence: tabGeofence, notify: tabNotify, debug: tabDebug, update: tabUpdate }[S.tab];
   await f(main);
+}
+
+// ------------------------------------------------------- I/O board (io_board.py): 12 V, outputs, USB, inputs, climate, tilt
+const IOB_GROUPS = [['Connection', ['connection', 'sensor_host', 'device_id', 'sender_password']],
+  ['Inputs', ['in1_mode', 'in1_name', 'in2_mode', 'in2_name', 'in3_mode', 'in3_name']],
+  ['Status and warnings', ['mains_input', 'movement_alarm', 'dew_warning', 'dew_margin', 'climate_service', 'climate_name']]];
+
+function ioBoardControls() {
+  clearInterval(S.ioTimer);
+  const card = h('div', { class: 'card' }, h('h3', {}, 'I/O board'));
+  const body = h('div', {}), status = h('div', { class: 'muted', style: 'min-height:1.4em;margin-top:6px' });
+  card.append(body, status);
+  let wanted = {}, polls = 0, busy = false, timer = null;
+  const schedule = () => { clearTimeout(timer); timer = setTimeout(draw, 2000); };
+  const send = async (output, value) => {
+    status.textContent = 'Sending…';
+    const r = await api('/api/ioboard_set', { output, value: String(value) });
+    if (!r.ok) { status.textContent = ''; toast(r.data.error || 'Not sent', true); wanted = {}; await draw(); return; }
+    wanted[output] = value; polls = 0; status.textContent = 'Sent. Waiting for the board to confirm…';
+    schedule();
+  };
+  const toggle = o => h('div', {}, h('div', { class: 'name' }, o.name),
+    h('div', { class: 'seg', role: 'group' },
+      h('button', { type: 'button', 'aria-pressed': o.state === 0, disabled: !canEdit() || !o.available, onclick: () => send(o.output, 0) }, 'Off'),
+      h('button', { type: 'button', 'aria-pressed': o.state === 1, disabled: !canEdit() || !o.available, onclick: () => send(o.output, 1) }, 'On')));
+  const fix = (v, d, u) => v == null ? '–' : Number(v).toFixed(d) + (u || '');
+  async function draw() {
+    if (S.tab !== 'ioboard' || busy) return;
+    busy = true;
+    const r = await api('/api/ioboard');
+    busy = false;
+    if (S.tab !== 'ioboard') return;
+    if (!r.ok && body.firstChild) return;
+    clear(body);
+    if (!r.ok) { body.append(h('div', { class: 'muted' }, r.data.error || 'Could not read the I/O board')); return; }
+    const d = r.data;
+    if (!d.available) {
+      body.append(h('div', { class: 'muted' }, 'The I/O board driver is not running. Add the [io_board] settings below, then enable it once over SSH: sh /data/shared_drivers/install.sh io_board'));
+      return;
+    }
+    const io = d.io || {}, cl = d.climate || {};
+    card.querySelector('h3').replaceChildren(d.name || 'I/O board', ' ', h('span', { class: 'chip ' + (d.connected === 1 ? 'ok' : 'bad') }, d.connected === 1 ? 'connected' : 'not connected'));
+    body.append(h('div', { class: 'hero', style: 'grid-template-columns:repeat(3,1fr);margin:8px 0 0' },
+      metric('Battery', fix(io.BatteryVoltage, 2), 'V', io.BatteryLow ? 'LOW' : (io.Mains ? 'mains present' : 'no mains')),
+      metric(cl.name || 'Living area', fix(cl.c, 1), '°C', cl.rh == null ? '' : fix(cl.rh, 0, ' %') + ' · dew point ' + fix(cl.dew, 1, ' °C')),
+      metric('Tilt', fix(io.Pitch, 1) + ' / ' + fix(io.Roll, 1), '°', io.Moving ? 'moving' : (io.RaiseMm == null ? '' : 'raise up to ' + fix(io.RaiseMm, 0, ' mm')))));
+    if (!canEdit()) body.append(lockedNotice());
+    body.append(h('div', { class: 'ctl', style: 'margin-top:10px' }, (d.outputs || []).map(toggle)));
+    if ((d.inputs || []).length) body.append(h('div', { style: 'margin-top:10px' }, d.inputs.map(i =>
+      h('div', { class: 'row', style: 'justify-content:space-between;margin:4px 0' }, h('span', {}, i.name),
+        h('span', { class: 'chip ' + (i.alarm === 2 ? 'bad' : i.alarm === 1 ? 'warn' : 'ok') },
+          i.alarm === 2 ? 'ALARM' : i.alarm === 1 ? 'warning' : i.state === 3 ? 'on' : i.state === 2 ? 'off' : 'ok')))));
+    body.append(h('div', { class: 'muted', style: 'margin-top:8px' }, ['Firmware ' + (io.Firmware || '–'),
+      io.Expansion && io.Expansion !== '[]' ? 'expansion boards ' + io.Expansion : '', io.LastResult ? 'last: ' + io.LastResult : ''].filter(Boolean).join(' · ')));
+    const outs = d.outputs || [];
+    const confirmed = Object.entries(wanted).every(([k, v]) => (outs.find(o => o.output === k) || {}).state === v);
+    if (Object.keys(wanted).length && confirmed) { status.textContent = 'The board confirmed.'; wanted = {}; }
+    else if (Object.keys(wanted).length && ++polls < 10) schedule();
+    else if (Object.keys(wanted).length) { status.textContent = 'No confirmation yet: is the board on the Wi-Fi? See Debug for the io_board log.'; wanted = {}; }
+  }
+  draw();
+  S.ioTimer = setInterval(() => { if (!document.hidden && S.tab === 'ioboard' && !Object.keys(wanted).length && !$('#dlg').open) draw(); }, 3000);
+  return card;
+}
+
+async function tabIoBoard(main) {
+  S.forms = {};
+  main.append(ioBoardControls());
+  if (!canEdit() && S.state.password_set) return;
+  const r = await loadDriver();
+  if (!r.ok) { main.append(h('div', { class: 'banner bad' }, r.data.error || 'Could not read config.ini')); return; }
+  const section = S.driver.sections.find(x => x.kind === 'io_board');
+  if (!section) {
+    main.append(h('div', { class: 'card' }, h('h3', {}, 'Settings'),
+      h('div', { class: 'muted' }, 'No [io_board] section in config.ini yet. Copy it from config.ini.example (Debug → Files & logs → config.ini), save, then run once over SSH: sh /data/shared_drivers/install.sh io_board')));
+    return;
+  }
+  const form = { section, fields: {} };
+  S.forms[section.section] = form;
+  const byKey = {};
+  section.fields.forEach(f => { byKey[f.key] = f; });
+  const row = f => f.type === 'bool' ? toggleRow(form, f, section) : fieldRow(form, f, section);
+  const card = h('div', { class: 'card' });
+  for (const [title, keys] of IOB_GROUPS) card.append(h('h4', { class: 'group' }, title), ...keys.map(k => byKey[k]).filter(Boolean).map(row));
+  main.append(foldCard('Settings', card, false, ''));
 }
 
 // ---------------------------------------------------------------- grey water tank
@@ -745,7 +830,7 @@ async function saveForms(restart) {
   }
   if (allOk) {
     toast(lastMessage || 'Saved');
-    if (S.tab === 'water' || S.tab === 'gas' || S.tab === 'fridge' || (S.tab === 'starlink' && S.slView === 'settings')) {
+    if (S.tab === 'water' || S.tab === 'gas' || S.tab === 'fridge' || S.tab === 'ioboard' || (S.tab === 'starlink' && S.slView === 'settings')) {
       const d = await api('/api/driver_config'); if (d.ok) S.driver = d.data;
       await refreshState(); await renderTab();
     }
@@ -1982,7 +2067,7 @@ function cellBars(cells, bal) {
 
 // ------------------------------------------------------ battery: the page
 const BAT_WINDOWS = [[900, '15 min'], [3600, '1 hour'], [21600, '6 hours']];
-function stopBattery() { clearInterval(S.bTimer); S.bTimer = null; clearInterval(S.slTimer); S.slTimer = null; clearInterval(S.rawTimer); S.rawTimer = null; clearInterval(S.fridgeTimer); S.fridgeTimer = null; }
+function stopBattery() { clearInterval(S.bTimer); S.bTimer = null; clearInterval(S.slTimer); S.slTimer = null; clearInterval(S.rawTimer); S.rawTimer = null; clearInterval(S.fridgeTimer); S.fridgeTimer = null; clearInterval(S.ioTimer); S.ioTimer = null; }
 
 async function tabBattery(main) {
   stopBattery();

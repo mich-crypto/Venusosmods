@@ -47,7 +47,7 @@ import starlink_hub  # noqa: E402
 log = logging.getLogger('web_ui')
 
 VERSION = '2.6.0'   # Venus OS mods version, shown at the top of the page
-OUR_PROCESSES = ('mopeka_venus.py', 'esp32_hydro_tank.py', 'fridge_venus.py')
+OUR_PROCESSES = ('mopeka_venus.py', 'esp32_hydro_tank.py', 'fridge_venus.py', 'io_board.py')
 BUS_ITEM = 'com.victronenergy.BusItem'
 LAN_RANGES = ('192.168.0.0/16', '10.0.0.0/8', '172.16.0.0/12', '100.64.0.0/10')   # incl. Tailscale
 MAX_BODY = 1024 * 1024
@@ -362,6 +362,8 @@ class App(object):
             'POST /api/device_add': self.api_device_add,
             'GET /api/fridge': self.api_fridge,
             'POST /api/fridge_set': self.api_fridge_set,
+            'GET /api/ioboard': self.api_ioboard,
+            'POST /api/ioboard_set': self.api_ioboard_set,
             'GET /api/mopeka_battery': self.api_mopeka_battery,
             'GET /api/gas_history': self.api_gas_history,
             'GET /api/starlink_dashboard': self.api_starlink_dashboard,
@@ -943,6 +945,70 @@ class App(object):
         except dbus.exceptions.DBusException as e:
             return jsonr({'ok': False, 'error': 'the driver did not accept it: %s' % e}, 502)
         return jsonr({'ok': True, 'message': 'Sent. The fridge takes a few seconds to answer.'})
+
+    # ------------------------------------------------------------ I/O board (io_board.py)
+    IOBOARD_OUTPUTS = ('ebl', 'out1', 'out2', 'usb')
+
+    def ioboard_services(self):
+        """The I/O board driver's services: (switch name, switch values, [(name, values)] of its inputs and climate)."""
+        try:
+            names = [str(n) for n in self.bus.list_names() if str(n).startswith('com.victronenergy.')]
+        except dbus.exceptions.DBusException:
+            return None, {}, []
+        switch, sv, others = None, {}, []
+        for name in sorted(names):
+            kind = name.split('.')[2] if name.count('.') >= 2 else ''
+            if kind not in ('switch', 'digitalinput', 'temperature'):
+                continue
+            try:
+                values = self.dbus_dump(name, max_age=2)
+            except dbus.exceptions.DBusException:
+                continue
+            if values.get('/Mgmt/ProcessName') != 'io_board.py':
+                continue
+            if kind == 'switch':
+                switch, sv = name, values
+            else:
+                others.append((name, values))
+        return switch, sv, others
+
+    def api_ioboard(self, req):
+        name, v, others = self.ioboard_services()
+        if not name:
+            return jsonr({'ok': True, 'available': False})
+        outputs = []
+        for ch in self.IOBOARD_OUTPUTS:
+            base = '/SwitchableOutput/%s/' % ch
+            if base + 'Name' in v:
+                outputs.append({'output': ch, 'name': v.get(base + 'Settings/CustomName') or v.get(base + 'Name'),
+                                'state': v.get(base + 'State'), 'available': v.get(base + 'Status') != 0x20})
+        inputs, climate = [], None
+        for svc, values in others:
+            if svc.startswith('com.victronenergy.temperature.'):
+                climate = {'name': values.get('/CustomName'), 'c': values.get('/Temperature'),
+                           'rh': values.get('/Humidity'), 'dew': values.get('/DewPoint'), 'connected': values.get('/Connected')}
+            else:
+                inputs.append({'service': svc, 'name': values.get('/CustomName') or values.get('/ProductName'),
+                               'alarm': values.get('/Alarm'), 'state': values.get('/State')})
+        io = dict((k.split('/')[-1], v.get(k)) for k in v if k.startswith('/IoBoard/'))
+        return jsonr({'ok': True, 'available': True, 'service': name, 'connected': v.get('/Connected'),
+                      'name': v.get('/CustomName'), 'outputs': outputs, 'inputs': inputs, 'climate': climate, 'io': io})
+
+    def api_ioboard_set(self, req):
+        output, raw = req.form.get('output', ''), req.form.get('value', '')
+        if output not in self.IOBOARD_OUTPUTS:
+            return jsonr({'ok': False, 'error': 'unknown control'}, 400)
+        if raw not in ('0', '1'):
+            return jsonr({'ok': False, 'error': 'value must be 0 or 1'}, 400)
+        name, v, others = self.ioboard_services()
+        if not name:
+            return jsonr({'ok': False, 'error': 'the I/O board driver is not running (install.sh io_board)'}, 409)
+        try:
+            self.bus.call_blocking(name, '/SwitchableOutput/%s/State' % output, BUS_ITEM, 'SetValue', 'v',
+                                   [dbus.Int32(int(raw), variant_level=1)], timeout=4)
+        except dbus.exceptions.DBusException as e:
+            return jsonr({'ok': False, 'error': 'the driver did not accept it: %s' % e}, 502)
+        return jsonr({'ok': True, 'message': 'Sent. The board answers within a few seconds.'})
 
     def api_starlink_dashboard(self, req):
         m = self.starlink
