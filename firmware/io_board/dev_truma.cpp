@@ -1,17 +1,38 @@
 // Truma Combi with CP plus, on the LIN bus through the TJA1021 (RJ12 J8/J9: pin 3 LIN, 5 GND).
+// The board answers like Truma's iNet box, so the CP plus accepts settings from it.
 //
-// LIN layer (listening): UART1 at 9600 baud on GPIO17 (RXD). A frame on the bus is
-//   break (>= 13 bit low: the UART reads it as a 0x00 byte) - sync 0x55 - protected ID - data - checksum
-// The stream is cut at every 0x00 0x55 <ID with right parity>; the bytes up to the next header are
-// the response (data + checksum), checked as classic (data only) or enhanced (with the ID) checksum.
-// Every frame ID's last data is kept ("truma lin"); "truma log on" writes each new or changed frame
-// to the debug log - step 1 of docs/truma.md (listen and log at the heater).
+// Protocol: from the open-source iNet box projects, which recorded a real iNet box
+// (written anew here, no code taken over):
+//   inetbox.py              https://github.com/danielfett/inetbox.py
+//   esphome-truma_inetbox   https://github.com/Fabian-Schmidt/esphome-truma_inetbox
+//   WomoLIN                 https://github.com/muccc/WomoLIN
 //
-// Answering like an iNet box (steps 2-3) is NOT written: it needs the frames recorded at the real
-// heater first. It goes into linAnswer(), with TRUMA_ANSWER 1. Until then "truma set" keeps the
-// wanted settings (and "truma sim on" simulates a heater, as 4.17).
+// LIN: 9600 baud, frame = break, sync 0x55, protected ID, 8 data bytes, checksum.
+// The CP plus is the master; the iNet box (node address 0x03, identifier 17 46 00 1F) answers:
+//   ID 0x18  "anything for me?" every few frames: FE = nothing, FF = please read my buffer
+//   ID 0x3C  master request (LIN transport layer, single or multi-frame):
+//              B2 read by identifier, B9 heartbeat, B0 assign node address,
+//              BA "give me your buffer", BB "here is a status buffer" (heater, timer, clock, devices, ack)
+//   ID 0x3D  slave response: the board's queued transport frames
+//   ID 0x20/0x21/0x22  what the panel shows (set points, temperatures, supply voltage)
+// A status buffer (after the SID): 10 header bytes (00 1F 00 1E 00 00 22 FF FF FF), 'T' 01,
+// length, type, counter, checksum, payload. Heater status type 0x33 (20 bytes, little endian):
+// room set, mode, el power, water set, el power, mix, mix, water now, room now, status, error lo/hi.
+// The board answers type 0x32 (12 bytes: the first seven fields) to change the heater, 0x3C (17 bytes:
+// the same seven, then active, start min/hour, stop min/hour) for the timer.
+// Temperatures are (C + 273) * 10. Water set: 0 off, 40 eco, 60 hot, 200 boost. Mode: 0 off, 1 eco,
+// 0x0A high, 0x0B boost. Energy mix: 1 gas, 2 electricity, 3 mix.
+//
+// First use: on the CP plus run Settings -> PR SET ("Init..."): the CP plus then finds the board
+// as an iNet box. It can take up to a minute until the first status arrives.
+//
+// The LIN part runs in the serial port's receive callback (its own task, highest priority), so it
+// answers within the frame even while loop() is busy. It never prints: events go to loop() through
+// a small queue and are written to the debug log there.
 #include "devices.h"
+#include "truma_lin.h"
 
+// ------------------------------------------------------------------ what loop() works with
 struct TrumaState {
   uint32_t lastFrame = 0;
   float roomC = NAN, waterC = NAN, roomSet = NAN;
@@ -29,6 +50,7 @@ struct TrumaState {
   bool timerOn = false;
   String timerStart = "", timerStop = "", timerWater = "off";
   float timerRoom = NAN;
+  String clock = "";
   bool wantPending = false;
   int8_t wantHeat = -1;
   float wantRoom = NAN;
@@ -40,111 +62,222 @@ struct TrumaState {
 };
 static TrumaState truma;
 static uint32_t trumaSimSince = 0;
+static bool answerOn = TRUMA_ANSWER;
 
-// ------------------------------------------------------------------ LIN listener
-struct LinFrame { uint8_t len; uint8_t data[8]; bool enhanced; uint32_t count, at; };
-static LinFrame frames[64];                 // by frame ID (0..63)
-static uint32_t linBytes = 0, linHeaders = 0, linGood = 0, linBadSum = 0;
+// ------------------------------------------------------------------ LIN (UART task <-> loop)
+// The protocol is in truma_lin.cpp; here: the serial port, the lock, and the loop() side.
+static TrumaLin L;
+static portMUX_TYPE linMux = portMUX_INITIALIZER_UNLOCKED;
 static bool linLog = false;
-static uint8_t buf[16];
-static uint8_t bufN = 0;
-static int16_t curId = -1;                  // frame ID of the header being collected, -1 = none
-static uint8_t prev2 = 0xFF, prev1 = 0xFF;  // the two bytes before the current one
 
-static bool parityOk(uint8_t pid) {
-  uint8_t id = pid & 0x3F;
-  uint8_t p0 = ((id >> 0) ^ (id >> 1) ^ (id >> 2) ^ (id >> 4)) & 1;
-  uint8_t p1 = ~((id >> 1) ^ (id >> 3) ^ (id >> 4) ^ (id >> 5)) & 1;
-  return (pid >> 6) == (p0 | (p1 << 1));
+// the serial calls take a mutex: never inside linMux
+static void linOnReceive() {
+  uint8_t buf[32], ans[9];
+  while (true) {
+    int n = 0;
+    while (n < (int)sizeof(buf) && Serial1.available()) buf[n++] = Serial1.read();
+    if (!n) break;
+    for (int i = 0; i < n; i++) {
+      portENTER_CRITICAL(&linMux);
+      bool send = truma_lin_byte(L, buf[i], millis(), micros(), ans);
+      portEXIT_CRITICAL(&linMux);
+      if (send) Serial1.write(ans, 9);
+    }
+  }
 }
 
-static uint8_t linChecksum(const uint8_t *d, uint8_t n, int16_t pid) {
-  uint16_t s = pid >= 0 ? pid : 0;
-  for (uint8_t i = 0; i < n; i++) { s += d[i]; if (s > 0xFF) s -= 0xFF; }
-  return ~s & 0xFF;
+static void linOnError(hardwareSerial_error_t e) {
+  if (e != UART_BREAK_ERROR) return;
+  portENTER_CRITICAL(&linMux);
+  truma_lin_break(L, millis());
+  portEXIT_CRITICAL(&linMux);
 }
 
-static uint8_t pidOf(uint8_t id) {
-  uint8_t p0 = ((id >> 0) ^ (id >> 1) ^ (id >> 2) ^ (id >> 4)) & 1;
-  uint8_t p1 = ~((id >> 1) ^ (id >> 3) ^ (id >> 4) ^ (id >> 5)) & 1;
-  return id | (p0 << 6) | (p1 << 7);
+static uint16_t tempCode(float c) { return truma_temp_code(c); }
+static float codeTemp(uint16_t v) { return truma_code_temp(v); }
+static void put16(uint8_t *p, uint16_t v) { p[0] = v & 0xFF; p[1] = v >> 8; }
+
+// ------------------------------------------------------------------ loop() side
+static const char *waterName(uint16_t code) {
+  int c = code ? (int)lroundf(code / 10.0f - 273.0f) : 0;
+  return c == 0 ? "off" : c == 40 ? "eco" : c == 60 ? "hot" : c == 200 ? "boost" : "off";
+}
+static uint16_t waterCode(const String &w) {
+  return w == "eco" ? tempCode(40) : w == "hot" ? tempCode(60) : w == "boost" ? tempCode(200) : 0;
+}
+static const char *energyName(uint8_t mix) { return mix == 2 ? "electricity" : mix == 3 ? "mix" : "gas"; }
+static uint8_t energyCode(const String &e) { return e == "electricity" ? 2 : e == "mix" ? 3 : 1; }
+
+// the heater's raw status -> truma.* (strings for the page and the Pi)
+static void applyStatus() {
+  TrumaHeaterRaw h; TrumaTimerRaw t; TrumaPanelRaw pr; int8_t ch, cm; uint32_t lf;
+  portENTER_CRITICAL(&linMux);
+  h = L.heater; t = L.timer; pr = L.panel; ch = L.clockH; cm = L.clockM; lf = L.lastFrameMs;
+  portEXIT_CRITICAL(&linMux);
+  if (lf) truma.lastFrame = lf;
+  if (h.have) {
+    truma.roomC = codeTemp(h.roomNow);
+    truma.waterC = codeTemp(h.waterNow);
+    truma.heating = h.mode != 0 && h.roomSet != 0;
+    truma.roomSet = h.roomSet ? codeTemp(h.roomSet) : truma.roomSet;
+    truma.water = waterName(h.waterSet);
+    truma.fan = h.mode == 0x0A || h.mode == 0x0B ? "high" : "eco";
+    truma.energy = energyName(h.mixA);
+    truma.elPower = h.elA;
+    truma.error = h.errHi * 100 + h.errLo;
+    truma.errClass = h.op == 1 ? 'W' : 'E';          // operating status 1 = warning (heater runs on)
+    truma.op = h.op == 0 ? "off" : h.op == 1 ? "warning" : h.op == 4 ? "starting" : "on";
+    if (truma.error && truma.errClass == 'E') truma.op = "error";
+    bool work = h.op >= 5;
+    truma.burnGas = work && h.mixA != 2;
+    truma.burnEl = work && h.mixA >= 2 && h.elA > 0;
+  }
+  if (t.have) {
+    truma.timerOn = t.active == 1;
+    char b[6];
+    snprintf(b, sizeof b, "%02u:%02u", t.startHour % 24, t.startMin % 60); truma.timerStart = b;
+    snprintf(b, sizeof b, "%02u:%02u", t.stopHour % 24, t.stopMin % 60); truma.timerStop = b;
+    truma.timerRoom = codeTemp(t.room);
+    truma.timerWater = waterName(t.water);
+  }
+  if (pr.have22) truma.volts = pr.volts10 / 10.0f;
+  if (pr.have20) {
+    uint8_t v = pr.vent;
+    truma.vent = v == 0 ? "Off" : v == 0xB ? "Eco" : v == 0xD ? "High" : v <= 10 ? "Vent " + String(v) : "";
+  }
+  if (ch >= 0) { char b[8]; snprintf(b, sizeof b, "%02u:%02u", (unsigned)(ch % 24), (unsigned)(cm % 60)); truma.clock = b; }
 }
 
-// the header of frame `id` has been seen; return true when this board answers it (TRUMA_ANSWER)
-static bool linAnswer(uint8_t id) {
-#if TRUMA_ANSWER
-  // TODO (docs/truma.md step 2): the iNet box's answer frames, from the recordings at the heater.
-#endif
-  (void)id;
-  return false;
+static void clearWanted() {
+  truma.wantHeat = -1; truma.wantRoom = NAN; truma.wantWater = ""; truma.wantFan = ""; truma.wantEnergy = "";
+  truma.wantPower = -1; truma.wantTimer = -1; truma.wantTStart = ""; truma.wantTStop = ""; truma.wantTRoom = NAN;
+  truma.wantTWater = ""; truma.wantPending = false;
 }
 
-// the bytes after a header, up to the next break: data + checksum
-static void linFinish() {
-  if (curId < 0) return;
-  uint8_t id = curId;
-  curId = -1;
-  if (bufN < 2) return;                     // header without a response
-  uint8_t n = bufN - 1;
-  if (n > 8) n = 8;
-  uint8_t sum = buf[n];
-  bool classic = linChecksum(buf, n, -1) == sum, enhanced = linChecksum(buf, n, pidOf(id)) == sum;
-  if (!classic && !enhanced) { linBadSum++; return; }
-  linGood++;
-  truma.lastFrame = nonZero(millis());
-  LinFrame &f = frames[id];
-  bool changed = f.len != n || memcmp(f.data, buf, n) != 0;
-  f.len = n; memcpy(f.data, buf, n); f.enhanced = enhanced && !classic; f.count++; f.at = truma.lastFrame;
-  if (linLog && changed) {
+// truma.want* -> update buffers for the CP plus (needs the heater's current status first)
+static void prepareUpdates() {
+  if (!truma.wantPending) return;
+  TrumaHeaterRaw h; TrumaTimerRaw t;
+  portENTER_CRITICAL(&linMux);
+  h = L.heater; t = L.timer;
+  bool busy = L.heaterPending || L.timerPending || L.updSent;
+  portEXIT_CRITICAL(&linMux);
+  if (busy || !h.have) return;                       // wait for the status / the last update's answer
+  bool heaterChange = truma.wantHeat >= 0 || !isnan(truma.wantRoom) || truma.wantWater.length() || truma.wantFan.length() ||
+                      truma.wantEnergy.length() || truma.wantPower >= 0;
+  bool timerChange = truma.wantTimer >= 0 || truma.wantTStart.length() || truma.wantTStop.length() || !isnan(truma.wantTRoom) || truma.wantTWater.length();
+  uint8_t hu[12], tu[17];
+  if (heaterChange) {
+    uint16_t room = h.roomSet, mode = h.mode, water = h.waterSet, el = h.elA;
+    uint8_t mix = h.mixA ? h.mixA : 1;
+    bool on = truma.wantHeat >= 0 ? truma.wantHeat == 1 : (mode != 0 && room != 0);
+    float setC = !isnan(truma.wantRoom) ? truma.wantRoom : room ? codeTemp(room) : (isnan(truma.roomSet) ? 20.0f : truma.roomSet);
+    if (on) {
+      room = tempCode(constrain(setC, 5.0f, 30.0f));
+      if (truma.wantFan.length()) mode = truma.wantFan == "high" ? 0x0A : 0x01;
+      else if (mode == 0) mode = 0x01;
+    } else {
+      room = 0; mode = 0;
+    }
+    if (truma.wantWater.length()) water = waterCode(truma.wantWater);
+    if (truma.wantPower >= 0) el = truma.wantPower;
+    if (truma.wantEnergy.length()) {
+      mix = energyCode(truma.wantEnergy);
+      if (mix == 1) el = 0;
+      else if (el == 0) el = 900;
+    }
+    if (el && mix == 1) mix = 3;                     // electric power asked for: mix
+    put16(hu, room); put16(hu + 2, mode); put16(hu + 4, el); put16(hu + 6, water); put16(hu + 8, el);
+    hu[10] = mix; hu[11] = mix;
+  }
+  if (timerChange) {
+    if (!t.have) return;                             // the CP plus sends the timer after init: wait for it
+    uint16_t room = t.room, water = t.water;
+    uint8_t active = t.active, sh = t.startHour, sm = t.startMin, eh = t.stopHour, em = t.stopMin;
+    if (truma.wantTimer >= 0) active = truma.wantTimer;
+    if (!isnan(truma.wantTRoom)) room = tempCode(truma.wantTRoom);
+    if (truma.wantTWater.length()) water = waterCode(truma.wantTWater);
+    if (truma.wantTStart.length()) { sh = truma.wantTStart.substring(0, 2).toInt(); sm = truma.wantTStart.substring(3).toInt(); }
+    if (truma.wantTStop.length()) { eh = truma.wantTStop.substring(0, 2).toInt(); em = truma.wantTStop.substring(3).toInt(); }
+    uint16_t mode = room ? (t.mode ? t.mode : 0x01) : 0;
+    put16(tu, room); put16(tu + 2, mode); put16(tu + 4, t.elA); put16(tu + 6, water); put16(tu + 8, t.elA);
+    tu[10] = t.mixA ? t.mixA : 1; tu[11] = tu[10];
+    tu[12] = active; tu[13] = sm; tu[14] = sh; tu[15] = em; tu[16] = eh;   // 17 bytes: 7 fields, active, start, stop
+  }
+  portENTER_CRITICAL(&linMux);
+  if (heaterChange) { memcpy(L.heaterUpd, hu, 12); L.heaterPending = true; L.updAskAt = 0xFFFFFFFF; }
+  if (timerChange) { memcpy(L.timerUpd, tu, 17); L.timerPending = true; L.updAskAt = 0xFFFFFFFF; }
+  portEXIT_CRITICAL(&linMux);
+  dlog("Truma: update ready (%s%s), waiting for the CP plus to fetch it", heaterChange ? "heater" : "", timerChange ? (heaterChange ? " + timer" : "timer") : "");
+  clearWanted();
+}
+
+static void drainEvents() {
+  while (true) {
+    LinEvent e;
+    portENTER_CRITICAL(&linMux);
+    bool have = truma_lin_event(L, e);
+    portEXIT_CRITICAL(&linMux);
+    if (!have) break;
+    switch (e.type) {
+      case EV_REGISTERED: dlog("Truma: the CP plus asked for the iNet box: answering"); break;
+      case EV_NAD: dlog("Truma: node address %02X -> %02X", e.a, e.b); break;
+      case EV_INIT_ASKED: dlog("Truma: asked the CP plus for the full status (init)"); break;
+      case EV_INIT_DONE: dlog("Truma: status received, the board can change settings now"); break;
+      case EV_UPD_SENT: dlog("Truma: %s update fetched by the CP plus", e.a == 0x32 ? "heater" : "timer"); break;
+      case EV_ACK_OK: dlog("Truma: the CP plus took the update"); break;
+      case EV_ACK_FAIL: dlog("Truma: the CP plus REFUSED the update (code %u)", e.a); break;
+      case EV_DEVICE: dlog("Truma: device %u of %u on the bus, type %02X", e.a + 1, e.b, e.c); break;
+      default: break;
+    }
+  }
+}
+
+static void logChangedFrames() {
+  for (uint8_t id = 0; id < 64; id++) {
+    LinFrame f;
+    portENTER_CRITICAL(&linMux);
+    f = L.frames[id]; L.frames[id].changed = false;
+    portEXIT_CRITICAL(&linMux);
+    if (!f.changed || !linLog) continue;
     char hex[3 * 8 + 1];
-    for (uint8_t i = 0; i < n; i++) snprintf(hex + 3 * i, 4, "%02X ", buf[i]);
-    hex[3 * n] = 0;
+    for (uint8_t i = 0; i < f.len; i++) snprintf(hex + 3 * i, 4, "%02X ", f.data[i]);
+    hex[3 * f.len] = 0;
     dlog("LIN %02X: %s(%s)", id, hex, f.enhanced ? "enh" : "cls");
   }
 }
 
-static void linPoll() {
-  while (Serial1.available()) {
-    uint8_t b = Serial1.read();
-    linBytes++;
-    if (prev2 == 0x00 && prev1 == 0x55 && parityOk(b)) {   // break, sync, protected ID
-      // the 0x00 and 0x55 were already counted as response bytes of the frame before: drop them
-      if (curId >= 0 && bufN >= 2) bufN -= 2;
-      linFinish();
-      curId = b & 0x3F;
-      bufN = 0;
-      linHeaders++;
-      linAnswer(curId);
-    } else if (curId >= 0) {
-      if (bufN < sizeof(buf)) buf[bufN++] = b;
-      else curId = -1;                     // too long: not a frame
-    }
-    prev2 = prev1; prev1 = b;
-  }
-}
-
 static String linJson() {
-  String j = "{\"bytes\":" + String(linBytes) + ",\"headers\":" + String(linHeaders) + ",\"frames\":" + String(linGood) +
-             ",\"bad\":" + String(linBadSum) + ",\"log\":" + jb(linLog) + ",\"ids\":[";
+  String j = "{\"bytes\":" + String(L.bytes) + ",\"headers\":" + String(L.headers) + ",\"frames\":" + String(L.good) +
+             ",\"bad\":" + String(L.badSum) + ",\"answers\":" + String(L.answers) + ",\"breaks\":" + String(L.breaks) +
+             ",\"answer\":" + jb(answerOn) + ",\"registered\":" + jb(L.registeredAt && millis() - L.registeredAt < 120000) +
+             ",\"init\":" + jb(L.initDone) + ",\"log\":" + jb(linLog) + ",\"ids\":[";
   bool first = true;
   for (uint8_t id = 0; id < 64; id++) {
-    if (!frames[id].count) continue;
+    LinFrame f;
+    portENTER_CRITICAL(&linMux);
+    f = L.frames[id];
+    portEXIT_CRITICAL(&linMux);
+    if (!f.count) continue;
     if (!first) j += ',';
     first = false;
     String hex;
-    for (uint8_t i = 0; i < frames[id].len; i++) { char h[3]; snprintf(h, 3, "%02X", frames[id].data[i]); hex += h; }
-    j += "{\"id\":" + String(id) + ",\"d\":\"" + hex + "\",\"n\":" + String(frames[id].count) +
-         ",\"ago\":" + String((millis() - frames[id].at) / 1000) + "}";
+    for (uint8_t i = 0; i < f.len; i++) { char h[3]; snprintf(h, 3, "%02X", f.data[i]); hex += h; }
+    j += "{\"id\":" + String(id) + ",\"d\":\"" + hex + "\",\"n\":" + String(f.count) + ",\"ago\":" + String((millis() - f.at) / 1000) + "}";
   }
   return j + "]}";
 }
+String truma_linJson() { return linJson(); }
 
-// ------------------------------------------------------------------ state, set, simulation (4.17)
+// ------------------------------------------------------------------ state, set, simulation
 static String trumaLinState() {
   if (truma.sim) return "ok";
   if (!USE_TRUMA) return "off";
-  if (!truma.lastFrame) return linHeaders ? "LIN headers seen, no answers yet" : "no LIN data yet (check the RJ12 cable)";
-  return millis() - truma.lastFrame < 10000 ? "ok" : "LIN silent";
+  if (!truma.lastFrame) return L.headers ? "LIN headers seen, no answers yet" : "no LIN data yet (check the RJ12 cable)";
+  if (millis() - truma.lastFrame > 10000) return "LIN silent";
+  if (!answerOn) return "ok (listening only: truma answer off)";
+  if (!L.initDone) return L.registeredAt ? "ok, waiting for the heater's status" : "ok, not registered: run PR SET on the CP plus";
+  return "ok";
 }
 
 String trumaJson() {
@@ -158,7 +291,12 @@ String trumaJson() {
   j += ",\"burn\":\"" + String(truma.burnGas ? (truma.burnEl ? "mix" : "gas") : truma.burnEl ? "el" : "") + "\"";
   j += ",\"tmr\":{\"on\":" + String(truma.timerOn ? 1 : 0) + ",\"start\":\"" + truma.timerStart + "\",\"stop\":\"" + truma.timerStop;
   j += "\",\"room\":" + jsonF(truma.timerRoom) + ",\"water\":\"" + truma.timerWater + "\"}";
-  j += ",\"pend\":" + String(truma.wantPending ? 1 : 0) + "}";
+  j += ",\"clock\":\"" + truma.clock + "\"";
+  bool pending;
+  portENTER_CRITICAL(&linMux);
+  pending = L.heaterPending || L.timerPending || L.updSent;
+  portEXIT_CRITICAL(&linMux);
+  j += ",\"pend\":" + String(truma.wantPending || pending ? 1 : 0) + "}";
   return j;
 }
 
@@ -191,7 +329,8 @@ static String trumaSet(String args) {
   }
   if (!okText.length()) return "truma set heat=on|off room=5..30 fan=eco|high water=off|eco|hot|boost energy=gas|electricity|mix power=0|900|1800 timer=on|off tstart=HH:MM tstop=HH:MM troom=5..30 twater=off|eco|hot|boost";
   truma.wantPending = true;
-  return "ok truma" + okText + (truma.sim || TRUMA_ANSWER ? "" : " (kept; answering the CP plus is not written yet: TRUMA_ANSWER 0)");
+  String note = truma.sim ? "" : !answerOn ? " (kept: answering is off, truma answer on)" : !L.initDone ? " (kept until the heater's status has arrived)" : "";
+  return "ok truma" + okText + note;
 }
 
 static void trumaSimStep() {
@@ -212,21 +351,17 @@ static void trumaSimStep() {
     if (truma.wantTStop.length()) truma.timerStop = truma.wantTStop;
     if (!isnan(truma.wantTRoom)) truma.timerRoom = truma.wantTRoom;
     if (truma.wantTWater.length()) truma.timerWater = truma.wantTWater;
-    truma.wantHeat = -1; truma.wantRoom = NAN; truma.wantWater = ""; truma.wantFan = ""; truma.wantEnergy = "";
-    truma.wantPower = -1; truma.wantTimer = -1; truma.wantTStart = ""; truma.wantTStop = ""; truma.wantTRoom = NAN;
-    truma.wantTWater = ""; truma.wantPending = false;
+    clearWanted();
     if (truma.errClass == 'E' && truma.error) truma.heating = false;
   }
-  float outside = 8.0f;
   if (truma.heating && truma.roomC < truma.roomSet) truma.roomC = min(truma.roomSet, truma.roomC + 0.05f * dt);
-  else truma.roomC = max(outside, truma.roomC - 0.01f * dt);
+  else truma.roomC = max(8.0f, truma.roomC - 0.01f * dt);
   float wantWater = truma.water == "eco" ? 40 : truma.water == "hot" || truma.water == "boost" ? 60 : 15;
   float rate = truma.water == "boost" ? 0.3f : 0.1f;
   bool roomWork = truma.heating && truma.roomC < truma.roomSet - 0.1f;
   bool work = roomWork || truma.waterC < wantWater - 0.5f;
-  bool el = truma.energy != "gas" && truma.elPower > 0;
   truma.burnGas = work && truma.energy != "electricity";
-  truma.burnEl = work && el;
+  truma.burnEl = work && truma.energy != "gas" && truma.elPower > 0;
   truma.op = truma.error ? (truma.errClass == 'E' ? "error" : "warning") : (truma.heating || truma.water != "off") ? "on" : "off";
   truma.volts = 12.9f - (work ? 0.2f : 0.0f);
   truma.vent = truma.heating ? (truma.fan == "high" ? "High" : "Eco") : "Off";
@@ -261,32 +396,48 @@ static String trumaSim(String a) {
 // ------------------------------------------------------------------ the device
 void truma_begin() {
 #if USE_TRUMA
+  prefs.begin("truma", true);
+  answerOn = prefs.getBool("answer", TRUMA_ANSWER);
+  prefs.end();
+  truma_lin_reset(L, answerOn);
   pinMode(PIN_LIN_SLP, OUTPUT);
   digitalWrite(PIN_LIN_SLP, HIGH);          // TJA1021 normal mode
-  Serial1.setRxBufferSize(1024);
+  Serial1.setRxBufferSize(512);
   Serial1.begin(LIN_BAUD, SERIAL_8N1, PIN_LIN_RX, PIN_LIN_TX);
+  Serial1.setRxFIFOFull(1);                 // every byte at once: the answer must start within the frame
+  Serial1.setRxTimeout(1);
+  Serial1.onReceiveError(linOnError);
+  Serial1.onReceive(linOnReceive, false);
 #endif
 }
 
 void truma_poll() {
+  if (truma.sim) { trumaSimStep(); return; }
 #if USE_TRUMA
-  linPoll();
+  static uint32_t last = 0;
+  drainEvents();
+  if (millis() - last < 500) return;
+  last = millis();
+  applyStatus();
+  prepareUpdates();
+  logChangedFrames();
 #endif
-  if (truma.sim) trumaSimStep();
 }
 
 String truma_json() { return trumaJson().substring(6); }
 
 const char *truma_help() {
   return
-    "Truma heater (LIN, RJ12):\n"
+    "Truma heater (LIN, RJ12; answers like an iNet box):\n"
     "  truma               heater status (JSON)\n"
-    "  truma lin           LIN frames seen on the bus (by frame ID)\n"
-    "  truma log on | off  write each new or changed LIN frame to the debug log\n"
     "  truma set heat=on|off room=5..30 fan=eco|high water=off|eco|hot|boost\n"
     "            energy=gas|electricity|mix power=0|900|1800 (Combi E), timer=on|off tstart=HH:MM\n"
     "            tstop=HH:MM troom=5..30 twater=off|eco|hot|boost\n"
-    "  truma sim on|off    simulated heater;  truma sim err W42|E112|0\n";
+    "  truma lin           LIN frames seen on the bus (by frame ID)\n"
+    "  truma log on | off  write each new or changed LIN frame to the debug log\n"
+    "  truma answer on | off   answer like an iNet box (off: only listen)\n"
+    "  truma sim on|off    simulated heater;  truma sim err W42|E112|0\n"
+    "  First use: CP plus Settings -> PR SET, so it finds the board as an iNet box.\n";
 }
 
 bool truma_cmd(const String &cmd, String &rest) {
@@ -294,21 +445,31 @@ bool truma_cmd(const String &cmd, String &rest) {
   if (rest.startsWith("set")) { trumaSimSince = millis(); out->print(trumaSet(rest.substring(3))); }
   else if (rest.startsWith("sim")) out->print(trumaSim(rest.substring(3)));
   else if (rest == "lin") {
-    out->printf("LIN: %lu bytes, %lu headers, %lu frames with an answer, %lu bad checksums\n",
-                (unsigned long)linBytes, (unsigned long)linHeaders, (unsigned long)linGood, (unsigned long)linBadSum);
+    out->printf("LIN: %lu bytes, %lu breaks, %lu headers, %lu frames, %lu bad checksums, %lu answers sent; %s, %s, node %02X\n",
+                (unsigned long)L.bytes, (unsigned long)L.breaks, (unsigned long)L.headers, (unsigned long)L.good,
+                (unsigned long)L.badSum, (unsigned long)L.answers, answerOn ? "answering" : "listening only",
+                L.initDone ? "status received" : "no status yet", L.nad);
     for (uint8_t id = 0; id < 64; id++) {
-      if (!frames[id].count) continue;
+      LinFrame f;
+      portENTER_CRITICAL(&linMux);
+      f = L.frames[id];
+      portEXIT_CRITICAL(&linMux);
+      if (!f.count) continue;
       out->printf("  ID %02X  ", id);
-      for (uint8_t i = 0; i < frames[id].len; i++) out->printf("%02X ", frames[id].data[i]);
-      out->printf(" %s  %lu x, %lu s ago\n", frames[id].enhanced ? "enh" : "cls", (unsigned long)frames[id].count,
-                  (unsigned long)((millis() - frames[id].at) / 1000));
+      for (uint8_t i = 0; i < f.len; i++) out->printf("%02X ", f.data[i]);
+      out->printf(" %s  %lu x, %lu s ago\n", f.enhanced ? "enh" : "cls", (unsigned long)f.count, (unsigned long)((millis() - f.at) / 1000));
     }
   } else if (rest.startsWith("log")) {
     String a = rest.substring(3); a.trim();
     if (a == "on" || a == "off") { linLog = a == "on"; out->printf("ok truma log %s", a.c_str()); }
     else out->print("truma log on | off");
+  } else if (rest.startsWith("answer")) {
+    String a = rest.substring(6); a.trim();
+    if (a != "on" && a != "off") { out->printf("truma answer on | off   (now %s)", answerOn ? "on" : "off"); return true; }
+    answerOn = a == "on";
+    portENTER_CRITICAL(&linMux); L.answerOn = answerOn; portEXIT_CRITICAL(&linMux);
+    prefs.begin("truma", false); prefs.putBool("answer", answerOn); prefs.end();
+    out->printf("ok truma answer %s", a.c_str());
   } else out->print(trumaJson());
   return true;
 }
-
-String truma_linJson() { return linJson(); }

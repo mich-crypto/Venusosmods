@@ -23,7 +23,8 @@ Open `io_board.ino` in the Arduino IDE: every file below is a tab.
 | `dev_usb.cpp` | USB-C tablet socket on/off (GPIO41) |
 | `dev_tilt.cpp` | LIS3DH: pitch, roll, mm to raise each wheel, movement |
 | `dev_climate.cpp` | SHT40: temperature, humidity, dew point |
-| `dev_truma.cpp` | Truma CP plus: LIN listener (GPIO17/18/21) + the 4.17 settings and simulation |
+| `dev_truma.cpp` | Truma CP plus: answers like an iNet box (GPIO17/18/21), settings, simulation |
+| `truma_lin.cpp` | the LIN / iNet box protocol itself, no Arduino code (tested on a PC: `tests/firmware`) |
 | `dev_expansion.cpp` | RJ45 expansion port: I2C scan, interrupt (GPIO40) |
 | `dev_led.cpp` | status LED (GPIO48) |
 | `link_ble.cpp` | Bluetooth broadcast ("VH" v1, 19 bytes, name "VHT") + GATT link + firmware over Bluetooth |
@@ -58,14 +59,16 @@ Checked: compiles without errors or warnings with core 3.3.13 (1.43 MB of the 3 
 
 `io`, `vbat [cal <V> | cal reset]`, `ebl [on|off|toggle]`, `out [<n> on|off|toggle | mode direct|twoway | name <text>]`,
 `in [<n> active high|low | name <text>]`, `usb [on|off]`, `tilt [level | axes <fwd> <left> | wheelbase <mm> [<track>]]`,
-`climate [offset <C>]`, `exp`, `truma lin`, `truma log on|off`. All 4.17 commands are kept; `help` lists them.
+`climate [offset <C>]`, `exp`, `truma lin`, `truma log on|off`, `truma answer on|off`. All 4.17 commands are kept; `help` lists them.
 
 ## Not done / to check at bring-up
 
-* **Truma**: the LIN listener records frames; answering like an iNet box is not written
-  (`TRUMA_ANSWER 0`, hook `linAnswer()`), it needs the frames recorded at the real heater.
-  It assumes the ESP32 UART puts a `0x00` byte in the receive buffer for the LIN break: check
-  with `truma lin` (headers counted) at the heater.
+* **Truma**: the board answers like Truma's iNet box (protocol from the open-source projects
+  inetbox.py and esphome-truma_inetbox, written anew; tested on a PC with frames recorded on real
+  heaters, `tests/firmware/test_truma_lin.cpp`). Not yet tried on the heater. First use: on the
+  CP plus run Settings → PR SET so it finds the board. `truma lin` shows the bus; `truma answer off`
+  makes the board only listen. Assumed but unchecked: the warning/error class of a code (status 1 =
+  warning), and that the 3 ms gap rule ends a frame correctly on the real bus.
 * Grey rods: threshold 1200 mV assumes the board's 1 k / 100 k network; check wet/dry values with `grey`.
 * Tilt: set `tilt axes` to how the casing sits, then `tilt level` on level ground.
 * Outputs: the load sense threshold (about 30 mA) comes from the parts values, not measured.
