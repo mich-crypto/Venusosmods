@@ -46,7 +46,7 @@ import starlink_hub  # noqa: E402
 
 log = logging.getLogger('web_ui')
 
-VERSION = '2.6.0'   # Venus OS mods version, shown at the top of the page
+VERSION = '2.7.0'   # Venus OS mods version, shown at the top of the page
 OUR_PROCESSES = ('mopeka_venus.py', 'esp32_hydro_tank.py', 'fridge_venus.py', 'io_board.py')
 BUS_ITEM = 'com.victronenergy.BusItem'
 LAN_RANGES = ('192.168.0.0/16', '10.0.0.0/8', '172.16.0.0/12', '100.64.0.0/10')   # incl. Tailscale
@@ -364,6 +364,7 @@ class App(object):
             'POST /api/fridge_set': self.api_fridge_set,
             'GET /api/ioboard': self.api_ioboard,
             'POST /api/ioboard_set': self.api_ioboard_set,
+            'POST /api/ioboard_add': self.api_ioboard_add,
             'GET /api/mopeka_battery': self.api_mopeka_battery,
             'GET /api/gas_history': self.api_gas_history,
             'GET /api/starlink_dashboard': self.api_starlink_dashboard,
@@ -994,6 +995,35 @@ class App(object):
         return jsonr({'ok': True, 'available': True, 'service': name, 'connected': v.get('/Connected'),
                       'name': v.get('/CustomName'), 'outputs': outputs, 'inputs': inputs, 'climate': climate, 'io': io})
 
+    IOBOARD_DEFAULTS = {'custom_name': 'I/O board', 'connection': 'wifi', 'device_id': '1',
+                        'in1_mode': 'alarm', 'in1_name': 'Gas alarm', 'in2_mode': 'off', 'in3_mode': 'off',
+                        'mains_input': 'yes', 'movement_alarm': 'no', 'dew_warning': 'yes', 'climate_service': 'yes'}
+
+    def api_ioboard_add(self, req):
+        """Set up the I/O board driver from the page: [io_board] in config.ini (kept if it is there) and the service on."""
+        text = self.read_text(self.driver_config) or ''
+        parsed = ct.parse_ini(text)
+        section = next((x for x in parsed if ct.kind_of(x, parsed[x]) == 'io_board'), 'io_board')
+        if section not in parsed:
+            values = dict(self.IOBOARD_DEFAULTS)
+            water = next((parsed[x] for x in parsed if ct.kind_of(x, parsed[x]) == 'esp32'), {})
+            if water.get('sender_password'):                  # Bluetooth needs the same password as the water driver
+                values['sender_password'] = water['sender_password']
+            clean, errors = ct.validate_section('io_board', values)
+            if errors:
+                return jsonr({'ok': False, 'error': 'Please check: ' + '; '.join(errors.values())}, 400)
+            new = ct.set_values(text, section, clean)
+            problem = ct.check_syntax(new)
+            if problem:
+                return jsonr({'ok': False, 'error': 'file would be invalid: ' + problem}, 400)
+            ct.write_file(self.driver_config, new)
+        if 'io_board' not in self.init_services():
+            return jsonr({'ok': False, 'error': 'the io_board service is missing: update the Venus OS mods first'}, 409)
+        was_running = self.set_service('io_board', 'enable')
+        if was_running:
+            self.restart_service('io_board')
+        return jsonr({'ok': True, 'section': section, 'message': 'I/O board driver on. It shows up in Venus OS within a minute.'})
+
     def api_ioboard_set(self, req):
         output, raw = req.form.get('output', ''), req.form.get('value', '')
         if output not in self.IOBOARD_OUTPUTS:
@@ -1279,8 +1309,7 @@ class App(object):
 
     def api_update_check(self, req):
         info = self.update_info or {}
-        board = self.sender_board()
-        stale = time.time() - info.get('checked', 0) > 6 * 3600 or info.get('board', board) != board
+        stale = time.time() - info.get('checked', 0) > 6 * 3600
         if (req.query.get('refresh') == '1' or stale) and not info.get('checking'):
             self.update_info = info = dict(info, checking=True, error=None)   # an old error is not shown while checking again
 

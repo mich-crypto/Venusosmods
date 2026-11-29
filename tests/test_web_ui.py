@@ -1161,6 +1161,24 @@ class SetupGuideTests(AppTestCase):
         self.assertEqual(ct.parse_ini(self.config_text())['mopeka_standard']['mac'], 'AA:BB:CC:DD:EE:09')
         self.assertTrue(any('mopeka_standard' in c for c in self.svc_calls()))
 
+    def test_setting_up_the_io_board(self):
+        with open(self.config, 'w') as f:
+            f.write('[web]\npassword = x\n\n[esp32_hydro]\nsender_password = secret12\n')
+        if 'io_board' not in self.app.init_services():
+            os.makedirs(os.path.join(self.app.init_dir, 'io_board'), exist_ok=True)
+            self.app._services = None
+        r = self.post('/api/ioboard_add', {})
+        self.assertEqual(r.status, 200, r.body)
+        sec = ct.parse_ini(self.config_text())['io_board']
+        self.assertEqual((sec['connection'], sec['in1_mode'], sec['sender_password']), ('wifi', 'alarm', 'secret12'))
+        self.assertTrue(os.path.islink(os.path.join(self.svc, 'io_board')))
+        self.assertIn('io_board', open(self.rc).read())
+        with open(self.config, 'a') as f:                                        # set up again: the settings stay
+            f.write('dew_margin = 3\n')
+        self.assertEqual(self.post('/api/ioboard_add', {}).status, 200)
+        self.assertEqual(ct.parse_ini(self.config_text())['io_board']['dew_margin'], '3')
+        self.assertEqual(self.post('/api/ioboard_add', {}, auth=False).status, 401)
+
     def test_adding_a_fridge_and_a_water_sender(self):
         with open(self.config, 'w') as f:
             f.write('[web]\npassword = x\n')

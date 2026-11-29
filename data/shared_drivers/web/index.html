@@ -484,7 +484,12 @@ function ioBoardControls() {
     if (!r.ok) { body.append(h('div', { class: 'muted' }, r.data.error || 'Could not read the I/O board')); return; }
     const d = r.data;
     if (!d.available) {
-      body.append(h('div', { class: 'muted' }, 'The I/O board driver is not running. Add the [io_board] settings below, then enable it once over SSH: sh /data/shared_drivers/install.sh io_board'));
+      body.append(h('div', { class: 'muted' }, 'The I/O board driver is not running yet (the board itself needs firmware 5.0 and the same Wi-Fi as the Pi).'),
+        h('div', { class: 'row', style: 'margin-top:10px' }, primary('Set up the I/O board', async () => {
+          const r = await api('/api/ioboard_add', {});
+          if (!r.ok) { toast(r.data.error || 'Not set up', true); return; }
+          toast(r.data.message); await renderTab();
+        }, !canEdit())));
       return;
     }
     const io = d.io || {}, cl = d.climate || {};
@@ -521,7 +526,7 @@ async function tabIoBoard(main) {
   const section = S.driver.sections.find(x => x.kind === 'io_board');
   if (!section) {
     main.append(h('div', { class: 'card' }, h('h3', {}, 'Settings'),
-      h('div', { class: 'muted' }, 'No [io_board] section in config.ini yet. Copy it from config.ini.example (Debug → Files & logs → config.ini), save, then run once over SSH: sh /data/shared_drivers/install.sh io_board')));
+      h('div', { class: 'muted' }, 'Not set up yet: press "Set up the I/O board" above.')));
     return;
   }
   const form = { section, fields: {} };
