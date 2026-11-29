@@ -1,4 +1,4 @@
-// Bluetooth: the "VH" v1 broadcast (19 bytes, name "VHT", as 4.17) and the GATT link to the Pi.
+// Bluetooth: the "VH" v1 broadcast (19 bytes, name "VHT") and the GATT link to the Pi.
 //   service 5f6d0001-...  write 5f6d0002-... commands ('C' + text) or firmware data ('D' + offset + data)
 //                         read/notify 5f6d0003-... replies in chunks, ended with 0x04
 // Everything except "auth" and "info" needs "auth <password>" first (the own Wi-Fi password).

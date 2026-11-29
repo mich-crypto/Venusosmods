@@ -18,7 +18,7 @@
 #define MAX_TANKS            4      // measured tanks kept in flash besides the built-in one
 #define MAX_POINTS           40
 
-// filter (as 4.17)
+// filter
 #define BURST_SAMPLES        31
 #define SAMPLE_PERIOD_MS     250
 #define EMA_ALPHA_CALM       0.15f

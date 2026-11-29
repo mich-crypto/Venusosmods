@@ -3024,8 +3024,8 @@ function linkHelp(link, inst) {
       + 'that fails now. Meanwhile the I/O extension keeps its own Wi-Fi on (fallback). The Pi tries again in a minute.'),
     h('ol', { style: 'margin:6px 0 0 18px;padding:0' },
       h('li', {}, 'I/O extension firmware 4.0 or newer fixes dropped links with the Raspberry Pi\'s built-in Bluetooth: install ',
-        h('a', { href: raw + 'WEBPAGE-UPDATE-ONLY_esp32_hydro_tank.bin' }, 'WEBPAGE-UPDATE-ONLY_esp32_hydro_tank.bin'),
-        ' on the I/O extension\'s own page (join Watertank-1, http://192.168.4.1, Firmware update).'),
+        h('a', { href: raw + 'WEBPAGE-UPDATE-ONLY_io_board.bin' }, 'WEBPAGE-UPDATE-ONLY_io_board.bin'),
+        ' on the I/O extension\'s own page (join IOextension-1, http://192.168.4.1, System → Firmware).'),
       h('li', {}, '"wrong I/O extension password": set Settings → Connection → I/O extension password to the I/O extension\'s Wi-Fi password.'),
       h('li', {}, 'Close phone apps that may be connected to the I/O extension (e.g. nRF Connect).')));
 }
@@ -3038,7 +3038,7 @@ function noDataHelp(svc) {
     h('div', { class: 'muted', style: 'margin-top:4px' }, running
       ? 'No reading from the I/O extension has arrived since the driver started (neither over the Wi-Fi network nor as a Bluetooth broadcast). Check:' : 'Start it on the Overview tab, then check:'),
     h('ol', { style: 'margin:6px 0 0 18px;padding:0' },
-      h('li', {}, 'Is the I/O extension on the same Wi-Fi network as the Pi? Its page (press BOOT, join Watertank-1, http://192.168.4.1) shows the network at the top right; set its address under Settings → Connection if the Pi does not find it.'),
+      h('li', {}, 'Is the I/O extension on the same Wi-Fi network as the Pi? Its page (press BOOT, join IOextension-1, http://192.168.4.1) shows the network on the System tab; set its address under Settings → Connection if the Pi does not find it.'),
       h('li', {}, 'For Bluetooth (the fallback): is the Pi\'s Bluetooth on (Venus OS: Settings → Bluetooth) and the I/O extension in range?'),
       h('li', {}, 'Does the I/O extension ID match? DEVICE_ID in the firmware (default 1) and "I/O extension ID" here.'),
       h('li', {}, 'Water → Firmware → Connection log shows every attempt, over Wi-Fi and Bluetooth; the driver log is on the Overview tab (Log).')));
@@ -3054,10 +3054,10 @@ function firstInstallHelp(link) {
       ? 'Older firmware can\'t be updated from here. Install 2.7 or newer once, then updates come from this page:'
       : 'It checks every 5 minutes. If it never shows a version, the I/O extension probably runs firmware older than 2.7: install the new one once, then updates come from this page:'),
     h('ol', { style: 'margin:6px 0 0 18px;padding:0' },
-      h('li', {}, 'On the I/O extension\'s own page: join the Wi-Fi Watertank-1 (press BOOT on the ESP32 if it is off), open http://192.168.4.1, Firmware update, upload ',
-        h('a', { href: raw + 'WEBPAGE-UPDATE-ONLY_esp32_hydro_tank.bin' }, 'WEBPAGE-UPDATE-ONLY_esp32_hydro_tank.bin'), '.'),
+      h('li', {}, 'On the I/O extension\'s own page: join the Wi-Fi IOextension-1 (press BOOT on the board if it is off), open http://192.168.4.1, System → Firmware, upload ',
+        h('a', { href: raw + 'WEBPAGE-UPDATE-ONLY_io_board.bin' }, 'WEBPAGE-UPDATE-ONLY_io_board.bin'), '.'),
       h('li', {}, 'Or over USB with the browser flasher (Chrome/Edge on a computer): Erase Flash, then ',
-        h('a', { href: raw + 'FLASH-AT-0x0_esp32_hydro_tank_full.bin' }, 'FLASH-AT-0x0_esp32_hydro_tank_full.bin'), ' at address 0x0.')));
+        h('a', { href: raw + 'FLASH-AT-0x0_io_board_full.bin' }, 'FLASH-AT-0x0_io_board_full.bin'), ' at address 0x0 (the board\'s USB-C programming socket).')));
 }
 
 // Live view: the Pi switches the sender's smoothing off and reads the raw signal twice a second

@@ -67,34 +67,27 @@ the parts from [wiring.md](wiring.md).
 
 ---
 
-## Part 2 – Build and wire the I/O extension (ESP32)
+## Part 2 – The I/O extension (I/O board)
 
-The **I/O extension** is the self-built ESP32-S3 box: it reads the fresh water tank
-(hydrostatic sensor), the grey water tank (rod sender), up to two temperature probes
-and, in preparation, the Truma heater, and passes everything to Venus OS. (Earlier
-versions of this guide call it the water level sensor; its own Wi-Fi is still
-`Watertank-1` and `watertank.local`.)
+The **I/O extension** is the I/O board (`hardware/io-board`): it replaces the LT 100 panel and
+reads the fresh water tank (pressure sensor on ST2), the grey water tank (rods on ST3), the water
+temperature, switches the EBL 119 and two outputs, reads three inputs, the room climate and the
+tilt, and talks to the Truma CP plus. Its own Wi-Fi is `IOextension-1`, its page
+`http://192.168.4.1` or `watertank.local`.
 
-Follow [wiring.md](wiring.md). In short:
+Connectors, pins and wire colours: [io-board.md](io-board.md). In short:
 
-1. Set the buck converter to **5.0 V** with a multimeter *before* connecting
-   anything to it.
-2. Wire buck → diode → ESP32 `5V`, plus GND.
-3. Connect the pressure sensor (option C: 0–3.3 V like the QDY30A, A: 0.5–4.5 V,
-   or B: 4–20 mA) to GPIO4
-   through the resistors.
-4. Optional: DS18B20 probe 1 to GPIO5, probe 2 to GPIO6, each with a 4.7 kΩ pull-up to 3V3.
-   Optional: the grey water tank's rod sender: common to GPIO9, the level rods to
-   GPIO1, 2, 7, 8, no resistors, the van's tank display unplugged
-   ([wiring.md](wiring.md#grey-water-tank-rod-sender-5-wire-plug)).
-5. Don't put the sensor in the tank yet; it's easier to test on the table.
+1. ST1 (EBL cable), ST2 (fresh water cable, now to the pressure sensor and the temperature
+   probe), ST3 (grey water rods) plug in where the LT 100's plugs were.
+2. J5: 12 V AUX (EBL Spare 4) for the outputs and the USB socket; the CP plus 12 V.
+3. Truma: an RJ12 cable from the CP plus chain to J8 or J9.
+4. Don't put the pressure sensor in the tank yet; it's easier to test on the table.
 
-**Check:** with the 12 V on, the ESP32's power LED is on and the buck
-converter still reads 5.0 V (about 4.7 V after the diode).
+**Check:** with the 12 V on, the status LED flashes dimly every 2 s.
 
 ---
 
-## Part 3 – Upload the firmware to the ESP32
+## Part 3 – Upload the firmware to the I/O board
 
 ### 3.1 Install the Arduino IDE (once)
 
@@ -111,19 +104,12 @@ converter still reads 5.0 V (about 4.7 V after the diode).
 ### 3.2 Open and configure the sketch
 
 1. Download this repository (GitHub: *Code → Download ZIP*) and unzip it.
-2. *File → Open* → `firmware/esp32_hydro_tank/esp32_hydro_tank.ino`.
-3. In the **CONFIGURATION** block at the top, set:
-   * `INPUT_CURRENT_LOOP` and the `SIGNAL_*` values for your sensor. The
-     defaults are for the QDY30A 0–3.3 V, 2 m range (option C). The values
-     for the other options are in [wiring.md](wiring.md).
-   * `SENSOR_RANGE_MM`: the sensor's full scale in mm of water. From the
-     datasheet: 1 m H₂O = 1000 mm, 10 kPa ≈ 1020 mm, 0.1 bar ≈ 1020 mm.
-   * `USE_DS18B20`: `1` with temperature probes (the default; up to two), `0` without
-   * `USE_GREY`, `PIN_GREY_COMMON`, `GREY_PINS`: the grey tank's rod sender (on by
-     default: common GPIO9, rods GPIO1, 2, 7, 8; harmless when nothing is connected)
-   * `DEVICE_ID`: leave at `1` unless you build a second sender
-   * `DEFAULT_TABLE`: leave as it is. You calibrate later over USB, without
-     editing code.
+2. *File → Open* → `firmware/io_board/io_board.ino` (every device is its own tab).
+3. Settings are in the **config.h** tab, pins in **pins.h** (from the board's netlist: leave them):
+   * `SIGNAL_*`, `SENSOR_RANGE_MM`: the pressure sensor. The defaults are for the QDY30A 0–3.3 V,
+     2 m range. From the datasheet: 1 m H₂O = 1000 mm, 10 kPa ≈ 1020 mm, 0.1 bar ≈ 1020 mm.
+   * `DEVICE_ID`: leave at `1` unless you build a second board
+   * The tank table: leave it. You calibrate later on the board's page, without editing code.
 
 ### 3.3 Board settings (*Tools* menu)
 
@@ -131,21 +117,19 @@ converter still reads 5.0 V (about 4.7 V after the diode).
 |---|---|
 | Board | **ESP32S3 Dev Module** |
 | USB CDC On Boot | **Enabled** (otherwise you see no serial output) |
-| Flash Size | match your board (4 MB / 8 MB / 16 MB; 4 MB always works) |
-| Partition Scheme | **Minimal SPIFFS (1.9MB APP with OTA)** (the default is too small for Wi-Fi + Bluetooth) |
+| Flash Size | **8MB** |
+| PSRAM | **Disabled** |
+| Partition Scheme | **8M with spiffs (3MB APP/1.5MB SPIFFS)** |
 | Upload Speed | 921600 (use 115200 if uploads fail) |
 | Port | the new COM / `/dev/ttyACM*` / `/dev/cu.usbmodem*` port |
 
-Many S3 boards have **two** USB-C ports, labelled *USB* and *UART* (or
-*COM*). Either works for uploading. With *USB CDC On Boot: Enabled* the
-Serial Monitor works on the **USB** port. On the *UART* port, set *USB CDC On
-Boot* to *Disabled*.
+The board's **USB-C programming socket** (J1) is the ESP32's own USB: with *USB CDC On Boot:
+Enabled* the Serial Monitor works on it too.
 
 ### 3.4 Upload
 
-1. Unplug the buck converter's 5 V if you didn't fit the diode.
-2. Connect the ESP32 by USB, choose the port, click **Upload** (→).
-3. If it hangs at `Connecting....`: hold the **BOOT** button, tap **RST**,
+1. Connect the board's programming USB-C, choose the port, click **Upload** (→).
+2. If it hangs at `Connecting....`: hold the **BOOT** button (SW2), tap **RST** (SW1),
    release BOOT, and upload again. After uploading, tap **RST** once.
 
 ### 3.5 Check
@@ -153,18 +137,15 @@ Boot* to *Disabled*.
 *Tools → Serial Monitor*, **115200 baud**, line ending **Both NL & CR**.
 You should see:
 ```
-Using the default tank table from the sketch (no calibration stored)
+Tank: Wheel-arch tank 100 L, 38 points, 100.0 L, zero offset 0.0 mm
 Advertising as VHT, MAC 34:85:18:xx:xx:xx
-Type 'help' for calibration commands.
-signal=0.512 height=3.0mm litres=0.4 level=0.5% temp=19.6 activity=0.4
+I/O board 5.0. Type 'help' for the commands.
 ```
-* `signal` should be close to `SIGNAL_AT_ZERO` with the sensor in air
-  (0 V for the QDY30A 0–3.3 V, 0.5 V or 4 mA for the other types).
+* Type `status`: `signal` should be close to 0 V with the sensor in air (QDY30A 0–3.3 V).
 * Dip the sensor into a bucket: `height` should rise by roughly the depth.
 * `FAULT` = signal outside the fault limits: check wiring and the
   `SIGNAL_*` settings.
-* `temp=nan` = no DS18B20 found (wiring, pull-up, or `USE_DS18B20 0`). With two
-  probes the line shows `temp=` and `temp2=`; `temps` lists them with their names.
+* `temps` lists the water probe (1) and the SHT40 on the board (2); `io` shows every device.
 
 **Temperatures in Venus OS:** on the Pi's settings page, Water tab →
 *Settings*, switch on *Publish temperature 1* / *2* and type their names. Each
@@ -197,7 +178,7 @@ It never switches off while a phone is connected to it. The **green flash**
 |---|---|---|
 | **Bluetooth only** (default) | Pi and sensor talk over Bluetooth; the own Wi-Fi comes on only as above (power-on, BOOT button, Pi silent for 15 minutes) | lowest |
 | **Wi-Fi network** | also joins one of its known networks; its page is then on the van network (link on the Water tab); own Wi-Fi only if neither the van Wi-Fi nor the Pi is there | medium |
-| **AP only** | the own Wi-Fi "Watertank-1" is always on | highest |
+| **AP only** | the own Wi-Fi "IOextension-1" is always on | highest |
 
 Under *Wi-Fi network* both pages show the sensor's **known networks** (it
 remembers up to 6 with their passwords): *Connect* joins one, ✕ forgets it.
@@ -217,7 +198,7 @@ the Wi-Fi password on the I/O extension's page, enter the same one there.
 
 To use the page:
 
-1. On your phone, join the Wi-Fi **Watertank-1** (password **watertank**).
+1. On your phone, join the Wi-Fi **IOextension-1** (password **watertank**).
    The phone may say "no internet": stay connected (*Use without internet*).
 2. Most phones then open the page by themselves (like hotel Wi-Fi). If not,
    open **http://192.168.4.1** or **http://watertank.local** – type the
@@ -244,7 +225,7 @@ litres, level, water height and sensor signal, with a small **→0** button
   password of the own network.
 - **Terminal**: send any serial command; *Show commands* lists them, a tap puts
   one in the input line.
-- **Firmware update** (upload `WEBPAGE-UPDATE-ONLY_esp32_hydro_tank.bin`;
+- **Firmware update** (upload `WEBPAGE-UPDATE-ONLY_io_board.bin`;
   calibration and settings are kept).
 - **Restart the sensor** (firmware 4.6, also `reboot` in the Terminal): back in
   about 10 s, settings and calibration are kept. The Venus OS page has the same
@@ -266,7 +247,7 @@ It switches itself off after 15 minutes and at a restart.
 | Light | Meaning |
 |---|---|
 | **dim blue flash every 2 s** | Venus OS connected (over Wi-Fi, or Bluetooth) – normal operation (firmware 4.13+) |
-| **dim green flash every 2 s** | own Wi-Fi (AP) "Watertank-1" up: join it to set the sensor up |
+| **dim green flash every 2 s** | own Wi-Fi (AP) "IOextension-1" up: join it to set the sensor up |
 | **dim flash, blue and green taking turns** | Venus OS connected and the AP up (e.g. the first 10 minutes after power-on) |
 | **dim red flash every 2 s** | error: sensor fault (check the wiring), or no Venus OS and no AP |
 | **green and red, alternating fast (bright)** | new firmware is arriving from the Venus OS page; don't cut the power |
@@ -274,13 +255,12 @@ It switches itself off after 15 minutes and at a restart.
 
 The Wi-Fi stays on (green) until the Pi has checked in over Bluetooth, which
 needs I/O extension firmware 2.7+ and the current Pi software (the Bluetooth light on the
-Water tab breathes blue), and always for the first 10 minutes after power-on. Some boards have the
-LED on GPIO38 instead of GPIO48: change `STATUS_LED_PIN` in the sketch.
-`STATUS_LED_MAX` sets how bright it gets.
+Water tab breathes blue), and always for the first 10 minutes after power-on.
+`STATUS_LED_MAX` in `config.h` sets how bright it gets.
 
 **Change the Wi-Fi password** on the page the first time. Name and password
-defaults are in the sketch (`AP_SSID_PREFIX`, `AP_PASSWORD_DEFAULT`); set
-`USE_WIFI_AP 0` to switch the Wi-Fi off (saves about 0.5–1 W).
+defaults are in `config.h` (`AP_SSID_PREFIX`, `AP_PASSWORD_DEFAULT`); Wi-Fi mode *Off* keeps it off
+except after pressing BOOT.
 
 **Two calibrations, which one counts?** The I/O extension page calibrates the I/O extension
 itself (what it broadcasts). The Pi's settings page can store its own table on
@@ -330,8 +310,8 @@ alarm "… water 2.5 °C with 45 L – risk of freezing" (a digital input in ala
 appears in the notifications and VRM like a bilge or smoke alarm). It clears 1 °C
 above the limit. Limit, litres and probe: *Water → Settings → Frost alarm*.
 
-**Grey water tank** (sensor firmware 4.17+): with the rod sender wired to the same
-ESP32, switch on *Water → Settings → Grey water tank*. It shows up in Venus OS as a
+**Grey water tank**: with the rod sender on ST3 of the
+board, switch on *Water → Settings → Grey water tank*. It shows up in Venus OS as a
 waste water tank (percent by the highest wet rod, litres with the tank size) and on
 the Water tab with its rods; *Grey tank full alarm* raises an alarm when the top rod
 (or the level you set) is reached.
@@ -407,21 +387,20 @@ say where each one goes:
 
 | File | Where |
 |---|---|
-| `FLASH-AT-0x0_esp32_hydro_tank_full.bin` | USB, browser flasher, address **0x0** (bootloader + partition table + app) |
-| `WEBPAGE-UPDATE-ONLY_esp32_hydro_tank.bin` | the I/O extension's own page → *Firmware update* (app only) |
+| `FLASH-AT-0x0_io_board_full.bin` | USB, browser flasher, address **0x0** (bootloader + partition table + app) |
+| `WEBPAGE-UPDATE-ONLY_io_board.bin` | the I/O extension's own page → *System → Firmware* (app only) |
 
 On a computer with **Chrome or Edge** (not an iPad/iPhone):
 
-1. Open https://espressif.github.io/esptool-js/, plug in the ESP32-S3, click
+1. Open https://espressif.github.io/esptool-js/, plug in the board's programming USB-C, click
    *Connect* and choose the port. Won't connect: hold **BOOT**, tap **RST**,
    release BOOT, try again.
 2. Click **Erase Flash** and wait until it's done.
-3. Flash Address **0x0**, file **FLASH-AT-0x0_esp32_hydro_tank_full.bin**,
+3. Flash Address **0x0**, file **FLASH-AT-0x0_io_board_full.bin**,
    then *Program*.
 4. Tap **RST**. The LED starts flashing (dim, every 2 s) after a few seconds.
 
-These files use the defaults (QDY30A 0–3.3 V, 2 m, up to two DS18B20 probes,
-sender id 1).
+These files use the defaults (QDY30A 0–3.3 V, 2 m, device id 1).
 
 **Boot loop with `SHA-256 comparison failed` and `rst:0x7 (TG0WDT_SYS_RST)`**
 in the serial monitor: the app-only file was flashed at 0x0, so there is no

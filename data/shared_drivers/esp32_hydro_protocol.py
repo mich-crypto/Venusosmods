@@ -1,7 +1,7 @@
 """
 BLE advertisement format of the ESP32-S3 hydrostatic tank sender.
 
-Must match firmware/esp32_hydro_tank/esp32_hydro_tank.ino (buildPayload()).
+Must match firmware/io_board/link_ble.cpp (buildPayload()).
 
 Manufacturer data, company id 0xFFFF (reserved for testing / unregistered),
 payload little-endian, 16 bytes (18 with a second temperature probe, 19 with the grey tank):
@@ -24,7 +24,7 @@ payload little-endian, 16 bytes (18 with a second temperature probe, 19 with the
    14   2  temperature, 0.01 C, int16 (only if bit0 set)
    16   2  temperature 2, 0.01 C, int16 (only if bit5 set; optional, added
            later without a version change: shorter packets have no probe 2)
-   18   1  grey water tank, rod sender (firmware 4.17+, optional like temperature 2):
+   18   1  grey water tank, rod sender (optional like temperature 2):
            bits 0-3 wet rods (bit 0 = lowest), bit 4 fitted, bit 5 fault
            (a wet rod above a dry one), bits 6-7 number of rods - 1
 """
@@ -166,7 +166,7 @@ def build(device_id, level, volume_l, capacity_l, height_mm, temperature=None,
                        int(round((temperature or 0) * 100)))
     if temperature2 is not None or long or grey is not None:      # the 18-byte form
         data += struct.pack('<h', int(round((temperature2 or 0) * 100)))
-    if grey is not None:                      # (mask, rods, fault): the 19-byte form of firmware 4.17+
+    if grey is not None:                      # (mask, rods, fault): the 19-byte form
         mask, rods, fault = grey
         data += struct.pack('<B', (mask & 0x0F) | GREY_FITTED | (GREY_FAULT if fault else 0) | (((rods - 1) & 3) << 6))
     return data

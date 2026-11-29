@@ -2,7 +2,7 @@
 """
 Venus OS driver for the I/O extension: the self-built ESP32-S3 with the fresh water tank's
 hydrostatic sensor, the grey water tank's rods, temperature probes and the heater
-(firmware/esp32_hydro_tank). All filtering and volume calculation happens on
+(firmware/io_board). All filtering and volume calculation happens on
 the ESP32; this side only decodes and publishes.
 
 Publishes com.victronenergy.tank.<service> and, with DS18B20 probes fitted,
@@ -10,7 +10,7 @@ com.victronenergy.temperature.<service>_temp (probe 1, temperature_service = yes
 and <service>_temp2 (probe 2, temperature2_service = yes), each with its own
 name (the tank's own /Temperature path is only shown by the GUI for Mopeka tanks).
 With grey_tank = yes also com.victronenergy.tank.<service>_grey: the grey water
-tank's rod sender on the same ESP32 (firmware 4.17+), as waste water.
+tank's rod sender on the same board, as waste water.
 """
 
 import json
@@ -149,7 +149,7 @@ class Esp32HydroDriver(BleDriver):
                          '/Hydro/Sloshing', '/Hydro/Fault', '/Hydro/Temperature2',
                          # Bluetooth link (firmware 2.7+)
                          '/Hydro/WifiMode', '/Hydro/AccessPoint', '/Hydro/WifiIp',
-                         '/Hydro/WifiSsid', '/Hydro/WifiKnown', '/Hydro/Uptime', '/Hydro/Board',
+                         '/Hydro/WifiSsid', '/Hydro/WifiKnown', '/Hydro/Uptime',
                          '/Hydro/Bluetooth',   # the sensor's own Bluetooth: 1 on, 0 off ("bt off"), None not known
                          '/Hydro/Truma',   # the heater's last status as JSON, for the settings page
                          '/Hydro/Transport',   # 'bluetooth' or 'wifi': how the Pi reaches the sensor
@@ -882,7 +882,6 @@ class Esp32HydroDriver(BleDriver):
         if 'bt' in info:
             self.tank['/Hydro/Bluetooth'] = int(bool(info.get('bt')))
         self.tank['/Hydro/WifiIp'] = info.get('ip') or ''
-        self.tank['/Hydro/Board'] = 'io' if info.get('io') else 'tank'   # firmware 5.0+ on the I/O board
         self._set_host(info.get('ip'))
         if info.get('ip') and info.get('ip') != self._saved_ip():
             try:

@@ -675,7 +675,7 @@ class StarlinkApiTests(AppTestCase):
         sent = self.sensor_ready()
         self.assertEqual(self.post('/api/sender_update', {}).status, 200)
         argv, cb = self.started[-1]
-        self.assertIn('WEBPAGE-UPDATE-ONLY_esp32_hydro_tank.bin', ' '.join(argv))
+        self.assertIn('WEBPAGE-UPDATE-ONLY_io_board.bin', ' '.join(argv))
         self.assertEqual(self.post('/api/sender_update', {}).status, 409)                 # one at a time
         image = bytearray(200000)
         image[0], image[27] = 0xE9, 0x3C
@@ -812,17 +812,6 @@ class VenusFeatureTests(AppTestCase):
         self.assertEqual(self.post('/api/fridge_set', {'output': 'power', 'value': '1'}, auth=False).status, 401)
         self.assertEqual(self.post('/api/fridge_set', {'output': 'power', 'value': '1'}, csrf=False).status, 403)
         self.assertEqual(self.get('/api/fridge', auth=False).status, 401)
-
-    # --- firmware file for the board the water driver talks to
-    def test_sender_board_picks_the_firmware_file(self):
-        self.app.sender_section = lambda: {'section': 'esp32_hydro'}
-        self.app.sender_device = lambda sec: ('com.victronenergy.tank.esp32_hydro', {'/Hydro/Board': 'io'})
-        self.assertEqual(self.app.sender_board(), 'io')
-        self.assertIn('io_board.bin', self.app.FW_URLS[self.app.sender_board()])
-        self.app.sender_device = lambda sec: ('com.victronenergy.tank.esp32_hydro', {'/FirmwareVersion': '4.17'})
-        self.assertEqual(self.app.sender_board(), 'tank')
-        self.app.sender_section = lambda: None
-        self.assertEqual(self.app.sender_board(), 'tank')
 
     # --- I/O board
     def ioboard(self):

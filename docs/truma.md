@@ -87,7 +87,7 @@ At the heater:
 4. Something odd: `truma log on` writes every new frame to the debug log; `truma answer off` makes
    the board only listen again.
 
-The old ESP32 dev board (firmware 4.17) still has only the simulation (`truma sim on`).
+`truma sim on` still simulates a heater, to try Venus OS without one.
 
 ## Settings and status (what the CP plus exchanges with an iNet box)
 

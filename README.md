@@ -7,8 +7,7 @@ on Modbus-TCP/MQTT):
 | Device | D-Bus service(s) | Shown as |
 |---|---|---|
 | Mopeka Check **Standard / XL** (original, not Pro) | `com.victronenergy.tank.mopeka_standard` | LPG tank |
-| Self-built **I/O extension** (ESP32-S3): hydrostatic fresh water sensor, grey tank rods, temperature probes | `com.victronenergy.tank.esp32_hydro`, `.tank.esp32_hydro_grey` (+ `.temperature.esp32_hydro_temp`, `.digitalinput.*` alarms) | fresh-water and waste-water tank (+ temperatures, frost / grey tank full alarms) |
-| **I/O board** (hardware/io-board, firmware 5.0): 12 V system (EBL 119), Output 1/2, USB socket, inputs 1–3, room climate, tilt; also the tanks and the Truma heater above | `com.victronenergy.switch.io_board`, `.digitalinput.io_board_*`, `.temperature.io_board_climate` | switch pane, alarms, room temperature with humidity |
+| **I/O extension** (the I/O board, `hardware/io-board`, firmware 5.0): fresh water (pressure sensor), grey tank rods, water temperature, Truma heater; 12 V system (EBL 119), Output 1/2, USB socket, inputs 1–3, room climate, tilt | `com.victronenergy.tank.esp32_hydro`, `.tank.esp32_hydro_grey`, `.temperature.esp32_hydro_temp`, `.switch.io_board`, `.digitalinput.io_board_*`, `.temperature.io_board_climate` (+ alarms, Truma switch) | tanks, temperatures, switch pane, alarms |
 | 12 V compressor **fridge** with the Alpicool Bluetooth controller (confirmed with a Hyckes dual-zone fridge) | `com.victronenergy.temperature.fridge_zone1` / `_zone2` | fridge / freezer temperature |
 
 ## Install (one command)
@@ -59,7 +58,6 @@ data/                              -> copied to /data on the Pi
     config.ini.example
     install.sh / uninstall.sh
   etc/init.d/<service>/run         daemontools services (+ log/run)
-firmware/esp32_hydro_tank/         Arduino sketch for the ESP32-S3 (calibration via serial or its own Wi-Fi page)
 firmware/io_board/                 Arduino sketch for the I/O board (firmware 5.0, one tab per device)
 firmware/bin/                      ready-made firmware for the browser flasher and the page's update
 tools/tank_table.py                height->litres table from tank dimensions

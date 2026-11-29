@@ -126,19 +126,4 @@ Then, with the **new board** (or the test setup below) powered, measure with the
   (Water tab → Settings, or the sensor's own page), see [calibration.md](calibration.md).
 * The water temperature appears as temperature 1 ("Inside" by default; rename it to "Water").
 
-## Until the new board exists (test with the current I/O extension)
-
-The new board (see [io-board.md](io-board.md)) has the ST2 socket and all resistors on it. To use
-the cable now with the current hand-wired ESP32, connect its board end like this (see
-[wiring.md](wiring.md), option C, for the pressure input):
-
-| Cable wire | Current I/O extension |
-|---|---|
-| brown | buck converter **5 V output, before the diode** |
-| green | GND |
-| yellow | 10 kΩ → GPIO4, with 100 nF and 1 MΩ from GPIO4 to GND |
-| white | ESP32 **3V3** |
-| grey | GPIO5, with **4.7 kΩ** from GPIO5 to 3V3 |
-
-The cable can be several metres long; that is fine for both sensors (for very long runs use
-2.2 kΩ instead of 4.7 kΩ on the temperature data line).
+The cable can be several metres long; that is fine for both sensors.

@@ -1,5 +1,5 @@
 // Fresh water tank: hydrostatic pressure sensor on ST2 (GPIO4), filter, calibration, tanks.
-// Ported from 4.17 unchanged in behaviour; the board's 10 k / 1 M input is in DIVIDER_RATIO.
+// The board's 10 k / 1 M input is in DIVIDER_RATIO.
 #include "devices.h"
 
 // Wheel-arch tank from docs/tank/tank-drawing.jpg (tools/tank_wheelarch.py), nominal 100 L
@@ -291,7 +291,7 @@ static void jsonPoints(String &j, const char *key, const TankPoint *t, size_t n)
   j += ']';
 }
 
-// The tank fields of /api/status, as in 4.17 (starts with a comma-free key, ends without a comma)
+// The tank fields of /api/status for the water driver (starts with a key, ends without a comma)
 void fresh_statusJson(String &j) {
   float height = isnan(emaHeight) ? NAN : max(0.0f, emaHeight);
   float litres = isnan(height) ? NAN : heightToLitres(height);

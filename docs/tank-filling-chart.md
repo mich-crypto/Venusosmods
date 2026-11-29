@@ -115,6 +115,6 @@ python3 tools/tank_wheelarch.py --capacity 0     # pure geometry (106 L)
 ```
 
 Each prints `cal point ...` lines to paste into the Serial Monitor (followed
-by `cal save`), plus the C table for `DEFAULT_TABLE` in the sketch.
+by `cal save`), plus the C table for `DEFAULT_TABLE` in `firmware/io_board/dev_fresh.cpp`.
 `--markdown --svg docs/tank/tank-filling-chart.svg` regenerates this table
 and the chart.

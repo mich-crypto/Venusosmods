@@ -17,7 +17,7 @@ static String addrHex(const uint8_t *a) {
   snprintf(b, sizeof b, "%02X%02X%02X%02X%02X%02X%02X%02X", a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7]);
   return String(b);
 }
-// NVS keys are at most 15 characters: "t" + the 7 bytes after the family code (as 4.17)
+// NVS keys are at most 15 characters: "t" + the 7 bytes after the family code
 static String nameKey(const uint8_t *a) { return "t" + addrHex(a).substring(2); }
 
 static void loadName() {

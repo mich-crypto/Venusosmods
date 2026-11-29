@@ -1,7 +1,7 @@
 // Wi-Fi: own network "IOextension-<id>" with the page (http://192.168.4.1), the van Wi-Fi, firmware
-// over Wi-Fi. Modes (as 4.17): auto = Bluetooth only, own Wi-Fi as fallback | van | ap | off.
+// over Wi-Fi. Modes: auto = Bluetooth only, own Wi-Fi as fallback | van | ap | off.
 //   GET  /             the page (web_page.h): one tab per device
-//   GET  /api/status   4.17 fields + "io" (everything the devices report)
+//   GET  /api/status   the water driver's fields + "io" (everything the devices report)
 //   GET  /api/io       only "io"
 //   POST /api/cmd c=   any command, the answer as text   (?pi=1: from Venus OS)
 //   POST /update       firmware file upload;  fwget <url>: download from the Pi

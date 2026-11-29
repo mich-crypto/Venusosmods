@@ -65,7 +65,7 @@ class HelperTests(unittest.TestCase):
         self.assertEqual(io_board.parse('io ' + json.dumps(IO))['fw'], '5.0')
         self.assertEqual(io_board.parse(json.dumps(IO))['power']['v'], 12.74)
         self.assertIsNone(io_board.parse('truma {"en":1}'))
-        self.assertIsNone(io_board.parse('{"fw":"4.17"}'))       # 4.17 has no io
+        self.assertIsNone(io_board.parse('{"fw":"5.0"}'))        # not an io answer
         self.assertIsNone(io_board.parse('io {broken'))
         self.assertIsNone(io_board.parse(''))
 

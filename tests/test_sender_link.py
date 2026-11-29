@@ -527,12 +527,14 @@ class WifiPushTests(unittest.TestCase):
 
 class ShippedFilesTests(unittest.TestCase):
     def test_shipped_files_match_the_sketch(self):
-        with open(os.path.join(ROOT, 'firmware', 'esp32_hydro_tank', 'esp32_hydro_tank.ino')) as f:
+        fw = os.path.join(ROOT, 'firmware', 'io_board')
+        with open(os.path.join(fw, 'config.h')) as f:
+            version = re.search(r'#define FW_VERSION\s+"([^"]+)"', f.read()).group(1)
+        with open(os.path.join(fw, 'link_ble.cpp')) as f:
             sketch = f.read()
-        version = re.search(r'#define FW_VERSION\s+"([^"]+)"', sketch).group(1)
         with open(os.path.join(ROOT, 'firmware', 'bin', 'VERSION')) as f:
             self.assertEqual(f.read().strip(), version)
-        with open(os.path.join(ROOT, 'firmware', 'bin', 'WEBPAGE-UPDATE-ONLY_esp32_hydro_tank.bin'), 'rb') as f:
+        with open(os.path.join(ROOT, 'firmware', 'bin', 'WEBPAGE-UPDATE-ONLY_io_board.bin'), 'rb') as f:
             app = f.read()
         self.assertEqual((app[0], app[27]), (0xE9, 0x3C))                    # an app image, not the full flash
         self.assertIn(version.encode(), app)                                 # the binary is built from this sketch
@@ -834,7 +836,7 @@ class AlarmTests(unittest.TestCase):
 
 
 class GreyTankTests(unittest.TestCase):
-    """The grey water tank's rod sender on the same ESP32 (firmware 4.17+)."""
+    """The grey water tank's rod sender on the same board."""
 
     def test_payload_carries_the_rods_and_older_packets_have_none(self):
         r = proto.parse(proto.build(1, 50, 40, 80, 200, grey=(0b0011, 4, False)))

@@ -283,7 +283,7 @@ SCHEMA = {
               options=[['1', 'Temperature probe 1'], ['2', 'Temperature probe 2']], default='1', advanced=True),
             F('frost_instance', 'int', 'Frost alarm VRM instance', '', min=0, max=999, advanced=True, default='27'),
             F('grey_tank', 'bool', 'Grey water tank', 'The grey tank\'s rod sender on the I/O extension (firmware '
-              '4.17+, wiring in docs/wiring.md). Shown in Venus OS as waste water.', options=YES_NO, default='no'),
+              'ST3 on the I/O board, docs/io-board.md). Shown in Venus OS as waste water.', options=YES_NO, default='no'),
             F('grey_name', 'text', 'Grey tank name', 'Shown in Venus OS and VRM.', default='Grey water'),
             F('grey_capacity_l', 'float', 'Grey tank size', 'Litres, for the litres in Venus OS. 0 = only percent.',
               unit='L', min=0, max=10000, default='0'),

@@ -6,7 +6,7 @@
  *
  *   dev_power      battery voltage from the EBL cable (ST1 blue)
  *   dev_ebl        EBL 119: 12 V on/off pulses, "12 V on" and mains indicators
- *   dev_fresh      fresh water tank: pressure sensor, filter, calibration, tanks (as 4.17)
+ *   dev_fresh      fresh water tank: pressure sensor, filter, calibration, tanks
  *   dev_watertemp  water temperature probe (DS18B20); temperature 2 is the SHT40
  *   dev_grey       grey water rods (ST3), pulsed both ways
  *   dev_outputs    Output 1 / 2 relays, load sense, direct or two-way (wall switch)
@@ -14,12 +14,12 @@
  *   dev_usb        USB-C tablet socket on/off
  *   dev_tilt       LIS3DH: pitch, roll, how much to raise each wheel, movement
  *   dev_climate    SHT40: room temperature, humidity, dew point
- *   dev_truma      Truma CP plus over LIN: listens and records frames; simulation as 4.17
+ *   dev_truma      Truma CP plus over LIN: answers like an iNet box; simulation
  *   dev_expansion  RJ45 expansion port (I2C through PCA9615)
  *   dev_led        status LED
  *
- * Protocol-compatible with 4.17: the same "VH" v1 19-byte Bluetooth broadcast (name "VHT"),
- * the same GATT link and commands, /api/status has all 4.17 fields plus "io".
+ * Venus OS: the "VH" v1 19-byte Bluetooth broadcast (name "VHT"), the GATT link and the
+ * commands of esp32_hydro_tank.py; /api/status for the water driver plus "io" for io_board.py.
  *
  * Build: esp32 core 3.3.x, board "ESP32S3 Dev Module", USB CDC On Boot: Enabled,
  * Flash Size 8MB, PSRAM: Disabled, Partition Scheme "8M with spiffs (3MB APP/1.5MB SPIFFS)".

@@ -1,5 +1,5 @@
 // The board's own web page (http://192.168.4.1): one tab per device. Reads /api/status every 2 s,
-// sends commands to /api/cmd. Truma code texts from the 4.17 page.
+// sends commands to /api/cmd. Truma code texts as in truma_heater.py.
 #pragma once
 #include <Arduino.h>
 

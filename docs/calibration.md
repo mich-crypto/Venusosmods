@@ -27,10 +27,9 @@ You only need `zero` and a check.) There are two ways to build it:
 * **B. Calculate it from the tank's dimensions** (when you can't easily fill
   it in measured steps)
 
-Both use the Arduino IDE **Serial Monitor** (115200 baud, "Both NL & CR")
-with the ESP32 connected to your laptop over USB-C. Only keep the van's 12 V
-connected at the same time if you fitted the Schottky diode from
-[wiring.md](wiring.md); otherwise unplug the buck converter's 5 V first.
+Both work on the I/O extension's own page (Fresh water tab, or System → Console) or in the
+Arduino IDE **Serial Monitor** (115200 baud, "Both NL & CR") with the board's programming USB-C
+connected to your laptop; the van's 12 V can stay on.
 
 ## 0. Before you start
 
@@ -87,8 +86,8 @@ cal save
 The table is now stored as a new tank and used. The last point is 100 %.
 `cal save <name>` gives it a name (firmware 4.4: up to 4 saved tanks, `tank`
 lists them, `tank use <n>` switches, `tank use 0` = built-in). `table` prints
-the table in use as C code: copy it into `DEFAULT_TABLE` in the sketch as a
-backup (an ESP32 full flash erase loses saved tanks).
+the table in use as C code: copy it into `DEFAULT_TABLE` in `firmware/io_board/dev_fresh.cpp` as a
+backup (a full flash erase loses saved tanks).
 
 Tip: fill through the normal filler neck, so the tank's breather and any
 air pockets behave like they will on the road.

@@ -34,7 +34,7 @@ extern bool fault, sloshing, filling, draining, fillFast;
 float heightToLitres(float mm);
 float capacityL();
 bool fresh_simActive();
-void fresh_statusJson(String &j);                // the 4.17 tank fields of /api/status (no braces)
+void fresh_statusJson(String &j);                // the tank fields of /api/status (no braces)
 String fresh_liveJson();
 // temperatures: slot 0 = water (DS18B20), slot 1 = climate (SHT40)
 #define MAX_TEMPS 2

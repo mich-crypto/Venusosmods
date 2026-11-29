@@ -1,7 +1,7 @@
 # I/O board firmware 5.0
 
-Firmware for the **I/O board rev 0.4** (`hardware/io-board`, ESP32-S3-WROOM-1-N8). It replaces
-`firmware/esp32_hydro_tank` (4.17) on that board and talks to Venus OS in the same way.
+Firmware for the **I/O extension**: the I/O board rev 0.4 (`hardware/io-board`, ESP32-S3-WROOM-1-N8).
+The only firmware in this repository; the ESP32 dev-board firmware (4.x) has been removed.
 
 ## Tabs
 
@@ -15,7 +15,7 @@ Open `io_board.ino` in the Arduino IDE: every file below is a tab.
 | `common.h`, `devices.h` | shared declarations; every device has `<name>_begin/_poll/_cmd/_json/_help` |
 | `dev_power.cpp` | battery voltage (ST1 blue, 100 k / 22 k on GPIO10), `vbat cal` |
 | `dev_ebl.cpp` | EBL 119: ON/OFF pulses (GPIO35/36), "12 V on" and mains (GPIO37/42) |
-| `dev_fresh.cpp` | fresh water: pressure sensor, filter, fill tracking, calibration, tanks (as 4.17) |
+| `dev_fresh.cpp` | fresh water: pressure sensor, filter, fill tracking, calibration, tanks |
 | `dev_watertemp.cpp` | water temperature probe (DS18B20, GPIO5); temperature 2 is the SHT40 |
 | `dev_grey.cpp` | grey water rods (GPIO9 common, GPIO1/2/7/8), pulsed both ways |
 | `dev_outputs.cpp` | Output 1/2 relays (GPIO38/39), load sense (GPIO14/6), `direct` or `twoway` |
@@ -51,15 +51,15 @@ Checked: compiles without errors or warnings with core 3.3.13 (1.43 MB of the 3 
 
 * Own Wi-Fi: **IOextension-1** (password `watertank` until changed on the page), page at
   http://192.168.4.1 or http://watertank.local (the Pi falls back to that name).
-* Same Bluetooth broadcast and commands as 4.17, so `esp32_hydro_tank.py` and `truma_heater.py`
-  work unchanged. `info` has `"io":1`; `io` (command) and `GET /api/io` return everything the
-  devices report; `/api/status` has the 4.17 fields plus `"io"`.
+* `esp32_hydro_tank.py` (tanks, water temperature, Truma) and `io_board.py` (everything else) talk
+  to it over Wi-Fi or Bluetooth. `info` has `"io":1`; `io` (command) and `GET /api/io` return
+  everything the devices report; `/api/status` has the tank fields plus `"io"`.
 
-## New commands
+## Commands
 
 `io`, `vbat [cal <V> | cal reset]`, `ebl [on|off|toggle]`, `out [<n> on|off|toggle | mode direct|twoway | name <text>]`,
 `in [<n> active high|low | name <text>]`, `usb [on|off]`, `tilt [level | axes <fwd> <left> | wheelbase <mm> [<track>]]`,
-`climate [offset <C>]`, `exp`, `truma lin`, `truma log on|off`, `truma answer on|off`. All 4.17 commands are kept; `help` lists them.
+`climate [offset <C>]`, `exp`, `truma lin`, `truma log on|off`, `truma answer on|off`. Plus the tank, Wi-Fi and update commands; `help` lists them all.
 
 ## Not done / to check at bring-up
 
