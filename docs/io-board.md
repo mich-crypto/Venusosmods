@@ -110,6 +110,9 @@ Step-by-step guide: [fresh-water-wiring.md](fresh-water-wiring.md).
 
 \* Pin numbers as on the LT 100's ST2 (grey 1 … white 5); confirm the pin-1 mark.
 
+**Measured in the van (2026-11-30, LT 100 connected, tank empty), each wire to van ground:**
+white **12 V**, brown, green, yellow, grey 0 V. This confirms white = base (+12 V from the LT 100).
+
 * The cable has 5 wires, so the probe's ground is joined to the sensor's ground (QDY30A green)
   in the tank plug's sensor half and shares the green wire. Pin 6 on the board stays a spare.
 * At the tank, the round 6-way plug's **sensor half** is re-wired (the rod probe comes out); the
@@ -129,6 +132,14 @@ stainless rods in a 53 mm cap, up to 380 mm deep, about 5 m of cable): common (l
 ¼, ½, ¾ and full. Its wire colours (ge/gr, gn, br, ws) are not certain from the datasheet:
 find the common and each level wire with the beep test before crimping.
 
+**Measured in the van (2026-11-30, LT 100 connected, tank empty), each wire to van ground:**
+grey **13 V**, yellow 0, green 0, brown 0, white 0. So **grey is the common** (base) here and
+goes to ST3 **pin 5**. The other four read 0 V because every rod is dry. Which of yellow,
+green, brown and white is ¼, ½, ¾ and full is still open: unplug the LT 100 and measure the
+resistance from grey to each wire with some water in the tank (the lowest rod is wet first), or
+beep each wire through to its rod. Note: the colours differ from the fresh water cable, where
+white is the base.
+
 * Common rod driven from GPIO9 only during a short pulse (10–50 ms), never constant: no
   corrosion; 1 kΩ in series.
 * Each level rod: **10 kΩ in series, 100 nF to GND and 100 kΩ pull-down** at the board (filter
@@ -141,7 +152,15 @@ find the common and each level wire with the beep test before crimping.
 
 Two RJ12 sockets wired in parallel (pins straight through), like a Truma TIN distributor: one
 cable from the CP plus in, the other out to the next device if there is one. **Pin 3 = LIN, pin 5
-= GND** (from the inetbox.py project, to confirm with a meter); use a 1:1 RJ12 cable. The CP plus
+= GND** (from the inetbox.py project); use a 1:1 RJ12 cable.
+
+**Measured at the TIN bus (2026-11-30), latch up, pins 1 → 6 left to right, to van ground:**
+0 · 0 · **10 V** · **11.7 V** · 0 · 0. Pin 3 at about 10 V fits LIN (idles near 12 V, the meter
+averages the polling down). Pin 4 is a steady 12 V line; on the board pins 1, 2, 4 and 6 only pass
+from J8 to J9 and touch nothing, so it does no harm. Still open: pin 5 = GND (power off, beep pin 5
+to van ground; 1, 2 and 6 should stay silent). If the latch view was the mirrored one, LIN and the
+12 V line swap; harmless too (the TJA1021 and D60 take 12 V on LIN), the board would just hear
+nothing in `truma lin`. The CP plus
 also needs its own 12 V supply: the board's fused **CP plus 12 V** terminal. The TJA1021
 transceiver listens and answers like an iNet box (see [truma.md](truma.md)).
 
