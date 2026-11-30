@@ -830,6 +830,37 @@ class VenusFeatureTests(AppTestCase):
         self.app.sender_section = lambda: None
         self.assertEqual(self.app.sender_board(), 'devkit')
 
+    # --- dashboard Victron controls
+    def victron(self, name):
+        return {'com.victronenergy.vebus.ttyS3': {'/Mode': 3, '/ModeIsAdjustable': 1, '/Ac/ActiveIn/CurrentLimit': 6.0,
+                                                  '/Ac/ActiveIn/CurrentLimitIsAdjustable': 1},
+                'com.victronenergy.solarcharger.ttyS1': {'/Mode': 1},
+                'com.victronenergy.dcdc.ttyS2': {'/State': 0}}[name]
+
+    def test_dashboard_controls(self):
+        self.app.dbus_dump = lambda name, max_age=None: self.victron(name)
+        for form in ({'what': 'multi_mode', 'service': 'com.victronenergy.vebus.ttyS3', 'value': '1'},
+                     {'what': 'multi_limit', 'service': 'com.victronenergy.vebus.ttyS3', 'value': '10'},
+                     {'what': 'solar_mode', 'service': 'com.victronenergy.solarcharger.ttyS1', 'value': '4'}):
+            self.assertEqual(self.post('/api/dashboard_set', form).status, 200, form)
+        self.assertEqual([(c[0].split('.')[2], c[1], c[5]) for c in self.sent],
+                         [('vebus', '/Mode', 1.0), ('vebus', '/Ac/ActiveIn/CurrentLimit', 10.0), ('solarcharger', '/Mode', 4.0)])
+
+    def test_dashboard_controls_refuse(self):
+        self.app.dbus_dump = lambda name, max_age=None: self.victron(name)
+        for form, status in (({'what': 'multi_mode', 'service': 'com.victronenergy.vebus.ttyS3', 'value': '5'}, 400),
+                             ({'what': 'multi_mode', 'service': 'com.victronenergy.vebus.ttyS3', 'value': '2.5'}, 400),
+                             ({'what': 'multi_limit', 'service': 'com.victronenergy.vebus.ttyS3', 'value': '200'}, 400),
+                             ({'what': 'multi_mode', 'service': 'com.victronenergy.solarcharger.ttyS1', 'value': '4'}, 400),
+                             ({'what': 'solar_mode', 'service': 'com.victronenergy.solarcharger.ttyS1', 'value': '2'}, 400),
+                             ({'what': 'dcdc_mode', 'service': 'com.victronenergy.dcdc.ttyS2', 'value': '4'}, 409),
+                             ({'what': 'settings', 'service': 'com.victronenergy.settings', 'value': '1'}, 400)):
+            self.assertEqual(self.post('/api/dashboard_set', form).status, status, form)
+        self.assertEqual(self.sent, [])
+        form = {'what': 'solar_mode', 'service': 'com.victronenergy.solarcharger.ttyS1', 'value': '4'}
+        self.assertEqual(self.post('/api/dashboard_set', form, auth=False).status, 401)
+        self.assertEqual(self.post('/api/dashboard_set', form, csrf=False).status, 403)
+
     # --- I/O board
     def ioboard(self):
         base = '/SwitchableOutput/%s/'
@@ -1440,6 +1471,51 @@ class DashboardDataTests(unittest.TestCase):
         d = web_ui.dashboard_data([('com.victronenergy.tank.esp32_hydro', {'/Hydro/Truma': '{"lin": "no LIN data yet"}'})])
         self.assertFalse(d['truma']['live'])
         self.assertIsNone(d['inside'])
+
+    def test_multiplus_bms_switches_fridge_and_alarms(self):
+        services = [
+            ('com.victronenergy.vebus.ttyS3', {'/Mode': 3, '/ModeIsAdjustable': 1, '/State': 4, '/Ac/ActiveIn/Connected': 1,
+                                               '/Ac/ActiveIn/L1/P': 96, '/Ac/Out/L1/P': 34, '/Ac/ActiveIn/CurrentLimit': 6.0,
+                                               '/Ac/ActiveIn/CurrentLimitIsAdjustable': 1, '/Dc/0/Current': 4.2, '/Dc/0/Voltage': 13.3,
+                                               '/ProductName': 'MultiPlus 12/500/20', '/Alarms/LowBattery': 1}),
+            ('com.victronenergy.battery.ttyUSB0', {'/Soc': 78.0, '/Voltages/Cell1': 3.331, '/Voltages/Cell2': 3.338,
+                                                   '/Voltages/Cell10': 3.329, '/Io/AllowToCharge': 1, '/Io/AllowToDischarge': 1,
+                                                   '/History/ChargeCycles': 112}),
+            ('com.victronenergy.solarcharger.ttyS1', {'/Dc/0/Current': 10.0, '/Mode': 1, '/State': 3}),
+            ('com.victronenergy.dcdc.ttyS2', {'/Dc/0/Current': 0.0, '/Dc/In/V': 12.6}),
+            ('com.victronenergy.switch.io_board', {'/Mgmt/ProcessName': 'io_board.py',
+                                                   '/SwitchableOutput/out1/Name': 'Output 1', '/SwitchableOutput/out1/State': 1,
+                                                   '/SwitchableOutput/out1/Status': 9}),
+            ('com.victronenergy.switch.fridge', {'/Mgmt/ProcessName': 'fridge_venus.py', '/SwitchableOutput/power/State': 1,
+                                                 '/SwitchableOutput/setpoint/Name': 'Fridge', '/SwitchableOutput/setpoint/Dimming': 4.0,
+                                                 '/SwitchableOutput/setpoint/Measurement': 5.0}),
+            ('com.victronenergy.digitalinput.io_board_in1', {'/CustomName': 'Gas alarm', '/Alarm': 2}),
+            ('com.victronenergy.digitalinput.esp32_hydro_truma_alarm', {'/Mgmt/ProcessName': 'esp32_hydro_tank.py', '/Alarm': 1}),
+            ('com.victronenergy.tank.x', {'/Level': 50.0, '/Alarms/Low/Enable': 1, '/Alarms/Low/State': 0}),
+        ]
+        d = web_ui.dashboard_data(services)
+        m = d['multi']
+        self.assertEqual((m['mode'], m['mode_ok'], m['ac_in_w'], m['ac_out_w'], m['limit_a'], m['limit_ok'], m['state']),
+                         (3, True, 96, 34, 6.0, True, 'Absorption'))
+        self.assertEqual(d['bms']['cells'], [3.331, 3.338, 3.329])                # Cell10 after Cell2
+        self.assertEqual((d['bms']['cell_min'], d['bms']['cell_max'], d['bms']['diff_mv']), (3.329, 3.338, 9))
+        solar, orion = [s for s in d['sources'] if s['kind'] == 'solar'][0], [s for s in d['sources'] if s['kind'] == 'alternator'][0]
+        self.assertEqual((solar['can_switch'], solar['mode']), (True, 1))
+        self.assertEqual((orion['can_switch'], orion['in_v']), (False, 12.6))     # no /Mode: Venus OS cannot switch it
+        self.assertEqual([(x['output'], x['state'], x['available']) for x in d['switches']], [('out1', 1, True)])
+        self.assertEqual((d['fridge']['power'], d['fridge']['zones'][0]['current']), (1, 5.0))
+        self.assertEqual(sorted((a['lvl'], a['text']) for a in d['alarms']),
+                         [('e', 'Gas alarm: alarm'), ('w', 'MultiPlus 12/500/20: low battery')])   # no Truma, no tank Enable
+
+    def test_starlink_tile(self):
+        base = {'enabled': True, 'reachable': True, 'latency_ms': 38.0, 'down_bps': 112e6, 'up_bps': 14e6, 'obstructed_pct': 0.4}
+        stats = {'count': 3, 'outage_s': 130}
+        t = web_ui.starlink_view(dict(base, state='Connected'), stats)
+        self.assertEqual((t['state'], t['down_mbps'], t['outages_24h'], t['outage_min_24h']), ('online', 112.0, 3, 2))
+        self.assertEqual(web_ui.starlink_view(dict(base, state='Outage: sleeping'), stats)['state'], 'asleep')
+        self.assertEqual(web_ui.starlink_view(dict(base, state='Outage: no satellites'), stats)['state'], 'offline')
+        self.assertEqual(web_ui.starlink_view(dict(base, reachable=False, state=None), stats)['state'], 'offline')
+        self.assertIsNone(web_ui.starlink_view({'enabled': False}, stats))
 
     def test_inverter_without_shore_is_no_source(self):
         d = web_ui.dashboard_data([('com.victronenergy.vebus.ttyS3', {'/Ac/ActiveIn/Connected': 0, '/Dc/0/Current': -20.0})])

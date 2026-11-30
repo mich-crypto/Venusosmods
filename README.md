@@ -25,19 +25,23 @@ Run the same command again any time to update; your settings are kept.
 
 ### Dashboard for the phone
 
-Open `http://<pi-address>:8088/dashboard` (or `/d`) on the phone; the settings page also has a **Dashboard** link at the top.
-It refreshes every 3 seconds and has four views, styled like the Venus OS display:
+Open `http://<pi-address>:8088/dashboard` (or `/d`); the settings page has a **Dashboard** link at the top. Made for a phone
+hanging in landscape (Redmi Note 10 Pro: 873 x 393), styled like the Venus OS display. Always on the left: battery,
+charging current per source (solar, alternator, shore), inside/outside temperature, Starlink connection.
 
-* **Brief**: battery state of charge as a big gauge, tanks on the left, solar / alternator / shore on the right,
-  inside and outside temperature, and Truma shortcuts (heating, Comfort 21°, Night 17°, Shower)
-* **Overview**: charging sources flowing into the battery, DC loads, Truma, tanks
-* **Levels**: every tank as a bar (litres where known) and every temperature sensor as a gauge
-* **Heater**: Truma set point, on/off, hot water, fan and one-tap shortcuts (Comfort, Night, Warm up, Frost guard, Shower, All off)
+* **Home**: Truma with shortcuts (heating, Comfort, Night, Shower), status and warnings, tank levels
+* **Energy**: MultiPlus mode (On / Charger only / Inverter only / Off) and shore current limit, SmartSolar and
+  Orion XS on/off (when Venus OS can switch them), JK BMS cells (display only)
+* **Levels**: tanks and every temperature sensor
+* **Heater**: Truma set point, heating, hot water, fan, shortcuts (Comfort, Night, Warm up, Frost, Shower, All off)
+* **Switches**: I/O board outputs (12 V system, Output 1/2, USB = phone charging), fridge on/off and eco
+* **Venus OS**: opens the full Venus OS screen; **Night**: black screen, Truma to Night, Output 1 and 2 off
 
-The controls use the settings page password (unlock once with the padlock). Add it to the home screen in Chrome for a
-full-screen app. To try it without the van, open `web/dashboard.html?demo` in any browser.
+Controls need the settings page password once (remembered on the phone). Switching something off that stops charging
+or power asks first. Only these controls can be written (`/api/dashboard_set`), nothing else on D-Bus.
+To try it without the van: `web/dashboard.html?demo`.
 
-![Dashboard views](docs/dashboard-examples.png)
+![Dashboard](docs/dashboard-landscape.png)
 
 More: the [step-by-step guide](docs/GUIDE.md) (building the I/O extension, wiring, manual setup), also as a
 printable **[PDF](docs/Venus-OS-Mods-Guide.pdf)**.
@@ -59,7 +63,7 @@ data/                              -> copied to /data on the Pi
     esp32_ota.py                   I/O extension firmware update from the Pi (Bluetooth, or HTTP on the van Wi-Fi)
     fridge_venus.py                driver: fridge  -> temperature per zone
     web_ui.py + web/index.html     settings page on port 8088: setup guide, calibration popups, drivers, dbus-serialbattery
-    web/dashboard.html             phone dashboard on /dashboard: battery, charging, temperatures, tanks, Truma shortcuts
+    web/dashboard.html             phone dashboard on /dashboard (landscape): battery, charging, tanks, Truma, MultiPlus, switches, Starlink
     devices.py                     recognises Mopeka / fridge / ESP32 I/O extensions in a Bluetooth scan
     rawlog.py                      rolling log of the raw sensor bytes (shown on the Debug tab)
     starlink_hub.py                polls the dish, ping, speed tests, WAN IP, Telegram sending

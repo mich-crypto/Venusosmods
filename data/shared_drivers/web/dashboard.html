@@ -66,7 +66,7 @@ button:disabled { opacity:.35; cursor:default; }
 /* ------------------------------------------------ navigation rail */
 .rail { display:flex; flex-direction:column; gap:2px; padding-right:max(6px, env(safe-area-inset-right)); }
 .rail button { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; border-radius:12px;
-  color:var(--ink-3); font-size:.58rem; letter-spacing:.03em; max-height:64px; position:relative; }
+  color:var(--ink-3); font-size:.66rem; letter-spacing:.02em; max-height:64px; position:relative; }
 .rail button svg { width:22px; height:22px; }
 .rail button[aria-selected=true] { background:var(--panel); color:var(--ink); }
 .rail button[aria-selected=true] svg { color:var(--blue); }
@@ -166,41 +166,6 @@ button:disabled { opacity:.35; cursor:default; }
 .presets { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; }
 
 
-/* home variants */
-.app.noside { grid-template-columns:1fr 64px; }
-.app.noside .side { display:none; }
-.hb { display:grid; grid-template-columns:1fr 1fr; gap:8px; height:100%; }
-.hb .heat { display:flex; flex-direction:column; gap:8px; }
-.hb .dialrow { display:flex; align-items:center; gap:6px; }
-.hb .dialrow .dial { width:140px; height:140px; }
-.hb .dialrow .dial .set { font-size:2.3rem; }
-.vtanks { display:flex; gap:8px; flex:1; min-height:0; }
-.vtanks .tank { background:var(--panel-2); }
-.hc { display:grid; grid-template-rows:1fr auto; gap:8px; height:100%; }
-.arcs { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
-.arc { background:var(--panel); border-radius:14px; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:6px; }
-.arc .gw { position:relative; width:150px; height:132px; }
-.arc .gw svg { width:150px; height:150px; }
-.arc .gw .c { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; padding-top:10px; }
-.arc .gw .c b { font-size:2rem; font-weight:300; }
-.arc .gw .c span { font-size:.75rem; color:var(--ink-3); }
-.arc .n { font-size:.8rem; color:var(--ink-2); margin-top:-6px; }
-.strip { display:flex; align-items:center; gap:8px; background:var(--panel); border-radius:14px; padding:8px; }
-.strip .room { display:flex; flex-direction:column; padding:0 6px; min-width:84px; }
-.strip .room b { font-size:1.5rem; font-weight:400; }
-.strip .qb { flex:1; height:52px; }
-.strip .step button { width:40px; height:40px; }
-.hd { display:grid; grid-template-columns:repeat(5,1fr); grid-template-rows:1fr auto; gap:8px; height:100%; }
-.glance { background:var(--panel); border-radius:16px; display:flex; flex-direction:column; justify-content:space-between; padding:12px; min-width:0; }
-.glance .k { font-size:.7rem; letter-spacing:.09em; text-transform:uppercase; color:var(--ink-2); display:flex; gap:6px; align-items:center; }
-.glance .k svg { width:16px; height:16px; }
-.glance .v { font-size:3.6rem; font-weight:200; line-height:1; }
-.glance .v small { font-size:1.2rem; color:var(--ink-2); }
-.glance .s { font-size:.78rem; color:var(--ink-3); }
-.glance .bar { height:8px; border-radius:4px; background:var(--panel-2); overflow:hidden; }
-.glance .bar i { display:block; height:100%; }
-.hd .strip { grid-column:1 / -1; }
-
 /* venus os page */
 .venus { height:100%; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; text-align:center; }
 .venus .btn { background:var(--blue); color:#fff; border-radius:24px; padding:14px 28px; font-weight:500; display:flex; align-items:center; gap:10px; }
@@ -217,6 +182,8 @@ button:disabled { opacity:.35; cursor:default; }
 .confirm-bg.on { display:flex; }
 .confirm { background:var(--panel); border-radius:16px; padding:16px; width:340px; }
 .confirm h3 { margin:0 0 6px; font-weight:500; }
+.confirm input { width:100%; font:inherit; color:inherit; background:var(--panel-2); border:1px solid var(--line); border-radius:10px; padding:11px; margin-top:12px;
+  user-select:text; -webkit-user-select:text; }
 .confirm .row { display:flex; gap:8px; margin-top:14px; }
 .confirm .row button { flex:1; height:44px; border-radius:12px; background:var(--panel-2); }
 .confirm .row button.go { background:var(--red); color:#fff; }
@@ -240,6 +207,10 @@ button:disabled { opacity:.35; cursor:default; }
 </div>
 <div class="sleep" id="sleep"><span class="c" id="sleep-clock"></span></div>
 <div class="confirm-bg" id="confirm"><div class="confirm" id="confirm-body"></div></div>
+<div class="confirm-bg" id="unlock"><div class="confirm"><h3>Unlock</h3>
+  <div class="sub">The settings page password (config.ini, section [web]). Remembered on this phone.</div>
+  <input id="pw" type="password" autocomplete="current-password" placeholder="Password">
+  <div class="row"><button id="pw-cancel">Cancel</button><button class="go" id="pw-go" style="background:var(--blue)">Unlock</button></div></div></div>
 <div class="toast" id="toast"></div>
 
 <script>
@@ -310,8 +281,7 @@ const seg = (act, opts, cur, cls, disabled) => '<div class="seg ' + (cls || '') 
 const P = new URLSearchParams(location.search);
 const DEMO = P.has('demo');
 const AUTH_KEY = 'venusAuth';
-const S = { data: null, auth: null, link: false, page: P.get('page') || 'home', busy: false, pendingSet: null,
-  layout: P.get('layout') || 'a' };   // home layout: a classic, b heater + tanks, c tank gauges, d glance (no left column)
+const S = { data: null, auth: null, link: false, page: P.get('page') || 'home', busy: false, pendingSet: null };
 try { S.auth = sessionStorage.getItem(AUTH_KEY) || localStorage.getItem(AUTH_KEY); } catch (e) { /* none */ }
 
 async function api(path, form, auth) {
@@ -327,6 +297,7 @@ async function api(path, form, auth) {
 async function refresh() {
   const r = await api('/api/dashboard');
   S.link = r.ok;
+  if (r.status === 401) { S.link = true; askPassword(); }
   if (r.ok) S.data = r.data;
   render();
 }
@@ -342,7 +313,6 @@ function render() {
     '<span class="gap"></span><button data-act="goodnight">' + icon('moon') + 'Night</button>';
   if (!d) { $('side').innerHTML = ''; $('page').innerHTML = '<div class="panel sub">' + (S.link ? 'Loading…' : 'Waiting for the Pi…') + '</div>'; return; }
   renderSide(d);
-  if (S.page !== 'home') $('app').classList.remove('noside');
   ({ home: pHome, energy: pEnergy, levels: pLevels, heater: pHeater, switches: pSwitches, venus: pVenus })[S.page](d);
 }
 
@@ -385,10 +355,6 @@ function alarms(d) {
 
 // ---- Home
 function pHome(d) {
-  $('app').classList.toggle('noside', S.layout === 'd');
-  if (S.layout === 'b') return homeB(d);
-  if (S.layout === 'c') return homeC(d);
-  if (S.layout === 'd') return homeD(d);
   const t = d.truma, live = t && t.live, heat = live && t.heat;
   const al = alarms(d);
   $('page').innerHTML = '<div class="home">' +
@@ -416,93 +382,28 @@ function trumaLine(t) {
 }
 
 
-// ---- Home B: heater on the left, tank bars on the right
-function heaterBits(d) {
-  const t = d.truma, live = t && t.live;
-  const target = S.pendingSet != null ? S.pendingSet : t && t.set, col = live && t.heat ? css('--orange') : css('--grey');
-  return { t, live, target, col };
-}
-function homeB(d) {
-  const { t, live, target, col } = heaterBits(d);
-  $('page').innerHTML = '<div class="hb">' +
-    '<div class="panel heat"><div class="label">' + icon('flame', css('--orange')) + 'Truma<span class="r">' + trumaLine(t) + '</span></div>' +
-      '<div class="dialrow"><button class="round" data-act="minus" style="width:48px;height:48px;border-radius:50%;background:var(--panel-2);font-size:1.4rem"' + (live ? '' : ' disabled') + '>−</button>' +
-      '<div class="dial">' + gauge(140, 10, ok(target) ? (target - 5) / 25 : 0, col) + '<div class="c"><div class="set">' + (ok(target) ? f(target, 0) : '–') + '<small>°C</small></div>' +
-      '<div class="now">Room ' + (live ? f(t.room) : '–') + '°</div></div></div>' +
-      '<button data-act="plus" style="width:48px;height:48px;border-radius:50%;background:var(--panel-2);font-size:1.4rem"' + (live ? '' : ' disabled') + '>+</button></div>' +
-      '<div class="g3" style="grid-template-columns:repeat(4,1fr)">' + qb('heat', live && t.heat ? 'On' : 'Off', 'power', live && t.heat, live) + qb('comfort', 'Comfort', 'home', live && t.heat && t.set === 21, live) +
-        qb('night', 'Night', 'moon', live && t.heat && t.set === 17, live) + qb('shower', 'Shower', 'shower', live && t.water === 'boost', live) + '</div></div>' +
-    '<div class="panel" style="display:flex;flex-direction:column"><div class="label">' + icon('levels') + 'Tanks' + alarmHint(d) + '</div>' +
-      '<div class="vtanks" style="margin-top:6px">' + d.tanks.map(tankV).join('') + '</div></div>' +
-    '</div>';
-}
-const SHORT = { fresh: 'Fresh', waste: 'Grey', black: 'Black', lpg: 'LPG' };
-const tankV = t => '<div class="tank' + (tankAlarm(t) ? ' alarm' : '') + '"><div class="n">' + esc(SHORT[t.fluid] || t.name) + '</div><div class="bar"><i style="height:' +
-  (ok(t.level) ? t.level : 0) + '%;background:' + (tankAlarm(t) ? css('--red') : fluidColor(t)) + '"></i><b>' + (ok(t.level) ? Math.round(t.level) + '%' : '–') + '</b></div>' +
-  '<div class="l">' + (ok(t.litres) ? t.litres + ' L' : '') + '</div></div>';
-function alarmHint(d) {
-  const a = alarms(d).filter(x => x.lvl !== 'i');
-  return a.length ? '<span class="r" style="color:var(--orange)">' + icon('alert', css('--orange')) + ' ' + esc(a[0].text) + '</span>' : '';
-}
-
-// ---- Home C: tanks as big gauges (like the Venus OS Brief page), heater strip below
-function homeC(d) {
-  const { t, live, target } = heaterBits(d);
-  $('page').innerHTML = '<div class="hc"><div class="arcs">' + d.tanks.slice(0, 3).map(tk => {
-      const col = tankAlarm(tk) ? css('--red') : fluidColor(tk);
-      return '<div class="arc"><div class="gw">' + gauge(150, 12, tk.level / 100, col) + '<div class="c"><b>' + (ok(tk.level) ? Math.round(tk.level) : '–') +
-        '<small style="font-size:.9rem;color:var(--ink-2)">%</small></b><span>' + (ok(tk.litres) ? tk.litres + (ok(tk.capacity) ? ' / ' + tk.capacity : '') + ' L' : '') + '</span></div></div>' +
-        '<div class="n"' + (tankAlarm(tk) ? ' style="color:var(--red)"' : '') + '>' + esc(tk.name) + '</div></div>';
-    }).join('') + '</div>' +
-    '<div class="strip">' + icon('flame', css('--orange')).replace('<svg ', '<svg style="width:26px;height:26px;flex:none;margin-left:4px" ') +
-      '<div class="room"><b>' + (live ? f(t.room) : '–') + '°</b><span class="sub">set ' + (ok(target) ? f(target, 0) : '–') + '°</span></div>' +
-      '<div class="step"><button data-act="minus"' + (live ? '' : ' disabled') + '>−</button><button data-act="plus"' + (live ? '' : ' disabled') + '>+</button></div>' +
-      qb('heat', live && t.heat ? 'On' : 'Off', 'power', live && t.heat, live) + qb('comfort', 'Comfort', 'home', live && t.heat && t.set === 21, live) +
-      qb('night', 'Night', 'moon', live && t.heat && t.set === 17, live) + qb('shower', 'Shower', 'shower', live && t.water === 'boost', live) + '</div></div>';
-}
-
-// ---- Home D: glance, readable from across the van (no left column)
-function homeD(d) {
-  const { t, live } = heaterBits(d), b = d.battery || {};
-  const card = (k, ic, col, v, unit, sub, frac, barCol) => '<div class="glance"><div class="k">' + icon(ic, col) + k + '</div><div class="v">' + v + '<small>' + unit + '</small></div>' +
-    (frac != null ? '<div class="bar"><i style="width:' + Math.max(0, Math.min(100, frac * 100)) + '%;background:' + barCol + '"></i></div>' : '<div class="bar" style="visibility:hidden"></div>') + '<div class="s">' + sub + '</div></div>';
-  const tk = n => d.tanks.find(x => x.fluid === n) || {};
-  const fresh = tk('fresh'), grey = tk('waste'), lpg = tk('lpg');
-  const tcard = (x, k, ic) => card(k, ic, fluidColor(x), ok(x.level) ? Math.round(x.level) : '–', '%', ok(x.litres) ? x.litres + ' L' : '', ok(x.level) ? x.level / 100 : 0,
-    tankAlarm(x) ? css('--red') : fluidColor(x));
-  $('page').innerHTML = '<div class="hd">' +
-    card('Battery', 'battery', socColor(b.soc), ok(b.soc) ? Math.round(b.soc) : '–', '%', signed(b.a) + ' A', ok(b.soc) ? b.soc / 100 : 0, socColor(b.soc)) +
-    card('Inside', 'home', css('--orange'), d.inside ? f(d.inside.c) : '–', '°', 'outside ' + (d.outside ? f(d.outside.c) + '°' : '–'), null) +
-    tcard(fresh, 'Fresh', 'levels') + tcard(grey, 'Grey', 'levels') + tcard(lpg, 'LPG', 'levels') +
-    '<div class="strip">' + icon('flame', css('--orange')).replace('<svg ', '<svg style="width:26px;height:26px;flex:none;margin-left:4px" ') +
-      '<div class="room"><b>' + (live ? f(t.set, 0) + '°' : '–') + '</b><span class="sub">' + (live && t.heat ? 'heating' : 'off') + '</span></div>' +
-      '<div class="step"><button data-act="minus"' + (live ? '' : ' disabled') + '>−</button><button data-act="plus"' + (live ? '' : ' disabled') + '>+</button></div>' +
-      qb('heat', live && t.heat ? 'On' : 'Off', 'power', live && t.heat, live) + qb('comfort', 'Comfort', 'home', live && t.heat && t.set === 21, live) +
-      qb('night', 'Night', 'moon', live && t.heat && t.set === 17, live) + qb('shower', 'Shower', 'shower', live && t.water === 'boost', live) + '</div></div>';
-}
-
 // ---- Energy: MultiPlus, solar, Orion, battery cells
 const MULTI_MODES = [[3, 'On'], [1, 'Charger only'], [2, 'Inverter only'], [4, 'Off']];
 function pEnergy(d) {
   const m = d.multi, sol = d.sources.find(s => s.kind === 'solar'), ori = d.sources.find(s => s.kind === 'alternator'), bms = d.bms;
   $('page').innerHTML = '<div class="g2">' +
     '<div class="panel"><div class="label">' + icon('inverter', css('--orange')) + esc(m ? m.name : 'MultiPlus') + '<span class="r">' + (m ? esc(m.state) : 'not found') + '</span></div>' +
-      (m ? '<div style="display:flex;gap:14px;margin:4px 0 8px"><span class="big">' + Math.round(m.ac_in_w) + '<small> W in</small></span><span class="big">' + Math.round(m.ac_out_w) +
-        '<small> W out</small></span></div>' + seg('multimode', MULTI_MODES, m.mode, '', false) +
-        '<div class="step" style="margin-top:8px"><span class="sub" style="width:70px">Shore limit</span><button data-act="limit" data-v="-1">−</button><span class="v">' + f(m.limit_a, 1) +
-        ' A</span><button data-act="limit" data-v="1">+</button></div>' : '<div class="sub">No MultiPlus in Venus OS.</div>') + '</div>' +
+      (m ? '<div style="display:flex;gap:14px;margin:4px 0 8px"><span class="big">' + (m.ac_in ? f(m.ac_in_w, 0) : '–') + '<small> W in</small></span><span class="big">' + f(m.ac_out_w, 0) +
+        '<small> W out</small></span></div>' + seg('multimode', MULTI_MODES, m.mode, '', !m.mode_ok) +
+        '<div class="step" style="margin-top:8px"><span class="sub" style="width:70px">Shore limit</span><button data-act="limit" data-v="-1"' + (m.limit_ok ? '' : ' disabled') + '>−</button><span class="v">' +
+        f(S.pendingLimit != null ? S.pendingLimit : m.limit_a, 1) + ' A</span><button data-act="limit" data-v="1"' + (m.limit_ok ? '' : ' disabled') + '>+</button></div>' : '<div class="sub">No MultiPlus in Venus OS.</div>') + '</div>' +
     '<div class="panel"><div class="label">' + icon('battery', css('--blue')) + esc(bms ? bms.name : 'Battery') + '<span class="r">display only</span></div>' +
-      (bms ? '<div class="cells">' + bms.cells.map(v => '<i class="' + (v === bms.cell_max ? 'hi' : v === bms.cell_min ? 'lo' : '') + '" style="height:' +
+      (bms ? '<div class="cells">' + (bms.cells || []).map(v => '<i class="' + (v === bms.cell_max ? 'hi' : v === bms.cell_min ? 'lo' : '') + '" style="height:' +
         Math.max(10, Math.min(100, 30 + (v - bms.cell_min) / Math.max(.005, bms.cell_max - bms.cell_min) * 70)) + '%"></i>').join('') + '</div>' +
-        '<div class="kv"><span>Cells</span><span>' + f(bms.cell_min, 3) + ' – ' + f(bms.cell_max, 3) + ' V</span><span>Difference</span><span>' + Math.round(bms.diff_mv) + ' mV</span>' +
+        '<div class="kv"><span>Cells</span><span>' + f(bms.cell_min, 3) + ' – ' + f(bms.cell_max, 3) + ' V</span><span>Difference</span><span>' + f(bms.diff_mv, 0) + ' mV</span>' +
         '<span>Temperature</span><span>' + f(bms.temp) + ' °C</span><span>Charge / discharge</span><span>' + (bms.allow_charge ? 'allowed' : '<b class="bad-text">blocked</b>') +
-        ' / ' + (bms.allow_discharge ? 'allowed' : '<b class="bad-text">blocked</b>') + '</span><span>Cycles</span><span>' + bms.cycles + '</span></div>' : '<div class="sub">No BMS data.</div>') + '</div>' +
+        ' / ' + (bms.allow_discharge ? 'allowed' : '<b class="bad-text">blocked</b>') + '</span><span>Cycles</span><span>' + (bms.cycles == null ? '–' : esc(bms.cycles)) + '</span></div>' : '<div class="sub">No BMS data.</div>') + '</div>' +
     '<div class="panel"><div class="label">' + icon('sun', css('--green')) + esc(sol ? sol.name : 'Solar') + '<span class="r">' + (sol ? esc(sol.state) : '') + '</span></div>' +
-      (sol ? '<div style="display:flex;gap:14px;margin:4px 0 6px"><span class="big">' + Math.round(sol.w) + '<small> W</small></span><span class="big">' + f(sol.a) +
-        '<small> A</small></span><span class="big">' + f(sol.today_kwh, 2) + '<small> kWh</small></span></div>' + seg('solarmode', [[1, 'On'], [4, 'Off']], sol.mode, '', !sol.can_switch) : '<div class="sub">No solar charger.</div>') + '</div>' +
+      (sol ? '<div style="display:flex;gap:14px;margin:4px 0 6px"><span class="big">' + f(sol.w, 0) + '<small> W</small></span><span class="big">' + f(sol.a) +
+        '<small> A</small></span><span class="big">' + f(sol.today_kwh, 2) + '<small> kWh</small></span></div>' + (sol.can_switch ? seg('solarmode', [[1, 'On'], [4, 'Off']], sol.mode) : '<div class="sub">Venus OS cannot switch this charger.</div>') : '<div class="sub">No solar charger.</div>') + '</div>' +
     '<div class="panel"><div class="label">' + icon('car', css('--blue')) + esc(ori ? ori.name : 'Orion XS') + '<span class="r">' + (ori ? esc(ori.state) : '') + '</span></div>' +
       (ori ? '<div style="display:flex;gap:14px;margin:4px 0 6px"><span class="big">' + f(ori.a) + '<small> A</small></span><span class="big">' + f(ori.in_v) +
-        '<small> V in</small></span></div>' + seg('orionmode', [[1, 'On'], [4, 'Off']], ori.mode, '', !ori.can_switch) : '<div class="sub">No DC-DC charger.</div>') + '</div>' +
+        '<small> V in</small></span></div>' + (ori.can_switch ? seg('orionmode', [[1, 'On'], [4, 'Off']], ori.mode) : '<div class="sub">Venus OS cannot switch this charger.</div>') : '<div class="sub">No DC-DC charger.</div>') + '</div>' +
     '</div>';
 }
 
@@ -546,15 +447,17 @@ function pHeater(d) {
     '</div></div>';
 }
 
-// ---- Switches: I/O board, fridge, phone charging
+// ---- Switches: I/O board outputs (USB = the phone), fridge
+const SW_ICON = { ebl: 'bolt12', out1: 'bulb', out2: 'bulb', usb: 'usb' };
 function pSwitches(d) {
-  const sw = d.switches || [], fr = d.fridge, ph = d.phone || {};
-  const ic = { ebl: 'bolt12', out1: 'bulb', out2: 'bulb', usb: 'usb' };
+  const sw = d.switches || [], fr = d.fridge;
   $('page').innerHTML = '<div class="g2">' +
-    sw.map(s => tog('switch', s.name, s.sub, s.state, ic[s.output] || 'switches', ' data-o="' + esc(s.output) + '"')).join('') +
-    tog('phonecharge', 'Phone charging', ph.auto ? 'Auto 40–80 % · phone ' + ph.level + '% · ' + (ph.charging ? 'charging' : 'paused') : 'Always on', ph.auto ? 'auto' : true, 'usb') +
-    (fr ? tog('fridge', 'Fridge', fr.zones.map(z => z.name + ' ' + f(z.current) + '° → ' + f(z.target, 0) + '°').join(' · '), fr.power, 'fridge') +
-      tog('fridgeeco', 'Fridge eco mode', 'Less power, slower cooling', fr.eco, 'fridge') : '') +
+    sw.map(x => tog('switch', x.output === 'usb' ? 'Phone charging' : x.name,
+      !x.available ? 'no answer from the board' : x.output === 'usb' ? 'USB socket of the I/O board' : x.output === 'ebl' ? '12 V main switch (EBL)' : '',
+      x.state, SW_ICON[x.output] || 'switches', ' data-o="' + esc(x.output) + '"', !x.available)).join('') +
+    (fr ? tog('fridge', 'Fridge', fr.zones.map(z => z.name + ' ' + f(z.current) + '° → ' + f(z.target, 0) + '°').join(' · '), fr.power, 'fridge', '', !fr.connected) +
+      tog('fridgeeco', 'Fridge eco mode', 'Less power, slower cooling', fr.eco, 'fridge', '', !fr.connected) : '') +
+    (!sw.length && !fr ? '<div class="panel sub">No I/O board or fridge in Venus OS.</div>' : '') +
     '</div>';
 }
 
@@ -573,48 +476,139 @@ function confirmAsk(title, text, go) {
   $('c-no').onclick = () => $('confirm').classList.remove('on');
   $('c-yes').onclick = () => { $('confirm').classList.remove('on'); go(); };
 }
-let setTimer;
+let setTimer, limitTimer;
 document.addEventListener('click', ev => {
   const pg = ev.target.closest('[data-page]');
   if (pg) { S.page = pg.dataset.page; render(); return; }
   const b = ev.target.closest('[data-act]');
   if (!b || b.disabled) return;
   const act = b.dataset.act, d = S.data, t = d && d.truma;
-  if (act === 'goodnight') return confirmAsk('Goodnight', 'Screen off, Truma to Night 17 °C, Output 1 and 2 off.', () => { sendDemo('Goodnight'); sleep(true); });
+  if (!d) return;
+  if (!d.authed && !DEMO) { askPassword(); return; }
+  if (act === 'goodnight') return confirmAsk('Goodnight', 'Screen off, Truma to Night ' + PRESETS.night.room + ' °C, Output 1 and 2 off.', goodnight);
   if (act === 'multimode') {
-    const v = +b.dataset.v, l = MULTI_MODES.find(m => m[0] === v)[1];
-    if (v === 4 || v === 1) return confirmAsk('MultiPlus ' + l, v === 4 ? 'The 230 V sockets go off and the battery is no longer charged from shore.' : 'The 230 V sockets only work with shore power connected.', () => { d.multi.mode = v; sendDemo('MultiPlus ' + l); });
-    d.multi.mode = v; return sendDemo('MultiPlus ' + l);
+    const v = +b.dataset.v, l = MULTI_MODES.find(m => m[0] === v)[1], go = () => victron('multi_mode', d.multi.service, v, 'MultiPlus: ' + l);
+    if (v === 4) return confirmAsk('MultiPlus off', 'The 230 V sockets go off and the battery is no longer charged from shore.', go);
+    if (v === 1) return confirmAsk('Charger only', 'The 230 V sockets only work while shore power is connected.', go);
+    return go();
   }
-  if (act === 'limit') { d.multi.limit_a = Math.max(3, Math.min(16, d.multi.limit_a + +b.dataset.v)); return sendDemo('Shore limit ' + d.multi.limit_a + ' A'); }
+  if (act === 'limit') {                                // collect taps, send once
+    const base = S.pendingLimit != null ? S.pendingLimit : d.multi.limit_a;
+    S.pendingLimit = Math.max(1, Math.min(50, Math.round((base + +b.dataset.v) * 2) / 2));
+    render(); clearTimeout(limitTimer);
+    limitTimer = setTimeout(() => { const v = S.pendingLimit; victron('multi_limit', d.multi.service, v, 'Shore limit ' + v + ' A').then(() => { S.pendingLimit = null; }); }, 900);
+    return;
+  }
   if (act === 'solarmode' || act === 'orionmode') {
-    const s = d.sources.find(x => x.kind === (act === 'solarmode' ? 'solar' : 'alternator')), v = +b.dataset.v;
-    const go = () => { s.mode = v; sendDemo(s.name + (v === 1 ? ' on' : ' off')); };
-    return v === 4 ? confirmAsk(s.name + ' off', 'It stops charging the battery until you switch it on again.', go) : go();
+    const src = d.sources.find(x => x.kind === (act === 'solarmode' ? 'solar' : 'alternator')), v = +b.dataset.v;
+    const go = () => victron(act === 'solarmode' ? 'solar_mode' : 'dcdc_mode', src.service, v, src.name + (v === 1 ? ' on' : ' off'));
+    return v === 4 ? confirmAsk(src.name + ' off', 'It stops charging the battery until you switch it on again.', go) : go();
   }
-  if (act === 'switch') { const s = d.switches.find(x => x.output === b.dataset.o); s.state = s.state ? 0 : 1; return sendDemo(s.name + (s.state ? ' on' : ' off')); }
-  if (act === 'phonecharge') { d.phone.auto = !d.phone.auto; return sendDemo('Phone charging ' + (d.phone.auto ? 'auto' : 'always on')); }
-  if (act === 'fridge') { d.fridge.power = d.fridge.power ? 0 : 1; return sendDemo('Fridge ' + (d.fridge.power ? 'on' : 'off')); }
-  if (act === 'fridgeeco') { d.fridge.eco = d.fridge.eco ? 0 : 1; return sendDemo('Eco ' + (d.fridge.eco ? 'on' : 'off')); }
-  if (act === 'openvenus') return toast('Opens Venus OS (in the app)');
+  if (act === 'switch') {
+    const x = d.switches.find(y => y.output === b.dataset.o), v = x.state ? 0 : 1;
+    const go = () => post('/api/ioboard_set', { output: x.output, value: v }, (x.output === 'usb' ? 'Phone charging' : x.name) + (v ? ' on' : ' off'), () => { x.state = v; });
+    return x.output === 'ebl' && !v ? confirmAsk('12 V system off', 'Everything on the EBL goes off: lights, pump, sockets.', go) : go();
+  }
+  if (act === 'fridge' || act === 'fridgeeco') {
+    const key = act === 'fridge' ? 'power' : 'eco', v = d.fridge[key] ? 0 : 1;
+    const go = () => post('/api/fridge_set', { output: key, value: v }, (act === 'fridge' ? 'Fridge' : 'Eco mode') + (v ? ' on' : ' off'), () => { d.fridge[key] = v; });
+    return act === 'fridge' && !v ? confirmAsk('Fridge off', 'The fridge stops cooling.', go) : go();
+  }
+  if (act === 'openvenus') { if (DEMO) toast('Opens the Venus OS screen on the Pi'); else location.href = 'http://' + location.hostname + '/gui-v2/'; return; }
   if (!t || !t.live) return;
   if (act === 'plus' || act === 'minus') {
-    S.pendingSet = Math.max(5, Math.min(30, (S.pendingSet != null ? S.pendingSet : Math.round(t.set)) + (act === 'plus' ? 1 : -1)));
+    S.pendingSet = Math.max(5, Math.min(30, (S.pendingSet != null ? S.pendingSet : Math.round(t.set || 20)) + (act === 'plus' ? 1 : -1)));
     render(); clearTimeout(setTimer);
-    setTimer = setTimeout(() => { t.set = S.pendingSet; t.heat = 1; S.pendingSet = null; sendDemo('Set point ' + t.set + ' °C'); }, 900);
+    setTimer = setTimeout(() => { const v = S.pendingSet; truma(trumaCmd(t, { room: v, heat: true }), 'Set point ' + v + ' °C').then(() => { S.pendingSet = null; }); }, 900);
     return;
   }
   const p = PRESETS[act];
-  if (act === 'heat') t.heat = t.heat ? 0 : 1;
-  else if (act === 'water') t.water = b.dataset.v;
-  else if (act === 'fan') t.fan = b.dataset.v;
-  else if (act === 'shower') t.water = 'boost';
-  else if (act === 'off') { t.heat = 0; t.water = 'off'; }
-  else if (p) { t.heat = 1; t.set = p.room; t.fan = p.fan || 'eco'; if (p.water) t.water = p.water; }
-  sendDemo(act === 'heat' ? (t.heat ? 'Heating on' : 'Heating off') : p ? p.label : act + ' ' + b.dataset.v);
+  const cmd =
+    act === 'heat' ? trumaCmd(t, { heat: !t.heat }) :
+    act === 'water' ? 'truma set water=' + b.dataset.v :
+    act === 'fan' ? trumaCmd(t, { fan: b.dataset.v }) :
+    act === 'shower' ? 'truma set water=boost' :
+    act === 'off' ? trumaCmd(t, { heat: false, water: 'off' }) :
+    p ? trumaCmd(t, { heat: true, room: p.room, fan: p.fan || 'eco', water: p.water }) : null;
+  if (cmd) truma(cmd, act === 'heat' ? (t.heat ? 'Heating off' : 'Heating on') : p ? p.label : (act === 'water' ? 'Hot water ' : 'Fan ') + b.dataset.v);
 });
-// the mock-up only changes the demo values; the real commands come with the backend (step 2)
-function sendDemo(label) { toast(label + ' ✓'); render(); }
+
+// the Truma wants heating, room and fan together
+function trumaCmd(t, c) {
+  const cmd = 'truma set heat=' + ((c.heat != null ? c.heat : !!t.heat) ? 'on' : 'off') + ' room=' + (c.room != null ? c.room : Math.round(t.set || 20)) +
+    ' fan=' + (c.fan || (t.fan === 'high' ? 'high' : 'eco'));
+  return c.water ? cmd + ' water=' + c.water : cmd;
+}
+async function post(path, form, label, optimistic) {
+  const r = await api(path, form);
+  if (r.status === 401) { askPassword(); return false; }
+  if (!r.ok) { toast(r.data.error || 'Not accepted', true); return false; }
+  if (optimistic) optimistic();
+  toast(label + ' ✓'); render();
+  setTimeout(refresh, 1500);
+  return true;
+}
+// shown at once when the Pi accepts it; the next refresh brings the device's own value
+const victron = (what, service, value, label) => post('/api/dashboard_set', { what, service, value }, label, () => {
+  const d = S.data;
+  if (what === 'multi_mode') d.multi.mode = value;
+  if (what === 'multi_limit') d.multi.limit_a = value;
+  const src = d.sources.find(x => x.service === service);
+  if (src && /_mode$/.test(what) && what !== 'multi_mode') src.mode = value;
+});
+// what a Truma command changes, for the screen until the heater reports it
+function trumaApply(t, c) {
+  const g = k => (c.match(new RegExp(k + '=(\\w+)')) || [])[1];
+  if (g('heat')) t.heat = g('heat') === 'on' ? 1 : 0;
+  if (g('room')) t.set = +g('room');
+  if (g('water')) t.water = g('water');
+  if (g('fan')) t.fan = g('fan');
+}
+// a Truma command goes to the I/O extension; its answer comes back a moment later
+async function truma(c, label) {
+  if (S.busy) return false;
+  S.busy = true; toast(label + '…');
+  const r = await api('/api/sender_cmd', { c });
+  if (!r.ok) { S.busy = false; if (r.status === 401) askPassword(); else toast(r.data.error || 'Not sent', true); return false; }
+  let result = null;
+  for (let i = 0; i < 40 && result == null; i++) {
+    await new Promise(res => setTimeout(res, DEMO ? 150 : 700));
+    const y = await api('/api/sender_cmd');
+    if (y.ok) result = y.data.result;
+  }
+  S.busy = false;
+  if (result == null) toast('No answer from the I/O extension', true);
+  else if (!/^(ok|truma \{)/.test(result)) toast(result, true);
+  else { toast(label + ' ✓'); if (S.data && S.data.truma) trumaApply(S.data.truma, c); render(); }
+  setTimeout(refresh, 2500);
+  return result != null;
+}
+async function goodnight() {
+  const d = S.data, t = d.truma;
+  sleep(true);
+  if (t && t.live) await truma(trumaCmd(t, { heat: true, room: PRESETS.night.room, fan: 'eco' }), 'Truma night');
+  for (const x of (d.switches || []).filter(y => (y.output === 'out1' || y.output === 'out2') && y.state)) await api('/api/ioboard_set', { output: x.output, value: 0 });
+}
+
+// ------------------------------------------------------------------ unlock: the settings page password, once per phone
+function askPassword() {
+  if ($('unlock').classList.contains('on') || DEMO) return;
+  $('unlock').classList.add('on');
+  setTimeout(() => $('pw').focus(), 50);
+}
+async function unlockGo() {
+  const auth = 'Basic ' + btoa(unescape(encodeURIComponent('pi:' + $('pw').value)));
+  const r = await api('/api/dashboard', null, auth);
+  if (r.ok && r.data.authed) {
+    S.auth = auth;
+    try { localStorage.setItem(AUTH_KEY, auth); sessionStorage.setItem(AUTH_KEY, auth); } catch (e) { /* none */ }
+    $('unlock').classList.remove('on'); $('pw').value = '';
+    S.data = r.data; S.link = true; render(); toast('Unlocked');
+  } else toast(r.status === 429 ? 'Too many wrong passwords, wait a minute' : 'Wrong password', true);
+}
+$('pw-go').onclick = unlockGo;
+$('pw').onkeydown = e => { if (e.key === 'Enter') unlockGo(); };
+$('pw-cancel').onclick = () => $('unlock').classList.remove('on');
 
 // ------------------------------------------------------------------ sleep, burn-in protection
 function sleep(on) { $('sleep').classList.toggle('on', on); $('sleep-clock').textContent = clock(); }
@@ -630,11 +624,11 @@ const clock = () => { const n = new Date(); return String(n.getHours()).padStart
 const DEMO_STATE = {
   battery: { soc: 78, v: 13.31, a: 9.8, w: 130, ttg: null, c: 17.2 },
   sources: [
-    { kind: 'solar', name: 'SmartSolar 100/30', a: 11.2, w: 152, today_kwh: 0.82, state: 'Bulk', active: true, mode: 1, can_switch: true },
-    { kind: 'alternator', name: 'Orion XS', a: 0, w: 0, in_v: 12.6, state: 'Off (engine off)', active: false, mode: 1, can_switch: true },
+    { kind: 'solar', name: 'SmartSolar 100/30', service: 'com.victronenergy.solarcharger.ttyS1', a: 11.2, w: 152, today_kwh: 0.82, state: 'Bulk', active: true, mode: 1, can_switch: true },
+    { kind: 'alternator', name: 'Orion XS', service: 'com.victronenergy.dcdc.ttyS2', a: 0, w: 0, in_v: 12.6, state: 'Off', active: false, mode: 1, can_switch: true },
     { kind: 'shore', name: 'MultiPlus 12/500', a: 4.2, w: 58, state: 'Absorption', active: true },
   ],
-  multi: { name: 'MultiPlus 12/500', mode: 3, state: 'Absorption', ac_in_w: 96, ac_out_w: 34, limit_a: 6 },
+  multi: { name: 'MultiPlus 12/500', service: 'com.victronenergy.vebus.ttyS3', mode: 3, mode_ok: true, state: 'Absorption', ac_in: true, ac_in_w: 96, ac_out_w: 34, limit_a: 6, limit_ok: true },
   bms: { name: 'JK BMS', cells: [3.331, 3.334, 3.329, 3.338], cell_min: 3.329, cell_max: 3.338, diff_mv: 9, temp: 17.2, allow_charge: 1, allow_discharge: 1, cycles: 112 },
   dc_load_w: 46,
   inside: { name: 'Living area', c: 19.6, rh: 54 }, outside: { name: 'Outside', c: 4.3 },
@@ -651,16 +645,43 @@ const DEMO_STATE = {
   truma: { lin: 'ok', live: true, room: 19.6, set: 21, heat: 1, water: 'eco', wt: 41, fan: 'eco', err: 0, ecls: 'W', burn: 'gas' },
   starlink: { state: 'online', latency_ms: 38, down_mbps: 112, up_mbps: 14, obstructed_pct: 0.4, outages_24h: 3, outage_min_24h: 2, wake: '07:00' },
   switches: [
-    { output: 'ebl', name: '12 V system', sub: 'EBL 119 main switch', state: 1 }, { output: 'out1', name: 'Output 1', sub: 'Awning light', state: 0 },
-    { output: 'out2', name: 'Output 2', sub: 'Water pump', state: 1 },
+    { output: 'ebl', name: '12 V system', state: 1, available: true }, { output: 'out1', name: 'Awning light', state: 0, available: true },
+    { output: 'out2', name: 'Water pump', state: 1, available: true }, { output: 'usb', name: 'USB socket', state: 1, available: true },
   ],
-  phone: { auto: true, level: 72, charging: true },
-  fridge: { power: 1, eco: 0, zones: [{ name: 'Fridge', current: 4.8, target: 4 }, { name: 'Freezer', current: -17.5, target: -18 }] },
+  fridge: { power: 1, eco: 0, connected: true, zones: [{ name: 'Fridge', current: 4.8, target: 4 }, { name: 'Freezer', current: -17.5, target: -18 }] },
   alarms: [],
   authed: true,
 };
 if (P.get('starlink')) DEMO_STATE.starlink.state = P.get('starlink');
-function demoApi(path) { return Promise.resolve(path === '/api/dashboard' ? { status: 200, ok: true, data: S.data || JSON.parse(JSON.stringify(DEMO_STATE)) } : { status: 404, ok: false, data: {} }); }
+// the demo answers like the Pi and changes its values, so every button can be tried
+let demo = null, demoAnswer = null;
+function demoApi(path, form) {
+  demo = demo || JSON.parse(JSON.stringify(DEMO_STATE));
+  const okr = data => Promise.resolve({ status: 200, ok: true, data: Object.assign({ ok: true }, data || {}) });
+  if (path === '/api/dashboard') return okr(JSON.parse(JSON.stringify(demo)));
+  if (path === '/api/dashboard_set') {
+    const v = +form.value;
+    if (form.what === 'multi_mode') demo.multi.mode = v;
+    if (form.what === 'multi_limit') demo.multi.limit_a = v;
+    if (form.what === 'solar_mode') demo.sources[0].mode = v;
+    if (form.what === 'dcdc_mode') demo.sources[1].mode = v;
+    return okr();
+  }
+  if (path === '/api/ioboard_set') { demo.switches.find(x => x.output === form.output).state = +form.value; return okr(); }
+  if (path === '/api/fridge_set') { demo.fridge[form.output] = +form.value; return okr(); }
+  if (path === '/api/sender_cmd' && form) {
+    const t = demo.truma, g = k => (form.c.match(new RegExp(k + '=(\\w+)')) || [])[1];
+    if (g('heat')) t.heat = g('heat') === 'on' ? 1 : 0;
+    if (g('room')) t.set = +g('room');
+    if (g('water')) t.water = g('water');
+    if (g('fan')) t.fan = g('fan');
+    demoAnswer = 'ok ' + form.c;
+    return okr();
+  }
+  if (path === '/api/sender_cmd') return okr({ result: demoAnswer });
+  return Promise.resolve({ status: 404, ok: false, data: {} });
+}
+
 
 // ------------------------------------------------------------------ start
 render();
