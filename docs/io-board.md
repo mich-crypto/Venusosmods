@@ -140,6 +140,22 @@ resistance from grey to each wire with some water in the tank (the lowest rod is
 beep each wire through to its rod. Note: the colours differ from the fresh water cable, where
 white is the base.
 
+**From photos of the LT 100's back:** both tank plugs carry the same five colours, in reverse
+order (one plug grey · yellow · green · brown · white, the other white · brown · green · yellow ·
+grey). The two measured bases (white on fresh, grey on grey water) sit at the **same end** of their
+plugs, so the LT 100 uses one pin order for both. That gives, likely (confirm the rod order with
+water):
+
+| ST3 pin | Wire | Rod |
+|---|---|---|
+| 1 | white | full |
+| 2 | brown | ¾ |
+| 3 | green | ½ |
+| 4 | yellow | ¼ |
+| 5 | grey | base (common), 13 V on the LT 100 |
+
+Same colours on both plugs: **label them (FRESH / GREY) before you unplug them.**
+
 * Common rod driven from GPIO9 only during a short pulse (10–50 ms), never constant: no
   corrosion; 1 kΩ in series.
 * Each level rod: **10 kΩ in series, 100 nF to GND and 100 kΩ pull-down** at the board (filter
