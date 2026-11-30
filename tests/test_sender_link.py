@@ -68,7 +68,7 @@ class DriverLinkTests(unittest.TestCase):
         d._expected = 3
         d._collector.feed(b'denied: auth first\x04denied: auth first\x04{"fw":"2.7"}\x04')
         d._on_link_done(True, None)
-        self.assertEqual(s['/Hydro/LinkStatus'], 'wrong I/O extension password')
+        self.assertEqual(s['/Hydro/LinkStatus'], 'refused: wrong PIN or password')
         d._collector = proto.ReplyCollector()
         d._on_link_done(False, 'GATT characteristics 0002 / 0003 not found - different fridge protocol?')
         self.assertIn('older than 2.7', s['/Hydro/LinkStatus'])
@@ -366,7 +366,7 @@ class CommandTests(unittest.TestCase):
         d._on_command_set('/Hydro/Command', 'fwget http://x/fw/1.bin')
         d._send_command()
         d._on_link_notify(b'denied: auth first\x04')
-        self.assertEqual(d.tank.service['/Hydro/CommandResult'], 'wrong I/O extension password')
+        self.assertEqual(d.tank.service['/Hydro/CommandResult'], 'refused: wrong PIN or password')
         d._on_command_set('/Hydro/Command', 'fwget http://x/fw/1.bin')
         d._send_command()
         d.gatt.done(False, 'device disconnected')
@@ -523,6 +523,45 @@ class WifiPushTests(unittest.TestCase):
         d._link_tick()
         d._link_tick()                                                    # the first check-in got no answer
         self.assertIn(b'Cwifi mode ap', d.gatt.sent[-1])
+
+
+class PinTests(unittest.TestCase):
+    """The PIN (firmware 5.0): Bluetooth login frames and the X-Pin header over Wi-Fi."""
+
+    def test_login_frames_put_the_password_last(self):
+        # 4.x only looks at the last auth: the password; 5.0 adds the PIN to it
+        self.assertEqual(proto.auth_frames('watertank', ('123456', '')), [b'Cauth 123456', b'Cauth watertank'])
+        self.assertEqual(proto.auth_frames('watertank', ()), [b'Cauth watertank'])
+        frames = proto.link_commands('watertank', pins=('123456', '111111'))
+        self.assertEqual(frames[:3], [b'Cauth 123456', b'Cauth 111111', b'Cauth watertank'])
+        self.assertEqual(frames[-2:], [b'Cpin set 123456', b'Cinfo'])            # the sender takes the Pi's PIN
+        self.assertNotIn(b'Cpin set ', b''.join(proto.link_commands('watertank')))
+
+    def test_wifi_sends_the_pin_and_falls_back_to_the_previous_one(self):
+        import esp32_wifi_link as wl
+        sent, answers = [], ['denied: PIN needed', 'ok', 'ok']
+        real = wl.http
+
+        def fake(cb, url, **kw):
+            sent.append(kw.get('header'))
+            cb(True, answers.pop(0))
+        wl.http = fake
+        try:
+            got = []
+            c = wl.WifiClient('h', lambda b: got.append(b), pins=lambda: ('222222', '111111'))
+            c.exchange([b'Cauth x', b'Cpin set 222222', b'Cinfo'], lambda ok, e: None)
+        finally:
+            wl.http = real
+        self.assertEqual(sent, ['X-Pin: 222222', 'X-Pin: 111111', 'X-Pin: 111111'])   # new refused: old one, kept
+        self.assertEqual(got, [b'ok\x04', b'ok\x04'])
+
+    def test_wifi_without_a_pin_sends_no_header(self):
+        import esp32_wifi_link as wl
+        argv = wl.request_argv('http://h/api/cmd', post_data='c=info')
+        self.assertNotIn('$3', argv[2])                                                 # no extra header
+        argv = wl.request_argv('http://h/api/cmd', post_data='c=info', header='X-Pin: 123456')
+        self.assertEqual(argv[-1], 'X-Pin: 123456')                                     # an argument, not in the script
+        self.assertIn('curl -H "$3"', argv[2])
 
 
 class ShippedFilesTests(unittest.TestCase):

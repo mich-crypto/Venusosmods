@@ -19,7 +19,8 @@ Connection:
   wifi  GET /api/io?pi=1 every `interval` s, commands as POST /api/cmd?pi=1 (esp32_wifi_link).
         The address: sensor_host, else the one the water driver found (state/<water_service>.ip),
         else watertank.local.
-  ble   Bluetooth GATT like the water driver ("auth <password>", then "io"), every `ble_interval` s.
+  ble   Bluetooth GATT like the water driver ("auth <PIN>", "auth <password>", then "io"), every `ble_interval` s.
+Changes need the board's PIN (firmware 5.0): the [web] pin of config.ini, sent as X-Pin over Wi-Fi.
         Slower: use it only without Wi-Fi.
 """
 
@@ -31,7 +32,7 @@ from gi.repository import GLib
 
 import esp32_hydro_protocol as proto
 import esp32_wifi_link as wifilink
-from venus_service import BleDriver, DigitalInputDevice, SwitchDevice, TemperatureDevice, TEMPERATURE_TYPES
+from venus_service import BleDriver, DigitalInputDevice, SwitchDevice, TemperatureDevice, TEMPERATURE_TYPES, shared_pins
 
 log = logging.getLogger('io_board')
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -214,7 +215,7 @@ class IoBoardDriver(BleDriver):
     # ------------------------------------------------------------ talking to the board
     def start(self):
         if self.transport == 'wifi':
-            self._client = wifilink.WifiClient(self.host, self._on_notify)
+            self._client = wifilink.WifiClient(self.host, self._on_notify, pins=shared_pins)
         GLib.timeout_add_seconds(self.interval if self.transport == 'wifi' else self.ble_interval, self._tick)
         GLib.timeout_add(500, lambda: (self._tick(), False)[1])
 
@@ -241,7 +242,7 @@ class IoBoardDriver(BleDriver):
         cmds, self._queue = self._queue, []
         frames = [('C' + x).encode('utf-8') for x in cmds + ['io']]
         if self.transport == 'ble':
-            frames.insert(0, ('Cauth ' + self.password).encode('utf-8'))
+            frames = proto.auth_frames(self.password, shared_pins()) + frames   # PIN: changes, password: readings
         self._busy = True
         self._sent = cmds
         self._collector = proto.ReplyCollector()

@@ -251,7 +251,7 @@ class AccessTests(AppTestCase):
         self.assertEqual(self.post('/api/driver_config', form).status, 200)
 
     def test_wrong_passwords_are_throttled(self):
-        for i in range(8):
+        for i in range(5):
             self.call('POST', '/api/restart', {'target': 'fridge'}, dict(CSRF, **basic('nope%d' % i)))
         r = self.call('POST', '/api/restart', {'target': 'fridge'}, dict(CSRF, **basic(self.PASSWORD)))
         self.assertEqual(r.status, 429)
@@ -259,12 +259,31 @@ class AccessTests(AppTestCase):
 
     def test_guesses_on_any_route_count(self):
         # the page's own login checks the password with GET /api/state: guesses there count too
-        for i in range(8):
+        for i in range(5):
             r = self.call('GET', '/api/state', headers=basic('guess%d' % i))
             self.assertFalse(body_of(r)['authed'])
         r = self.call('GET', '/api/state', headers=basic(self.PASSWORD))
         self.assertEqual(r.status, 429)
         self.assertEqual(self.call('GET', '/api/state').status, 200)        # without a password: still readable
+
+    def test_the_pin_is_the_login(self):
+        self.app.pin = self.app.password = '123456'
+        self.assertTrue(body_of(self.call('GET', '/api/state', headers=basic('123456')))['authed'])
+        self.assertTrue(body_of(self.call('GET', '/api/state', headers=basic('123456')))['pin_login'])
+        self.assertFalse(body_of(self.call('GET', '/api/state', headers=basic('654321')))['authed'])
+
+    def test_changing_the_pin_keeps_the_old_one_for_the_extension(self):
+        with open(self.config, 'a') as f:
+            f.write('\n[web]\npin = 111111\n') if '[web]' not in self.config_text() else None
+        text = self.config_text()
+        if 'pin = ' not in text:
+            text = text.replace('[web]\n', '[web]\npin = 111111\n', 1)
+            with open(self.config, 'w') as f:
+                f.write(text)
+        self.assertEqual(self.post('/api/driver_config', {'section': 'web', 'f.pin': '12345'}).status, 400)   # 6 digits
+        self.assertEqual(self.post('/api/driver_config', {'section': 'web', 'f.pin': '222222'}).status, 200)
+        web = ct.parse_ini(self.config_text())['web']
+        self.assertEqual((web['pin'], web['pin_old']), ('222222', '111111'))
 
     def test_a_resent_wrong_password_is_one_guess(self):
         # a browser that keeps sending an old saved password must not lock the user out

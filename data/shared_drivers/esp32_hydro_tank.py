@@ -26,7 +26,7 @@ import esp32_wifi_link as wifilink
 import rawlog
 import truma_heater
 from gi.repository import GLib
-from venus_service import monotonic_s
+from venus_service import monotonic_s, shared_pins
 from venus_service import (BleDriver, DigitalInputDevice, TankDevice, TemperatureDevice, interpolate, parse_table,
                            FLUID_FRESH_WATER, FLUID_WASTE_WATER, TEMPERATURE_TYPES)
 
@@ -149,7 +149,7 @@ class Esp32HydroDriver(BleDriver):
                          '/Hydro/Sloshing', '/Hydro/Fault', '/Hydro/Temperature2',
                          # Bluetooth link (firmware 2.7+)
                          '/Hydro/WifiMode', '/Hydro/AccessPoint', '/Hydro/WifiIp',
-                         '/Hydro/WifiSsid', '/Hydro/WifiKnown', '/Hydro/Uptime', '/Hydro/Board',
+                         '/Hydro/WifiSsid', '/Hydro/WifiKnown', '/Hydro/Uptime', '/Hydro/Board', '/Hydro/PinSet',
                          '/Hydro/Bluetooth',   # the sensor's own Bluetooth: 1 on, 0 off ("bt off"), None not known
                          '/Hydro/Truma',   # the heater's last status as JSON, for the settings page
                          '/Hydro/Transport',   # 'bluetooth' or 'wifi': how the Pi reaches the sensor
@@ -417,7 +417,7 @@ class Esp32HydroDriver(BleDriver):
         cmd, self._command = self._command, None
         if cmd:
             self._last_cmd = cmd
-            self._send('command', [proto.link_commands(self.sender_password)[0], b'C' + cmd.encode('utf-8')])
+            self._send('command', self._auth() + [b'C' + cmd.encode('utf-8')])
         return False
 
     # ---------------------------------------------------- firmware over Bluetooth
@@ -456,12 +456,12 @@ class Esp32HydroDriver(BleDriver):
         if self.gatt is not None and self.gatt.busy:
             GLib.timeout_add(500, self._ota_step)         # a check-in or live poll is finishing
             return False
-        auth = proto.link_commands(self.sender_password)[0]
+        auth = self._auth()
         self._client().keep_connected = True
         if o['phase'] == 'begin':
-            frames = [auth, ('Cota begin %d %s' % (len(o['data']), o['md5'])).encode()]
+            frames = auth + [('Cota begin %d %s' % (len(o['data']), o['md5'])).encode()]
         elif o['phase'] == 'data':
-            frames = [auth]
+            frames = list(auth)
             pos = o['pos']
             for _ in range(self.OTA_BATCH):
                 if pos >= len(o['data']):
@@ -471,7 +471,7 @@ class Esp32HydroDriver(BleDriver):
                 pos += len(part)
             frames.append(b'Cota status')
         else:
-            frames = [auth, b'Cota end']
+            frames = auth + [b'Cota end']
         self._send('ota', frames)
         return False
 
@@ -541,6 +541,10 @@ class Esp32HydroDriver(BleDriver):
             return
         GLib.timeout_add(0, self._ota_step)
 
+    def _auth(self):
+        """The login frames: PIN(s) from [web] (changes, firmware 5.0+), then the sender password."""
+        return proto.auth_frames(self.sender_password, shared_pins())
+
     def _client(self):
         """The client for the next exchange: over Wi-Fi when the sensor answers there, else Bluetooth.
         One that is busy is kept (an exchange is never switched half-way)."""
@@ -548,7 +552,7 @@ class Esp32HydroDriver(BleDriver):
             return self.gatt
         if self.transport == 'wifi':
             if self._wclient is None:
-                self._wclient = wifilink.WifiClient(self.sensor_host, self._on_link_notify)
+                self._wclient = wifilink.WifiClient(self.sensor_host, self._on_link_notify, pins=shared_pins)
                 self._wclient.trace = self._trace
             self.gatt = self._wclient
             return self.gatt
@@ -667,9 +671,9 @@ class Esp32HydroDriver(BleDriver):
         push = self.transport == 'bluetooth' and self._wifi_sum != self._wifi_sent()
         self._wifi_pending = self._wifi_sum if push else None
         if push:
-            frames = proto.link_commands(self.sender_password, self.wifi_mode, self.wifi_ssid, self.wifi_password)
+            frames = proto.link_commands(self.sender_password, self.wifi_mode, self.wifi_ssid, self.wifi_password, pins=shared_pins())
         else:
-            frames = proto.link_commands(self.sender_password)          # auth, hb, info
+            frames = proto.link_commands(self.sender_password, pins=shared_pins())   # auth, hb, PIN, info
         extra = [b'Cdlog new'] + ([b'Ctruma'] if self.heater else [])   # sensor log lines (4.9+), heater (4.11+)
         frames = frames[:-1] + extra + frames[-1:]                        # info stays last
         self._send('checkin', frames)
@@ -729,10 +733,10 @@ class Esp32HydroDriver(BleDriver):
             self.tank['/Hydro/Live'] = 0
             client = self._client()
             client.keep_connected = False      # disconnects after this exchange
-            self._send('stop', [proto.link_commands(self.sender_password)[0], b'Cfast off'])
+            self._send('stop', self._auth() + [b'Cfast off'])
             return False
         self._client().keep_connected = True
-        self._send('live', [proto.link_commands(self.sender_password)[0], b'Chb', b'Cfast', b'Clive'])
+        self._send('live', self._auth() + [b'Chb', b'Cfast', b'Clive'])
         return True
 
     def apply_live(self, text):
@@ -801,7 +805,7 @@ class Esp32HydroDriver(BleDriver):
             self._cmd_tries = 0
             answer = replies[-1].strip() if replies else 'no answer: %s' % (error or 'link failed')
             if any(r.startswith('denied') for r in replies):
-                answer = 'wrong I/O extension password'
+                answer = 'refused: wrong PIN or password'
             self.tank['/Hydro/CommandResult'] = answer
             # Wi-Fi changes: read the new state back soon; a firmware download: the new version later
             d = truma_heater.parse(answer)
@@ -836,7 +840,7 @@ class Esp32HydroDriver(BleDriver):
                     self.tank['/Hydro/Live'] = 0
                     self._live_fails = 0
             if any(r.startswith('denied') for r in replies):
-                self.tank['/Hydro/LinkStatus'] = 'wrong I/O extension password'
+                self.tank['/Hydro/LinkStatus'] = 'refused: wrong PIN or password'
                 self.live_until = monotonic_s() - 1
             return
         if not ok and len(replies) < self._expected:
@@ -851,8 +855,8 @@ class Esp32HydroDriver(BleDriver):
             self.tank['/Hydro/LinkStatus'] = text
             return
         if any(r.startswith('denied') for r in replies):
-            log.warning('link: sender refused the password - set sender_password = the sender\'s Wi-Fi password')
-            self.tank['/Hydro/LinkStatus'] = 'wrong I/O extension password'
+            log.warning('link: sender refused the login - check the PIN ([web] pin) and sender_password')
+            self.tank['/Hydro/LinkStatus'] = 'refused: wrong PIN or password'
             return
         for r in replies:
             d = truma_heater.parse(r)
@@ -884,6 +888,7 @@ class Esp32HydroDriver(BleDriver):
         self.tank['/Hydro/WifiIp'] = info.get('ip') or ''
         # which hardware: 'io' = the I/O board, 'devkit' = an ESP32-S3 dev board (also every 4.x firmware)
         self.tank['/Hydro/Board'] = info.get('board') or 'devkit'
+        self.tank['/Hydro/PinSet'] = info.get('pin')          # 1 / 0 (firmware 5.0+), None before
         self._set_host(info.get('ip'))
         if info.get('ip') and info.get('ip') != self._saved_ip():
             try:

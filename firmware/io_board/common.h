@@ -34,6 +34,18 @@ struct Debounce {                                // a digital input that has to 
   bool update(bool raw);                         // true when the state changed
 };
 
+// pin.cpp: the 6-digit PIN that protects every change
+void pin_begin();
+bool pin_set();
+bool pin_locked();
+uint32_t pin_lock_s();
+bool pin_check(const String &candidate);
+bool cmd_public(const String &cmd, const String &rest);
+bool pin_cmd(const String &cmd, String &rest);
+const char *pin_help();
+extern bool cmdTrusted;                          // set by the caller before handleCommand()
+extern bool cmdSerial;
+
 // cmd.cpp
 void handleCommand(String line);
 void pollSerial();

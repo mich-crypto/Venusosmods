@@ -42,12 +42,12 @@ if ! python3 "$DRIVERS/diagnostics/test_venus_compatibility.py"; then
 fi
 echo
 
-# The settings page needs a password before it can change anything
+# The settings page needs a PIN before it can change anything (it also locks the I/O extension)
 for name in "$@"; do
     if [ "$name" = web_ui ] && ! grep -q '^\[web\]' "$DRIVERS/config.ini"; then
-        PW=$(tr -dc 'a-km-np-zA-HJ-NP-Z2-9' < /dev/urandom | fold -w 10 | head -n 1)
-        printf '\n[web]\npassword = %s\nport = 8088\nopen_firewall = yes\n' "$PW" >> "$DRIVERS/config.ini"
-        echo "Settings page password: $PW   (saved in config.ini, section [web])"
+        PW=$(tr -dc '0-9' < /dev/urandom | head -c 6)
+        printf '\n[web]\npin = %s\nport = 8088\nopen_firewall = yes\n' "$PW" >> "$DRIVERS/config.ini"
+        echo "Settings page PIN: $PW   (saved in config.ini, section [web])"
         NEWPW=1
     fi
 done
@@ -81,9 +81,9 @@ if grep -q web_ui "$RCLOCAL"; then
     for a in $ADDRS; do echo "     http://$a:${PORT:-8088}"; done
     [ -n "$ADDRS" ] || echo "     http://<ip of this device>:${PORT:-8088}"
     if [ -n "$PW" ]; then
-        echo " Password: $PW   (any user name; it is saved in config.ini)"
+        echo " PIN: $PW   (it is saved in config.ini; it also locks the I/O extension)"
     else
-        echo " Password: see [web] in $DRIVERS/config.ini"
+        echo " PIN / password: see [web] in $DRIVERS/config.ini"
     fi
     echo " Press 'Unlock', then follow the setup guide to add your devices."
     echo "=============================================================="

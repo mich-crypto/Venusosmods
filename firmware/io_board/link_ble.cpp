@@ -26,7 +26,7 @@ bool btEnabled = true;
 static BLEAdvertising *advertising = nullptr;
 static BLEServer *linkServer = nullptr;
 static BLECharacteristic *linkReply = nullptr;
-static volatile bool linkAuthed = false, advRestart = false, linkConnected = false;
+static volatile bool linkAuthed = false, linkTrusted = false, advRestart = false, linkConnected = false;
 static volatile uint32_t linkConnectedAt = 0;
 static uint32_t advRestarts = 0;
 static uint8_t sequence = 0;
@@ -132,12 +132,12 @@ extern String apPassword;
 
 class LinkServerCallbacks : public BLEServerCallbacks {
   void onConnect(BLEServer *s) override {
-    linkConnected = true; linkAuthed = false;
+    linkConnected = true; linkAuthed = false; linkTrusted = false;
     linkConnectedAt = millis();
     advRestart = true;
   }
   void onDisconnect(BLEServer *s) override {
-    linkConnected = false; linkAuthed = false;
+    linkConnected = false; linkAuthed = false; linkTrusted = false;
     dlog("BT disconnected after %.1f s", (millis() - linkConnectedAt) / 1000.0f);
   }
 #if defined(CONFIG_NIMBLE_ENABLED)
@@ -155,7 +155,7 @@ class LinkCmdCallbacks : public BLECharacteristicCallbacks {
     String v = c->getValue();
     if (v.length() < 1) return;
     if (v[0] == 'D') {                       // firmware data
-      if (!otaActive || !linkAuthed || otaFailed || v.length() < 5) return;
+      if (!otaActive || !linkTrusted || otaFailed || v.length() < 5) return;
       const uint8_t *d = (const uint8_t *)v.c_str() + 1;
       uint32_t off = d[0] | (d[1] << 8) | (d[2] << 16) | ((uint32_t)d[3] << 24);
       const uint8_t *data = d + 4;
@@ -170,9 +170,15 @@ class LinkCmdCallbacks : public BLECharacteristicCallbacks {
     String cmd = v.substring(1);
     cmd.trim();
     if (cmd.startsWith("auth ")) {          // answered at once, in the Bluetooth task
-      linkAuthed = cmd.substring(5) == apPassword;
-      dlog("auth %s", linkAuthed ? "ok" : "DENIED (wrong sensor password on the Pi)");
-      linkSetReply(linkAuthed ? "ok auth" : "denied: wrong password");
+      // the Pi sends its Wi-Fi password and then its PIN: the password allows readings,
+      // the PIN (or the password while no PIN is set) allows changes. Several auths only add up.
+      String key = cmd.substring(5);
+      bool pw = key == apPassword, pin = pin_set() && pin_check(key);
+      linkAuthed = linkAuthed || pw || pin;
+      linkTrusted = linkTrusted || pin || (pw && !pin_set());
+      if (pw || pin) dlog("auth ok (%s)", linkTrusted ? "may change things" : "readings only: PIN needed for changes");
+      else dlog("auth DENIED (wrong password or PIN on the Pi)");
+      linkSetReply(pw || pin ? "ok auth" : "denied: wrong password");
       return;
     }
     portENTER_CRITICAL(&linkMux);
@@ -242,7 +248,7 @@ static void linkPoll() {
     }
     StringOut reply;
     if (!linkAuthed && cmd != "info") reply.print("denied: auth first");
-    else { out = &reply; handleCommand(cmd); out = &Serial; }
+    else { cmdTrusted = linkTrusted; cmdSerial = false; out = &reply; handleCommand(cmd); out = &Serial; cmdTrusted = true; cmdSerial = true; }
     if (reply.text.length() == 0) reply.text = "ok";
     linkNotify(reply.text);
   }

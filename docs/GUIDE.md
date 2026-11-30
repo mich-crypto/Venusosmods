@@ -67,6 +67,19 @@ the parts from [wiring.md](wiring.md).
 
 ---
 
+## Safety: PIN and network
+
+* **One 6-digit PIN** protects everything: it is the login of the mods page (port 8088) and locks the
+  I/O extension (switching, settings, calibration, firmware updates). Readings stay open. The
+  installer prints it; change it on the mods page (*Unlocked ▾ → Change PIN*). The Pi sets the same
+  PIN on the I/O extension by itself within 5 minutes. 5 wrong tries lock for 5 minutes.
+* Forgot it: the PIN is in `config.ini` on the Pi (`[web] pin`). On the I/O extension, `pin clear`
+  in the Serial Monitor over the USB cable removes it.
+* **Not for the internet:** the page and the I/O extension speak plain HTTP and are meant for the van's
+  own network. Never forward a router port to them; for remote access use VRM or Tailscale.
+* Change the I/O extension's Wi-Fi password (default `watertank`) on its page, and keep the van Wi-Fi
+  protected with a password of its own.
+
 ## Part 2 – The I/O extension (I/O board)
 
 The **I/O extension** is the I/O board (`hardware/io-board`): it replaces the LT 100 panel and
