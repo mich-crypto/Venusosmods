@@ -64,6 +64,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          files="$RUNNER_TEMP/VanDisplay-$DISPLAY_VERSION.apk $RUNNER_TEMP/VanDisplay-setup-QR.png $RUNNER_TEMP/provisioning.json"
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            echo "Release exists already (published by hand): files replaced"
+            gh release upload "$GITHUB_REF_NAME" $files --clobber
+            exit 0
+          fi
           gh release create "$GITHUB_REF_NAME" --title "Van Display $DISPLAY_VERSION" \
             --notes "Android app for the van dashboard. New phones: factory reset, tap the welcome screen 6 times, scan VanDisplay-setup-QR.png (docs/DISPLAY.md). Installed phones update themselves." \
             "$RUNNER_TEMP/VanDisplay-$DISPLAY_VERSION.apk" "$RUNNER_TEMP/VanDisplay-setup-QR.png" "$RUNNER_TEMP/provisioning.json"

@@ -20,6 +20,8 @@ What it does on its own:
 * **Venus OS screen**: the Venus OS button on the dashboard opens the full Venus OS screen; a
   *‹ Dashboard* button (and 2 minutes without touching) brings the dashboard back.
 
+**Printable step-by-step guide with the QR code: [Van-Display-Setup-Guide.pdf](Van-Display-Setup-Guide.pdf).**
+
 ## Set up a phone (Redmi Note 10 Pro and others, Android 8 or newer)
 
 This **erases the phone**.
