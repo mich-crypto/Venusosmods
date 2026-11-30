@@ -165,6 +165,42 @@ button:disabled { opacity:.35; cursor:default; }
 .power svg { width:20px; height:20px; }
 .presets { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; }
 
+
+/* home variants */
+.app.noside { grid-template-columns:1fr 64px; }
+.app.noside .side { display:none; }
+.hb { display:grid; grid-template-columns:1fr 1fr; gap:8px; height:100%; }
+.hb .heat { display:flex; flex-direction:column; gap:8px; }
+.hb .dialrow { display:flex; align-items:center; gap:6px; }
+.hb .dialrow .dial { width:140px; height:140px; }
+.hb .dialrow .dial .set { font-size:2.3rem; }
+.vtanks { display:flex; gap:8px; flex:1; min-height:0; }
+.vtanks .tank { background:var(--panel-2); }
+.hc { display:grid; grid-template-rows:1fr auto; gap:8px; height:100%; }
+.arcs { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+.arc { background:var(--panel); border-radius:14px; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:6px; }
+.arc .gw { position:relative; width:150px; height:132px; }
+.arc .gw svg { width:150px; height:150px; }
+.arc .gw .c { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; padding-top:10px; }
+.arc .gw .c b { font-size:2rem; font-weight:300; }
+.arc .gw .c span { font-size:.75rem; color:var(--ink-3); }
+.arc .n { font-size:.8rem; color:var(--ink-2); margin-top:-6px; }
+.strip { display:flex; align-items:center; gap:8px; background:var(--panel); border-radius:14px; padding:8px; }
+.strip .room { display:flex; flex-direction:column; padding:0 6px; min-width:84px; }
+.strip .room b { font-size:1.5rem; font-weight:400; }
+.strip .qb { flex:1; height:52px; }
+.strip .step button { width:40px; height:40px; }
+.hd { display:grid; grid-template-columns:repeat(5,1fr); grid-template-rows:1fr auto; gap:8px; height:100%; }
+.glance { background:var(--panel); border-radius:16px; display:flex; flex-direction:column; justify-content:space-between; padding:12px; min-width:0; }
+.glance .k { font-size:.7rem; letter-spacing:.09em; text-transform:uppercase; color:var(--ink-2); display:flex; gap:6px; align-items:center; }
+.glance .k svg { width:16px; height:16px; }
+.glance .v { font-size:3.6rem; font-weight:200; line-height:1; }
+.glance .v small { font-size:1.2rem; color:var(--ink-2); }
+.glance .s { font-size:.78rem; color:var(--ink-3); }
+.glance .bar { height:8px; border-radius:4px; background:var(--panel-2); overflow:hidden; }
+.glance .bar i { display:block; height:100%; }
+.hd .strip { grid-column:1 / -1; }
+
 /* venus os page */
 .venus { height:100%; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; text-align:center; }
 .venus .btn { background:var(--blue); color:#fff; border-radius:24px; padding:14px 28px; font-weight:500; display:flex; align-items:center; gap:10px; }
@@ -274,7 +310,8 @@ const seg = (act, opts, cur, cls, disabled) => '<div class="seg ' + (cls || '') 
 const P = new URLSearchParams(location.search);
 const DEMO = P.has('demo');
 const AUTH_KEY = 'venusAuth';
-const S = { data: null, auth: null, link: false, page: P.get('page') || 'home', busy: false, pendingSet: null };
+const S = { data: null, auth: null, link: false, page: P.get('page') || 'home', busy: false, pendingSet: null,
+  layout: P.get('layout') || 'a' };   // home layout: a classic, b heater + tanks, c tank gauges, d glance (no left column)
 try { S.auth = sessionStorage.getItem(AUTH_KEY) || localStorage.getItem(AUTH_KEY); } catch (e) { /* none */ }
 
 async function api(path, form, auth) {
@@ -305,6 +342,7 @@ function render() {
     '<span class="gap"></span><button data-act="goodnight">' + icon('moon') + 'Night</button>';
   if (!d) { $('side').innerHTML = ''; $('page').innerHTML = '<div class="panel sub">' + (S.link ? 'Loading…' : 'Waiting for the Pi…') + '</div>'; return; }
   renderSide(d);
+  if (S.page !== 'home') $('app').classList.remove('noside');
   ({ home: pHome, energy: pEnergy, levels: pLevels, heater: pHeater, switches: pSwitches, venus: pVenus })[S.page](d);
 }
 
@@ -347,6 +385,10 @@ function alarms(d) {
 
 // ---- Home
 function pHome(d) {
+  $('app').classList.toggle('noside', S.layout === 'd');
+  if (S.layout === 'b') return homeB(d);
+  if (S.layout === 'c') return homeC(d);
+  if (S.layout === 'd') return homeD(d);
   const t = d.truma, live = t && t.live, heat = live && t.heat;
   const al = alarms(d);
   $('page').innerHTML = '<div class="home">' +
@@ -360,7 +402,6 @@ function pHome(d) {
       d.tanks.map(tk => '<div class="trow"><span class="nm">' + esc(tk.name) + '</span><span class="pc">' + (ok(tk.level) ? Math.round(tk.level) + '%' : '–') +
         '</span><span class="l">' + (ok(tk.litres) ? tk.litres + ' L' : '') + '</span><span class="bar"><i style="width:' + (ok(tk.level) ? tk.level : 0) +
         '%;background:' + (tankAlarm(tk) ? css('--red') : fluidColor(tk)) + '"></i></span></div>').join('') +
-      '<div class="label" style="margin-top:auto;padding-top:8px">' + icon('fridge') + 'Fridge<span class="r">' + (d.fridge ? d.fridge.zones.map(z => f(z.current) + '°').join(' / ') : '–') + '</span></div>' +
     '</div>' +
     '<div class="panel"><div class="label">' + icon('alert') + 'Status</div><div class="alarms" style="margin-top:6px">' +
       (al.length ? al.map(a => '<div class="al ' + a.lvl + '">' + icon(a.lvl === 'i' ? 'info' : 'alert') + esc(a.text) + '</div>').join('')
@@ -372,6 +413,72 @@ function trumaLine(t) {
   if (!t) return 'not set up';
   if (!t.live) return 'no data';
   return (t.heat ? 'heating to ' + f(t.set, 0) + ' °C' : 'off') + (t.pend ? ' · sending…' : '');
+}
+
+
+// ---- Home B: heater on the left, tank bars on the right
+function heaterBits(d) {
+  const t = d.truma, live = t && t.live;
+  const target = S.pendingSet != null ? S.pendingSet : t && t.set, col = live && t.heat ? css('--orange') : css('--grey');
+  return { t, live, target, col };
+}
+function homeB(d) {
+  const { t, live, target, col } = heaterBits(d);
+  $('page').innerHTML = '<div class="hb">' +
+    '<div class="panel heat"><div class="label">' + icon('flame', css('--orange')) + 'Truma<span class="r">' + trumaLine(t) + '</span></div>' +
+      '<div class="dialrow"><button class="round" data-act="minus" style="width:48px;height:48px;border-radius:50%;background:var(--panel-2);font-size:1.4rem"' + (live ? '' : ' disabled') + '>−</button>' +
+      '<div class="dial">' + gauge(140, 10, ok(target) ? (target - 5) / 25 : 0, col) + '<div class="c"><div class="set">' + (ok(target) ? f(target, 0) : '–') + '<small>°C</small></div>' +
+      '<div class="now">Room ' + (live ? f(t.room) : '–') + '°</div></div></div>' +
+      '<button data-act="plus" style="width:48px;height:48px;border-radius:50%;background:var(--panel-2);font-size:1.4rem"' + (live ? '' : ' disabled') + '>+</button></div>' +
+      '<div class="g3" style="grid-template-columns:repeat(4,1fr)">' + qb('heat', live && t.heat ? 'On' : 'Off', 'power', live && t.heat, live) + qb('comfort', 'Comfort', 'home', live && t.heat && t.set === 21, live) +
+        qb('night', 'Night', 'moon', live && t.heat && t.set === 17, live) + qb('shower', 'Shower', 'shower', live && t.water === 'boost', live) + '</div></div>' +
+    '<div class="panel" style="display:flex;flex-direction:column"><div class="label">' + icon('levels') + 'Tanks' + alarmHint(d) + '</div>' +
+      '<div class="vtanks" style="margin-top:6px">' + d.tanks.map(tankV).join('') + '</div></div>' +
+    '</div>';
+}
+const SHORT = { fresh: 'Fresh', waste: 'Grey', black: 'Black', lpg: 'LPG' };
+const tankV = t => '<div class="tank' + (tankAlarm(t) ? ' alarm' : '') + '"><div class="n">' + esc(SHORT[t.fluid] || t.name) + '</div><div class="bar"><i style="height:' +
+  (ok(t.level) ? t.level : 0) + '%;background:' + (tankAlarm(t) ? css('--red') : fluidColor(t)) + '"></i><b>' + (ok(t.level) ? Math.round(t.level) + '%' : '–') + '</b></div>' +
+  '<div class="l">' + (ok(t.litres) ? t.litres + ' L' : '') + '</div></div>';
+function alarmHint(d) {
+  const a = alarms(d).filter(x => x.lvl !== 'i');
+  return a.length ? '<span class="r" style="color:var(--orange)">' + icon('alert', css('--orange')) + ' ' + esc(a[0].text) + '</span>' : '';
+}
+
+// ---- Home C: tanks as big gauges (like the Venus OS Brief page), heater strip below
+function homeC(d) {
+  const { t, live, target } = heaterBits(d);
+  $('page').innerHTML = '<div class="hc"><div class="arcs">' + d.tanks.slice(0, 3).map(tk => {
+      const col = tankAlarm(tk) ? css('--red') : fluidColor(tk);
+      return '<div class="arc"><div class="gw">' + gauge(150, 12, tk.level / 100, col) + '<div class="c"><b>' + (ok(tk.level) ? Math.round(tk.level) : '–') +
+        '<small style="font-size:.9rem;color:var(--ink-2)">%</small></b><span>' + (ok(tk.litres) ? tk.litres + (ok(tk.capacity) ? ' / ' + tk.capacity : '') + ' L' : '') + '</span></div></div>' +
+        '<div class="n"' + (tankAlarm(tk) ? ' style="color:var(--red)"' : '') + '>' + esc(tk.name) + '</div></div>';
+    }).join('') + '</div>' +
+    '<div class="strip">' + icon('flame', css('--orange')).replace('<svg ', '<svg style="width:26px;height:26px;flex:none;margin-left:4px" ') +
+      '<div class="room"><b>' + (live ? f(t.room) : '–') + '°</b><span class="sub">set ' + (ok(target) ? f(target, 0) : '–') + '°</span></div>' +
+      '<div class="step"><button data-act="minus"' + (live ? '' : ' disabled') + '>−</button><button data-act="plus"' + (live ? '' : ' disabled') + '>+</button></div>' +
+      qb('heat', live && t.heat ? 'On' : 'Off', 'power', live && t.heat, live) + qb('comfort', 'Comfort', 'home', live && t.heat && t.set === 21, live) +
+      qb('night', 'Night', 'moon', live && t.heat && t.set === 17, live) + qb('shower', 'Shower', 'shower', live && t.water === 'boost', live) + '</div></div>';
+}
+
+// ---- Home D: glance, readable from across the van (no left column)
+function homeD(d) {
+  const { t, live } = heaterBits(d), b = d.battery || {};
+  const card = (k, ic, col, v, unit, sub, frac, barCol) => '<div class="glance"><div class="k">' + icon(ic, col) + k + '</div><div class="v">' + v + '<small>' + unit + '</small></div>' +
+    (frac != null ? '<div class="bar"><i style="width:' + Math.max(0, Math.min(100, frac * 100)) + '%;background:' + barCol + '"></i></div>' : '<div class="bar" style="visibility:hidden"></div>') + '<div class="s">' + sub + '</div></div>';
+  const tk = n => d.tanks.find(x => x.fluid === n) || {};
+  const fresh = tk('fresh'), grey = tk('waste'), lpg = tk('lpg');
+  const tcard = (x, k, ic) => card(k, ic, fluidColor(x), ok(x.level) ? Math.round(x.level) : '–', '%', ok(x.litres) ? x.litres + ' L' : '', ok(x.level) ? x.level / 100 : 0,
+    tankAlarm(x) ? css('--red') : fluidColor(x));
+  $('page').innerHTML = '<div class="hd">' +
+    card('Battery', 'battery', socColor(b.soc), ok(b.soc) ? Math.round(b.soc) : '–', '%', signed(b.a) + ' A', ok(b.soc) ? b.soc / 100 : 0, socColor(b.soc)) +
+    card('Inside', 'home', css('--orange'), d.inside ? f(d.inside.c) : '–', '°', 'outside ' + (d.outside ? f(d.outside.c) + '°' : '–'), null) +
+    tcard(fresh, 'Fresh', 'levels') + tcard(grey, 'Grey', 'levels') + tcard(lpg, 'LPG', 'levels') +
+    '<div class="strip">' + icon('flame', css('--orange')).replace('<svg ', '<svg style="width:26px;height:26px;flex:none;margin-left:4px" ') +
+      '<div class="room"><b>' + (live ? f(t.set, 0) + '°' : '–') + '</b><span class="sub">' + (live && t.heat ? 'heating' : 'off') + '</span></div>' +
+      '<div class="step"><button data-act="minus"' + (live ? '' : ' disabled') + '>−</button><button data-act="plus"' + (live ? '' : ' disabled') + '>+</button></div>' +
+      qb('heat', live && t.heat ? 'On' : 'Off', 'power', live && t.heat, live) + qb('comfort', 'Comfort', 'home', live && t.heat && t.set === 21, live) +
+      qb('night', 'Night', 'moon', live && t.heat && t.set === 17, live) + qb('shower', 'Shower', 'shower', live && t.water === 'boost', live) + '</div></div>';
 }
 
 // ---- Energy: MultiPlus, solar, Orion, battery cells
