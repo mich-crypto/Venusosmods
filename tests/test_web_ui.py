@@ -176,7 +176,8 @@ class AppTestCase(unittest.TestCase):
                            'log_dir': self.logs, 'rc_local': self.rc, 'password': password,
                            'serialbattery_dir': self.sb,
                            'state_dir': os.path.join(self.tmp, 'state'),
-                           'html': os.path.join(HERE, '..', 'data', 'shared_drivers', 'web', 'index.html')})
+                           'html': os.path.join(HERE, '..', 'data', 'shared_drivers', 'web', 'index.html'),
+                           'dashboard_html': os.path.join(HERE, '..', 'data', 'shared_drivers', 'web', 'dashboard.html')})
 
     def script(self, name, body):
         path = os.path.join(self.tmp, 'bin', name)
@@ -218,6 +219,13 @@ class AccessTests(AppTestCase):
         r = self.get('/', auth=False)
         self.assertEqual(r.status, 200)
         self.assertIn(b'<title>', r.body)
+
+    def test_dashboard_page_is_public(self):
+        for path in ('/dashboard', '/d'):
+            r = self.get(path, auth=False)
+            self.assertEqual(r.status, 200)
+            self.assertIn(b'<title>Van Dashboard</title>', r.body)
+        self.assertEqual(self.get('/api/dashboard', auth=False).status, 401)
 
     def test_unlock_flow(self):
         r = self.call('GET', '/unlock')
@@ -1372,6 +1380,73 @@ class ServiceTests(AppTestCase):
         self.assertEqual(sorted(s['name'] for s in d['services']),
                          ['esp32_hydro', 'fridge', 'mopeka_standard', 'web_ui'])
         self.assertTrue(body_of(self.get('/api/state'))['authed'])
+
+
+class DashboardDataTests(unittest.TestCase):
+    """dashboard_data: D-Bus values -> what the dashboard page shows."""
+    import json as _json
+
+    def van(self):
+        truma = {'lin': 'ok', 'room': 18.5, 'set': 21, 'heat': 1, 'water': 'eco', 'fan': 'eco', 'err': 0, 'ecls': 'W'}
+        return [
+            ('com.victronenergy.system', {'/Dc/Battery/Soc': 78.0, '/Dc/Battery/Voltage': 13.3, '/Dc/Battery/Current': 9.5,
+                                          '/Dc/Battery/Power': 126.0, '/Dc/System/Power': 40.0}),
+            ('com.victronenergy.battery.ttyUSB0', {'/Soc': 77.0, '/Dc/0/Voltage': 13.31, '/Dc/0/Current': 9.4,
+                                                   '/Dc/0/Temperature': 16.0, '/Connected': 1, '/ProductName': 'LiFePO4'}),
+            ('com.victronenergy.solarcharger.ttyS1', {'/Dc/0/Current': 10.5, '/Dc/0/Voltage': 13.3, '/Yield/Power': 140,
+                                                      '/State': 3, '/CustomName': 'Roof', '/Connected': 1}),
+            ('com.victronenergy.dcdc.ttyS2', {'/Dc/0/Current': 0.0, '/Dc/0/Voltage': 13.3, '/State': 0, '/ProductName': 'Orion XS'}),
+            ('com.victronenergy.switch.io_board', {'/Mgmt/ProcessName': 'io_board.py', '/IoBoard/Mains': 1}),
+            ('com.victronenergy.temperature.io_board_climate', {'/Mgmt/ProcessName': 'io_board.py', '/Temperature': 19.5,
+                                                                '/Humidity': 55, '/TemperatureType': 3, '/CustomName': 'Living'}),
+            ('com.victronenergy.temperature.mopeka_standard', {'/Temperature': 9.0, '/TemperatureType': 4,
+                                                               '/Mgmt/ProcessName': 'mopeka_venus.py'}),
+            ('com.victronenergy.temperature.ruuvi_out', {'/Temperature': 4.0, '/TemperatureType': 4, '/CustomName': 'Outside'}),
+            ('com.victronenergy.temperature.fridge_zone1', {'/Temperature': None, '/TemperatureType': 1, '/Connected': 0}),
+            ('com.victronenergy.tank.mopeka_standard', {'/Level': 12.0, '/FluidType': 8, '/Remaining': 0.0013,
+                                                        '/Capacity': 0.011, '/CustomName': 'LPG'}),
+            ('com.victronenergy.tank.esp32_hydro', {'/Level': 64.0, '/FluidType': 1, '/Remaining': 0.064, '/Capacity': 0.1,
+                                                    '/CustomName': 'Fresh', '/Hydro/Truma': self._json.dumps(truma)}),
+            ('com.victronenergy.tank.starlink', {'/Level': 88, '/FluidType': 11, '/CustomName': 'Starlink connection'}),
+            ('com.victronenergy.tank.esp32_hydro_grey', {'/Level': 40.0, '/FluidType': 2, '/CustomName': 'Grey'}),
+        ]
+
+    def test_battery_sources_temperatures_tanks_and_heater(self):
+        d = web_ui.dashboard_data(self.van())
+        self.assertEqual((d['battery']['soc'], d['battery']['a'], d['battery']['c']), (78.0, 9.5, 16.0))  # system first, gaps from the BMS
+        self.assertEqual([(s['kind'], s['active']) for s in d['sources']],
+                         [('solar', True), ('alternator', False), ('shore', True)])
+        self.assertEqual(d['sources'][0]['state'], 'Bulk')
+        self.assertEqual(d['sources'][2]['name'], 'Shore power (EBL)')
+        self.assertEqual((d['inside']['name'], d['outside']['c']), ('Living', 4.0))
+        self.assertFalse([t for t in d['temps'] if t['kind'] == 'fridge'][0]['connected'])
+        self.assertEqual([(t['name'], t['fluid'], t['litres']) for t in d['tanks']],
+                         [('Fresh', 'fresh', 64), ('Grey', 'waste', None), ('LPG', 'lpg', 1.3)])
+        self.assertTrue(d['truma']['live'])
+        self.assertEqual((d['truma']['set'], d['truma']['water']), (21, 'eco'))
+        self.assertEqual(d['dc_load_w'], 40.0)
+
+    def test_without_system_service_or_sensors(self):
+        d = web_ui.dashboard_data([('com.victronenergy.battery.x', {'/Soc': 50.0, '/Dc/0/Voltage': 12.8, '/Dc/0/Current': -2.0})])
+        self.assertEqual((d['battery']['soc'], d['battery']['w']), (50.0, -25.6))   # power from V x I
+        self.assertEqual((d['sources'], d['tanks'], d['truma'], d['inside'], d['outside']), ([], [], None, None, None))
+        self.assertIsNone(d['charge_a'])
+        self.assertIsNone(web_ui.dashboard_data([])['battery'])
+
+    def test_truma_room_is_inside_when_nothing_else(self):
+        truma = self._json.dumps({'lin': 'ok', 'room': 15.0, 'heat': 0})
+        d = web_ui.dashboard_data([('com.victronenergy.tank.esp32_hydro', {'/Level': 1.0, '/FluidType': 1, '/Hydro/Truma': truma})])
+        self.assertEqual(d['inside']['c'], 15.0)
+        d = web_ui.dashboard_data([('com.victronenergy.tank.esp32_hydro', {'/Hydro/Truma': '{"lin": "no LIN data yet"}'})])
+        self.assertFalse(d['truma']['live'])
+        self.assertIsNone(d['inside'])
+
+    def test_inverter_without_shore_is_no_source(self):
+        d = web_ui.dashboard_data([('com.victronenergy.vebus.ttyS3', {'/Ac/ActiveIn/Connected': 0, '/Dc/0/Current': -20.0})])
+        self.assertEqual(d['sources'], [])
+        d = web_ui.dashboard_data([('com.victronenergy.vebus.ttyS3', {'/Ac/ActiveIn/Connected': 1, '/Dc/0/Current': 25.0,
+                                                                       '/Dc/0/Voltage': 13.6})])
+        self.assertEqual([(s['kind'], s['a'], s['active']) for s in d['sources']], [('shore', 25.0, True)])
 
 
 if __name__ == '__main__':

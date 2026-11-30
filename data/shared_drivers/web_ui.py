@@ -19,6 +19,7 @@ the GLib main loop and the system D-Bus. No pip packages.
 import argparse
 import configparser
 import glob
+import json
 import logging
 import os
 import re
@@ -201,6 +202,144 @@ def unwrap(v):
     return v
 
 
+# ---------------------------------------------------------------- dashboard data
+# Victron enums the dashboard needs
+CHARGE_STATES = {0: 'Off', 1: 'Low power', 2: 'Fault', 3: 'Bulk', 4: 'Absorption', 5: 'Float', 6: 'Storage',
+                 7: 'Equalize', 8: 'Passthru', 9: 'Inverting', 10: 'Assisting', 11: 'Power supply',
+                 245: 'Starting', 247: 'Repeated absorption', 252: 'External control'}
+FLUIDS = {0: 'fuel', 1: 'fresh', 2: 'waste', 3: 'livewell', 4: 'oil', 5: 'black', 6: 'gasoline', 7: 'diesel',
+          8: 'lpg', 9: 'lng', 10: 'hydraulic', 11: 'raw'}
+TEMP_KINDS = {0: 'battery', 1: 'fridge', 2: 'generic', 3: 'room', 4: 'outdoor', 5: 'waterheater', 6: 'freezer'}
+SOURCE_KINDS = {'solarcharger': 'solar', 'dcdc': 'alternator', 'alternator': 'alternator', 'charger': 'shore',
+                'vebus': 'shore', 'multi': 'shore', 'acsystem': 'shore'}
+
+
+def _num(v):
+    return v if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+
+
+def _name(values, fallback):
+    return values.get('/CustomName') or values.get('/ProductName') or fallback
+
+
+def _litres(m3, cap_m3):
+    """m3 -> litres; one decimal for small tanks such as an 11 L gas bottle."""
+    if m3 is None:
+        return None
+    return round(m3 * 1000, 1 if cap_m3 is not None and cap_m3 < 0.02 else 0)
+
+
+def dashboard_data(services):
+    """[(service, values)] from D-Bus -> what the dashboard page shows. Pure, so it is tested without D-Bus."""
+    by_kind = {}
+    for name, values in services:
+        by_kind.setdefault(name.split('.')[2] if name.count('.') >= 2 else '', []).append((name, values))
+
+    # battery: the system service has the one Venus OS shows; else the first battery monitor
+    sysv = (by_kind.get('system') or [(None, {})])[0][1]
+    battery = None
+    if _num(sysv.get('/Dc/Battery/Soc')) is not None or _num(sysv.get('/Dc/Battery/Voltage')) is not None:
+        battery = {'soc': sysv.get('/Dc/Battery/Soc'), 'v': sysv.get('/Dc/Battery/Voltage'),
+                   'a': sysv.get('/Dc/Battery/Current'), 'w': sysv.get('/Dc/Battery/Power'),
+                   'ttg': sysv.get('/Dc/Battery/TimeToGo'), 'c': sysv.get('/Dc/Battery/Temperature'), 'name': 'Battery'}
+    for name, v in by_kind.get('battery', []):
+        if v.get('/Connected') == 0:
+            continue
+        mine = {'soc': v.get('/Soc'), 'v': v.get('/Dc/0/Voltage'), 'a': v.get('/Dc/0/Current'),
+                'w': v.get('/Dc/0/Power'), 'ttg': v.get('/TimeToGo'), 'c': v.get('/Dc/0/Temperature'),
+                'name': _name(v, 'Battery')}
+        if battery is None:
+            battery = mine
+        else:
+            for k in mine:                       # fill what the system service leaves out
+                if battery.get(k) is None:
+                    battery[k] = mine[k]
+        break
+    if battery is not None and battery.get('w') is None and None not in (_num(battery.get('v')), _num(battery.get('a'))):
+        battery['w'] = round(battery['v'] * battery['a'], 1)
+
+    # charging sources: every charger-like device, with its DC current into the battery
+    sources = []
+    for kind, label in SOURCE_KINDS.items():
+        for name, v in by_kind.get(kind, []):
+            if v.get('/Connected') == 0:
+                continue
+            a = _num(v.get('/Dc/0/Current'))
+            volts = _num(v.get('/Dc/0/Voltage'))
+            w = _num(v.get('/Yield/Power')) if kind == 'solarcharger' else _num(v.get('/Dc/0/Power'))
+            if w is None and None not in (a, volts):
+                w = round(a * volts, 1)
+            state = v.get('/State')
+            if kind in ('vebus', 'multi', 'acsystem'):
+                if not v.get('/Ac/ActiveIn/Connected'):
+                    continue                         # an inverter without shore power is no source
+                a = _num(v.get('/Dc/0/Current'))
+            sources.append({'kind': label, 'name': _name(v, label.title()), 'a': a, 'w': w,
+                            'state': CHARGE_STATES.get(state, '') if isinstance(state, int) else '',
+                            'pv_w': _num(v.get('/Yield/Power')) if kind == 'solarcharger' else None,
+                            'today_kwh': _num(v.get('/History/Daily/0/Yield')) if kind == 'solarcharger' else None,
+                            'active': bool((a or 0) > 0.2 or (w or 0) > 2)})
+    # the I/O board sees the EBL's mains: its built-in charger has no current reading
+    io = next((v for name, v in by_kind.get('switch', []) if v.get('/Mgmt/ProcessName') == 'io_board.py'), {})
+    if io.get('/IoBoard/Mains') and not any(s['kind'] == 'shore' for s in sources):
+        sources.append({'kind': 'shore', 'name': 'Shore power (EBL)', 'a': None, 'w': None, 'state': 'Mains on',
+                        'pv_w': None, 'today_kwh': None, 'active': True})
+    order = {'solar': 0, 'alternator': 1, 'shore': 2}
+    sources.sort(key=lambda s: (order.get(s['kind'], 9), s['name']))
+    charge_a = sum(s['a'] for s in sources if _num(s['a']) is not None)
+
+    # temperatures
+    temps, inside, outside = [], None, None
+    for name, v in by_kind.get('temperature', []):
+        c = _num(v.get('/Temperature'))
+        t = {'name': _name(v, 'Temperature'), 'c': c, 'rh': _num(v.get('/Humidity')),
+             'kind': TEMP_KINDS.get(v.get('/TemperatureType'), 'generic'),
+             'connected': v.get('/Connected') != 0 and c is not None,
+             'io_board': v.get('/Mgmt/ProcessName') == 'io_board.py',
+             'bottle': v.get('/Mgmt/ProcessName') == 'mopeka_venus.py'}
+        temps.append(t)
+    live = [t for t in temps if t['connected']]
+    inside = next((t for t in live if t['io_board']), None) or next((t for t in live if t['kind'] == 'room'), None)
+    # the gas bottle's temperature (Mopeka) is close to the outside one: only when there is no real sensor
+    outside = next((t for t in live if t['kind'] == 'outdoor' and not t['bottle']), None) or \
+        next((t for t in live if t['kind'] == 'outdoor'), None)
+
+    # tanks
+    tanks = []
+    for name, v in by_kind.get('tank', []):
+        if name == 'com.victronenergy.tank.starlink':          # the dish's link quality, shown as a level
+            continue
+        level = _num(v.get('/Level'))
+        rem, cap = _num(v.get('/Remaining')), _num(v.get('/Capacity'))
+        tanks.append({'name': _name(v, 'Tank'), 'level': level,
+                      'fluid': FLUIDS.get(v.get('/FluidType'), 'fuel'),
+                      'litres': _litres(rem, cap), 'capacity': _litres(cap, cap),
+                      'connected': v.get('/Connected') != 0 and level is not None})
+    forder = {'fresh': 0, 'waste': 1, 'black': 2, 'lpg': 3}
+    tanks.sort(key=lambda t: (forder.get(t['fluid'], 9), t['name']))
+
+    # Truma: the water driver keeps the heater's last answer as JSON
+    truma = None
+    for name, v in by_kind.get('tank', []):
+        raw = v.get('/Hydro/Truma')
+        if raw:
+            try:
+                d = json.loads(raw)
+            except ValueError:
+                continue
+            if isinstance(d, dict):
+                truma = {k: d.get(k) for k in ('lin', 'room', 'set', 'heat', 'water', 'wt', 'fan', 'err', 'ecls',
+                                                'sim', 'pend', 'energy', 'burn')}
+                truma['live'] = d.get('lin') == 'ok'
+                break
+    if inside is None and truma and truma['live'] and _num(truma.get('room')) is not None:
+        inside = {'name': 'Truma room', 'c': truma['room'], 'rh': None, 'kind': 'room', 'connected': True, 'io_board': False}
+
+    return {'battery': battery, 'sources': sources, 'charge_a': round(charge_a, 1) if sources else None,
+            'dc_load_w': _num(sysv.get('/Dc/System/Power')),
+            'inside': inside, 'outside': outside, 'temps': temps, 'tanks': tanks, 'truma': truma}
+
+
 # ---------------------------------------------------------------- the app
 
 class Response(object):
@@ -232,6 +371,7 @@ class App(object):
         self.serialbattery_dir = opts.get('serialbattery_dir')
         self.password = opts.get('password', '')
         self.html = opts.get('html', os.path.join(HERE, 'web', 'index.html'))
+        self.dashboard_html = opts.get('dashboard_html', os.path.join(HERE, 'web', 'dashboard.html'))
         self.failures = {}                  # ip -> [count, first time]
         self.bad_headers = {}               # ip -> wrong Authorization headers seen in the current minute
         self._bus = None
@@ -321,6 +461,8 @@ class App(object):
             return Response(429, 'Too many wrong passwords, wait a minute.', 'text/plain')
         if req.method == 'GET' and req.path == '/':
             return self.page()
+        if req.method == 'GET' and req.path in ('/dashboard', '/d'):
+            return self.page(self.dashboard_html)
         if req.method == 'GET' and req.path == '/unlock':
             if self.authed(req):
                 return Response(302, b'', 'text/plain', {'Location': '/'})
@@ -355,6 +497,7 @@ class App(object):
             'GET /api/driver_config': self.api_driver_config,
             'POST /api/driver_config': self.api_driver_config_save,
             'GET /api/battery': self.api_battery,
+            'GET /api/dashboard': self.api_dashboard,
             'GET /api/starlink': self.api_starlink,
             'GET /api/setup': self.api_setup,
             'POST /api/scan_start': self.api_scan_start,
@@ -410,12 +553,13 @@ class App(object):
 
     # -------------------------------------------------------------- pages
 
-    def page(self):
+    def page(self, path=None):
+        path = path or self.html
         try:
-            with open(self.html, 'rb') as f:
+            with open(path, 'rb') as f:
                 body = f.read()
         except OSError:
-            return Response(500, 'index.html missing: copy data/shared_drivers/web too', 'text/plain')
+            return Response(500, '%s missing: copy data/shared_drivers/web too' % os.path.basename(path), 'text/plain')
         return Response(200, body, 'text/html; charset=utf-8')
 
     # ------------------------------------------------------------- state
@@ -887,6 +1031,30 @@ class App(object):
             self.restart_service(service)                 # pick up the new address
         return jsonr({'ok': True, 'kind': kind, 'section': section, 'service': service, 'restarted': was_running,
                       'message': '%s added. It shows up in Venus OS within a minute.' % label})
+
+    # ------------------------------------------------------------ dashboard (web/dashboard.html)
+    DASH_KINDS = ('system', 'battery', 'solarcharger', 'dcdc', 'alternator', 'charger', 'vebus', 'multi',
+                  'acsystem', 'inverter', 'tank', 'temperature', 'switch')
+
+    def dashboard_services(self):
+        """[(service name, values)] of everything the dashboard shows, from the background poll."""
+        try:
+            names = sorted(str(n) for n in self.bus.list_names() if str(n).startswith('com.victronenergy.'))
+        except dbus.exceptions.DBusException:
+            return []
+        out = []
+        for name in names:
+            if (name.split('.')[2] if name.count('.') >= 2 else '') not in self.DASH_KINDS:
+                continue
+            try:
+                out.append((name, self.dbus_dump(name)))
+            except dbus.exceptions.DBusException:
+                continue
+        return out
+
+    def api_dashboard(self, req):
+        return jsonr(dict(dashboard_data(self.dashboard_services()), ok=True, time=int(time.time()),
+                          authed=self.authed(req), password_set=bool(self.password)))
 
     # --------------------------------------------------------- fridge controls
     FRIDGE_OUTPUTS = ('power', 'eco', 'setpoint', 'setpoint2')

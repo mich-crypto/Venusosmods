@@ -23,6 +23,22 @@ password. Open that address on your phone, press **Unlock** and follow the **set
 gas sensor, fridge and I/O extension over Bluetooth, adds them to Venus OS and tells you where to find them.
 Run the same command again any time to update; your settings are kept.
 
+### Dashboard for the phone
+
+Open `http://<pi-address>:8088/dashboard` (or `/d`) on the phone; the settings page also has a **Dashboard** link at the top.
+It refreshes every 3 seconds and has four views, styled like the Venus OS display:
+
+* **Brief**: battery state of charge as a big gauge, tanks on the left, solar / alternator / shore on the right,
+  inside and outside temperature, and Truma shortcuts (heating, Comfort 21°, Night 17°, Shower)
+* **Overview**: charging sources flowing into the battery, DC loads, Truma, tanks
+* **Levels**: every tank as a bar (litres where known) and every temperature sensor as a gauge
+* **Heater**: Truma set point, on/off, hot water, fan and one-tap shortcuts (Comfort, Night, Warm up, Frost guard, Shower, All off)
+
+The controls use the settings page password (unlock once with the padlock). Add it to the home screen in Chrome for a
+full-screen app. To try it without the van, open `web/dashboard.html?demo` in any browser.
+
+![Dashboard views](docs/dashboard-examples.png)
+
 More: the [step-by-step guide](docs/GUIDE.md) (building the I/O extension, wiring, manual setup), also as a
 printable **[PDF](docs/Venus-OS-Mods-Guide.pdf)**.
 
@@ -43,6 +59,7 @@ data/                              -> copied to /data on the Pi
     esp32_ota.py                   I/O extension firmware update from the Pi (Bluetooth, or HTTP on the van Wi-Fi)
     fridge_venus.py                driver: fridge  -> temperature per zone
     web_ui.py + web/index.html     settings page on port 8088: setup guide, calibration popups, drivers, dbus-serialbattery
+    web/dashboard.html             phone dashboard on /dashboard: battery, charging, temperatures, tanks, Truma shortcuts
     devices.py                     recognises Mopeka / fridge / ESP32 I/O extensions in a Bluetooth scan
     rawlog.py                      rolling log of the raw sensor bytes (shown on the Debug tab)
     starlink_hub.py                polls the dish, ping, speed tests, WAN IP, Telegram sending
