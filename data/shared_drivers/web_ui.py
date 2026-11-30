@@ -20,6 +20,7 @@ import argparse
 import configparser
 import glob
 import json
+import math
 import logging
 import os
 import re
@@ -425,6 +426,43 @@ def dashboard_data(services):
             'multi': multi, 'bms': bms, 'switches': switches, 'fridge': fridge, 'alarms': alarms}
 
 
+def sun_times(lat, lon, when):
+    """(sunrise, sunset) as epoch seconds for the day of `when` at the position, or (None, None) in polar
+    day or night. NOAA's simplified equations: within a minute or two, plenty for "is it evening"."""
+    day = int(when // 86400)
+    jd = day + 2440587.5 + 0.5 - lon / 360.0            # Julian date of local noon
+    n = jd - 2451545.0
+    mean = (280.46 + 0.9856474 * n) % 360
+    anomaly = math.radians((357.528 + 0.9856003 * n) % 360)
+    ecl_lon = math.radians(mean + 1.915 * math.sin(anomaly) + 0.020 * math.sin(2 * anomaly))
+    obliq = math.radians(23.439 - 0.0000004 * n)
+    decl = math.asin(math.sin(obliq) * math.sin(ecl_lon))
+    ra = math.degrees(math.atan2(math.cos(obliq) * math.sin(ecl_lon), math.cos(ecl_lon))) % 360
+    eq_time = 4 * (((mean - ra + 180) % 360) - 180)       # minutes
+    cos_h = ((math.sin(math.radians(-0.833)) - math.sin(math.radians(lat)) * math.sin(decl)) /
+             (math.cos(math.radians(lat)) * math.cos(decl)))
+    if not -1 <= cos_h <= 1:
+        return None, None
+    half = math.degrees(math.acos(cos_h)) * 4             # minutes from noon to sunset
+    noon = day * 86400 + (720 - 4 * lon - eq_time) * 60
+    return int(noon - half * 60), int(noon + half * 60)
+
+
+PHONE_MIN, PHONE_MAX = 40, 80          # the phone's battery is kept between these by switching the USB socket
+PHONE_SILENT_S = 20 * 60               # no report this long: the socket goes back on, the phone must never run flat
+
+
+def phone_decision(level, usb_on):
+    """1 = switch the USB socket on, 0 = off, None = leave it."""
+    if level is None:
+        return None
+    if level >= PHONE_MAX and usb_on:
+        return 0
+    if level <= PHONE_MIN and not usb_on:
+        return 1
+    return None
+
+
 def starlink_view(summary, stats):
     """The Starlink tile: online / asleep / offline with the connection quality, or None when not set up."""
     if not summary or not summary.get('enabled'):
@@ -497,6 +535,7 @@ class App(object):
         self.notifier = notifier.Notifier(opts.get('telegram') or {}, self._notify_send, record=self._notify_record)
         self.rawlog_dir = opts.get('rawlog_dir') or rawlog.DEFAULT_DIR
         self.starlink_dev = None          # the dish as a Venus OS device; False = could not be created
+        self.phone = None                 # the dashboard phone's last battery report, see api_phone
 
     # ---------------------------------------------------------- plumbing
 
@@ -606,6 +645,7 @@ class App(object):
             'GET /api/battery': self.api_battery,
             'GET /api/dashboard': self.api_dashboard,
             'POST /api/dashboard_set': self.api_dashboard_set,
+            'POST /api/phone': self.api_phone,
             'GET /api/starlink': self.api_starlink,
             'GET /api/setup': self.api_setup,
             'POST /api/scan_start': self.api_scan_start,
@@ -1167,8 +1207,60 @@ class App(object):
         except Exception:                                   # noqa: BLE001 - the tile is a nicety
             log.debug('starlink tile', exc_info=True)
             sl = None
-        return jsonr(dict(out, starlink=sl, ok=True, time=int(time.time()),
+        sun = None
+        try:
+            pos = self.weather_position()
+            if pos and pos.get('lat') is not None and pos.get('lon') is not None:
+                rise, set_ = sun_times(float(pos['lat']), float(pos['lon']), time.time())
+                sun = {'rise': rise, 'set': set_}
+        except (TypeError, ValueError, AttributeError):
+            sun = None
+        phone = None
+        if self.phone:
+            phone = dict(self.phone, age=int(time.time() - self.phone['time']), min=PHONE_MIN, max=PHONE_MAX)
+        return jsonr(dict(out, starlink=sl, sun=sun, phone=phone, ok=True, time=int(time.time()),
                           authed=self.authed(req), password_set=bool(self.password)))
+
+    # ---- the dashboard phone's battery: kept between PHONE_MIN and PHONE_MAX with the I/O board's USB socket
+    def api_phone(self, req):
+        """The phone app reports its battery about once a minute; the Pi switches the USB socket."""
+        try:
+            level = int(req.form.get('level', ''))
+        except ValueError:
+            return jsonr({'ok': False, 'error': 'level must be a number'}, 400)
+        if not 0 <= level <= 100:
+            return jsonr({'ok': False, 'error': 'level must be 0-100'}, 400)
+        auto = req.form.get('auto', '1') != '0'
+        self.phone = {'level': level, 'charging': req.form.get('charging') == '1', 'auto': auto, 'time': time.time(),
+                      'switched': (self.phone or {}).get('switched')}
+        action = None
+        if auto:
+            name, v, others = self.ioboard_services()
+            if name and '/SwitchableOutput/usb/State' in v:
+                action = phone_decision(level, bool(v.get('/SwitchableOutput/usb/State')))
+                if action is not None and self._set_usb(name, action):
+                    self.phone['switched'] = action
+        return jsonr({'ok': True, 'usb': action})
+
+    def _set_usb(self, name, on):
+        try:
+            self.bus.call_blocking(name, '/SwitchableOutput/usb/State', BUS_ITEM, 'SetValue', 'v',
+                                   [dbus.Int32(int(on), variant_level=1)], timeout=4)
+            log.info('phone charging %s', 'on' if on else 'off')
+            return True
+        except dbus.exceptions.DBusException as e:
+            log.warning('phone charging: %s', e)
+            return False
+
+    def phone_watchdog(self):
+        """Timer: the phone has gone quiet with its USB socket switched off by us -> on again."""
+        p = self.phone
+        if p and p.get('switched') == 0 and time.time() - p['time'] > PHONE_SILENT_S:
+            name, v, others = self.ioboard_services()
+            if name and self._set_usb(name, 1):
+                p['switched'] = 1
+                log.warning('phone silent for %d min: USB socket on again', PHONE_SILENT_S // 60)
+        return True
 
     def api_dashboard_set(self, req):
         """The dashboard's Victron controls. Only these four, each checked: nothing else can be written."""
@@ -2737,6 +2829,7 @@ def main():
         GLib.timeout_add_seconds(5, lambda: (hub.poll_icmp(), hub.poll_wan(), False)[2])
         GLib.timeout_add_seconds(300, hub.poll_wan)
         GLib.timeout_add_seconds(300, lambda: (hub.store.save(), True)[1])
+    GLib.timeout_add_seconds(300, app.phone_watchdog)           # the dashboard phone must never run flat
     GLib.timeout_add_seconds(60, hub.flush)                     # Telegram messages that could not be sent are retried
     app.poll_dumps()
     GLib.timeout_add_seconds(5, app.poll_dumps)

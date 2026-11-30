@@ -298,9 +298,23 @@ async function refresh() {
   const r = await api('/api/dashboard');
   S.link = r.ok;
   if (r.status === 401) { S.link = true; askPassword(); }
-  if (r.ok) S.data = r.data;
+  if (r.ok) {
+    S.data = r.data;
+    if (APP && r.data.sun && r.data.sun.rise) APP.setSun(r.data.sun.rise, r.data.sun.set);
+  }
   render();
 }
+
+// ------------------------------------------------------------------ inside the Van Display app (window.VanApp)
+const APP = window.VanApp || null;
+// the phone's battery to the Pi; the Pi keeps it between 40 and 80 % with the I/O board's USB socket
+async function reportPhone() {
+  if (!APP || !S.data || !S.data.authed) return;
+  let b = {};
+  try { b = JSON.parse(APP.battery()); } catch (e) { return; }
+  if (typeof b.level === 'number') await api('/api/phone', { level: b.level, charging: b.charging ? 1 : 0 });
+}
+if (APP) { setInterval(reportPhone, 60000); setTimeout(reportPhone, 5000); }
 
 // ------------------------------------------------------------------ render
 const PAGES = [['home', 'Home', 'home'], ['energy', 'Energy', 'energy'], ['levels', 'Levels', 'levels'], ['heater', 'Heater', 'flame'],
@@ -449,11 +463,15 @@ function pHeater(d) {
 
 // ---- Switches: I/O board outputs (USB = the phone), fridge
 const SW_ICON = { ebl: 'bolt12', out1: 'bulb', out2: 'bulb', usb: 'usb' };
+function phoneLine(ph) {
+  if (!ph || ph.age > 600) return 'USB socket of the I/O board';
+  return 'Auto ' + ph.min + '–' + ph.max + ' % · phone ' + ph.level + ' %' + (ph.charging ? ', charging' : '');
+}
 function pSwitches(d) {
   const sw = d.switches || [], fr = d.fridge;
   $('page').innerHTML = '<div class="g2">' +
     sw.map(x => tog('switch', x.output === 'usb' ? 'Phone charging' : x.name,
-      !x.available ? 'no answer from the board' : x.output === 'usb' ? 'USB socket of the I/O board' : x.output === 'ebl' ? '12 V main switch (EBL)' : '',
+      !x.available ? 'no answer from the board' : x.output === 'usb' ? phoneLine(d.phone) : x.output === 'ebl' ? '12 V main switch (EBL)' : '',
       x.state, SW_ICON[x.output] || 'switches', ' data-o="' + esc(x.output) + '"', !x.available)).join('') +
     (fr ? tog('fridge', 'Fridge', fr.zones.map(z => z.name + ' ' + f(z.current) + '° → ' + f(z.target, 0) + '°').join(' · '), fr.power, 'fridge', '', !fr.connected) +
       tog('fridgeeco', 'Fridge eco mode', 'Less power, slower cooling', fr.eco, 'fridge', '', !fr.connected) : '') +
@@ -484,7 +502,7 @@ document.addEventListener('click', ev => {
   if (!b || b.disabled) return;
   const act = b.dataset.act, d = S.data, t = d && d.truma;
   if (!d) return;
-  if (act === 'goodnight') { sleep(true); return; }      // only the screen: nothing is switched
+  if (act === 'goodnight') { if (APP) APP.sleep(); else sleep(true); return; }   // only the screen: nothing is switched
   if (!d.authed && !DEMO) { askPassword(); return; }
   if (act === 'multimode') {
     const v = +b.dataset.v, l = MULTI_MODES.find(m => m[0] === v)[1], go = () => victron('multi_mode', d.multi.service, v, 'MultiPlus: ' + l);
@@ -622,6 +640,8 @@ const DEMO_STATE = {
     { kind: 'alternator', name: 'Orion XS', service: 'com.victronenergy.dcdc.ttyS2', a: 0, w: 0, in_v: 12.6, state: 'Off', active: false, mode: 1, can_switch: true },
     { kind: 'shore', name: 'MultiPlus 12/500', a: 4.2, w: 58, state: 'Absorption', active: true },
   ],
+  phone: { level: 72, charging: true, auto: true, age: 20, min: 40, max: 80 },
+  sun: { rise: 0, set: 0 },
   multi: { name: 'MultiPlus 12/500', service: 'com.victronenergy.vebus.ttyS3', mode: 3, mode_ok: true, state: 'Absorption', ac_in: true, ac_in_w: 96, ac_out_w: 34, limit_a: 6, limit_ok: true },
   bms: { name: 'JK BMS', cells: [3.331, 3.334, 3.329, 3.338], cell_min: 3.329, cell_max: 3.338, diff_mv: 9, temp: 17.2, allow_charge: 1, allow_discharge: 1, cycles: 112 },
   dc_load_w: 46,

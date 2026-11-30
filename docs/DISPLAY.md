@@ -1,0 +1,77 @@
+# Van Display: the dashboard as a dedicated phone
+
+The **Van Display** app (`android/`) turns an Android phone into a fixed display for the van, the way Victron's
+*Android GX WiFi Display* does for Venus OS: after a factory reset the phone runs only this app, full screen,
+with no status bar, no navigation buttons and no home screen. It shows the dashboard of the Pi
+(`http://<pi>:8088/dashboard`).
+
+What it does on its own:
+
+* **Always on** while it charges; after a reboot or power cut it starts straight into the dashboard.
+* **Landscape**, the way you mounted it (front camera on the right or on the left).
+* **Black screen at night**: after sunset (from the van's GPS on the Pi; 19:00 to 07:00 without GPS) and when the
+  light sensor has seen darkness for 5 minutes. A touch or switching the lights on wakes it. The **Night**
+  button on the dashboard makes it black at once; then only a touch wakes it (the lights are usually still on).
+* **Phone battery kept between 40 and 80 %**: the phone reports its battery to the Pi every minute, and the Pi
+  switches the I/O board's **USB socket** (plug the phone into it). If the phone stops reporting for 20 minutes,
+  the Pi switches the socket on again, so the phone never runs flat.
+* **Updates from GitHub**: every 6 hours it looks for a newer `display-v…` release of this repository and
+  installs it without asking (Android only accepts it when it is signed with the same key).
+* **Venus OS screen**: the Venus OS button on the dashboard opens the full Venus OS screen; a
+  *‹ Dashboard* button (and 2 minutes without touching) brings the dashboard back.
+
+## Set up a phone (Redmi Note 10 Pro and others, Android 8 or newer)
+
+This **erases the phone**.
+
+1. Factory reset the phone (Settings → About phone → Factory reset).
+2. On the very first screen (the language / "Hello" screen) **tap the same spot 6 times** quickly.
+   A QR reader opens (it may first ask for Wi-Fi: choose the van's Wi-Fi).
+3. Scan **`VanDisplay-setup-QR.png`** from the newest *Van Display* release on GitHub
+   (Releases → `display-v…` → the QR image), shown on another screen or printed.
+4. Android downloads the app and sets the phone up as a dedicated device. Accept the questions.
+5. The app opens its **set-up**: press **Search** (finds the Pi on the Wi-Fi) or type the address
+   (e.g. `192.168.1.20:8088`), choose where the camera is, set a **PIN**, press **Save**.
+6. The dashboard asks for the settings page password once (it is remembered).
+
+On Xiaomi phones (MIUI/HyperOS): if the 6 taps do nothing, the build does not support QR set-up; use the
+**fallback** below. Do not sign in to a Xiaomi or Google account during the set-up.
+
+### Fallback: with a computer and a USB cable
+
+1. Factory reset, skip every account, finish the set-up.
+2. Settings → About phone → tap *MIUI version* 7 times; Additional settings → Developer options → **USB debugging** on
+   (Xiaomi also wants *USB debugging (Security settings)*, which needs a Xiaomi account: sign in, switch it on,
+   then **remove the account** again, otherwise the next step fails).
+3. On the computer (Android platform tools): `adb install VanDisplay-x.y.z.apk` and
+   `adb shell dpm set-device-owner io.github.michcrypto.vandisplay/.AdminReceiver`
+4. Open the app once; it continues with step 5 above.
+
+### MIUI settings for a clean screen
+
+* Settings → Display → **Full screen display** → choose *Full screen gestures* and switch **Hide full screen
+  indicator** on (no bar at the bottom at all).
+* Settings → Battery → App battery saver → Van Display → **No restrictions**.
+
+## Settings and the way out
+
+Hold the **top left corner** of the dashboard (above the clock) for **5 seconds**, then enter the PIN. There:
+Pi address, camera side, night sleep and its light level (the current reading is shown), PIN,
+**Check for update**, **Android settings** (e.g. Wi-Fi; the home button brings the dashboard back),
+and **Make a normal phone again** (ends the dedicated mode; then the app can be uninstalled).
+
+## Releasing a new version (maintainer)
+
+```sh
+git tag display-v1.0.1 && git push origin display-v1.0.1
+```
+
+GitHub Actions (`.github/workflows/display-app.yml`) builds the app, signs it and creates the release with the
+APK, the set-up QR code and `provisioning.json`. The phones pick it up within 6 hours.
+
+The signing key is stored in the repository secrets `DISPLAY_KEYSTORE_B64` and `DISPLAY_KEYSTORE_PASSWORD`
+(alias `vandisplay`). **Keep a copy of the keystore**: a phone only accepts updates signed with the key it was set
+up with; with a new key every phone has to be set up again.
+
+Build locally: `cd android && echo sdk.dir=$ANDROID_HOME > local.properties && gradle assembleRelease`
+(unsigned without `DISPLAY_KEYSTORE`).

@@ -1,0 +1,62 @@
+package io.github.michcrypto.vandisplay;
+
+import android.app.admin.DevicePolicyManager;
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.os.Build;
+import android.provider.Settings;
+import android.util.Log;
+
+/** Dedicated-device mode: only this app, no status bar, no home screen, screen on while charging. */
+final class Kiosk {
+    private static final String TAG = "VanDisplay";
+
+    private Kiosk() {}
+
+    static ComponentName admin(Context c) { return new ComponentName(c, AdminReceiver.class); }
+
+    static DevicePolicyManager dpm(Context c) {
+        return (DevicePolicyManager) c.getSystemService(Context.DEVICE_POLICY_SERVICE);
+    }
+
+    /** Installed through the QR code (or adb dpm set-device-owner): the app owns the phone. */
+    static boolean isOwner(Context c) { return dpm(c).isDeviceOwnerApp(c.getPackageName()); }
+
+    static void applyPolicies(Context c) {
+        if (!isOwner(c)) return;
+        DevicePolicyManager d = dpm(c);
+        ComponentName a = admin(c);
+        try {
+            d.setLockTaskPackages(a, new String[] {c.getPackageName()});
+            if (Build.VERSION.SDK_INT >= 28) d.setLockTaskFeatures(a, DevicePolicyManager.LOCK_TASK_FEATURE_NONE);
+            IntentFilter home = new IntentFilter(Intent.ACTION_MAIN);
+            home.addCategory(Intent.CATEGORY_HOME);
+            home.addCategory(Intent.CATEGORY_DEFAULT);
+            d.addPersistentPreferredActivity(a, home, new ComponentName(c, MainActivity.class));
+            d.setKeyguardDisabled(a, true);                 // no lock screen after a reboot
+            d.setStatusBarDisabled(a, true);                // no pull-down shade
+            d.setGlobalSetting(a, Settings.Global.STAY_ON_WHILE_PLUGGED_IN, "7");   // AC, USB, wireless
+        } catch (SecurityException | IllegalArgumentException e) {
+            Log.w(TAG, "policy", e);
+        }
+    }
+
+    /** Back to a normal phone (the app can then be uninstalled). */
+    static void release(Context c) {
+        if (!isOwner(c)) return;
+        DevicePolicyManager d = dpm(c);
+        ComponentName a = admin(c);
+        try {
+            d.clearPackagePersistentPreferredActivities(a, c.getPackageName());
+            d.setLockTaskPackages(a, new String[0]);
+            d.setStatusBarDisabled(a, false);
+            d.setKeyguardDisabled(a, false);
+            d.setGlobalSetting(a, Settings.Global.STAY_ON_WHILE_PLUGGED_IN, "0");
+            d.clearDeviceOwnerApp(c.getPackageName());
+        } catch (SecurityException | IllegalArgumentException e) {
+            Log.w(TAG, "release", e);
+        }
+    }
+}

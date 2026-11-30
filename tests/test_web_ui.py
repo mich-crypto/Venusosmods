@@ -830,6 +830,33 @@ class VenusFeatureTests(AppTestCase):
         self.app.sender_section = lambda: None
         self.assertEqual(self.app.sender_board(), 'devkit')
 
+    # --- the dashboard phone's charging
+    def test_phone_charging(self):
+        state = {'usb': 1}
+        self.app.ioboard_services = lambda: ('com.victronenergy.switch.io_board', {'/SwitchableOutput/usb/State': state['usb']}, [])
+        r = body_of(self.post('/api/phone', {'level': '85', 'charging': '1'}))
+        self.assertEqual(r['usb'], 0)                                          # full enough: socket off
+        self.assertEqual([(c[1], c[5]) for c in self.sent], [('/SwitchableOutput/usb/State', 0.0)])
+        state['usb'] = 0
+        self.assertIsNone(body_of(self.post('/api/phone', {'level': '60'}))['usb'])
+        self.assertEqual(body_of(self.post('/api/phone', {'level': '39'}))['usb'], 1)
+        self.assertEqual(self.post('/api/phone', {'level': '120'}).status, 400)
+        self.assertEqual(self.post('/api/phone', {'level': 'x'}).status, 400)
+        self.assertEqual(self.post('/api/phone', {'level': '50'}, auth=False).status, 401)
+
+    def test_phone_watchdog_switches_usb_back_on(self):
+        self.app.ioboard_services = lambda: ('com.victronenergy.switch.io_board', {'/SwitchableOutput/usb/State': 1}, [])
+        self.post('/api/phone', {'level': '90'})
+        self.sent.clear()
+        self.app.phone_watchdog()
+        self.assertEqual(self.sent, [])                                        # it reported just now
+        self.app.phone['time'] -= web_ui.PHONE_SILENT_S + 1
+        self.app.phone_watchdog()
+        self.assertEqual([(c[1], c[5]) for c in self.sent], [('/SwitchableOutput/usb/State', 1.0)])
+        self.sent.clear()
+        self.app.phone_watchdog()
+        self.assertEqual(self.sent, [])                                        # only once
+
     # --- dashboard Victron controls
     def victron(self, name):
         return {'com.victronenergy.vebus.ttyS3': {'/Mode': 3, '/ModeIsAdjustable': 1, '/Ac/ActiveIn/CurrentLimit': 6.0,
@@ -1516,6 +1543,20 @@ class DashboardDataTests(unittest.TestCase):
         self.assertEqual(web_ui.starlink_view(dict(base, state='Outage: no satellites'), stats)['state'], 'offline')
         self.assertEqual(web_ui.starlink_view(dict(base, reachable=False, state=None), stats)['state'], 'offline')
         self.assertIsNone(web_ui.starlink_view({'enabled': False}, stats))
+
+    def test_sun_times(self):
+        import datetime as dt
+        utc = dt.timezone.utc
+        rise, set_ = web_ui.sun_times(52.37, 4.90, dt.datetime(2026, 6, 21, 12, tzinfo=utc).timestamp())   # Amsterdam
+        self.assertEqual((dt.datetime.fromtimestamp(rise, utc).strftime('%H:%M'), dt.datetime.fromtimestamp(set_, utc).strftime('%H:%M')),
+                         ('03:18', '20:06'))
+        rise, set_ = web_ui.sun_times(52.37, 4.90, dt.datetime(2026, 12, 21, 12, tzinfo=utc).timestamp())
+        self.assertEqual(dt.datetime.fromtimestamp(set_, utc).strftime('%H:%M'), '15:28')
+        self.assertEqual(web_ui.sun_times(78.0, 15.0, dt.datetime(2026, 6, 21, tzinfo=utc).timestamp()), (None, None))  # midnight sun
+
+    def test_phone_decision(self):
+        self.assertEqual([web_ui.phone_decision(l, on) for l, on in ((80, True), (79, True), (60, False), (40, False), (41, False), (30, True), (None, True))],
+                         [0, None, None, 1, None, None, None])
 
     def test_inverter_without_shore_is_no_source(self):
         d = web_ui.dashboard_data([('com.victronenergy.vebus.ttyS3', {'/Ac/ActiveIn/Connected': 0, '/Dc/0/Current': -20.0})])

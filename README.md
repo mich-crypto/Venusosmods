@@ -41,6 +41,9 @@ Controls need the settings page password once (remembered on the phone). Switchi
 or power asks first. Only these controls can be written (`/api/dashboard_set`), nothing else on D-Bus.
 To try it without the van: `web/dashboard.html?demo`.
 
+As a fixed display: the **Van Display** Android app makes a phone show only the dashboard, full screen, black at
+night, battery kept at 40–80 % via the I/O board's USB socket, updates from GitHub: [docs/DISPLAY.md](docs/DISPLAY.md).
+
 ![Dashboard](docs/dashboard-landscape.png)
 
 More: the [step-by-step guide](docs/GUIDE.md) (building the I/O extension, wiring, manual setup), also as a
@@ -82,6 +85,8 @@ data/                              -> copied to /data on the Pi
 firmware/io_board/                 Arduino sketch for the I/O board (firmware 5.0, one tab per device)
 firmware/bin/                      ready-made firmware for the browser flasher and the page's update
 tools/tank_table.py                height->litres table from tank dimensions
+tools/display_qr.py                set-up QR code for the Van Display app
+android/                           Van Display app (dedicated phone for the dashboard), built by .github/workflows/display-app.yml
 tools/tank_wheelarch.py            filling chart of the wheel-arch tank (docs/tank/tank-drawing.jpg)
 docs/                              guide, wiring, calibration
 tests/                             unit tests + D-Bus integration test with simulated sensors
