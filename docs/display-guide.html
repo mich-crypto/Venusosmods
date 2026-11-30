@@ -55,6 +55,7 @@ code { font-family:"DejaVu Sans Mono",monospace; font-size:9pt; background:var(-
       <li>The van's <b>Wi-Fi name and password</b>, with <b>internet</b> (Starlink awake: the app is downloaded from GitHub).</li>
       <li>The <b>settings page password</b> of the Pi (<code>config.ini</code>, section <code>[web]</code>).</li>
       <li>The Pi <b>updated</b>: <code>http://&lt;pi&gt;:8088/dashboard</code> opens on any phone.</li>
+      <li>The Venus OS mods with the app <b>on GitHub's master branch</b> (the QR code downloads it from there).</li>
       <li>This QR code on <b>another screen or printed</b> (the phone cannot scan itself).</li>
       <li>About <b>20 minutes</b>.</li>
     </ul>
@@ -161,7 +162,7 @@ code { font-family:"DejaVu Sans Mono",monospace; font-size:9pt; background:var(-
   <li>Settings → <span class="screen">Additional settings</span> → <span class="screen">Developer options</span>: switch on <b>USB debugging</b>
     and <b>USB debugging (Security settings)</b>. Xiaomi wants a Mi account for the second one: sign in, switch it on,
     then <b>sign out again</b> (Settings → Mi Account), otherwise the next step fails.</li>
-  <li>Download <code>VanDisplay-1.0.0.apk</code> from GitHub: Releases → <i>Van Display 1.0.0</i>.</li>
+  <li>Download <code>VanDisplay-1.0.0.apk</code> from GitHub: the folder <code>android/release</code> of mich-crypto/Venusosmods.</li>
   <li>Connect the phone, allow the computer on the phone, then on the computer:
     <p><code>adb install VanDisplay-1.0.0.apk</code><br>
     <code>adb shell dpm set-device-owner io.github.michcrypto.vandisplay/.AdminReceiver</code></p>
@@ -169,7 +170,7 @@ code { font-family:"DejaVu Sans Mono",monospace; font-size:9pt; background:var(-
   <li>Open the <b>Van Display</b> app and continue with step 4.</li>
 </ol>
 
-<div class="box info"><b>Where everything is:</b> app and QR code: GitHub → mich-crypto/Venusosmods → Releases → <i>Van Display</i>.
+<div class="box info"><b>Where everything is:</b> app and QR code: GitHub → mich-crypto/Venusosmods → folder <code>android/release</code>.
   Details for the maintainer (new releases, signing key): <code>docs/DISPLAY.md</code>.</div>
 
 <div class="foot">Van Display 1.0.0 · Venus OS mods · github.com/mich-crypto/Venusosmods</div>

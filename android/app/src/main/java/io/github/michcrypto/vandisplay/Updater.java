@@ -27,6 +27,8 @@ import java.net.URL;
  */
 final class Updater {
     static final String RELEASES = "https://api.github.com/repos/mich-crypto/Venusosmods/releases?per_page=30";
+    /** The app in the repository itself (android/release/), for versions published without a GitHub release. */
+    static final String LATEST = "https://raw.githubusercontent.com/mich-crypto/Venusosmods/master/android/release/latest.json";
     static final String TAG_PREFIX = "display-v";
     private static final String LOG = "VanDisplay";
     private static volatile boolean running;
@@ -75,9 +77,26 @@ final class Updater {
     }
 
     private static String checkNow(Context c) throws Exception {
-        JSONArray releases = new JSONArray(new String(get(RELEASES), "UTF-8"));
         String best = null, url = null;
         int bestCode = -1;
+        // 1. android/release/latest.json in the repository: {"version": "1.0.1", "apk": "https://..."}
+        try {
+            JSONObject l = new JSONObject(new String(get(LATEST), "UTF-8"));
+            int code = code(l.optString("version"));
+            if (code > 0 && l.optString("apk").startsWith("https://")) {
+                bestCode = code; best = l.optString("version"); url = l.optString("apk");
+            }
+        } catch (Exception e) {
+            Log.i(LOG, "no latest.json: " + e.getMessage());
+        }
+        // 2. GitHub releases tagged display-vX.Y.Z (built by .github/workflows/display-app.yml)
+        JSONArray releases;
+        try {
+            releases = new JSONArray(new String(get(RELEASES), "UTF-8"));
+        } catch (Exception e) {
+            if (url == null) throw e;
+            releases = new JSONArray();
+        }
         for (int i = 0; i < releases.length(); i++) {
             JSONObject r = releases.getJSONObject(i);
             String tag = r.optString("tag_name");
@@ -93,7 +112,7 @@ final class Updater {
                 bestCode = code; best = tag; url = apk;
             }
         }
-        if (url == null) return "No app release on GitHub yet.";
+        if (url == null) return "No app version on GitHub yet.";
         if (bestCode <= installedCode(c)) return "Up to date (" + best + ").";
         Log.i(LOG, "updating to " + best);
         install(c, get(url));

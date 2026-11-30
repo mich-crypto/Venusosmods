@@ -64,12 +64,20 @@ and **Make a normal phone again** (ends the dedicated mode; then the app can be 
 
 ## Releasing a new version (maintainer)
 
+The app looks for updates in two places and takes the newest:
+
+1. **`android/release/latest.json`** on `master`: `{"version": "1.0.1", "apk": "https://raw.githubusercontent.com/.../VanDisplay-1.0.1.apk"}`.
+   Build the signed APK, put it in `android/release/`, update `latest.json`, merge to `master`.
+   The set-up QR code (`android/release/VanDisplay-setup-QR.png`, also `docs/`) downloads `VanDisplay-1.0.0.apk` from there;
+   keep that file, newer versions arrive as updates.
+2. **GitHub releases** tagged `display-vX.Y.Z`:
+
 ```sh
 git tag display-v1.0.1 && git push origin display-v1.0.1
 ```
 
 GitHub Actions (`.github/workflows/display-app.yml`) builds the app, signs it and creates the release with the
-APK, the set-up QR code and `provisioning.json`. The phones pick it up within 6 hours.
+APK, a set-up QR code and `provisioning.json`. The phones pick it up within 6 hours.
 
 The signing key is stored in the repository secrets `DISPLAY_KEYSTORE_B64` and `DISPLAY_KEYSTORE_PASSWORD`
 (alias `vandisplay`). **Keep a copy of the keystore**: a phone only accepts updates signed with the key it was set
