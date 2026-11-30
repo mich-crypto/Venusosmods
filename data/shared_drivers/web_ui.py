@@ -19,6 +19,8 @@ the GLib main loop and the system D-Bus. No pip packages.
 import argparse
 import configparser
 import glob
+import json
+import math
 import logging
 import os
 import re
@@ -201,6 +203,288 @@ def unwrap(v):
     return v
 
 
+# ---------------------------------------------------------------- dashboard data
+# Victron enums the dashboard needs
+CHARGE_STATES = {0: 'Off', 1: 'Low power', 2: 'Fault', 3: 'Bulk', 4: 'Absorption', 5: 'Float', 6: 'Storage',
+                 7: 'Equalize', 8: 'Passthru', 9: 'Inverting', 10: 'Assisting', 11: 'Power supply',
+                 245: 'Starting', 247: 'Repeated absorption', 252: 'External control'}
+FLUIDS = {0: 'fuel', 1: 'fresh', 2: 'waste', 3: 'livewell', 4: 'oil', 5: 'black', 6: 'gasoline', 7: 'diesel',
+          8: 'lpg', 9: 'lng', 10: 'hydraulic', 11: 'raw'}
+TEMP_KINDS = {0: 'battery', 1: 'fridge', 2: 'generic', 3: 'room', 4: 'outdoor', 5: 'waterheater', 6: 'freezer'}
+SOURCE_KINDS = {'solarcharger': 'solar', 'dcdc': 'alternator', 'alternator': 'alternator', 'charger': 'shore',
+                'vebus': 'shore', 'multi': 'shore', 'acsystem': 'shore'}
+
+
+SWITCHABLE = ('solarcharger', 'dcdc')               # on/off through /Mode (1 on, 4 off)
+MULTI_MODES = (1, 2, 3, 4)                          # charger only, inverter only, on, off
+ALARM_PATH = re.compile(r'^/Alarms/([A-Za-z0-9]+)(?:/State)?$')
+
+
+def _words(name):
+    """'LowVoltage' -> 'low voltage'."""
+    return re.sub(r'(?<=[a-z0-9])(?=[A-Z])', ' ', name).lower()
+
+
+def _first_num(values, *paths):
+    for p in paths:
+        if _num(values.get(p)) is not None:
+            return values.get(p)
+    return None
+
+
+def _num(v):
+    return v if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+
+
+def _name(values, fallback):
+    return values.get('/CustomName') or values.get('/ProductName') or fallback
+
+
+def _litres(m3, cap_m3):
+    """m3 -> litres; one decimal for small tanks such as an 11 L gas bottle."""
+    if m3 is None:
+        return None
+    return round(m3 * 1000, 1 if cap_m3 is not None and cap_m3 < 0.02 else 0)
+
+
+def dashboard_data(services):
+    """[(service, values)] from D-Bus -> what the dashboard page shows. Pure, so it is tested without D-Bus."""
+    by_kind = {}
+    for name, values in services:
+        by_kind.setdefault(name.split('.')[2] if name.count('.') >= 2 else '', []).append((name, values))
+
+    # battery: the system service has the one Venus OS shows; else the first battery monitor
+    sysv = (by_kind.get('system') or [(None, {})])[0][1]
+    battery = None
+    if _num(sysv.get('/Dc/Battery/Soc')) is not None or _num(sysv.get('/Dc/Battery/Voltage')) is not None:
+        battery = {'soc': sysv.get('/Dc/Battery/Soc'), 'v': sysv.get('/Dc/Battery/Voltage'),
+                   'a': sysv.get('/Dc/Battery/Current'), 'w': sysv.get('/Dc/Battery/Power'),
+                   'ttg': sysv.get('/Dc/Battery/TimeToGo'), 'c': sysv.get('/Dc/Battery/Temperature'), 'name': 'Battery'}
+    for name, v in by_kind.get('battery', []):
+        if v.get('/Connected') == 0:
+            continue
+        mine = {'soc': v.get('/Soc'), 'v': v.get('/Dc/0/Voltage'), 'a': v.get('/Dc/0/Current'),
+                'w': v.get('/Dc/0/Power'), 'ttg': v.get('/TimeToGo'), 'c': v.get('/Dc/0/Temperature'),
+                'name': _name(v, 'Battery')}
+        if battery is None:
+            battery = mine
+        else:
+            for k in mine:                       # fill what the system service leaves out
+                if battery.get(k) is None:
+                    battery[k] = mine[k]
+        break
+    if battery is not None and battery.get('w') is None and None not in (_num(battery.get('v')), _num(battery.get('a'))):
+        battery['w'] = round(battery['v'] * battery['a'], 1)
+
+    # charging sources: every charger-like device, with its DC current into the battery
+    sources = []
+    for kind, label in SOURCE_KINDS.items():
+        for name, v in by_kind.get(kind, []):
+            if v.get('/Connected') == 0:
+                continue
+            a = _num(v.get('/Dc/0/Current'))
+            volts = _num(v.get('/Dc/0/Voltage'))
+            w = _num(v.get('/Yield/Power')) if kind == 'solarcharger' else _num(v.get('/Dc/0/Power'))
+            if w is None and None not in (a, volts):
+                w = round(a * volts, 1)
+            state = v.get('/State')
+            if kind in ('vebus', 'multi', 'acsystem'):
+                if not v.get('/Ac/ActiveIn/Connected'):
+                    continue                         # an inverter without shore power is no source
+                a = _num(v.get('/Dc/0/Current'))
+            sources.append({'kind': label, 'name': _name(v, label.title()), 'a': a, 'w': w, 'service': name,
+                            'state': CHARGE_STATES.get(state, '') if isinstance(state, int) else '',
+                            'mode': v.get('/Mode') if kind in SWITCHABLE else None,
+                            'can_switch': kind in SWITCHABLE and v.get('/Mode') in (1, 4),
+                            'in_v': _num(v.get('/Dc/In/V')) if kind == 'dcdc' else None,
+                            'pv_w': _num(v.get('/Yield/Power')) if kind == 'solarcharger' else None,
+                            'today_kwh': _num(v.get('/History/Daily/0/Yield')) if kind == 'solarcharger' else None,
+                            'active': bool((a or 0) > 0.2 or (w or 0) > 2)})
+    # the I/O board sees the EBL's mains: its built-in charger has no current reading
+    io = next((v for name, v in by_kind.get('switch', []) if v.get('/Mgmt/ProcessName') == 'io_board.py'), {})
+    if io.get('/IoBoard/Mains') and not any(s['kind'] == 'shore' for s in sources):
+        sources.append({'kind': 'shore', 'name': 'Shore power (EBL)', 'a': None, 'w': None, 'state': 'Mains on',
+                        'pv_w': None, 'today_kwh': None, 'active': True})
+    order = {'solar': 0, 'alternator': 1, 'shore': 2}
+    sources.sort(key=lambda s: (order.get(s['kind'], 9), s['name']))
+    charge_a = sum(s['a'] for s in sources if _num(s['a']) is not None)
+
+    # MultiPlus (VE.Bus): mode and shore current limit
+    multi = None
+    for name, v in by_kind.get('vebus', []):
+        state = v.get('/State')
+        multi = {'service': name, 'name': _name(v, 'MultiPlus'), 'mode': v.get('/Mode'),
+                 'mode_ok': v.get('/ModeIsAdjustable') != 0 and v.get('/Mode') in MULTI_MODES,
+                 'state': CHARGE_STATES.get(state, '') if isinstance(state, int) else '',
+                 'ac_in': bool(v.get('/Ac/ActiveIn/Connected')),
+                 'ac_in_w': _first_num(v, '/Ac/ActiveIn/P', '/Ac/ActiveIn/L1/P'),
+                 'ac_out_w': _first_num(v, '/Ac/Out/P', '/Ac/Out/L1/P'),
+                 'limit_a': _num(v.get('/Ac/ActiveIn/CurrentLimit')),
+                 'limit_ok': v.get('/Ac/ActiveIn/CurrentLimitIsAdjustable') != 0 and _num(v.get('/Ac/ActiveIn/CurrentLimit')) is not None}
+        break
+
+    # BMS cells (dbus-serialbattery)
+    bms = None
+    for name, v in by_kind.get('battery', []):
+        cells = sorted((int(k[len('/Voltages/Cell'):]), x) for k, x in v.items()
+                       if k.startswith('/Voltages/Cell') and k[len('/Voltages/Cell'):].isdigit() and _num(x) is not None)
+        if not cells and _num(v.get('/System/MinCellVoltage')) is None:
+            continue
+        vals = [x for i, x in cells]
+        lo = _num(v.get('/System/MinCellVoltage')) or (min(vals) if vals else None)
+        hi = _num(v.get('/System/MaxCellVoltage')) or (max(vals) if vals else None)
+        bms = {'service': name, 'name': _name(v, 'Battery'), 'cells': vals, 'cell_min': lo, 'cell_max': hi,
+               'diff_mv': round((hi - lo) * 1000) if None not in (lo, hi) else None,
+               'temp': _num(v.get('/Dc/0/Temperature')), 'allow_charge': v.get('/Io/AllowToCharge'),
+               'allow_discharge': v.get('/Io/AllowToDischarge'), 'cycles': v.get('/History/ChargeCycles')}
+        break
+
+    # I/O board outputs and the fridge (their own switch services)
+    switches = []
+    for ch in ('ebl', 'out1', 'out2', 'usb'):
+        base = '/SwitchableOutput/%s/' % ch
+        if base + 'Name' in io:
+            switches.append({'output': ch, 'name': io.get(base + 'Settings/CustomName') or io.get(base + 'Name'),
+                             'state': io.get(base + 'State'), 'available': io.get(base + 'Status') != 0x20})
+    fridge = None
+    fv = next((v for name, v in by_kind.get('switch', []) if v.get('/Mgmt/ProcessName') == 'fridge_venus.py'), None)
+    if fv:
+        zones = []
+        for ch in ('setpoint', 'setpoint2'):
+            base = '/SwitchableOutput/%s/' % ch
+            if base + 'Name' in fv:
+                zones.append({'output': ch, 'name': fv.get(base + 'Settings/CustomName') or fv.get(base + 'Name'),
+                              'target': _num(fv.get(base + 'Dimming')), 'current': _num(fv.get(base + 'Measurement'))})
+        fridge = {'power': fv.get('/SwitchableOutput/power/State'), 'eco': fv.get('/SwitchableOutput/eco/State'),
+                  'zones': zones, 'connected': fv.get('/Connected') != 0}
+
+    # alarms: digital inputs (gas alarm...) and the /Alarms/* of every device
+    alarms = []
+    for name, v in by_kind.get('digitalinput', []):
+        if v.get('/Mgmt/ProcessName') == 'esp32_hydro_tank.py':
+            continue                                    # the Truma code, shown with the heater
+        level = v.get('/Alarm')
+        if isinstance(level, int) and level > 0:
+            alarms.append({'lvl': 'e' if level >= 2 else 'w', 'text': _name(v, 'Input') + ': alarm'})
+    for name, v in services:
+        for path, level in sorted(v.items()):
+            m = ALARM_PATH.match(path)
+            if m and isinstance(level, int) and not isinstance(level, bool) and level > 0:
+                alarms.append({'lvl': 'e' if level >= 2 else 'w',
+                               'text': '%s: %s' % (_name(v, name.split('.')[-1]), _words(m.group(1)))})
+
+    # temperatures
+    temps, inside, outside = [], None, None
+    for name, v in by_kind.get('temperature', []):
+        c = _num(v.get('/Temperature'))
+        t = {'name': _name(v, 'Temperature'), 'c': c, 'rh': _num(v.get('/Humidity')),
+             'kind': TEMP_KINDS.get(v.get('/TemperatureType'), 'generic'),
+             'connected': v.get('/Connected') != 0 and c is not None,
+             'io_board': v.get('/Mgmt/ProcessName') == 'io_board.py',
+             'bottle': v.get('/Mgmt/ProcessName') == 'mopeka_venus.py'}
+        temps.append(t)
+    live = [t for t in temps if t['connected']]
+    inside = next((t for t in live if t['io_board']), None) or next((t for t in live if t['kind'] == 'room'), None)
+    # the gas bottle's temperature (Mopeka) is close to the outside one: only when there is no real sensor
+    outside = next((t for t in live if t['kind'] == 'outdoor' and not t['bottle']), None) or \
+        next((t for t in live if t['kind'] == 'outdoor'), None)
+
+    # tanks
+    tanks = []
+    for name, v in by_kind.get('tank', []):
+        if name == 'com.victronenergy.tank.starlink':          # the dish's link quality, shown as a level
+            continue
+        level = _num(v.get('/Level'))
+        rem, cap = _num(v.get('/Remaining')), _num(v.get('/Capacity'))
+        tanks.append({'name': _name(v, 'Tank'), 'level': level,
+                      'fluid': FLUIDS.get(v.get('/FluidType'), 'fuel'),
+                      'litres': _litres(rem, cap), 'capacity': _litres(cap, cap),
+                      'connected': v.get('/Connected') != 0 and level is not None})
+    forder = {'fresh': 0, 'waste': 1, 'black': 2, 'lpg': 3}
+    tanks.sort(key=lambda t: (forder.get(t['fluid'], 9), t['name']))
+
+    # Truma: the water driver keeps the heater's last answer as JSON
+    truma = None
+    for name, v in by_kind.get('tank', []):
+        raw = v.get('/Hydro/Truma')
+        if raw:
+            try:
+                d = json.loads(raw)
+            except ValueError:
+                continue
+            if isinstance(d, dict):
+                truma = {k: d.get(k) for k in ('lin', 'room', 'set', 'heat', 'water', 'wt', 'fan', 'err', 'ecls',
+                                                'sim', 'pend', 'energy', 'burn')}
+                truma['live'] = d.get('lin') == 'ok'
+                break
+    if inside is None and truma and truma['live'] and _num(truma.get('room')) is not None:
+        inside = {'name': 'Truma room', 'c': truma['room'], 'rh': None, 'kind': 'room', 'connected': True, 'io_board': False}
+
+    return {'battery': battery, 'sources': sources, 'charge_a': round(charge_a, 1) if sources else None,
+            'dc_load_w': _num(sysv.get('/Dc/System/Power')),
+            'inside': inside, 'outside': outside, 'temps': temps, 'tanks': tanks, 'truma': truma,
+            'multi': multi, 'bms': bms, 'switches': switches, 'fridge': fridge, 'alarms': alarms}
+
+
+def sun_times(lat, lon, when):
+    """(sunrise, sunset) as epoch seconds for the day of `when` at the position, or (None, None) in polar
+    day or night. NOAA's simplified equations: within a minute or two, plenty for "is it evening"."""
+    day = int(when // 86400)
+    jd = day + 2440587.5 + 0.5 - lon / 360.0            # Julian date of local noon
+    n = jd - 2451545.0
+    mean = (280.46 + 0.9856474 * n) % 360
+    anomaly = math.radians((357.528 + 0.9856003 * n) % 360)
+    ecl_lon = math.radians(mean + 1.915 * math.sin(anomaly) + 0.020 * math.sin(2 * anomaly))
+    obliq = math.radians(23.439 - 0.0000004 * n)
+    decl = math.asin(math.sin(obliq) * math.sin(ecl_lon))
+    ra = math.degrees(math.atan2(math.cos(obliq) * math.sin(ecl_lon), math.cos(ecl_lon))) % 360
+    eq_time = 4 * (((mean - ra + 180) % 360) - 180)       # minutes
+    cos_h = ((math.sin(math.radians(-0.833)) - math.sin(math.radians(lat)) * math.sin(decl)) /
+             (math.cos(math.radians(lat)) * math.cos(decl)))
+    if not -1 <= cos_h <= 1:
+        return None, None
+    half = math.degrees(math.acos(cos_h)) * 4             # minutes from noon to sunset
+    noon = day * 86400 + (720 - 4 * lon - eq_time) * 60
+    return int(noon - half * 60), int(noon + half * 60)
+
+
+PHONE_MIN, PHONE_MAX = 40, 80          # the phone's battery is kept between these by switching the USB socket
+PHONE_SILENT_S = 20 * 60               # no report this long: the socket goes back on, the phone must never run flat
+
+
+def phone_decision(level, usb_on):
+    """1 = switch the USB socket on, 0 = off, None = leave it."""
+    if level is None:
+        return None
+    if level >= PHONE_MAX and usb_on:
+        return 0
+    if level <= PHONE_MIN and not usb_on:
+        return 1
+    return None
+
+
+def starlink_view(summary, stats):
+    """The Starlink tile: online / asleep / offline with the connection quality, or None when not set up."""
+    if not summary or not summary.get('enabled'):
+        return None
+    state = summary.get('state') or ''
+    if not summary.get('reachable'):
+        word = 'offline'
+    elif 'sleeping' in state:
+        word = 'asleep'
+    elif state in ('Connected', 'Obstructed'):
+        word = 'online'
+    else:
+        word = 'offline'
+    mbps = lambda b: round(b / 1e6, 1) if _num(b) is not None else None
+    stats = stats or {}
+    return {'state': word, 'detail': state if word == 'offline' and state else (summary.get('error') or ''),
+            'latency_ms': _num(summary.get('latency_ms')), 'down_mbps': mbps(summary.get('down_bps')),
+            'up_mbps': mbps(summary.get('up_bps')), 'obstructed_pct': _num(summary.get('obstructed_pct')),
+            'quality': summary.get('quality_label'), 'outages_24h': stats.get('count'),
+            'outage_min_24h': round(stats.get('outage_s', 0) / 60) if stats else None}
+
+
 # ---------------------------------------------------------------- the app
 
 class Response(object):
@@ -234,6 +518,7 @@ class App(object):
         self.pin = opts.get('pin', '')
         self.password = self.pin or opts.get('password', '')
         self.html = opts.get('html', os.path.join(HERE, 'web', 'index.html'))
+        self.dashboard_html = opts.get('dashboard_html', os.path.join(HERE, 'web', 'dashboard.html'))
         self.failures = {}                  # ip -> [count, first time]
         self.bad_headers = {}               # ip -> wrong Authorization headers seen in the current minute
         self._bus = None
@@ -252,6 +537,7 @@ class App(object):
         self.notifier = notifier.Notifier(opts.get('telegram') or {}, self._notify_send, record=self._notify_record)
         self.rawlog_dir = opts.get('rawlog_dir') or rawlog.DEFAULT_DIR
         self.starlink_dev = None          # the dish as a Venus OS device; False = could not be created
+        self.phone = None                 # the dashboard phone's last battery report, see api_phone
 
     # ---------------------------------------------------------- plumbing
 
@@ -326,6 +612,8 @@ class App(object):
             return Response(429, 'Too many wrong tries, wait 5 minutes.', 'text/plain')
         if req.method == 'GET' and req.path == '/':
             return self.page()
+        if req.method == 'GET' and req.path in ('/dashboard', '/d'):
+            return self.page(self.dashboard_html)
         if req.method == 'GET' and req.path == '/unlock':
             if self.authed(req):
                 return Response(302, b'', 'text/plain', {'Location': '/'})
@@ -360,6 +648,9 @@ class App(object):
             'GET /api/driver_config': self.api_driver_config,
             'POST /api/driver_config': self.api_driver_config_save,
             'GET /api/battery': self.api_battery,
+            'GET /api/dashboard': self.api_dashboard,
+            'POST /api/dashboard_set': self.api_dashboard_set,
+            'POST /api/phone': self.api_phone,
             'GET /api/starlink': self.api_starlink,
             'GET /api/setup': self.api_setup,
             'POST /api/scan_start': self.api_scan_start,
@@ -415,12 +706,13 @@ class App(object):
 
     # -------------------------------------------------------------- pages
 
-    def page(self):
+    def page(self, path=None):
+        path = path or self.html
         try:
-            with open(self.html, 'rb') as f:
+            with open(path, 'rb') as f:
                 body = f.read()
         except OSError:
-            return Response(500, 'index.html missing: copy data/shared_drivers/web too', 'text/plain')
+            return Response(500, '%s missing: copy data/shared_drivers/web too' % os.path.basename(path), 'text/plain')
         return Response(200, body, 'text/html; charset=utf-8')
 
     # ------------------------------------------------------------- state
@@ -892,6 +1184,127 @@ class App(object):
             self.restart_service(service)                 # pick up the new address
         return jsonr({'ok': True, 'kind': kind, 'section': section, 'service': service, 'restarted': was_running,
                       'message': '%s added. It shows up in Venus OS within a minute.' % label})
+
+    # ------------------------------------------------------------ dashboard (web/dashboard.html)
+    DASH_KINDS = ('system', 'battery', 'solarcharger', 'dcdc', 'alternator', 'charger', 'vebus', 'multi',
+                  'acsystem', 'inverter', 'tank', 'temperature', 'switch', 'digitalinput')
+
+    def dashboard_services(self):
+        """[(service name, values)] of everything the dashboard shows, from the background poll."""
+        try:
+            names = sorted(str(n) for n in self.bus.list_names() if str(n).startswith('com.victronenergy.'))
+        except dbus.exceptions.DBusException:
+            return []
+        out = []
+        for name in names:
+            if (name.split('.')[2] if name.count('.') >= 2 else '') not in self.DASH_KINDS:
+                continue
+            try:
+                out.append((name, self.dbus_dump(name)))
+            except dbus.exceptions.DBusException:
+                continue
+        return out
+
+    def api_dashboard(self, req):
+        out = dashboard_data(self.dashboard_services())
+        try:
+            sl = starlink_view(self.starlink.summary(), netmon.availability(self.starlink.store, 86400))
+        except Exception:                                   # noqa: BLE001 - the tile is a nicety
+            log.debug('starlink tile', exc_info=True)
+            sl = None
+        sun = None
+        try:
+            pos = self.weather_position()
+            if pos and pos.get('lat') is not None and pos.get('lon') is not None:
+                rise, set_ = sun_times(float(pos['lat']), float(pos['lon']), time.time())
+                sun = {'rise': rise, 'set': set_}
+        except (TypeError, ValueError, AttributeError):
+            sun = None
+        phone = None
+        if self.phone:
+            phone = dict(self.phone, age=int(time.time() - self.phone['time']), min=PHONE_MIN, max=PHONE_MAX)
+        return jsonr(dict(out, starlink=sl, sun=sun, phone=phone, ok=True, time=int(time.time()),
+                          authed=self.authed(req), password_set=bool(self.password)))
+
+    # ---- the dashboard phone's battery: kept between PHONE_MIN and PHONE_MAX with the I/O board's USB socket
+    def api_phone(self, req):
+        """The phone app reports its battery about once a minute; the Pi switches the USB socket."""
+        try:
+            level = int(req.form.get('level', ''))
+        except ValueError:
+            return jsonr({'ok': False, 'error': 'level must be a number'}, 400)
+        if not 0 <= level <= 100:
+            return jsonr({'ok': False, 'error': 'level must be 0-100'}, 400)
+        auto = req.form.get('auto', '1') != '0'
+        self.phone = {'level': level, 'charging': req.form.get('charging') == '1', 'auto': auto, 'time': time.time(),
+                      'switched': (self.phone or {}).get('switched')}
+        action = None
+        if auto:
+            name, v, others = self.ioboard_services()
+            if name and '/SwitchableOutput/usb/State' in v:
+                action = phone_decision(level, bool(v.get('/SwitchableOutput/usb/State')))
+                if action is not None and self._set_usb(name, action):
+                    self.phone['switched'] = action
+        return jsonr({'ok': True, 'usb': action})
+
+    def _set_usb(self, name, on):
+        try:
+            self.bus.call_blocking(name, '/SwitchableOutput/usb/State', BUS_ITEM, 'SetValue', 'v',
+                                   [dbus.Int32(int(on), variant_level=1)], timeout=4)
+            log.info('phone charging %s', 'on' if on else 'off')
+            return True
+        except dbus.exceptions.DBusException as e:
+            log.warning('phone charging: %s', e)
+            return False
+
+    def phone_watchdog(self):
+        """Timer: the phone has gone quiet with its USB socket switched off by us -> on again."""
+        p = self.phone
+        if p and p.get('switched') == 0 and time.time() - p['time'] > PHONE_SILENT_S:
+            name, v, others = self.ioboard_services()
+            if name and self._set_usb(name, 1):
+                p['switched'] = 1
+                log.warning('phone silent for %d min: USB socket on again', PHONE_SILENT_S // 60)
+        return True
+
+    def api_dashboard_set(self, req):
+        """The dashboard's Victron controls. Only these four, each checked: nothing else can be written."""
+        what, service, raw = req.form.get('what', ''), req.form.get('service', ''), req.form.get('value', '')
+        kinds = {'multi_mode': 'vebus', 'multi_limit': 'vebus', 'solar_mode': 'solarcharger', 'dcdc_mode': 'dcdc'}
+        if what not in kinds:
+            return jsonr({'ok': False, 'error': 'unknown control'}, 400)
+        if not service.startswith('com.victronenergy.%s.' % kinds[what]):
+            return jsonr({'ok': False, 'error': 'wrong device for this control'}, 400)
+        try:
+            v = self.dbus_dump(service, max_age=2)
+        except dbus.exceptions.DBusException:
+            return jsonr({'ok': False, 'error': 'device not found'}, 404)
+        try:
+            number = float(raw)
+        except ValueError:
+            return jsonr({'ok': False, 'error': 'not a number'}, 400)
+        if what == 'multi_mode':
+            if v.get('/ModeIsAdjustable') == 0 or int(number) != number or int(number) not in MULTI_MODES:
+                return jsonr({'ok': False, 'error': 'mode cannot be set'}, 400)
+            path, value = '/Mode', dbus.Int32(int(number), variant_level=1)
+        elif what == 'multi_limit':
+            if v.get('/Ac/ActiveIn/CurrentLimitIsAdjustable') == 0 or _num(v.get('/Ac/ActiveIn/CurrentLimit')) is None:
+                return jsonr({'ok': False, 'error': 'the shore current limit cannot be set (set on the MultiPlus or a panel)'}, 409)
+            if not 1 <= number <= 50:
+                return jsonr({'ok': False, 'error': 'limit must be between 1 and 50 A'}, 400)
+            path, value = '/Ac/ActiveIn/CurrentLimit', dbus.Double(number, variant_level=1)
+        else:
+            if v.get('/Mode') not in (1, 4):
+                return jsonr({'ok': False, 'error': 'this device cannot be switched from Venus OS'}, 409)
+            if number not in (1, 4):
+                return jsonr({'ok': False, 'error': 'value must be 1 (on) or 4 (off)'}, 400)
+            path, value = '/Mode', dbus.Int32(int(number), variant_level=1)
+        try:
+            self.bus.call_blocking(service, path, BUS_ITEM, 'SetValue', 'v', [value], timeout=4)
+        except dbus.exceptions.DBusException as e:
+            return jsonr({'ok': False, 'error': 'the device did not accept it: %s' % e}, 502)
+        self._dumps.pop(service, None)                      # the next refresh reads it fresh
+        return jsonr({'ok': True})
 
     # --------------------------------------------------------- fridge controls
     FRIDGE_OUTPUTS = ('power', 'eco', 'setpoint', 'setpoint2')
@@ -2425,6 +2838,7 @@ def main():
         GLib.timeout_add_seconds(5, lambda: (hub.poll_icmp(), hub.poll_wan(), False)[2])
         GLib.timeout_add_seconds(300, hub.poll_wan)
         GLib.timeout_add_seconds(300, lambda: (hub.store.save(), True)[1])
+    GLib.timeout_add_seconds(300, app.phone_watchdog)           # the dashboard phone must never run flat
     GLib.timeout_add_seconds(60, hub.flush)                     # Telegram messages that could not be sent are retried
     app.poll_dumps()
     GLib.timeout_add_seconds(5, app.poll_dumps)

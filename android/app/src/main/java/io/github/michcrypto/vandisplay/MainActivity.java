@@ -1,0 +1,315 @@
+package io.github.michcrypto.vandisplay;
+
+import android.annotation.SuppressLint;
+import android.app.Activity;
+import android.app.ActivityManager;
+import android.app.AlertDialog;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.pm.ActivityInfo;
+import android.graphics.Color;
+import android.hardware.Sensor;
+import android.hardware.SensorEvent;
+import android.hardware.SensorEventListener;
+import android.hardware.SensorManager;
+import android.os.BatteryManager;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.text.InputType;
+import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
+import android.view.WindowManager;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebResourceError;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+
+import java.util.Calendar;
+
+/**
+ * The dashboard from the Pi, full screen, as the only app on the phone.
+ * Sleeps to a black screen when the van is dark in the evening; a touch or the lights wake it.
+ */
+public class MainActivity extends Activity implements SensorEventListener {
+    static volatile float lastLux = -1;                 // for the settings screen
+
+    private static final long DARK_FOR_MS = 5 * 60_000;     // dark this long before the screen sleeps
+    private static final long AWAKE_AFTER_TOUCH_MS = 60_000;
+    private static final long VENUS_IDLE_MS = 2 * 60_000;    // back from the Venus OS screen after this
+    private static final long UPDATE_EVERY_MS = 6 * 3600_000L;
+
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private WebView web;
+    private View black;
+    private Button back;
+    private boolean asleep, sleptByButton;
+    private long darkSince, lastTouch = System.currentTimeMillis();
+    private long sunRise, sunSet;                           // epoch ms from the Pi (GPS), 0 = unknown
+    private String dashboard;
+
+    @SuppressLint({"SetJavaScriptEnabled", "ClickableViewAccessibility"})
+    @Override
+    protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        Kiosk.applyPolicies(this);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        if (Build.VERSION.SDK_INT >= 28) {
+            getWindow().getAttributes().layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+        }
+        FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(Color.BLACK);
+
+        web = new WebView(this);
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setMediaPlaybackRequiresUserGesture(true);
+        s.setTextZoom(100);
+        web.setBackgroundColor(Color.BLACK);
+        web.addJavascriptInterface(new Bridge(), "VanApp");
+        web.setWebViewClient(new WebViewClient() {
+            @Override
+            public void onPageFinished(WebView v, String url) { showBack(url); }
+
+            @Override
+            public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
+                if (r.isForMainFrame()) waitForPi();
+            }
+        });
+        root.addView(web, new FrameLayout.LayoutParams(-1, -1));
+
+        // back from the Venus OS screen
+        back = new Button(this);
+        back.setText("‹  Dashboard");
+        back.setAllCaps(false);
+        back.setTextColor(Color.WHITE);
+        back.setBackgroundColor(0xE0387DC5);
+        back.setVisibility(View.GONE);
+        back.setOnClickListener(v -> load());
+        FrameLayout.LayoutParams bl = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.START);
+        bl.setMargins(dp(12), 0, 0, dp(12));
+        root.addView(back, bl);
+
+        // hidden way out: hold the top left corner for 5 seconds, then the PIN
+        View corner = new View(this);
+        final Runnable askPin = this::askPin;
+        corner.setOnTouchListener((v, e) -> {
+            if (e.getAction() == MotionEvent.ACTION_DOWN) ui.postDelayed(askPin, 5000);
+            else if (e.getAction() == MotionEvent.ACTION_UP || e.getAction() == MotionEvent.ACTION_CANCEL) ui.removeCallbacks(askPin);
+            return true;
+        });
+        root.addView(corner, new FrameLayout.LayoutParams(dp(56), dp(40), Gravity.TOP | Gravity.START));
+
+        // sleep: black (AMOLED pixels off), a touch wakes it
+        black = new View(this);
+        black.setBackgroundColor(Color.BLACK);
+        black.setVisibility(View.GONE);
+        root.addView(black, new FrameLayout.LayoutParams(-1, -1));
+
+        setContentView(root);
+        SensorManager sm = (SensorManager) getSystemService(Context.SENSOR_SERVICE);
+        Sensor light = sm.getDefaultSensor(Sensor.TYPE_LIGHT);
+        if (light != null) sm.registerListener(this, light, SensorManager.SENSOR_DELAY_NORMAL);
+        ui.postDelayed(tick, 15_000);
+        ui.postDelayed(update, 60_000);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        String r = Prefs.rotation(this);
+        setRequestedOrientation("right".equals(r) ? ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE
+            : "left".equals(r) ? ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE : ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+        immersive();
+        if (Kiosk.isOwner(this)) {
+            ActivityManager am = (ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
+            if (am.getLockTaskModeState() == ActivityManager.LOCK_TASK_MODE_NONE) {
+                try { startLockTask(); } catch (IllegalStateException | SecurityException ignored) { }
+            }
+        }
+        String url = Prefs.dashboardUrl(this);
+        if (url == null) {
+            startActivity(new Intent(this, SettingsActivity.class).putExtra("setup", true));
+            return;
+        }
+        if (!url.equals(dashboard)) { dashboard = url; load(); }
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean focus) {
+        super.onWindowFocusChanged(focus);
+        if (focus) immersive();
+    }
+
+    /** No status bar, no navigation bar; a swipe shows them only for a moment. */
+    private void immersive() {
+        if (Build.VERSION.SDK_INT >= 30) {
+            WindowInsetsController c = getWindow().getInsetsController();
+            if (c != null) {
+                c.hide(WindowInsets.Type.systemBars());
+                c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+            }
+        } else {
+            getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_FULLSCREEN
+                | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+        }
+    }
+
+    private void load() {
+        if (dashboard != null) web.loadUrl(dashboard);
+    }
+
+    private void showBack(String url) {
+        back.setVisibility(url != null && url.startsWith("http") && !url.contains("/dashboard") ? View.VISIBLE : View.GONE);
+    }
+
+    /** The Pi does not answer (yet): a quiet page, and try again every 10 seconds. */
+    private void waitForPi() {
+        web.loadDataWithBaseURL(null, "<body style='background:#000;color:#777;font:16px sans-serif;display:flex;height:90vh;"
+            + "align-items:center;justify-content:center'>Waiting for the Pi at " + Prefs.address(this) + " …</body>", "text/html", "utf-8", null);
+        ui.postDelayed(this::load, 10_000);
+    }
+
+    // ------------------------------------------------------------------ sleep
+    private final Runnable tick = new Runnable() {
+        @Override
+        public void run() {
+            long now = System.currentTimeMillis();
+            boolean dark = lastLux >= 0 && lastLux < Prefs.darkLux(MainActivity.this);
+            if (!asleep) {
+                darkSince = dark && evening(now) ? (darkSince == 0 ? now : darkSince) : 0;
+                if (Prefs.sleepOn(MainActivity.this) && darkSince != 0 && now - darkSince >= DARK_FOR_MS
+                        && now - lastTouch >= AWAKE_AFTER_TOUCH_MS) sleep(false);
+            }
+            String url = web.getUrl();
+            if (!asleep && url != null && url.startsWith("http") && !url.contains("/dashboard") && now - lastTouch > VENUS_IDLE_MS) load();
+            ui.postDelayed(this, 15_000);
+        }
+    };
+
+    /** After sunset or before sunrise (from the Pi's GPS); without a position 19:00 to 07:00. */
+    private boolean evening(long now) {
+        if (sunRise > 0 && sunSet > 0) {
+            long day = 86_400_000L, r = Math.floorMod(sunRise, day), st = Math.floorMod(sunSet, day), t = Math.floorMod(now, day);
+            return st > r ? (t >= st || t < r) : (t >= st && t < r);
+        }
+        int h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
+        return h >= 19 || h < 7;
+    }
+
+    private void sleep(boolean byButton) {
+        asleep = true;
+        sleptByButton = byButton;
+        black.setVisibility(View.VISIBLE);
+        WindowManager.LayoutParams lp = getWindow().getAttributes();
+        lp.screenBrightness = 0.004f;
+        getWindow().setAttributes(lp);
+    }
+
+    private void wake() {
+        asleep = false;
+        darkSince = 0;
+        black.setVisibility(View.GONE);
+        WindowManager.LayoutParams lp = getWindow().getAttributes();
+        lp.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE;
+        getWindow().setAttributes(lp);
+        immersive();
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent e) {
+        lastTouch = System.currentTimeMillis();
+        if (asleep) {
+            if (e.getAction() == MotionEvent.ACTION_DOWN) wake();
+            return true;                                   // the touch that wakes does not press a button
+        }
+        return super.dispatchTouchEvent(e);
+    }
+
+    @Override
+    public void onSensorChanged(SensorEvent e) {
+        lastLux = e.values[0];
+        // lights switched on: wake (not after the Night button, the lights are usually still on then)
+        if (asleep && !sleptByButton && lastLux > Math.max(20f, Prefs.darkLux(this) * 4)) wake();
+    }
+
+    @Override
+    public void onAccuracyChanged(Sensor s, int a) { }
+
+    // ------------------------------------------------------------------ exit, updates
+    private void askPin() {
+        final EditText pin = new EditText(this);
+        pin.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+        new AlertDialog.Builder(this).setTitle("PIN").setView(pin)
+            .setPositiveButton("OK", (d, w) -> {
+                if (Prefs.pin(this).equals(pin.getText().toString())) startActivity(new Intent(this, SettingsActivity.class));
+            })
+            .setNegativeButton("Cancel", null).show();
+    }
+
+    private final Runnable update = new Runnable() {
+        @Override
+        public void run() {
+            Updater.check(MainActivity.this, false);
+            ui.postDelayed(this, UPDATE_EVERY_MS);
+        }
+    };
+
+    @Override
+    public void onBackPressed() {
+        if (back.getVisibility() == View.VISIBLE) load();      // otherwise nowhere to go back to
+    }
+
+    @Override
+    protected void onDestroy() {
+        ((SensorManager) getSystemService(Context.SENSOR_SERVICE)).unregisterListener(this);
+        ui.removeCallbacksAndMessages(null);
+        super.onDestroy();
+    }
+
+    private int dp(int v) { return Math.round(v * getResources().getDisplayMetrics().density); }
+
+    /** What the dashboard page can ask the app (window.VanApp). */
+    class Bridge {
+        @JavascriptInterface
+        public String battery() {
+            Intent b = registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+            if (b == null) return "{}";
+            int level = b.getIntExtra(BatteryManager.EXTRA_LEVEL, -1), scale = b.getIntExtra(BatteryManager.EXTRA_SCALE, 100);
+            int plugged = b.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0);
+            int status = b.getIntExtra(BatteryManager.EXTRA_STATUS, -1);
+            boolean charging = status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL;
+            return "{\"level\":" + Math.round(level * 100f / scale) + ",\"charging\":" + charging + ",\"plugged\":" + (plugged != 0) + "}";
+        }
+
+        @JavascriptInterface
+        public void sleep() { ui.post(() -> MainActivity.this.sleep(true)); }
+
+        @JavascriptInterface
+        public void setSun(double rise, double set) { sunRise = (long) (rise * 1000); sunSet = (long) (set * 1000); }
+
+        @JavascriptInterface
+        public float lux() { return lastLux; }
+
+        @JavascriptInterface
+        public String version() {
+            try {
+                return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+            } catch (Exception e) {
+                return "";
+            }
+        }
+    }
+}

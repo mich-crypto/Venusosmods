@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Van Display set-up guide</title>
+<!-- Printable guide: tools/pdf/build_display_guide.mjs turns it into docs/Van-Display-Setup-Guide.pdf -->
+<style>
+@page { size:A4; margin:16mm 16mm 18mm; }
+:root { --ink:#16191c; --muted:#5d6570; --line:#d9dde2; --blue:#387dc5; --green:#3f8f2a; --orange:#c96f0e; --red:#c43b37; --soft:#f3f5f7; }
+* { box-sizing:border-box; }
+body { margin:0; color:var(--ink); font:10.5pt/1.45 "DejaVu Sans","Helvetica Neue",Arial,sans-serif; }
+h1 { font-size:22pt; margin:0 0 2mm; letter-spacing:-.01em; }
+h2 { font-size:13pt; margin:7mm 0 2mm; padding-bottom:1.5mm; border-bottom:1.5px solid var(--ink); break-after:avoid; }
+h2 .n { display:inline-block; width:7mm; height:7mm; border-radius:50%; background:var(--blue); color:#fff; text-align:center; line-height:7mm;
+  font-size:10pt; margin-right:2.5mm; vertical-align:1px; }
+h3 { font-size:10.5pt; margin:4mm 0 1mm; break-after:avoid; }
+p { margin:1.5mm 0; }
+ol, ul { margin:1.5mm 0; padding-left:6mm; }
+li { margin:1mm 0; }
+b { font-weight:700; }
+.sub { color:var(--muted); }
+.lead { font-size:11.5pt; color:var(--muted); margin-bottom:5mm; }
+.cover { display:grid; grid-template-columns:1fr 78mm; gap:8mm; align-items:start; }
+.qr { border:1.5px solid var(--ink); border-radius:4mm; padding:4mm; text-align:center; }
+.qr img { width:68mm; height:68mm; display:block; margin:0 auto; image-rendering:pixelated; }
+.qr .t { font-weight:700; margin-top:2mm; }
+.box { border-radius:3mm; padding:3mm 4mm; margin:3mm 0; break-inside:avoid; }
+.box.warn { background:#fff4e5; border-left:1.2mm solid var(--orange); }
+.box.bad { background:#fdecec; border-left:1.2mm solid var(--red); }
+.box.ok { background:#eef7ea; border-left:1.2mm solid var(--green); }
+.box.info { background:var(--soft); border-left:1.2mm solid var(--blue); }
+.check li { list-style:none; margin-left:-6mm; }
+.check li::before { content:"☐  "; font-size:11pt; }
+table { width:100%; border-collapse:collapse; margin:2mm 0; font-size:9.8pt; }
+th, td { text-align:left; vertical-align:top; padding:1.8mm 2mm; border-bottom:1px solid var(--line); }
+th { background:var(--soft); font-weight:700; }
+td:first-child { width:36%; font-weight:600; }
+code { font-family:"DejaVu Sans Mono",monospace; font-size:9pt; background:var(--soft); padding:.3mm 1mm; border-radius:1mm; }
+.page { break-before:page; }
+.foot { margin-top:6mm; font-size:8.5pt; color:var(--muted); border-top:1px solid var(--line); padding-top:2mm; }
+.screen { display:inline-block; border:1px solid var(--line); border-radius:1.5mm; padding:0 1.5mm; font-size:9.5pt; background:#fff; }
+</style>
+</head>
+<body>
+
+<div class="cover">
+  <div>
+    <h1>Van Display</h1>
+    <div class="lead">Set-up guide · version 1.0.0<br>Turns an Android phone (here: Redmi Note 10 Pro) into a fixed display for the van,
+      like Victron's GX display app: only the dashboard, full screen, black at night.</div>
+
+    <h3>What you need</h3>
+    <ul class="check">
+      <li>The phone, charged to at least <b>50 %</b>.</li>
+      <li>The van's <b>Wi-Fi name and password</b>, with <b>internet</b> (Starlink awake: the app is downloaded from GitHub).</li>
+      <li>The <b>PIN of the mods page</b> on the Pi (6 digits; the installer showed it, <code>config.ini</code> section <code>[web]</code>).</li>
+      <li>The Pi <b>updated</b>: <code>http://&lt;pi&gt;:8088/dashboard</code> opens on any phone.</li>
+      <li>The Venus OS mods with the app <b>on GitHub's master branch</b> (the QR code downloads it from there).</li>
+      <li>This QR code on <b>another screen or printed</b> (the phone cannot scan itself).</li>
+      <li>About <b>20 minutes</b>.</li>
+    </ul>
+
+    <div class="box bad"><b>The phone is erased.</b> Everything on it is deleted by the factory reset. Copy photos and
+      contacts first.</div>
+  </div>
+  <div class="qr">
+    <img src="VanDisplay-setup-QR.png" alt="Set-up QR code">
+    <div class="t">Scan this in step 3</div>
+    <div class="sub">Van Display 1.0.0 · newer phones also work:<br>they update themselves after the set-up</div>
+  </div>
+</div>
+
+<h2><span class="n">1</span>Prepare the phone</h2>
+<ol>
+  <li><b>Sign out of the Xiaomi account:</b> Settings → <span class="screen">Mi Account</span> → <span class="screen">Sign out</span>.
+    <span class="sub">Otherwise "Find device" locks the phone after the reset.</span></li>
+  <li><b>Remove the Google account:</b> Settings → <span class="screen">Accounts &amp; sync</span> → Google → <span class="screen">Remove account</span>.</li>
+  <li>Plug the phone into a charger.</li>
+</ol>
+
+<h2><span class="n">2</span>Factory reset</h2>
+<ol>
+  <li>Settings → <span class="screen">About phone</span> → <span class="screen">Factory reset</span> → <span class="screen">Erase all data</span>.</li>
+  <li>Wait until the phone restarts and shows the first screen with the language list / "Hello".</li>
+</ol>
+<div class="box warn"><b>Do not press "Next" or "Start".</b> The QR set-up only works from this very first screen.</div>
+
+<h2 class="page"><span class="n">3</span>Set up with the QR code</h2>
+<ol>
+  <li>On the first screen, <b>tap the same empty spot 6 times</b> quickly (for example the middle of the screen).</li>
+  <li>The phone asks for <b>Wi-Fi</b>: choose the van's Wi-Fi and enter its password.
+    <span class="sub">Some phones first download a QR reader; that takes a minute.</span></li>
+  <li>The camera opens: <b>scan the QR code</b> on page 1.</li>
+  <li>Accept the questions ("This device belongs to your organisation", terms): <span class="screen">Accept &amp; continue</span> / <span class="screen">Next</span>.</li>
+  <li>Android downloads the Van Display app and sets the phone up. Skip anything else it offers (accounts, Google services).</li>
+</ol>
+<div class="box info"><b>Nothing happens after 6 taps?</b> Some Xiaomi software does not offer the QR set-up.
+  Use the <b>cable method</b> at the end of this guide.</div>
+
+<h2><span class="n">4</span>First start of the app</h2>
+<p>The app opens its set-up screen:</p>
+<ol>
+  <li><b>Address of the Pi:</b> press <span class="screen">Search</span>; it finds the Pi on the Wi-Fi (shows e.g. <code>192.168.1.20:8088</code>).
+    Not found? Type the address you use for the settings page.</li>
+  <li><b>Phone position:</b> <span class="screen">Camera on the right</span> is best: the camera hole then sits behind the menu on the right.</li>
+  <li><b>Black screen at night:</b> leave it on.</li>
+  <li><b>App PIN:</b> choose one (at least 4 digits) for these app settings. It is separate from the mods page PIN;
+    you may use the same number.</li>
+  <li>Press <span class="screen">Save</span>. The dashboard appears.</li>
+  <li>The dashboard asks for the <b>PIN of the mods page</b> once. It is remembered.</li>
+</ol>
+<div class="box ok">Done when: the dashboard fills the whole screen, no bars at the top or bottom, the green dot next to the clock.</div>
+
+<h2><span class="n">5</span>Mount and charge</h2>
+<ul>
+  <li>Hang the phone in <b>landscape</b>, camera on the side you chose.</li>
+  <li>Plug it into the <b>USB socket of the I/O board</b>. The Pi keeps the phone's battery between <b>40 and 80 %</b> by switching
+    this socket (Switches page: <span class="screen">Phone charging · Auto 40–80 %</span>). If the phone stops reporting, the socket goes back on.</li>
+  <li>Any other USB charger also works, the phone then just stays at 100 %.</li>
+</ul>
+
+<h2 class="page"><span class="n">6</span>Daily use</h2>
+<table>
+  <tr><th>What</th><th>How</th></tr>
+  <tr><td>Pages</td><td>The menu on the right: Home, Energy, Levels, Heater, Switches, Venus OS.</td></tr>
+  <tr><td>Screen black at night</td><td>Automatic after sunset when the van has been dark for 5 minutes. Or press <span class="screen">Night</span> (bottom of the menu).
+    Nothing is switched off, only the screen.</td></tr>
+  <tr><td>Wake the screen</td><td>Touch it (that touch does not press a button), or switch the lights on.</td></tr>
+  <tr><td>Full Venus OS screen</td><td>Menu → <span class="screen">Venus OS</span> → <span class="screen">Open Venus OS</span>. Back with
+    <span class="screen">‹ Dashboard</span> (bottom left) or automatically after 2 minutes.</td></tr>
+  <tr><td>Switching something off</td><td>MultiPlus off, solar/Orion off, 12 V system or fridge off: the dashboard asks first.</td></tr>
+  <tr><td>App settings</td><td><b>Hold the top left corner</b> (above the clock) for <b>5 seconds</b>, enter the PIN.</td></tr>
+</table>
+
+<h2><span class="n">7</span>Updates</h2>
+<ul>
+  <li><b>The app</b> looks on GitHub every 6 hours and installs a new version by itself (when the van has internet).
+    Right away: app settings → <span class="screen">Check for update</span>.</li>
+  <li><b>The dashboard</b> itself comes from the Pi: it is updated with the Venus OS mods (settings page → update).</li>
+</ul>
+
+<h2><span class="n">8</span>If something goes wrong</h2>
+<table>
+  <tr><th>Problem</th><th>What to do</th></tr>
+  <tr><td>6 taps do nothing</td><td>Make sure it is the very first screen after the reset. Still nothing: cable method below.</td></tr>
+  <tr><td>"Can't download" / "Couldn't set up"</td><td>The van Wi-Fi has no internet (Starlink asleep?). Wake Starlink, factory reset, try again.</td></tr>
+  <tr><td>"Waiting for the Pi at …"</td><td>Pi off, wrong address, or the settings page (web_ui) not running. Open the app settings and press
+    <span class="screen">Search</span>.</td></tr>
+  <tr><td>Buttons do nothing / "Unlock"</td><td>Enter the PIN of the mods page when the dashboard asks.</td></tr>
+  <tr><td>Screen does not go black</td><td>App settings show the current light level ("now: … lux"). Set "dark below" a bit higher than the
+    reading with the lights off.</td></tr>
+  <tr><td>Screen goes black too early</td><td>Set "dark below" lower, or switch the night sleep off.</td></tr>
+  <tr><td>Battery not kept at 40–80 %</td><td>Is the phone on the I/O board's USB socket? Is the Pi updated? The Switches page shows what the phone reports.</td></tr>
+  <tr><td>Wi-Fi changed</td><td>App settings → <span class="screen">Android settings</span> → Wi-Fi. The home button brings the dashboard back.</td></tr>
+  <tr><td>Use the phone normally again</td><td>App settings → <span class="screen">Make a normal phone again</span>, then a factory reset.</td></tr>
+</table>
+
+<h2><span class="n">9</span>Cable method (if the QR set-up is not offered)</h2>
+<p class="sub">Needs a computer with the Android platform tools (<code>adb</code>) and a USB cable.</p>
+<ol>
+  <li>Factory reset (step 2). Go through the phone's own set-up, <b>skip every account</b>.</li>
+  <li>Settings → <span class="screen">About phone</span> → tap <span class="screen">MIUI version</span> 7 times (developer options on).</li>
+  <li>Settings → <span class="screen">Additional settings</span> → <span class="screen">Developer options</span>: switch on <b>USB debugging</b>
+    and <b>USB debugging (Security settings)</b>. Xiaomi wants a Mi account for the second one: sign in, switch it on,
+    then <b>sign out again</b> (Settings → Mi Account), otherwise the next step fails.</li>
+  <li>Download <code>VanDisplay-1.0.0.apk</code> from GitHub: the folder <code>android/release</code> of mich-crypto/Venusosmods.</li>
+  <li>Connect the phone, allow the computer on the phone, then on the computer:
+    <p><code>adb install VanDisplay-1.0.0.apk</code><br>
+    <code>adb shell dpm set-device-owner io.github.michcrypto.vandisplay/.AdminReceiver</code></p>
+    The second line must answer <i>"Success: Device owner set"</i>. "Not allowed … already accounts" means an account is still on the phone.</li>
+  <li>Open the <b>Van Display</b> app and continue with step 4.</li>
+</ol>
+
+<div class="box info"><b>Where everything is:</b> app and QR code: GitHub → mich-crypto/Venusosmods → folder <code>android/release</code>.
+  Details for the maintainer (new releases, signing key): <code>docs/DISPLAY.md</code>.</div>
+
+<div class="foot">Van Display 1.0.0 · Venus OS mods · github.com/mich-crypto/Venusosmods</div>
+</body>
+</html>

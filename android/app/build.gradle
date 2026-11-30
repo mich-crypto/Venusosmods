@@ -1,0 +1,40 @@
+plugins { id 'com.android.application' }
+
+// The version comes from the release tag (display-v1.2.3) in CI, so the app can compare it with GitHub.
+def tag = System.getenv('DISPLAY_VERSION') ?: '0.1.0'
+def parts = tag.tokenize('.').collect { it.toInteger() }
+
+android {
+    namespace 'io.github.michcrypto.vandisplay'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'io.github.michcrypto.vandisplay'
+        minSdk 26
+        targetSdk 35
+        versionName tag
+        versionCode parts[0] * 10000 + parts[1] * 100 + parts[2]
+    }
+    signingConfigs {
+        release {
+            // CI writes the keystore from the repository's secrets; without it the release build is unsigned
+            def ks = System.getenv('DISPLAY_KEYSTORE')
+            if (ks) {
+                storeFile file(ks)
+                storePassword System.getenv('DISPLAY_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('DISPLAY_KEY_ALIAS') ?: 'vandisplay'
+                keyPassword System.getenv('DISPLAY_KEY_PASSWORD') ?: System.getenv('DISPLAY_KEYSTORE_PASSWORD')
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (System.getenv('DISPLAY_KEYSTORE')) signingConfig signingConfigs.release
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    lint { abortOnError false }
+}

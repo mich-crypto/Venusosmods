@@ -1,0 +1,7 @@
+{
+ "android.app.extra.PROVISIONING_DEVICE_ADMIN_COMPONENT_NAME": "io.github.michcrypto.vandisplay/io.github.michcrypto.vandisplay.AdminReceiver",
+ "android.app.extra.PROVISIONING_DEVICE_ADMIN_PACKAGE_DOWNLOAD_LOCATION": "https://raw.githubusercontent.com/mich-crypto/Venusosmods/master/android/release/VanDisplay-1.0.0.apk",
+ "android.app.extra.PROVISIONING_DEVICE_ADMIN_SIGNATURE_CHECKSUM": "gRD4fZKc15TisxqeA9YGgvIMn6YKTwJz6NZ5z4NsRGE",
+ "android.app.extra.PROVISIONING_LEAVE_ALL_SYSTEM_APPS_ENABLED": true,
+ "android.app.extra.PROVISIONING_SKIP_ENCRYPTION": true
+}

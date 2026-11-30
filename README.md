@@ -23,6 +23,29 @@ password. Open that address on your phone, press **Unlock** and follow the **set
 gas sensor, fridge and I/O extension over Bluetooth, adds them to Venus OS and tells you where to find them.
 Run the same command again any time to update; your settings are kept.
 
+### Dashboard for the phone
+
+Open `http://<pi-address>:8088/dashboard` (or `/d`); the settings page has a **Dashboard** link at the top. Made for a phone
+hanging in landscape (Redmi Note 10 Pro: 873 x 393), styled like the Venus OS display. Always on the left: battery,
+charging current per source (solar, alternator, shore), inside/outside temperature, Starlink connection.
+
+* **Home**: Truma with shortcuts (heating, Comfort, Night, Shower), status and warnings, tank levels
+* **Energy**: MultiPlus mode (On / Charger only / Inverter only / Off) and shore current limit, SmartSolar and
+  Orion XS on/off (when Venus OS can switch them), JK BMS cells (display only)
+* **Levels**: tanks and every temperature sensor
+* **Heater**: Truma set point, heating, hot water, fan, shortcuts (Comfort, Night, Warm up, Frost, Shower, All off)
+* **Switches**: I/O board outputs (12 V system, Output 1/2, USB = phone charging), fridge on/off and eco
+* **Venus OS**: opens the full Venus OS screen; **Night**: black screen, a tap wakes it (nothing is switched)
+
+Controls need the mods page PIN once (remembered on the phone). Switching something off that stops charging
+or power asks first. Only these controls can be written (`/api/dashboard_set`), nothing else on D-Bus.
+To try it without the van: `web/dashboard.html?demo`.
+
+As a fixed display: the **Van Display** Android app makes a phone show only the dashboard, full screen, black at
+night, battery kept at 40–80 % via the I/O board's USB socket, updates from GitHub: [docs/DISPLAY.md](docs/DISPLAY.md).
+
+![Dashboard](docs/dashboard-landscape.png)
+
 More: the [step-by-step guide](docs/GUIDE.md) (building the I/O extension, wiring, manual setup), also as a
 printable **[PDF](docs/Venus-OS-Mods-Guide.pdf)**.
 
@@ -43,6 +66,7 @@ data/                              -> copied to /data on the Pi
     esp32_ota.py                   I/O extension firmware update from the Pi (Bluetooth, or HTTP on the van Wi-Fi)
     fridge_venus.py                driver: fridge  -> temperature per zone
     web_ui.py + web/index.html     settings page on port 8088: setup guide, calibration popups, drivers, dbus-serialbattery
+    web/dashboard.html             phone dashboard on /dashboard (landscape): battery, charging, tanks, Truma, MultiPlus, switches, Starlink
     devices.py                     recognises Mopeka / fridge / ESP32 I/O extensions in a Bluetooth scan
     rawlog.py                      rolling log of the raw sensor bytes (shown on the Debug tab)
     starlink_hub.py                polls the dish, ping, speed tests, WAN IP, Telegram sending
@@ -61,6 +85,8 @@ data/                              -> copied to /data on the Pi
 firmware/io_board/                 Arduino sketch for the I/O board (firmware 5.0, one tab per device)
 firmware/bin/                      ready-made firmware for the browser flasher and the page's update
 tools/tank_table.py                height->litres table from tank dimensions
+tools/display_qr.py                set-up QR code for the Van Display app
+android/                           Van Display app (dedicated phone for the dashboard), built by .github/workflows/display-app.yml
 tools/tank_wheelarch.py            filling chart of the wheel-arch tank (docs/tank/tank-drawing.jpg)
 docs/                              guide, wiring, calibration
 tests/                             unit tests + D-Bus integration test with simulated sensors
