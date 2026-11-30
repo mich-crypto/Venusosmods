@@ -176,7 +176,15 @@ averages the polling down). Pin 4 is a steady 12 V line; on the board pins 1, 2,
 from J8 to J9 and touch nothing, so it does no harm. Still open: pin 5 = GND (power off, beep pin 5
 to van ground; 1, 2 and 6 should stay silent). If the latch view was the mirrored one, LIN and the
 12 V line swap; harmless too (the TJA1021 and D60 take 12 V on LIN), the board would just hear
-nothing in `truma lin`. The CP plus
+nothing in `truma lin`.
+
+**The CP plus in this van (photos, 2026-11-30):** label *Truma CP plus HW 04.00, SW C 04.04.x*, PCB
+*Truma X1 53503 V03.00 08/2015*. It has **one** RJ12 socket fitted (marked TIN, pin 1 marked "1" on
+the PCB next to its solder pins), and the heater cable is in it; the "CI Bus" footprint beside it
+is empty. So the board goes **into the chain**: CP plus → J8, J9 → heater (two 1:1 RJ12 cables), or
+a Truma TIN distributor / 1:1 RJ12 splitter at the CP plus with one cable on to J8. To settle the
+pin numbers for good, measure on the socket's solder pins at the back of the CP plus PCB (cable in,
+power on), counting from the pin marked "1". The CP plus
 also needs its own 12 V supply: the board's fused **CP plus 12 V** terminal. The TJA1021
 transceiver listens and answers like an iNet box (see [truma.md](truma.md)).
 
