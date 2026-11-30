@@ -26,6 +26,8 @@ Run the same command again any time to update; your settings are kept.
 More: the [step-by-step guide](docs/GUIDE.md) (building the I/O extension, wiring, manual setup), also as a
 printable **[PDF](docs/Venus-OS-Mods-Guide.pdf)**.
 
+**Wiring:** every plug, wire colour and function on one page: [docs/pinout.md](docs/pinout.md).
+
 ## Layout
 
 ```

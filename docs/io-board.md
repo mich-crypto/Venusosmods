@@ -1,6 +1,7 @@
 # I/O board: specification (planning)
 
 > Full planning schematic, parts list, 3D view and design review: [io-board-schematic.md](io-board-schematic.md).
+> **All pins, wire colours and functions on one page: [pinout.md](pinout.md).**
 
 One printed circuit board that **replaces the LT 100 panel** and the hand-wired I/O extension
 (ESP32-S3 dev board, buck converter, resistors). It switches the EBL 119, reads the fresh and grey
@@ -171,7 +172,7 @@ cable from the CP plus in, the other out to the next device if there is one. **P
 = GND** (from the inetbox.py project); use a 1:1 RJ12 cable.
 
 **Measured at the TIN bus (2026-11-30), latch up, pins 1 → 6 left to right, to van ground:**
-0 · 0 · **10 V** · **11.7 V** · 0 · 0. Pin 3 at about 10 V fits LIN (idles near 12 V, the meter
+0 · 0 · **10 V** · **11.7 V** · 0 · 0. Pin numbering confirmed: on the CP plus TIN socket, latch up, pin 1 is on the left. Pin 3 at about 10 V fits LIN (idles near 12 V, the meter
 averages the polling down). Pin 4 is a steady 12 V line; on the board pins 1, 2, 4 and 6 only pass
 from J8 to J9 and touch nothing, so it does no harm. Still open: pin 5 = GND (power off, beep pin 5
 to van ground; 1, 2 and 6 should stay silent). If the latch view was the mirrored one, LIN and the
