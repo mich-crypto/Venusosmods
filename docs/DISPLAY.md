@@ -22,6 +22,9 @@ What it does on its own:
 
 **Printable step-by-step guide with the QR code: [Van-Display-Setup-Guide.pdf](Van-Display-Setup-Guide.pdf).**
 
+**Without a Pi:** in the app's set-up press **Demo** (address `demo`): the dashboard built into the app, with made-up values.
+Opened as a file in any browser, `data/shared_drivers/web/dashboard.html` shows the same demo.
+
 ## Set up a phone (Redmi Note 10 Pro and others, Android 8 or newer)
 
 This **erases the phone**.

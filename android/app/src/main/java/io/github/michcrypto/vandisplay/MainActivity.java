@@ -34,6 +34,7 @@ import android.webkit.WebViewClient;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.Toast;
 
 import java.util.Calendar;
 
@@ -76,6 +77,7 @@ public class MainActivity extends Activity implements SensorEventListener {
         s.setDomStorageEnabled(true);
         s.setMediaPlaybackRequiresUserGesture(true);
         s.setTextZoom(100);
+        s.setAllowFileAccess(true);                     // the built-in demo page
         web.setBackgroundColor(Color.BLACK);
         web.addJavascriptInterface(new Bridge(), "VanApp");
         web.setWebViewClient(new WebViewClient() {
@@ -169,10 +171,11 @@ public class MainActivity extends Activity implements SensorEventListener {
 
     private void load() {
         if (dashboard != null) web.loadUrl(dashboard);
+        if (Prefs.DEMO_URL.equals(dashboard)) Toast.makeText(this, "Demo with made-up values. Settings: hold the top left corner 5 s.", Toast.LENGTH_LONG).show();
     }
 
     private void showBack(String url) {
-        back.setVisibility(url != null && url.startsWith("http") && !url.contains("/dashboard") ? View.VISIBLE : View.GONE);
+        back.setVisibility(url != null && url.startsWith("http") && !url.contains("/dashboard") ? View.VISIBLE : View.GONE);   // the Venus OS screen
     }
 
     /** The Pi does not answer (yet): a quiet page, and try again every 10 seconds. */

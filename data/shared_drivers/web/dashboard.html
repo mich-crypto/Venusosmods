@@ -279,7 +279,7 @@ const seg = (act, opts, cur, cls, disabled) => '<div class="seg ' + (cls || '') 
 
 // ------------------------------------------------------------------ state
 const P = new URLSearchParams(location.search);
-const DEMO = P.has('demo');
+const DEMO = P.has('demo') || location.protocol === 'file:';   // ?demo, or opened as a file / inside the app's demo
 const AUTH_KEY = 'venusAuth';
 const S = { data: null, auth: null, link: false, page: P.get('page') || 'home', busy: false, pendingSet: null };
 try { S.auth = sessionStorage.getItem(AUTH_KEY) || localStorage.getItem(AUTH_KEY); } catch (e) { /* none */ }
