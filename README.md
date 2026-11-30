@@ -35,7 +35,7 @@ charging current per source (solar, alternator, shore), inside/outside temperatu
 * **Levels**: tanks and every temperature sensor
 * **Heater**: Truma set point, heating, hot water, fan, shortcuts (Comfort, Night, Warm up, Frost, Shower, All off)
 * **Switches**: I/O board outputs (12 V system, Output 1/2, USB = phone charging), fridge on/off and eco
-* **Venus OS**: opens the full Venus OS screen; **Night**: black screen, Truma to Night, Output 1 and 2 off
+* **Venus OS**: opens the full Venus OS screen; **Night**: black screen, a tap wakes it (nothing is switched)
 
 Controls need the settings page password once (remembered on the phone). Switching something off that stops charging
 or power asks first. Only these controls can be written (`/api/dashboard_set`), nothing else on D-Bus.

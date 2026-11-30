@@ -484,8 +484,8 @@ document.addEventListener('click', ev => {
   if (!b || b.disabled) return;
   const act = b.dataset.act, d = S.data, t = d && d.truma;
   if (!d) return;
+  if (act === 'goodnight') { sleep(true); return; }      // only the screen: nothing is switched
   if (!d.authed && !DEMO) { askPassword(); return; }
-  if (act === 'goodnight') return confirmAsk('Goodnight', 'Screen off, Truma to Night ' + PRESETS.night.room + ' °C, Output 1 and 2 off.', goodnight);
   if (act === 'multimode') {
     const v = +b.dataset.v, l = MULTI_MODES.find(m => m[0] === v)[1], go = () => victron('multi_mode', d.multi.service, v, 'MultiPlus: ' + l);
     if (v === 4) return confirmAsk('MultiPlus off', 'The 230 V sockets go off and the battery is no longer charged from shore.', go);
@@ -582,12 +582,6 @@ async function truma(c, label) {
   else { toast(label + ' ✓'); if (S.data && S.data.truma) trumaApply(S.data.truma, c); render(); }
   setTimeout(refresh, 2500);
   return result != null;
-}
-async function goodnight() {
-  const d = S.data, t = d.truma;
-  sleep(true);
-  if (t && t.live) await truma(trumaCmd(t, { heat: true, room: PRESETS.night.room, fan: 'eco' }), 'Truma night');
-  for (const x of (d.switches || []).filter(y => (y.output === 'out1' || y.output === 'out2') && y.state)) await api('/api/ioboard_set', { output: x.output, value: 0 });
 }
 
 // ------------------------------------------------------------------ unlock: the settings page password, once per phone
