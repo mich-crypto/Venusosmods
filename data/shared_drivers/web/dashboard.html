@@ -208,8 +208,8 @@ button:disabled { opacity:.35; cursor:default; }
 <div class="sleep" id="sleep"><span class="c" id="sleep-clock"></span></div>
 <div class="confirm-bg" id="confirm"><div class="confirm" id="confirm-body"></div></div>
 <div class="confirm-bg" id="unlock"><div class="confirm"><h3>Unlock</h3>
-  <div class="sub">The settings page password (config.ini, section [web]). Remembered on this phone.</div>
-  <input id="pw" type="password" autocomplete="current-password" placeholder="Password">
+  <div class="sub">The PIN of the mods page (the installer showed it; config.ini, section [web]). Remembered on this phone.</div>
+  <input id="pw" type="password" inputmode="numeric" autocomplete="current-password" placeholder="PIN">
   <div class="row"><button id="pw-cancel">Cancel</button><button class="go" id="pw-go" style="background:var(--blue)">Unlock</button></div></div></div>
 <div class="toast" id="toast"></div>
 
@@ -602,7 +602,7 @@ async function truma(c, label) {
   return result != null;
 }
 
-// ------------------------------------------------------------------ unlock: the settings page password, once per phone
+// ------------------------------------------------------------------ unlock: the mods page PIN (older installs: the password), once per phone
 function askPassword() {
   if ($('unlock').classList.contains('on') || DEMO) return;
   $('unlock').classList.add('on');
@@ -616,7 +616,7 @@ async function unlockGo() {
     try { localStorage.setItem(AUTH_KEY, auth); sessionStorage.setItem(AUTH_KEY, auth); } catch (e) { /* none */ }
     $('unlock').classList.remove('on'); $('pw').value = '';
     S.data = r.data; S.link = true; render(); toast('Unlocked');
-  } else toast(r.status === 429 ? 'Too many wrong passwords, wait a minute' : 'Wrong password', true);
+  } else toast(r.status === 429 ? 'Too many wrong tries, wait 5 minutes' : 'Wrong PIN', true);
 }
 $('pw-go').onclick = unlockGo;
 $('pw').onkeydown = e => { if (e.key === 'Enter') unlockGo(); };

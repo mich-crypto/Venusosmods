@@ -34,7 +34,7 @@ This **erases the phone**.
 4. Android downloads the app and sets the phone up as a dedicated device. Accept the questions.
 5. The app opens its **set-up**: press **Search** (finds the Pi on the Wi-Fi) or type the address
    (e.g. `192.168.1.20:8088`), choose where the camera is, set a **PIN**, press **Save**.
-6. The dashboard asks for the settings page password once (it is remembered).
+6. The dashboard asks for the PIN of the mods page once (it is remembered).
 
 On Xiaomi phones (MIUI/HyperOS): if the 6 taps do nothing, the build does not support QR set-up; use the
 **fallback** below. Do not sign in to a Xiaomi or Google account during the set-up.
