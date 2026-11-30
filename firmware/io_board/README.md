@@ -1,4 +1,4 @@
-# I/O board firmware 5.0
+# I/O board firmware 5.1
 
 Firmware for the **I/O extension**: the I/O board rev 0.4 (`hardware/io-board`, ESP32-S3-WROOM-1-N8).
 The only firmware in this repository; the ESP32 dev-board firmware (4.x) has been removed.
@@ -54,6 +54,16 @@ arduino-cli compile --fqbn esp32:esp32:esp32s3:FlashSize=8M,PartitionScheme=defa
 Checked: compiles without errors or warnings with core 3.3.13 (1.43 MB of the 3 MB app slot,
 58 kB RAM). The page was checked in a browser against made-up data (all tabs, no script errors).
 **Not run on the board yet**: it has not been built.
+
+## PIN
+
+A 6-digit PIN protects every change (switching, settings, calibration, firmware); readings stay
+open. Wi-Fi: the `X-Pin` request header (the page asks once per browser tab; a website can't add the
+header to a request it sends behind your back). Bluetooth: `auth <PIN>`. USB serial never asks:
+`pin clear` there removes a forgotten PIN. 5 wrong tries lock it for 5 minutes.
+The Pi's `[web] pin` is the same PIN: the Pi sets it on the board by itself (`pin set` at each
+check-in, which the board only takes from someone who knows its current PIN, or while it has none).
+Without a PIN the board is open, as before, and its page says so. Code: `pin.cpp`.
 
 ## Wi-Fi and Venus OS
 

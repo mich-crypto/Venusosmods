@@ -41,6 +41,11 @@ pre{white-space:pre-wrap;word-break:break-word;font-size:12px;background:var(--b
 .on-txt{color:var(--ok);font-weight:600}.off-txt{color:var(--mut)}.bad-txt{color:var(--bad);font-weight:600}
 </style></head><body><main>
 <header><h1>I/O extension</h1><div id="pills"></div></header>
+<div class="card" id="nopin" style="display:none;border-color:var(--warn)"><b>No PIN set.</b> <span class="mut">Anyone on this Wi-Fi can switch things and install firmware. Set a 6-digit PIN under System, or on the Pi's mods page (the Pi then sets it here by itself).</span></div>
+<dialog id="pind" style="border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--fg);max-width:320px">
+ <h2>PIN</h2><p class="mut" id="pinmsg">This change needs the board's 6-digit PIN.</p>
+ <div class="row"><input id="pinin" type="password" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6 digits" style="letter-spacing:.3em"></div>
+ <div class="row"><button class="p" onclick="pinOk()">OK</button><button onclick="pinCancel()">Cancel</button></div></dialog>
 <nav id="tabs"></nav>
 
 <section id="t-overview"><div class="card"><div class="grid" id="ov"></div></div><p class="mut" id="ovmsg"></p></section>
@@ -137,8 +142,11 @@ pre{white-space:pre-wrap;word-break:break-word;font-size:12px;background:var(--b
  <div class="row"><input id="wf-s" placeholder="network name"><input id="wf-p" type="password" placeholder="password"><button onclick="wjoin()">Join</button></div>
  <div class="row"><button onclick="scan()">Search networks</button><span id="wf-scan" class="mut"></span></div>
  <div class="row"><input id="ap-p" type="password" placeholder="new password for this board's Wi-Fi"><button onclick="appass()">Save</button></div></div>
+ <div class="card"><h2>PIN</h2><div class="mut" id="pinst"></div>
+ <div class="row"><input id="pinnew" type="password" inputmode="numeric" maxlength="6" placeholder="new PIN, 6 digits"><button onclick="pinSet()">Set PIN</button><button onclick="pinForget()">Forget on this device</button></div>
+ <p class="mut">Every change needs the PIN; readings stay open. Forgotten: <code>pin clear</code> in the Serial Monitor over the USB cable.</p></div>
  <div class="card"><h2>Firmware</h2><div class="mut" id="fw"></div>
- <form class="row" method="POST" action="/update" enctype="multipart/form-data"><input type="file" name="f" accept=".bin"><button class="p">Upload</button></form>
+ <div class="row"><input type="file" id="fwfile" accept=".bin"><button class="p" onclick="upload()">Upload</button></div>
  <div class="row"><button onclick="if(confirm('Restart the board?'))cmd('reboot')">Restart</button></div></div>
  <div class="card"><h2>Console</h2><div class="row"><input id="con" placeholder="command, e.g. help" onkeydown="if(event.key==='Enter')cmd(this.value)"><button onclick="cmd($('con').value)">Send</button></div>
  <div class="row"><button onclick="dlog()">Debug log</button></div></div></section>
@@ -157,14 +165,33 @@ const f=(v,d=1,u='')=>v===null||v===undefined||isNaN(v)?'–':Number(v).toFixed(
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const chip=(t,c='')=>`<span class="chip ${c}">${esc(t)}</span>`;
 const onoff=(b,a='on',o='off')=>`<span class="${b?'on-txt':'off-txt'}">${b?a:o}</span>`;
-async function cmd(c,quiet){if(!c)return;try{const r=await fetch('/api/cmd',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'c='+encodeURIComponent(c)});
- const t=await r.text();if(!quiet){$('reply').textContent=t;$('replyc').style.display='block';}refresh();return t;}catch(e){$('reply').textContent='No answer: '+e;$('replyc').style.display='block';}}
+// PIN: kept for this browser tab only (sessionStorage), sent as the X-Pin header with every request
+let pinWait=null;
+const pinGet=()=>{try{return sessionStorage.getItem('pin')||''}catch(e){return ''}};
+const pinPut=v=>{try{v?sessionStorage.setItem('pin',v):sessionStorage.removeItem('pin')}catch(e){}};
+function askPin(msg){$('pinmsg').textContent=msg||'This change needs the board\'s 6-digit PIN.';$('pinin').value='';$('pind').showModal();setTimeout(()=>$('pinin').focus(),50);return new Promise(r=>pinWait=r)}
+function pinOk(){const v=$('pinin').value.trim();if(!/^\d{6}$/.test(v)){$('pinin').focus();return}$('pind').close();pinPut(v);if(pinWait)pinWait(true);pinWait=null}
+function pinCancel(){$('pind').close();if(pinWait)pinWait(false);pinWait=null}
+$('pinin').addEventListener('keydown',e=>{if(e.key==='Enter')pinOk()});
+// a request that may need the PIN: asks for it (again) when the board says so
+async function pfetch(url,opt){opt=opt||{};for(let i=0;i<3;i++){opt.headers=Object.assign({},opt.headers||{},{'X-Pin':pinGet()});
+ const r=await fetch(url,opt);const t=await r.text();
+ if(/^denied: PIN locked/.test(t)){alert(t);return t}
+ if(!/^denied: PIN/.test(t))return t;
+ if(!await askPin(pinGet()?'Wrong PIN, try again.':''))return 'Cancelled: no PIN.'}return 'denied: PIN needed'}
+async function pinSet(){const v=$('pinnew').value.trim();if(!/^\d{6}$/.test(v)){alert('The PIN needs 6 digits.');return}
+ const t=await cmd('pin set '+v);if(t&&t.startsWith('ok')){pinPut(v);$('pinnew').value='';alert('PIN set. Set the same PIN on the Pi\'s mods page (Settings → Page) if you use one.')}}
+function pinForget(){pinPut('');alert('This device forgot the PIN.')}
+async function upload(){const f=$('fwfile').files[0];if(!f){alert('Choose the WEBPAGE-UPDATE-ONLY_… file first.');return}
+ const fd=new FormData();fd.append('f',f,f.name);$('reply').textContent='Uploading…';$('replyc').style.display='block';
+ $('reply').textContent=await pfetch('/update',{method:'POST',body:fd})}
+async function cmd(c,quiet){if(!c)return;try{const t=await pfetch('/api/cmd',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'c='+encodeURIComponent(c)});if(!quiet){$('reply').textContent=t;$('replyc').style.display='block';}refresh();return t;}catch(e){$('reply').textContent='No answer: '+e;$('replyc').style.display='block';}}
 function tset(kv){cmd('truma set '+kv)}
-async function dlog(){const r=await fetch('/api/dlog');$('reply').textContent=await r.text();$('replyc').style.display='block'}
+async function dlog(){$('reply').textContent=await pfetch('/api/dlog');$('replyc').style.display='block'}
 async function scan(){$('wf-scan').textContent='searching…';const r=await fetch('/api/wifiscan');const l=await r.json();
  $('wf-scan').innerHTML=l.map(n=>`<button onclick="$('wf-s').value=this.dataset.s" data-s="${esc(n.s)}">${esc(n.s)} ${n.r}</button>`).join(' ')||'none found'}
 function wjoin(){const s=$('wf-s').value.trim();if(s)cmd('wifi join '+s+($('wf-p').value?'\t'+$('wf-p').value:''))}
-async function appass(){const r=await fetch('/api/password',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'p='+encodeURIComponent($('ap-p').value)});alert(await r.text())}
+async function appass(){alert(await pfetch('/api/password',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'p='+encodeURIComponent($('ap-p').value)}))}
 const TCODES={W17:["Water overtemperature (hot water mode with an empty water container)","Switch the heater off, let it cool down completely, fill the water container, then switch it on again."],
  W18:["Air overtemperature: warm-air ducts not connected, outlets or recirculation intake blocked","Connect all warm-air ducts and check them for kinks, clear the outlets and the recirculation intake, ventilate the installation space."],
  W24:["Imminent undervoltage: battery below 10.4 V","Check with the engine running; charge the battery, check the contacts, replace an old battery."],
@@ -258,6 +285,8 @@ function render(){const s=S,io=s.io||{},pw=io.power||{},e=io.ebl||{},fr=io.fresh
  // system
  $('wf-st').textContent=(s.sta_ip?'Connected to '+s.sta_ssid+' ('+s.sta_ip+')':'Not connected to a Wi-Fi network')+' · own Wi-Fi '+(s.ap_on?'on':'off')+' · Bluetooth '+(s.bt?'on':'off');
  $('wf-mode').innerHTML=[['auto','Bluetooth only'],['van','Wi-Fi network'],['ap','Own Wi-Fi always'],['off','Off']].map(([m,n])=>`<button class="${s.wifi_mode===m?'on':''}" onclick="cmd('wifi mode ${m}',1)">${n}</button>`).join('');
+ $('nopin').style.display=s.pin===false?'block':'none';
+ $('pinst').textContent=s.pin?('PIN set'+(s.pin_lock_s?' · locked for '+s.pin_lock_s+' s after wrong tries':'')+(pinGet()?' · this device knows it':'')):'No PIN set: everyone on this Wi-Fi can change things.';
  $('fw').textContent='Firmware '+s.version+' · device '+s.device_id+' · up '+Math.floor(s.uptime_s/3600)+' h '+Math.floor(s.uptime_s/60)%60+' min · MAC '+(s.mac||'–');}
 async function refresh(){try{const r=await fetch('/api/status');S=await r.json();render()}catch(e){}}
 function loop(){refresh().finally(()=>setTimeout(loop,2000))}

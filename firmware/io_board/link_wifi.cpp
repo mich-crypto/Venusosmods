@@ -111,6 +111,7 @@ String infoJson() {
   for (uint8_t i = 0; i < MAX_TEMPS; i++) { if (i) j += ','; j += "\"" + jsonEsc(temp_present(i) ? temp_name(i) : String()) + "\""; }
   j += "]";
   if (USE_TRUMA) j += ",\"tr\":1";
+  j += ",\"pin\":" + String(pin_set() ? 1 : 0);
   j += ",\"io\":1,\"board\":\"" + String(BOARD_DEVKIT ? "devkit" : "io") + "\"}";
   return j;
 }
@@ -129,7 +130,8 @@ static void webSeen() {
 
 static void handleStatus() {
   webSeen();
-  String j = "{\"version\":\"" FW_VERSION "\",\"device_id\":" + String(DEVICE_ID) + ",\"board\":\"io\"";
+  String j = "{\"version\":\"" FW_VERSION "\",\"device_id\":" + String(DEVICE_ID) + ",\"board\":\"" + String(BOARD_DEVKIT ? "devkit" : "io") + "\"";
+  j += String(",\"pin\":") + jb(pin_set()) + ",\"pin_lock_s\":" + String(pin_lock_s());
   j += ",\"mac\":\"" + ble_mac() + "\",\"uptime_s\":" + String(millis() / 1000);
   j += ",\"wifi_mode\":\"" + wifiMode + "\",\"pi_ago_s\":" + String(lastPiHeard ? (long)((millis() - lastPiHeard) / 1000) : -1L);
   j += ",\"sta_ip\":\"" + staIp() + "\",\"ap_on\":" + jb(apOn) + ",\"sta_ssid\":\"" + jsonEsc(staSsid) + "\"";
@@ -151,9 +153,22 @@ static void handleIo() {
   server.send(200, "application/json", ioJson());
 }
 
+// The PIN of a request (X-Pin header): true when it may change things
+static bool webTrusted() {
+  if (!pin_set()) return true;
+  return pin_check(server.header("X-Pin"));
+}
+
+static void denied() {
+  server.send(403, "text/plain; charset=utf-8", pin_locked() ? "denied: PIN locked after wrong tries, wait " + String(pin_lock_s()) + " s"
+                                                             : String("denied: PIN needed"));
+}
+
 static void handleCmd() {
   webSeen();
   String c = server.arg("c");
+  cmdTrusted = webTrusted();
+  cmdSerial = false;
   if (server.hasArg("pi") && !(c == "hb" || c == "info" || c == "dlog new" || c == "truma" || c == "live" || c == "fast" || c == "io"))
     dlog("cmd %s (Wi-Fi)", dlogCmd(c).c_str());
   cmdFromWeb = true;
@@ -162,6 +177,7 @@ static void handleCmd() {
   handleCommand(c);
   out = &Serial;
   cmdFromWeb = false;
+  cmdTrusted = true; cmdSerial = true;
   if (reply.text.length() == 0) reply.text = "OK";
   server.send(200, "text/plain; charset=utf-8", reply.text);
 }
@@ -174,6 +190,7 @@ static void startAp() {
 }
 
 static void handlePassword() {
+  if (!webTrusted()) { denied(); return; }
   String p = server.arg("p");
   if (p.length() < 8 || p.length() > 63) { server.send(400, "text/plain", "The password needs 8 to 63 characters."); return; }
   prefs.begin("wifi", false); prefs.putString("appass", p); prefs.end();
@@ -184,13 +201,14 @@ static void handlePassword() {
   if (apOn) { dns.stop(); WiFi.softAPdisconnect(false); startAp(); }
 }
 
-static bool wrongImage = false;
+static bool wrongImage = false, uploadDenied = false;
 
 static void handleUpdateDone() {
+  if (uploadDenied) { denied(); return; }
   bool ok = !Update.hasError() && !wrongImage;
   server.send(200, "text/plain", ok ? "Update OK. The board restarts; reload the page in ~10 s."
               : wrongImage ? (fwBusy ? "Refused: the board is downloading an update over Wi-Fi right now. Try again in a minute."
-                                     : "Wrong file: this is the full flash file for the USB flasher. Upload WEBPAGE-UPDATE-ONLY_io_board.bin here. Nothing was changed.")
+                                     : "Wrong file: this is the full flash file for the USB flasher. Upload the WEBPAGE-UPDATE-ONLY_… file here. Nothing was changed.")
                            : String("Update failed: ") + Update.errorString());
   if (ok) { delay(500); ESP.restart(); }
 }
@@ -199,6 +217,8 @@ static void handleUpdateUpload() {
   HTTPUpload &u = server.upload();
   if (u.status == UPLOAD_FILE_START) {
     wrongImage = false;
+    uploadDenied = !webTrusted();
+    if (uploadDenied) { wrongImage = true; return; }     // nothing is written without the PIN
     ble_otaAbort();                          // the person at the board wins over a Bluetooth upload
     if (fwBusy) { wrongImage = true; return; }
     webOtaActive = true;
@@ -332,7 +352,7 @@ void wifi_begin() {
   server.on("/api/io", HTTP_GET, handleIo);
   server.on("/api/cmd", HTTP_POST, handleCmd);
   server.on("/api/wifiscan", HTTP_GET, []() { lastWebUse = millis(); server.send(200, "application/json", wifiScanJson(25)); });
-  server.on("/api/dlog", HTTP_GET, []() { server.sendHeader("Cache-Control", "no-store"); server.send(200, "text/plain; charset=utf-8", dlogText()); });
+  server.on("/api/dlog", HTTP_GET, []() { if (!webTrusted()) { denied(); return; } server.sendHeader("Cache-Control", "no-store"); server.send(200, "text/plain; charset=utf-8", dlogText()); });
   server.on("/api/password", HTTP_POST, handlePassword);
   server.on("/update", HTTP_POST, handleUpdateDone, handleUpdateUpload);
   server.onNotFound([]() {                 // phones' internet checks: show the page ("sign in to network")
@@ -341,6 +361,8 @@ void wifi_begin() {
     server.sendHeader("Location", "http://" + self + "/");
     server.send(302, "text/plain", "");
   });
+  static const char *headers[] = { "X-Pin" };
+  server.collectHeaders(headers, 1);
   server.begin();
   Serial.printf("Web page: http://%s or http://%s.local\n", WiFi.softAPIP().toString().c_str(), MDNS_NAME);
 }

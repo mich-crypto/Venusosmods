@@ -329,6 +329,31 @@ class SwitchDevice(VenusDevice):
 
 # ---------------------------------------------------------------- helpers
 
+_PINS = {'mtime': None, 'pins': ('', '')}
+
+
+def shared_pins(path=None):
+    """(PIN, previous PIN) from [web] in config.ini: the PIN that locks the I/O extension (the page's
+    login too). Re-read when the file changes; ('', '') when none is set."""
+    path = path or DEFAULT_CONFIG
+    try:
+        mtime = os.path.getmtime(path)
+    except OSError:
+        return ('', '')
+    if mtime != _PINS['mtime']:
+        cp = configparser.ConfigParser(interpolation=None)
+        try:
+            cp.read(path)
+            web = cp['web'] if cp.has_section('web') else {}
+            pin, old = web.get('pin', '').strip(), web.get('pin_old', '').strip()
+            ok = lambda p: p if (p.isdigit() and len(p) == 6) else ''
+            _PINS['pins'] = (ok(pin), ok(old))
+        except configparser.Error:
+            pass
+        _PINS['mtime'] = mtime
+    return _PINS['pins']
+
+
 def parse_table(text):
     """'0:0, 120:15.5, 400:60' -> [(0.0, 0.0), (120.0, 15.5), (400.0, 60.0)] sorted by x."""
     points = []

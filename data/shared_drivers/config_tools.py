@@ -418,8 +418,12 @@ SCHEMA = {
     'web': {
         'title': 'This settings page',
         'fields': [
-            F('password', 'secret', 'Password', 'Needed to change anything. Empty = the page is '
-              'read-only.'),
+            F('pin', 'secret', 'PIN', '6 digits. The login of this page and the lock of the I/O extension: '
+              'the Pi sets the same PIN there by itself. Empty = the password below is the login.', digits=6),
+            F('password', 'secret', 'Password', 'Login when no PIN is set (older installs). Empty and no PIN = '
+              'the page is read-only.', advanced=True),
+            F('pin_old', 'secret', 'Previous PIN', 'Kept after a change, so the Pi can move the I/O extension '
+              'over to the new PIN.', digits=6, readonly=True, advanced=True),
             F('port', 'int', 'Port', 'Applied after a restart of the page.', min=1024, max=65535),
             F('bind', 'text', 'Listen on', '0.0.0.0 = all networks, 127.0.0.1 = this device only.',
               advanced=True),
@@ -475,6 +479,10 @@ def validate_field(field, text):
         if not MAC_RE.match(text):
             return text, 'must look like AA:BB:CC:DD:EE:FF'
         return text.upper(), None
+    elif field.get('digits'):
+        if not (text.isdigit() and len(text) == field['digits']):
+            return text, 'must be %d digits' % field['digits']
+        return text, None
     elif t == 'select':
         allowed = [o[0] for o in field.get('options', [])]
         if text not in allowed:

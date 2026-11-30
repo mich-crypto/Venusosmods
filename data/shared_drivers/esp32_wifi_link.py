@@ -31,8 +31,9 @@ def quote(text):
     return ''.join(c if c in safe else ''.join('%%%02X' % b for b in c.encode('utf-8')) for c in text)
 
 
-def request_argv(url, post_file=None, post_data=None, content_type=None, timeout=TIMEOUT_S):
-    """sh script: curl, else wget; the answer on stdout, exit code != 0 on failure."""
+def request_argv(url, post_file=None, post_data=None, content_type=None, timeout=TIMEOUT_S, header=None):
+    """sh script: curl, else wget; the answer on stdout, exit code != 0 on failure.
+    header: one extra request header ("X-Pin: 123456"), passed as an argument, never in the script."""
     ct = content_type or 'application/x-www-form-urlencoded'
     if post_file:
         c = 'curl -fsS -m %d -H "Content-Type: %s" --data-binary @"$2" "$1"' % (timeout, ct)
@@ -46,8 +47,11 @@ def request_argv(url, post_file=None, post_data=None, content_type=None, timeout
         c = 'curl -fsS -m %d "$1"' % timeout
         w = 'wget -q -T %d -O - "$1"' % timeout
         arg = ''
+    if header:
+        c = c.replace('curl ', 'curl -H "$3" ', 1)
+        w = w.replace('wget ', 'wget --header "$3" ', 1)
     script = ('if command -v curl >/dev/null 2>&1; then %s; else %s; fi' % (c, w))
-    return ['sh', '-c', script, 'http', url, arg]
+    return ['sh', '-c', script, 'http', url, arg] + ([header] if header else [])
 
 
 def http(callback, url, timeout=TIMEOUT_S, **kw):
@@ -81,8 +85,12 @@ class WifiClient(object):
     b'Cauth ...' is skipped (the sensor's web server has no password), data frames
     (Bluetooth update) are refused: over Wi-Fi the whole file goes to /update instead."""
 
-    def __init__(self, host, on_notify):
+    def __init__(self, host, on_notify, pins=None):
+        """pins: callable -> (PIN, previous PIN), sent as X-Pin (firmware 5.0+ needs it for changes)."""
         self.host = host
+        self.pins = pins or (lambda: ('', ''))
+        self._use_old = False                    # the sender still has the previous PIN
+        self._retry = None
         self.mac = 'WIFI'
         self._on_notify = on_notify
         self.busy = False
@@ -126,13 +134,28 @@ class WifiClient(object):
             return
         cmd = f[1:].decode('utf-8', 'replace')
         self.frames_sent += 1
-        http(self._answer, 'http://%s/api/cmd?pi=1' % self.host, post_data='c=' + quote(cmd))
+        self._post(cmd, self._use_old)
+
+    def _post(self, cmd, old):
+        pin, prev = self.pins()
+        use = prev if old else pin
+        self._retry = (cmd, not old) if (pin and prev and pin != prev) else None
+        http(self._answer, 'http://%s/api/cmd?pi=1' % self.host, post_data='c=' + quote(cmd),
+             header=('X-Pin: ' + use) if use else None)
 
     def _answer(self, ok, text):
         if not self.busy:
             return
         if not ok:
             self._end(False, 'Wi-Fi: %s' % text)
+            return
+        if text.startswith('denied: PIN needed') and self._retry:
+            cmd, old = self._retry               # the PIN was just changed on the Pi: try the other one once
+            self._retry = None
+            self._use_old = old
+            pin, prev = self.pins()
+            http(self._answer, 'http://%s/api/cmd?pi=1' % self.host, post_data='c=' + quote(cmd),
+                 header='X-Pin: ' + (prev if old else pin))
             return
         self._on_notify(text.encode('utf-8') + EOT)      # may call finish()
         self._next()

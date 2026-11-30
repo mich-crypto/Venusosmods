@@ -317,7 +317,9 @@ const basicAuth = pw => 'Basic ' + btoa(unescape(encodeURIComponent('pi:' + pw))
 
 function unlock() {
   const w = wizOpen('Unlock');
-  const pw = h('input', { type: 'password', autocomplete: 'current-password', placeholder: 'Password', style: 'width:100%' });
+  const isPin = !S.state || S.state.pin_login !== false;
+  const pw = h('input', { type: 'password', autocomplete: 'current-password', placeholder: isPin ? 'PIN (6 digits)' : 'Password',
+    inputmode: isPin ? 'numeric' : 'text', style: 'width:100%' + (isPin ? ';letter-spacing:.3em' : '') });
   const remember = h('input', { type: 'checkbox' });
   const err = h('div', { class: 'banner bad', hidden: true });
   const go = async () => {
@@ -333,17 +335,41 @@ function unlock() {
       w.close();
       return;
     }
-    err.textContent = r.status === 429 ? 'Too many wrong passwords. Wait a minute and try again.'
-      : r.status === 0 ? 'No connection to the Pi.' : 'Wrong password.';
+    err.textContent = r.status === 429 ? 'Too many wrong tries. Wait a few minutes and try again.'
+      : r.status === 0 ? 'No connection to the Pi.' : isPin ? 'Wrong PIN.' : 'Wrong password.';
     err.hidden = false;
     pw.select();
   };
   pw.addEventListener('keydown', ev => { if (ev.key === 'Enter') go(); });
-  w.show(h('div', { class: 'muted' }, 'The password is in config.ini on the Pi, section [web] (the installer printed it).'),
+  w.show(h('div', { class: 'muted' }, isPin ? 'The PIN is in config.ini on the Pi, section [web] (the installer printed it). The same PIN locks the I/O extension.'
+                                              : 'The password is in config.ini on the Pi, section [web] (the installer printed it).'),
     h('div', { style: 'margin:12px 0' }, pw),
     h('label', { class: 'row', style: 'gap:8px;align-items:center' }, remember, 'Remember on this device'),
     err, nav(primary('Unlock', go)));
   setTimeout(() => pw.focus(), 50);
+}
+
+// Set or change the PIN ([web] pin): the login of this page, and the lock of the I/O extension
+// (the water driver moves the extension over to it at its next check-in)
+function changePin() {
+  const w = wizOpen(S.state.pin_login ? 'Change PIN' : 'Set a PIN');
+  const opts = { type: 'password', inputmode: 'numeric', maxlength: 6, autocomplete: 'new-password', style: 'width:100%;letter-spacing:.3em' };
+  const a = h('input', Object.assign({ placeholder: 'new PIN, 6 digits' }, opts)), b = h('input', Object.assign({ placeholder: 'the same again' }, opts));
+  const err = h('div', { class: 'banner bad', hidden: true });
+  const go = async () => {
+    err.hidden = true;
+    if (!/^\d{6}$/.test(a.value)) { err.textContent = 'The PIN needs 6 digits.'; err.hidden = false; a.focus(); return; }
+    if (a.value !== b.value) { err.textContent = 'The two PINs differ.'; err.hidden = false; b.select(); return; }
+    const r = await api('/api/driver_config', { section: 'web', 'f.pin': a.value });
+    if (!r.ok) { err.textContent = r.data.error || 'Not saved'; err.hidden = false; return; }
+    setAuth(basicAuth(a.value), !!(function () { try { return localStorage.getItem(AUTH_KEY); } catch (e) { return null; } })());
+    w.show(h('div', {}, 'PIN saved. This page restarts in a moment and asks for the new PIN. The I/O extension gets it at the Pi\'s next check-in (within 5 minutes).'),
+      nav(primary('OK', () => location.reload())));
+  };
+  b.addEventListener('keydown', ev => { if (ev.key === 'Enter') go(); });
+  w.show(h('div', { class: 'muted' }, '6 digits. It unlocks this page and protects the I/O extension: switching, settings and firmware updates need it there too.'),
+    h('div', { style: 'margin:12px 0 6px' }, a), h('div', { style: 'margin:0 0 12px' }, b), err, nav(primary('Save PIN', go)));
+  setTimeout(() => a.focus(), 50);
 }
 
 function lock() {
@@ -404,12 +430,13 @@ function renderLock() {
   const st = S.state, box = clear($('#lockchip'));
   if (!st) return;
   if (!st.password_set) {
-    box.append(h('span', { class: 'chip warn', title: 'Set a password in config.ini ([web] password) to be able to change settings' }, 'Read-only'));
+    box.append(h('span', { class: 'chip warn', title: 'Set a PIN in config.ini ([web] pin = 6 digits) to be able to change settings' }, 'Read-only'));
   } else if (st.authed) {
     // "Unlocked" opens a small menu with Lock, so the bar keeps two buttons
     const menu = h('div', { class: 'lockmenu', hidden: true },
       S.auth ? h('button', { type: 'button', class: 'btn small', onclick: () => { menu.hidden = true; lock(); } }, 'Lock')
-             : h('div', { class: 'muted', style: 'padding:4px 6px' }, 'Unlocked by the browser\'s login: close the browser to lock.'));
+             : h('div', { class: 'muted', style: 'padding:4px 6px' }, 'Unlocked by the browser\'s login: close the browser to lock.'),
+      h('button', { type: 'button', class: 'btn small', onclick: () => { menu.hidden = true; changePin(); } }, st.pin_login ? 'Change PIN' : 'Set a PIN'));
     const chip = h('button', { type: 'button', class: 'chip ok chipbtn', 'aria-haspopup': 'true', onclick: ev => { ev.stopPropagation(); menu.hidden = !menu.hidden;
       if (!menu.hidden) document.addEventListener('click', () => { menu.hidden = true; }, { once: true }); } }, 'Unlocked ▾');
     box.append(h('button', { type: 'button', class: 'btn small', style: 'margin-right:10px', onclick: () => openSetup() }, 'Setup guide'),
@@ -3026,7 +3053,7 @@ function linkHelp(link, inst) {
       h('li', {}, 'I/O extension firmware 4.0 or newer fixes dropped links with the Raspberry Pi\'s built-in Bluetooth: install ',
         h('a', { href: raw + 'WEBPAGE-UPDATE-ONLY_io_board.bin' }, 'WEBPAGE-UPDATE-ONLY_io_board.bin'),
         ' on the I/O extension\'s own page (join IOextension-1, http://192.168.4.1, System → Firmware).'),
-      h('li', {}, '"wrong I/O extension password": set Settings → Connection → I/O extension password to the I/O extension\'s Wi-Fi password.'),
+      h('li', {}, '"refused: wrong PIN or password": the PIN in Settings → Page must be the I/O extension\'s PIN (the Pi sets it there itself while the extension has none), and Settings → Connection → I/O extension password its Wi-Fi password.'),
       h('li', {}, 'Close phone apps that may be connected to the I/O extension (e.g. nRF Connect).')));
 }
 

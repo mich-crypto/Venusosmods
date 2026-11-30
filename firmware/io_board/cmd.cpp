@@ -7,13 +7,13 @@ uint32_t rebootAt = 0;
 
 typedef bool (*CmdFn)(const String &, String &);
 static const CmdFn handlers[] = {
-  wifi_cmd, ble_cmd,
+  pin_cmd, wifi_cmd, ble_cmd,
   power_cmd, ebl_cmd, fresh_cmd, watertemp_cmd, grey_cmd, outputs_cmd, inputs_cmd, usb_cmd,
   tilt_cmd, climate_cmd, truma_cmd, expansion_cmd,
 };
 typedef const char *(*HelpFn)();
 static const HelpFn helps[] = {
-  power_help, ebl_help, fresh_help, watertemp_help, grey_help, outputs_help, inputs_help, usb_help,
+  pin_help, power_help, ebl_help, fresh_help, watertemp_help, grey_help, outputs_help, inputs_help, usb_help,
   tilt_help, climate_help, truma_help, expansion_help,
 };
 
@@ -52,7 +52,7 @@ static void printHelp() {
     "  fwget <url>[\\t<wifi>\\t<password>]  download and install firmware over Wi-Fi\n"
     "  ota begin|status|end|abort   firmware over Bluetooth (used by the Pi)");
   for (HelpFn h : helps) {
-    bool boardOnly = h != fresh_help && h != watertemp_help && h != grey_help && h != truma_help;
+    bool boardOnly = h != pin_help && h != fresh_help && h != watertemp_help && h != grey_help && h != truma_help;
     if (HAS_BOARD_IO || !boardOnly) out->print(h());
   }
 }
@@ -66,6 +66,10 @@ void handleCommand(String line) {
   rest.trim();
   cmd.toLowerCase();
 
+  if (!cmdTrusted && !cmd_public(cmd, rest)) {
+    out->print(pin_locked() ? "denied: PIN locked after wrong tries, wait " + String(pin_lock_s()) + " s" : String("denied: PIN needed"));
+    return;
+  }
   if (cmd == "help" || cmd == "?") { printHelp(); return; }
   if (cmd == "io") { out->print("io " + ioJson()); return; }
   if (cmd == "log") { serialLog = !serialLog; out->printf("Periodic log %s\n", serialLog ? "on" : "off"); return; }
@@ -91,7 +95,10 @@ void pollSerial() {
   static String buf;
   while (Serial.available()) {
     char c = (char)Serial.read();
-    if (c == '\n' || c == '\r') { if (buf.length()) handleCommand(buf); buf = ""; }
+    if (c == '\n' || c == '\r') {
+      if (buf.length()) { cmdTrusted = true; cmdSerial = true; handleCommand(buf); }   // the USB cable: trusted
+      buf = "";
+    }
     else if (buf.length() < 120) buf += c;
   }
   if (rebootAt && (int32_t)(millis() - rebootAt) >= 0) {

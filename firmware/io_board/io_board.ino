@@ -68,6 +68,7 @@ void setup() {
   fresh_begin();          // primes the filter, so the first broadcast is already right
   truma_begin();
 
+  pin_begin();
   wifi_loadSettings();    // first: the Wi-Fi password is the Bluetooth key, "bt off" is stored there
   ble_begin();
   wifi_begin();

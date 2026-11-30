@@ -49,18 +49,18 @@ class InstallTests(unittest.TestCase):
         rc, out = self.run_install()
         self.assertEqual(rc, 0, out)
         text = self.config()
-        pw = re.search(r'^password = (\S{10})$', text, re.M)
+        pw = re.search(r'^pin = (\d{6})$', text, re.M)
         self.assertTrue(pw, text)
         self.assertEqual(os.listdir(self.service), ['web_ui'])                     # nothing else is switched on yet
         self.assertIn('ln -s', self.read(os.path.join(self.data, 'rc.local')))
         self.assertIn('http://192.168.1.29:8088', out)
         self.assertIn('http://100.79.242.32:8088', out)                             # Tailscale address too
         self.assertNotIn('127.0.0.1:8088', out)
-        self.assertIn('Password: ' + pw.group(1), out)
+        self.assertIn('PIN: ' + pw.group(1), out)
         self.assertNotIn('[mopeka_standard]', text)                                 # no example devices to edit by hand
         self.assertNotIn('11:22:33:44:55:77', text)
 
-    def test_running_it_again_keeps_the_password_and_settings(self):
+    def test_running_it_again_keeps_the_pin_and_settings(self):
         self.run_install()
         first = self.config()
         with open(os.path.join(self.data, 'shared_drivers', 'config.ini'), 'a') as f:
@@ -68,7 +68,7 @@ class InstallTests(unittest.TestCase):
         rc, out = self.run_install()
         self.assertEqual(rc, 0, out)
         self.assertEqual(self.config(), first + '\n[starlink]\ncap_gb = 100\n')
-        self.assertNotIn('Password: ' + re.search(r'password = (\S+)', first).group(1), out)     # not printed again
+        self.assertNotIn('PIN: ' + re.search(r'pin = (\d+)', first).group(1), out)     # not printed again
         self.assertIn('see [web]', out)
         self.assertIn('svc -t', self.read(os.path.join(self.t, 'svc.log')))                   # restarted, not duplicated
 

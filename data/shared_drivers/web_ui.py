@@ -46,7 +46,7 @@ import starlink_hub  # noqa: E402
 
 log = logging.getLogger('web_ui')
 
-VERSION = '2.7.0'   # Venus OS mods version, shown at the top of the page
+VERSION = '2.8.0'   # Venus OS mods version, shown at the top of the page
 OUR_PROCESSES = ('mopeka_venus.py', 'esp32_hydro_tank.py', 'fridge_venus.py', 'io_board.py')
 BUS_ITEM = 'com.victronenergy.BusItem'
 LAN_RANGES = ('192.168.0.0/16', '10.0.0.0/8', '172.16.0.0/12', '100.64.0.0/10')   # incl. Tailscale
@@ -230,7 +230,9 @@ class App(object):
         self.log_dir = opts['log_dir']
         self.rc_local = opts['rc_local']
         self.serialbattery_dir = opts.get('serialbattery_dir')
-        self.password = opts.get('password', '')
+        # the login: the 6-digit PIN ([web] pin), or the password of older installs
+        self.pin = opts.get('pin', '')
+        self.password = self.pin or opts.get('password', '')
         self.html = opts.get('html', os.path.join(HERE, 'web', 'index.html'))
         self.failures = {}                  # ip -> [count, first time]
         self.bad_headers = {}               # ip -> wrong Authorization headers seen in the current minute
@@ -275,15 +277,18 @@ class App(object):
             ok = ok and a == b            # no early exit on the first wrong character
         return ok
 
+    # 5 wrong tries per 5 minutes (per address): a 6-digit PIN then takes about a year to guess
+    GUESS_WINDOW_S, GUESS_MAX = 300, 5
+
     def throttled(self, ip):
         count, first = self.failures.get(ip, (0, 0))
-        if time.time() - first > 60:
+        if time.time() - first > self.GUESS_WINDOW_S:
             return False
-        return count >= 8
+        return count >= self.GUESS_MAX
 
     def note_failure(self, ip, header=''):
         count, first = self.failures.get(ip, (0, time.time()))
-        if time.time() - first > 60:
+        if time.time() - first > self.GUESS_WINDOW_S:
             count, first = 0, time.time()
             self.bad_headers.pop(ip, None)
         seen = self.bad_headers.setdefault(ip, set())
@@ -317,8 +322,8 @@ class App(object):
         # wrong ones are counted here, for all routes alike
         if self.check_password(req, ip) == 'throttled':
             if req.path.startswith('/api/'):
-                return jsonr({'ok': False, 'error': 'too many wrong passwords, wait a minute'}, 429)
-            return Response(429, 'Too many wrong passwords, wait a minute.', 'text/plain')
+                return jsonr({'ok': False, 'error': 'too many wrong tries, wait 5 minutes'}, 429)
+            return Response(429, 'Too many wrong tries, wait 5 minutes.', 'text/plain')
         if req.method == 'GET' and req.path == '/':
             return self.page()
         if req.method == 'GET' and req.path == '/unlock':
@@ -1777,7 +1782,7 @@ class App(object):
         sb = self.serialbattery_path()
         return jsonr({
             'time': int(time.time()), 'host': socket.gethostname(), 'venus': self.venus_version(),
-            'version': VERSION, 'password_set': bool(self.password), 'authed': self.authed(req),
+            'version': VERSION, 'password_set': bool(self.password), 'pin_login': bool(self.pin), 'authed': self.authed(req),
             'services': self.service_states(), 'devices': ours, 'batteries': batteries,
             'serialbattery': bool(sb), 'starlink': self.starlink.summary(),
             'sender_update': self.sender_update_running(),
@@ -1931,7 +1936,11 @@ class App(object):
         clean, errors = ct.validate_section(kind, values)
         if errors:
             return jsonr({'ok': False, 'errors': errors, 'error': 'Please correct the marked fields'}, 400)
-        new = ct.set_values(text, section, dict((k, v if v != '' else None) for k, v in clean.items()))
+        changes = dict((k, v if v != '' else None) for k, v in clean.items())
+        old_pin = parsed[section].get('pin', '')
+        if kind == 'web' and 'pin' in changes and old_pin and changes['pin'] != old_pin:
+            changes['pin_old'] = old_pin             # the drivers move the I/O extension over to the new PIN with it
+        new = ct.set_values(text, section, changes)
         problem = ct.check_syntax(new)
         if problem:
             return jsonr({'ok': False, 'error': 'file would be invalid: ' + problem}, 400)

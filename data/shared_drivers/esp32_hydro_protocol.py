@@ -42,14 +42,25 @@ EOT = b'\x04'
 WIFI_MODES = ('auto', 'van', 'ap', 'off')
 
 
-def link_commands(password, wifi_mode=None, ssid=None, wifi_password=None):
-    """The frames of one check-in: auth, heartbeat, Wi-Fi settings, info."""
-    frames = [b'Cauth ' + password.encode('utf-8'), b'Chb']
+def auth_frames(password, pins=()):
+    """The login: the PIN(s) (changes, firmware 5.0+), then the sender's Wi-Fi password (readings).
+    5.0 adds them up, so a wrong or old one does no harm; 4.x only looks at the last one, which is
+    why the password comes last."""
+    return [b'Cauth ' + p.encode() for p in pins if p] + [b'Cauth ' + password.encode('utf-8')]
+
+
+def link_commands(password, wifi_mode=None, ssid=None, wifi_password=None, pins=()):
+    """The frames of one check-in: auth, heartbeat, Wi-Fi settings, the PIN, info.
+    "pin set <PIN>": the sender takes it only from someone who knows its current PIN (or while it
+    has none), and ignores it when it is the same: so a PIN changed on the Pi reaches the sender."""
+    frames = auth_frames(password, pins) + [b'Chb']
     if wifi_mode in WIFI_MODES:
         frames.append(b'Cwifi mode ' + wifi_mode.encode())
         if wifi_mode == 'van':
             frames.append(b'Cwifi ssid ' + (ssid or '-').encode('utf-8'))
             frames.append(b'Cwifi pass ' + (wifi_password or '').encode('utf-8'))
+    if pins and pins[0]:
+        frames.append(b'Cpin set ' + pins[0].encode())
     frames.append(b'Cinfo')
     return frames
 
