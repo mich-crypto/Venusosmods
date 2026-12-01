@@ -442,7 +442,7 @@ function pHome(d) {
       '<div style="display:flex;align-items:baseline;gap:10px;margin:4px 0 8px"><span class="big">' + (live ? f(t.room) : '–') + '<small> °C room</small></span>' +
       '<span class="sub">set ' + (live ? f(t.set, 0) + ' °C' : '–') + (live && t.water !== 'off' ? ' · water ' + t.water : '') + '</span></div>' +
       '<div class="g3" style="grid-template-columns:repeat(4,1fr)">' +
-        qb('heat', heat ? 'Heating on' : 'Heating off', 'power', heat, live) + qb('comfort', 'Comfort', 'home', heat && t.set === 21, live) +
+        qb('heat', 'Heating', 'power', heat, live) + qb('comfort', 'Comfort', 'home', heat && t.set === 21, live) +
         qb('night', 'Night', 'moon', heat && t.set === 17, live) + qb('dishes', 'Dishes', 'tap', live && t.water === 'eco', live) + '</div></div>' +
     '<div class="panel" style="grid-row:span 3;display:flex;flex-direction:column"><div class="label">' + icon('levels') + 'Tanks</div>' +
       mainTanks(d).map(tk => '<div class="trow"><span class="nm">' + esc(tk.name) + '</span><span class="pc">' + (ok(tk.level) ? Math.round(tk.level) + '%' : '–') +
