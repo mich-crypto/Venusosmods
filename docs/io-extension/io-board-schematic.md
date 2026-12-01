@@ -106,5 +106,6 @@ projects. What is right, what to check, and what I recommend changing.
 
 **Next steps**
 
-* Measure the Truma RJ12 (pin 3 and 5) before connecting the board.
+* Truma RJ12 measured: pin 3 ≈ 10 V (LIN), pin 4 11.7 V, 1/2/5/6 0 V (see io-board.md). Still to
+  beep pin 5 to van ground.
 * KiCad schematic, layout and design audit are done (rev 0.3); next is one prototype.
