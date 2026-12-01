@@ -25,6 +25,22 @@ What it does on its own:
 **Without a Pi:** in the app's set-up press **Demo** (address `demo`): the dashboard built into the app, with made-up values.
 Opened as a file in any browser, `data/shared_drivers/web/dashboard.html` shows the same demo.
 
+## Alarm camera (app 1.1.0)
+
+While the alarm is **armed** (dashboard → Switches → *Alarm camera*), the phone's front camera watches the van at
+low resolution. When enough of the picture changes twice in a row (someone moving, a light switched on), it takes
+a photo and sends it to the Pi, at most one every 30 seconds. The Pi keeps the last 40 photos and sends each alarm
+photo to **Telegram** (set up on the mods page → Notifications). When the alarm is off, the camera is off.
+
+**Take photo** on the same page asks the phone for one photo now, armed or not: from the van, or from far away by
+opening the dashboard over Tailscale (`http://<pi's Tailscale address>:8088/dashboard`). The photos need the mods
+page PIN, also to look at them.
+
+* In the dark the photos are dark: switching the light on is itself "movement".
+* A photo upside down: app settings → *Alarm photos upside down*.
+* As a dedicated device the app has the camera permission by itself; a phone set up otherwise asks once.
+* Android shows a small green camera dot while the camera is on.
+
 ## Set up a phone (Redmi Note 10 Pro and others, Android 8 or newer)
 
 This **erases the phone**.

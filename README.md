@@ -35,8 +35,9 @@ charging current per source (solar, alternator, shore), inside, outside and frid
 * **Levels**: fresh, grey and LPG, and the temperatures
 * **Heater**: a dial you turn with a finger, heating, hot water, fan, shortcuts (Comfort, Night, Warm up, Frost, Shower, All off)
 * **Fridge**: both zones with set points, power and eco
-* **Switches**: I/O board outputs (12 V system, Output 1/2, USB = phone charging) and every on/off switch of the
-  Venus OS switch pane (relays, GX IO, smart switches)
+* **Switches**: I/O board outputs (12 V system, Output 1/2, USB = phone charging), every on/off switch of the
+  Venus OS switch pane (relays, GX IO, smart switches), and the **alarm camera**: armed, the phone's front camera
+  sends a photo to Telegram on movement; *Take photo* shows the van now (also over Tailscale)
 * **Venus OS**: opens the full Venus OS screen; **Night**: black screen, a tap wakes it (nothing is switched)
 
 Controls need the mods page PIN once (remembered on the phone). Switching something off that stops charging
@@ -77,6 +78,7 @@ data/                              -> copied to /data on the Pi
     netmon.py                      energy, data use, outage and test bookkeeping (JSON store)
     starlink.py                    Starlink dish status (gRPC-web, hand-made protobuf reader)
     battery_debug.py               battery history for the graphs (cells, current, temperatures)
+    camera_store.py                alarm camera photos from the display phone, armed switch, "Take photo"
     config_tools.py                config.ini parsing, validation and safe writing for the page
     diagnostics/
       test_venus_compatibility.py  read-only pre-flight check, PASS/WARN/FAIL, optional BLE scan

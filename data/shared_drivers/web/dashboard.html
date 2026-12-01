@@ -137,6 +137,14 @@ button:disabled { opacity:.35; cursor:default; }
 .cells i { flex:1; border-radius:3px 3px 0 0; background:var(--blue); min-height:4px; }
 .cells i.hi { background:var(--orange); } .cells i.lo { background:var(--cyan); }
 
+/* alarm camera */
+.cam { display:grid; grid-template-columns:220px 1fr; gap:10px; align-items:start; }
+.cam .photo { width:220px; aspect-ratio:4/3; border-radius:10px; background:var(--panel-2); object-fit:cover; display:grid; place-items:center;
+  color:var(--ink-3); font-size:.75rem; text-align:center; overflow:hidden; }
+.cam .photo img { width:100%; height:100%; object-fit:cover; }
+.cam .btn2 { height:44px; padding:0 16px; border-radius:22px; background:var(--panel-2); display:inline-flex; align-items:center; gap:8px; }
+.cam .btn2 svg { width:18px; height:18px; }
+
 /* page header of the wide pages */
 .ph { display:flex; align-items:center; gap:10px; margin:0 2px 8px; }
 .ph h2 { margin:0; font-size:.8rem; font-weight:500; letter-spacing:.1em; text-transform:uppercase; color:var(--ink-2); }
@@ -270,6 +278,7 @@ const I = {
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>',
   lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
   ext: '<path d="M14 4h6v6"/><path d="M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
+  camera: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
   inverter: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 14c1.5-4 3-4 4.5 0s3 4 4.5 0"/>',
 };
 const icon = (n, col, cls) => '<svg ' + (cls ? 'class="' + cls + '" ' : '') + 'viewBox="0 0 24 24" fill="none" stroke="' + (col || 'currentColor') +
@@ -334,12 +343,20 @@ async function refresh() {
     if (S.dragging) return;                       // do not redraw under a finger on the dial
     S.data = r.data;
     if (APP && r.data.sun && r.data.sun.rise) APP.setSun(r.data.sun.rise, r.data.sun.set);
+    cameraSync(r.data.camera);
   }
   render();
 }
 
 // ------------------------------------------------------------------ inside the Van Display app (window.VanApp)
 const APP = window.VanApp || null;
+// the alarm camera lives in the app (1.1.0+): it watches while the Pi says "armed" and answers "Take photo"
+function cameraSync(cam) {
+  if (!APP || !APP.setAlarm || !cam) return;
+  APP.setAuth(S.auth || '');
+  APP.setAlarm(!!cam.armed);
+  if (cam.request && cam.request !== S.lastRequest) { S.lastRequest = cam.request; APP.snapshot(cam.request); }
+}
 // the phone's battery to the Pi; the Pi keeps it between 40 and 80 % with the I/O board's USB socket
 async function reportPhone() {
   if (!APP || !S.data || !S.data.authed) return;
@@ -399,6 +416,7 @@ function alarms(d) {
   for (const tk of d.tanks) if (tankAlarm(tk)) out.push({ lvl: 'w', text: tk.name + ' ' + Math.round(tk.level) + '%' });
   if (d.battery && ok(d.battery.soc) && d.battery.soc < 20) out.push({ lvl: 'e', text: 'Battery low: ' + Math.round(d.battery.soc) + '%' });
   for (const a of d.alarms || []) out.push(a);
+  if (d.camera && d.camera.armed) out.push({ lvl: 'i', text: 'Alarm armed: the camera watches the van' });
   if (d.starlink && d.starlink.outages_24h) out.push({ lvl: 'i', text: 'Starlink: ' + d.starlink.outages_24h + ' outages in 24 h (' + d.starlink.outage_min_24h + ' min)' });
   return out;
 }
@@ -606,7 +624,34 @@ function pSwitches(d) {
     '<div class="label" style="margin:12px 2px 6px">' + icon('venus') + 'Venus OS switches</div>' +
     (vs.length ? '<div class="g2">' + vs.map(x => tog('vswitch', x.name, x.available ? x.group : 'not available', x.state, /starlink/i.test(x.name) ? 'sat' : 'switches',
       ' data-s="' + esc(x.service) + '" data-o="' + esc(x.output) + '"', !x.available)).join('') + '</div>'
-      : '<div class="panel sub">No other switches in Venus OS. Switches of the Venus OS switch pane (relays, GX IO, smart switches) appear here by themselves.</div>');
+      : '<div class="panel sub">No other switches in Venus OS. Switches of the Venus OS switch pane (relays, GX IO, smart switches) appear here by themselves.</div>') +
+    alarmPanel(d);
+  showPhoto();
+}
+
+// ---- the alarm: the display phone's front camera; movement while armed -> photo to Telegram
+function alarmPanel(d) {
+  const cam = d.camera || {}, last = cam.latest;
+  return '<div class="label" style="margin:12px 2px 6px">' + icon('camera') + 'Alarm camera</div><div class="panel cam">' +
+    '<div class="photo" id="photo">' + (last ? 'Loading…' : 'No photo yet') + '</div><div class="stack" style="display:grid;gap:8px">' +
+    tog('alarm', cam.armed ? 'Alarm armed' : 'Alarm off', cam.armed ? 'Movement: photo to Telegram' : 'The camera is off', cam.armed, 'camera') +
+    '<div class="sub">' + (last ? 'Last photo ' + new Date(last.time * 1000).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' }) +
+      ' · ' + (last.reason === 'motion' ? 'movement' : 'taken by hand') : '') + (cam.request ? ' · taking a photo…' : '') + '</div>' +
+    '<div><button class="btn2" data-act="photo"' + (cam.request ? ' disabled' : '') + '>' + icon('camera') + 'Take photo</button></div></div></div>';
+}
+// photos need the PIN, so they come through fetch (with the login) as a blob, not as a plain <img src>
+async function showPhoto() {
+  const box = $('photo'), last = S.data && S.data.camera && S.data.camera.latest;
+  if (!box || !last) return;
+  if (S.photoId === last.id && S.photoUrl) { box.innerHTML = '<img alt="" src="' + S.photoUrl + '">'; return; }
+  if (DEMO) { box.textContent = 'Photo (demo)'; return; }
+  try {
+    const r = await fetch('/api/camera_image?id=' + encodeURIComponent(last.id), { headers: S.auth ? { Authorization: S.auth } : {} });
+    if (!r.ok) return;
+    if (S.photoUrl) URL.revokeObjectURL(S.photoUrl);
+    S.photoUrl = URL.createObjectURL(await r.blob()); S.photoId = last.id;
+    const b = $('photo'); if (b) b.innerHTML = '<img alt="" src="' + S.photoUrl + '">';
+  } catch (e) { /* no photo now */ }
 }
 
 // ---- Venus OS: the full Venus OS screen for everything else
@@ -661,6 +706,23 @@ document.addEventListener('click', ev => {
     const m = d.multi, on = acOn(m);
     const go = () => victron('multi_mode', m.service, on ? 1 : 3, on ? '230 V off (charger only)' : '230 V on');
     return on ? confirmAsk('230 V off', 'The inverter stops: the 230 V sockets only work while shore power is connected. Charging from shore goes on.', go) : go();
+  }
+  if (act === 'alarm') {
+    const on = !(d.camera && d.camera.armed);
+    return post('/api/camera_arm', { armed: on ? 1 : 0 }, on ? 'Alarm armed' : 'Alarm off', () => { d.camera = Object.assign({}, d.camera, { armed: on }); });
+  }
+  if (act === 'photo') {
+    return post('/api/camera_request', {}, 'Taking a photo', () => { d.camera = Object.assign({}, d.camera, { request: 'pending' }); }).then(okd => {
+      if (!okd) return;
+      // the display phone sees the request at its next refresh and sends the photo; show it when it is there
+      const before = d.camera && d.camera.latest ? d.camera.latest.id : null;
+      let n = 0;
+      const look = setInterval(async () => {
+        const r = await api('/api/camera');
+        if (r.ok && r.data.latest && r.data.latest.id !== before) { clearInterval(look); if (S.data) S.data.camera = r.data; render(); toast('Photo ✓'); }
+        else if (++n > 12) { clearInterval(look); toast('No photo: is the display phone running the Van Display app (1.1.0 or newer)?', true); }
+      }, 2500);
+    });
   }
   if (act === 'vswitch') {
     const x = (d.vswitches || []).find(y => y.service === b.dataset.s && y.output === b.dataset.o), v = x.state ? 0 : 1;
@@ -837,7 +899,8 @@ const DEMO_STATE = {
     { output: 'setpoint2', name: 'Freezer', current: -17.5, target: -18, min: -20, max: -12, step: 1 }] },
   vswitches: [{ service: 'com.victronenergy.switch.gx_io', output: 'output_1', name: 'Starlink', group: 'GX IO', state: 1, available: true },
     { service: 'relay', output: '0', name: 'Battery heater', group: 'GX relays', state: 0, available: true }],
-  version: '2.9.0',
+  version: '2.11.0',
+  camera: { armed: false, request: null, latest: null },
   alarms: [],
   authed: true,
 };
@@ -857,6 +920,9 @@ function demoApi(path, form) {
     if (form.what === 'switch' || form.what === 'relay') demo.vswitches.find(x => x.service === form.service && x.output === form.output).state = v;
     return okr();
   }
+  if (path === '/api/camera_arm') { demo.camera.armed = form.armed === '1' || form.armed === 1; return okr(); }
+  if (path === '/api/camera_request') { demo.camera.latest = { id: 'demo', time: Date.now() / 1000, reason: 'request' }; return okr(); }
+  if (path === '/api/camera') return okr(demo.camera);
   if (path === '/api/ioboard_set') { demo.switches.find(x => x.output === form.output).state = +form.value; return okr(); }
   if (path === '/api/fridge_set') {
     const z = demo.fridge.zones.find(x => x.output === form.output);

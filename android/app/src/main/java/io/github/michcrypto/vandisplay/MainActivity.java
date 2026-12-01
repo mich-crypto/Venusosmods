@@ -60,6 +60,8 @@ public class MainActivity extends Activity implements SensorEventListener {
     private long darkSince, lastTouch = System.currentTimeMillis();
     private long sunRise, sunSet;                           // epoch ms from the Pi (GPS), 0 = unknown
     private String dashboard;
+    private volatile String piAuth;                         // the mods page login, from the dashboard
+    private CameraWatch camera;
 
     @SuppressLint({"SetJavaScriptEnabled", "ClickableViewAccessibility"})
     @Override
@@ -131,6 +133,16 @@ public class MainActivity extends Activity implements SensorEventListener {
         SensorManager sm = (SensorManager) getSystemService(Context.SENSOR_SERVICE);
         Sensor light = sm.getDefaultSensor(Sensor.TYPE_LIGHT);
         if (light != null) sm.registerListener(this, light, SensorManager.SENSOR_DELAY_NORMAL);
+        camera = new CameraWatch(this, new CameraWatch.Target() {
+            @Override public String base() {
+                String d = dashboard;
+                return d != null && d.startsWith("http") ? d.substring(0, d.indexOf("/dashboard")) : null;
+            }
+            @Override public String auth() { return piAuth; }
+            @SuppressWarnings("deprecation")
+            @Override public int displayDegrees() { return getWindowManager().getDefaultDisplay().getRotation() * 90; }
+            @Override public boolean flip() { return Prefs.of(MainActivity.this).getBoolean("photo_flip", false); }
+        });
         ui.postDelayed(tick, 15_000);
         ui.postDelayed(update, 60_000);
     }
@@ -294,6 +306,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     @Override
     protected void onDestroy() {
         ((SensorManager) getSystemService(Context.SENSOR_SERVICE)).unregisterListener(this);
+        camera.close();
         ui.removeCallbacksAndMessages(null);
         super.onDestroy();
     }
@@ -321,6 +334,26 @@ public class MainActivity extends Activity implements SensorEventListener {
 
         @JavascriptInterface
         public float lux() { return lastLux; }
+
+        /** The alarm: the front camera watches while armed (the Pi keeps the armed switch). */
+        @JavascriptInterface
+        public void setAlarm(boolean on) {
+            if (on && !CameraWatch.permitted(MainActivity.this) && !Kiosk.isOwner(MainActivity.this)) {
+                ui.post(() -> requestPermissions(new String[] {android.Manifest.permission.CAMERA}, 1));
+            }
+            camera.setArmed(on);
+        }
+
+        /** "Take photo" from the dashboard (also from far away, through the Pi). */
+        @JavascriptInterface
+        public void snapshot(String requestId) { camera.snapshot(requestId); }
+
+        /** The login the dashboard uses, for sending the photos to the Pi. */
+        @JavascriptInterface
+        public void setAuth(String auth) { piAuth = auth; }
+
+        @JavascriptInterface
+        public boolean hasCamera() { return CameraWatch.permitted(MainActivity.this); }
 
         @JavascriptInterface
         public String version() {

@@ -38,7 +38,7 @@ in [GUIDE.md](GUIDE.md); the phone display in [DISPLAY.md](DISPLAY.md).
 | Transport | `ble_scanner.py` (advertisements), `ble_gatt.py` (fridge, I/O extension link), `esp32_wifi_link.py` (the same link over Wi-Fi) | BlueZ over D-Bus in the GLib loop; no bleak, no threads |
 | Devices | `venus_service.py` (`TankDevice`, `TemperatureDevice`, `SwitchDevice`, `DigitalInputDevice`, `BleDriver`) | one Victron D-Bus service each; mandatory paths, device instance from localsettings, timeouts |
 | Drivers | `mopeka_venus.py`, `fridge_venus.py`, `esp32_hydro_tank.py` (+ `truma_heater.py`), `io_board.py` | connect a parser/transport to devices; one process per sensor, configured by a `config.ini` section |
-| Page server | `web_ui.py`, `config_tools.py`, `devices.py`, `rawlog.py`, `battery_debug.py`, `starlink*.py`, `netmon.py`, `notifier.py` | HTTP on GLib; all D-Bus reads come from a background poll (`poll_dumps`), so a page never waits on D-Bus |
+| Page server | `web_ui.py`, `camera_store.py`, `config_tools.py`, `devices.py`, `rawlog.py`, `battery_debug.py`, `starlink*.py`, `netmon.py`, `notifier.py` | HTTP on GLib; all D-Bus reads come from a background poll (`poll_dumps`), so a page never waits on D-Bus |
 
 ## Configuration
 
@@ -86,6 +86,7 @@ Rules for every route:
 | Battery (serialbattery) | `GET /api/battery?window=&service=` (history for the graphs) |
 | Starlink | `GET /api/starlink`, `GET /api/starlink_dashboard`, `GET /api/starlink_energy`, `GET /api/starlink_log`, `POST /api/starlink_test` |
 | Notifications | `GET /api/notifications`, `POST /api/telegram_test`, `GET /api/geofence`, `POST /api/fence_set`, `POST /api/fence_here` |
+| Alarm camera | `GET /api/camera` (armed, pending request, latest photos), `POST /api/camera_arm`, `POST /api/camera_request` ("Take photo"), `POST /api/camera_photo?reason=motion|request` (body: the JPEG from the phone; motion while armed also goes to Telegram), `GET /api/camera_image?id=` |
 | Debug | `GET /api/rawlog`, `GET /api/rawlog_download`, `POST /api/rawlog_clear`, `POST /api/debug_start` (ping, traceroute, DNS, HTTP to a checked host or URL), `GET /api/debug_result` |
 
 Programs started by the page (`svc`, `ping`, `curl`, the update script) always get a fixed argument list,
@@ -107,6 +108,7 @@ never a shell; services and files are only accepted from fixed lists.
 | `vswitches` | on/off outputs of every other switch service (Venus OS switch pane) and the GX relays on "manual" (localsettings) |
 | `bms.details` | everything dbus-serialbattery publishes, grouped (`bms_details()`) |
 | `version` | the mods version: the dashboard reloads itself when it changes |
+| `camera` | the alarm: armed, a pending "Take photo", the latest photo |
 | `starlink`, `sun`, `phone` | the Starlink poller (online / asleep / offline), sunrise and sunset at the GPS position, the display phone's last report |
 
 ## Van Display app (`android/`)
@@ -114,7 +116,9 @@ never a shell; services and files are only accepted from fixed lists.
 Plain Java, no libraries. `MainActivity` is a full-screen WebView on `http://<pi>:8088/dashboard` (or the
 built-in demo page), the home screen, and in lock-task mode when the app is the **device owner** (installed with
 the QR code, `Kiosk.java`). It only loads pages of the Pi and its own demo page, and gives the dashboard a small
-bridge (`window.VanApp`: battery level, sleep, sunrise/sunset). `Updater.java` installs newer signed versions
+bridge (`window.VanApp`: battery level, sleep, sunrise/sunset, and for the alarm camera `setAlarm`, `snapshot`,
+`setAuth`). `CameraWatch.java` runs the front camera only while the alarm is armed or for one photo, detects movement
+on a 16 x 12 brightness grid and sends JPEGs to `POST /api/camera_photo`. `Updater.java` installs newer signed versions
 from `android/release/latest.json` or `display-v*` GitHub releases. Details and release steps: [DISPLAY.md](DISPLAY.md).
 
 ## Tests
