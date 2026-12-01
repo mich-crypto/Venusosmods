@@ -97,6 +97,7 @@ static void saveIrk(const uint8_t *be) {
 class PairSecurity : public BLESecurityCallbacks {
   void onAuthenticationComplete(ble_gap_conn_desc *desc, int status) override {
     pairMsg = status == 0 ? "paired" : "pairing failed (" + String(status) + ")";
+    dlog("phone pairing: %s", pairMsg.c_str());
     if (status == 0) pairedNow = true;
   }
   bool onConfirmPIN(uint32_t) override { return true; }     // "Just Works": the iPhone asks "Pair?"
@@ -105,6 +106,7 @@ class PairSecurity : public BLESecurityCallbacks {
 class PairServer : public BLEServerCallbacks {
   void onConnect(BLEServer *s, ble_gap_conn_desc *d) override {
     pairMsg = "iPhone connected, pairing…";
+    dlog("phone pairing: a device connected");
     BLESecurity::startSecurity(d->conn_handle);             // ask for pairing at once
   }
   void onDisconnect(BLEServer *s) override { if (!pairedNow) BLEDevice::startAdvertising(); }
@@ -130,8 +132,9 @@ bool phone_pairingBegin() {
   uint8_t rnd[6];
   esp_fill_random(rnd, 6);
   rnd[5] |= 0xC0;                                           // static random address
-  ble_hs_id_set_rnd(rnd);
-  BLEDevice::setOwnAddrType(BLE_OWN_ADDR_RANDOM);
+  int rc = ble_hs_id_set_rnd(rnd);
+  bool rndOk = rc == 0 && BLEDevice::setOwnAddrType(BLE_OWN_ADDR_RANDOM);
+  dlog("phone pairing: own address %s (rc %d)", rndOk ? "random" : "public (random refused)", rc);
   ble_hs_cfg.sm_bonding = 1;
   ble_hs_cfg.sm_mitm = 0;
   ble_hs_cfg.sm_sc = 1;
@@ -151,8 +154,11 @@ bool phone_pairingBegin() {
   BLEAdvertising *adv = BLEDevice::getAdvertising();
   adv->setAppearance(0x03C1);                               // keyboard
   adv->addServiceUUID(hid->hidService()->getUUID());
-  adv->setScanResponse(true);
-  adv->start();
+  adv->setScanResponse(false);                              // all in one packet: name, keyboard, HID service
+  adv->setName("Van alarm");
+  bool started = adv->start();
+  dlog("phone pairing: advertising as \"Van alarm\" %s", started ? "started" : "FAILED");
+  pairMsg = started ? pairMsg : String("could not start Bluetooth advertising: restart the board and try again");
   dlog("phone pairing mode: \"Van alarm\" for 3 min");
   Serial.println("Phone pairing mode: open Settings -> Bluetooth on the iPhone and tap \"Van alarm\".");
   return true;

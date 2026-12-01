@@ -112,6 +112,7 @@ String infoJson() {
   j += "]";
   if (USE_TRUMA) j += ",\"tr\":1";
   j += ",\"pin\":" + String(pin_set() ? 1 : 0);
+  j += ",\"phone\":" + phone_json();               // 5.5: the owner's iPhone, also for the water driver
   j += ",\"io\":1,\"board\":\"" + String(BOARD_DEVKIT ? "devkit" : "io") + "\"}";
   return j;
 }

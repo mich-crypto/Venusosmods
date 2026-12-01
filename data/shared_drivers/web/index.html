@@ -3684,11 +3684,11 @@ function securityCard() {
         h('label', { class: 'switch' }, tFence, h('span', {}, 'The van moves: the geofence (further than its distance, below the map, from where the van was when the alarm was armed; needs the GPS)')),
         h('div', { class: 'help' }, 'A running alarm is also an alarm in Venus OS: "Van alarm" (a digital input) shows "Alarm triggered: <reason>".')),
       h('div', { class: 'field' }, h('div', { class: 'lbl' }, 'Your iPhone over Bluetooth (for Auto, recommended)'),
-        h('div', { class: 'row' }, h('span', {}, !d.ble ? 'The I/O extension does not report it (firmware 5.4 or newer needed).'
+        h('div', { class: 'row' }, h('span', {}, !d.ble ? 'No answer about it from the I/O extension yet (it needs firmware 5.5; press Pair after the update).'
             : d.ble.pairing ? 'Pairing mode: ' + (d.ble.msg || 'open Settings → Bluetooth on the iPhone and tap "Van alarm".')
             : d.ble.paired ? 'Paired' + (d.ble.seen >= 0 ? ': seen ' + ago(d.ble.seen) + (d.ble.rssi ? ', ' + d.ble.rssi + ' dBm' : '') : ': not seen yet') + (d.ble.fresh ? '' : ' (no answer from the I/O extension)')
             : 'Not paired yet.'),
-          h('button', { type: 'button', class: 'btn small', disabled: !canEdit() || !d.ble, onclick: () => phoneAction('pair') }, d.ble && d.ble.paired ? 'Pair again' : 'Pair the iPhone'),
+          h('button', { type: 'button', class: 'btn small', disabled: !canEdit(), onclick: () => phoneAction('pair') }, d.ble && d.ble.paired ? 'Pair again' : 'Pair the iPhone'),
           ...(d.ble && d.ble.paired ? [h('button', { type: 'button', class: 'btn small', disabled: !canEdit(), onclick: () => phoneAction('forget') }, 'Forget')] : [])),
         h('div', { class: 'help' }, 'Works while the iPhone sleeps and costs it no battery: the I/O extension listens for the signals every iPhone sends, and recognises yours with a key it gets once by pairing. ' +
           '"Pair the iPhone" restarts the I/O extension as "Van alarm" for 3 minutes: on the iPhone open Settings → Bluetooth, tap "Van alarm" under Other devices, then Pair. ' +

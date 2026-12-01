@@ -4,6 +4,14 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.18.3 and I/O extension firmware 5.5 – 2026-12-02
+- *Pair the iPhone* was greyed out with a dev board: only the I/O board driver passed the iPhone's Bluetooth state
+  to the alarm, and it does not run for a dev board. The water driver passes it on now too (over Wi-Fi from
+  `/api/status`, over Bluetooth from `info`), and the button is never greyed out.
+- Firmware 5.5: a **Phone (alarm)** card on the board's own page (System): *Pair the iPhone*, *Forget* and the state;
+  `info` has `"phone"`; every pairing step goes to the debug log (`dlog`): own address, advertising started or not,
+  connection, result. The pairing advertisement has the name, keyboard and HID service in one packet.
+
 ## 2.18.2 – 2026-12-02
 - Dashboard: the time is on the right of the top line; the green "connected" dot is gone (a red dot only shows when the
   Pi does not answer).

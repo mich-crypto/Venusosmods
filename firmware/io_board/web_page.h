@@ -148,6 +148,9 @@ pre{white-space:pre-wrap;word-break:break-word;font-size:12px;background:var(--b
  <div class="card"><h2>Firmware</h2><div class="mut" id="fw"></div>
  <div class="row"><input type="file" id="fwfile" accept=".bin"><button class="p" onclick="upload()">Upload</button></div>
  <div class="row"><button onclick="if(confirm('Restart the board?'))cmd('reboot')">Restart</button></div></div>
+ <div class="card"><h2>Phone (alarm)</h2><div class="mut" id="ph-st"></div>
+ <div class="row"><button onclick="if(confirm('Restart into pairing mode for 3 minutes? Then on the iPhone: Settings → Bluetooth, tap \'Van alarm\', Pair.'))cmd('phone pair')">Pair the iPhone</button><button onclick="if(confirm('Forget the paired iPhone?'))cmd('phone forget')">Forget</button></div>
+ <p class="mut">For the alarm's Auto mode: the board recognises your iPhone over Bluetooth, also while it sleeps. Pairing restarts the board as "Van alarm" for 3 minutes; on the iPhone open Settings → Bluetooth and tap "Van alarm" under Other devices.</p></div>
  <div class="card"><h2>Pins (GPIO)</h2><p class="mut" id="pins-hw"></p><table><thead><tr><th>GPIO</th><th>Function</th><th>Plug</th><th>Type</th><th>Level</th></tr></thead><tbody id="pins"></tbody></table>
  <div class="row"><button onclick="pins()">Refresh</button></div></div>
  <div class="card"><h2>Console</h2><div class="row"><input id="con" placeholder="command, e.g. help" onkeydown="if(event.key==='Enter')cmd(this.value)"><button onclick="cmd($('con').value)">Send</button></div>
@@ -294,7 +297,8 @@ function render(){const s=S,io=s.io||{},pw=io.power||{},e=io.ebl||{},fr=io.fresh
  $('wf-mode').innerHTML=[['auto','Bluetooth only'],['van','Wi-Fi network'],['ap','Own Wi-Fi always'],['off','Off']].map(([m,n])=>`<button class="${s.wifi_mode===m?'on':''}" onclick="cmd('wifi mode ${m}',1)">${n}</button>`).join('');
  $('nopin').style.display=s.pin===false&&!s.pin_off?'block':'none';
  $('pinst').textContent=s.pin?('PIN set'+(s.pin_lock_s?' · locked for '+s.pin_lock_s+' s after wrong tries':'')+(pinGet()?' · this device knows it':'')):(s.pin_off?'PIN switched off in this firmware: no PIN is needed.':'No PIN set: everyone on this Wi-Fi can change things.');
- $('fw').textContent='Firmware '+s.version+' · device '+s.device_id+' · up '+Math.floor(s.uptime_s/3600)+' h '+Math.floor(s.uptime_s/60)%60+' min · MAC '+(s.mac||'–');}
+ $('fw').textContent='Firmware '+s.version+' · device '+s.device_id+' · up '+Math.floor(s.uptime_s/3600)+' h '+Math.floor(s.uptime_s/60)%60+' min · MAC '+(s.mac||'–');
+ const ph=io.phone||{};$('ph-st').textContent=ph.pairing?'Pairing mode: '+(ph.msg||''):ph.paired?'Paired: '+(ph.seen>=0?'seen '+ph.seen+' s ago, '+ph.rssi+' dBm':'not seen yet'):'Not paired.';}
 async function refresh(){try{const r=await fetch('/api/status');S=await r.json();render()}catch(e){}}
 function loop(){refresh().finally(()=>setTimeout(loop,2000))}
 show(tab);loop();

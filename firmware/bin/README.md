@@ -1,4 +1,4 @@
-# Ready-made firmware: I/O extension 5.4
+# Ready-made firmware: I/O extension 5.5
 
 Built from `firmware/io_board`, esp32 core 3.3.13, board *ESP32S3 Dev Module*, USB CDC On Boot
 enabled, PSRAM disabled. Device id 1, own Wi-Fi `IOextension-1` / password `watertank`.

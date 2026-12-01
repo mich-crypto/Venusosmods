@@ -225,6 +225,28 @@ class Security(object):
         return head + ' Commands: arm, auto, disarm, status, code.'
 
 
+# ---------------------------------------------------------------- the iPhone over Bluetooth (I/O extension 5.4+)
+PHONE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'state', 'phone_ble.json')
+
+
+def write_phone(phone, path=None, now=None):
+    """The board's "phone" object (io / status / info) -> state/phone_ble.json, which the alarm reads (atomic).
+    Written by the I/O board driver and the water driver, whichever talks to the board."""
+    if not isinstance(phone, dict):
+        return
+    path = path or PHONE_FILE
+    st = {'time': int(now if now is not None else time.time()), 'paired': bool(phone.get('paired')),
+          'pairing': bool(phone.get('pairing')), 'seen': phone.get('seen'), 'rssi': phone.get('rssi'),
+          'msg': phone.get('msg')}
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path + '.tmp', 'w') as f:
+            json.dump(st, f)
+        os.replace(path + '.tmp', path)
+    except OSError:
+        pass
+
+
 # ---------------------------------------------------------------- the engine trigger
 def engine_started(previous, units):
     """Orion XS readings -> (states to keep, True when one started charging: the engine runs).
