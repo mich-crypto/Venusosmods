@@ -405,8 +405,9 @@ function renderSide(d) {
   };
   const sl = d.starlink, slCol = !sl ? null : sl.state === 'online' ? css('--green') : sl.state === 'asleep' ? css('--blue') : css('--red');
   $('side').innerHTML =
-    '<div class="status"><span class="clock" id="clock">' + clock() + '</span><span class="dot ' + (S.link ? 'ok' : 'bad') + '"></span><span class="sp"></span>' +
-      (DEMO ? '<span class="sub" style="color:var(--orange);font-size:.6rem;letter-spacing:.1em">DEMO</span>' : '') + '</div>' +
+    // the time on the right; a red dot only when the Pi does not answer
+    '<div class="status">' + (DEMO ? '<span class="sub" style="color:var(--orange);font-size:.6rem;letter-spacing:.1em">DEMO</span>' : '') +
+      '<span class="sp"></span>' + (S.link ? '' : '<span class="dot bad"></span>') + '<span class="clock" id="clock">' + clock() + '</span></div>' +
     '<div class="batt"><div class="ring">' + gauge(112, 10, b.soc / 100, socColor(b.soc)) + '<div class="c"><div class="soc">' + (ok(b.soc) ? Math.round(b.soc) : '–') +
       '<small>%</small></div><div class="st" style="color:' + (chg ? css('--green') : css('--ink-3')) + '">' + st + '</div></div></div>' +
       '<div class="nums"><span><b>' + f(b.v, 2) + '</b> V</span><span><b>' + signed(a) + '</b> A</span><span><b>' + (ok(b.w) ? Math.round(b.w) : '–') + '</b> W</span>' +
