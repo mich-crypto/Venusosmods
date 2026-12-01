@@ -113,6 +113,35 @@ class SecurityTests(unittest.TestCase):
         self.assertFalse(started)                           # switched off by the user
 
 
+class CodeAndFenceTests(unittest.TestCase):
+    def test_code(self):
+        s = security.Security(os.path.join(tempfile.mkdtemp(), 's.json'), {})
+        self.assertTrue(s.code_ok('12345'))
+        self.assertFalse(s.code_ok('1234'))
+        self.assertFalse(s.code_ok(None))
+        s.configure({'disarm_code': '4711'})
+        self.assertTrue(s.code_ok('4711'))
+        self.assertFalse(s.code_ok('12345'))
+
+    def test_geofence_follow(self):
+        clock = Clock()
+        s = security.Security(os.path.join(tempfile.mkdtemp(), 's.json'), {'phone_mac': 'aa:bb:cc:dd:ee:ff'}, clock=clock)
+        self.assertIsNone(s.geofence_follow())             # not searched yet
+        s.scanned(True)
+        self.assertEqual(s.geofence_follow(), 'pause')
+        self.assertIsNone(s.geofence_follow())
+        clock.t += 60
+        s.scanned(False)
+        self.assertIsNone(s.geofence_follow())             # one miss is not leaving
+        clock.t += 100
+        s.scanned(False)
+        self.assertEqual(s.geofence_follow(), 'resume')
+        s.scanned(True)
+        self.assertEqual(s.geofence_follow(), 'pause')
+        s.configure({'phone_mac': 'aa:bb:cc:dd:ee:ff', 'geofence_auto': 'no'})
+        self.assertEqual(s.geofence_follow(), 'unpause')
+
+
 class TelegramCommandTests(unittest.TestCase):
     def update(self, uid, text, chat=42, date=2000):
         return {'update_id': uid, 'message': {'chat': {'id': chat}, 'text': text, 'date': date}}

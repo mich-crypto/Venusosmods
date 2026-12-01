@@ -223,6 +223,9 @@ button:disabled { opacity:.35; cursor:default; }
 .confirm .row { display:flex; gap:8px; margin-top:14px; }
 .confirm .row button { flex:1; height:44px; border-radius:12px; background:var(--panel-2); }
 .confirm .row button.go { background:var(--red); color:#fff; }
+.keypad { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; margin-top:10px; }
+.keypad button { height:38px; border-radius:10px; background:var(--panel-2); font-size:1.1rem; }
+.codedots { height:26px; margin-top:8px; text-align:center; letter-spacing:.4em; font-size:1.3rem; }
 .demo { position:fixed; left:12px; bottom:6px; font-size:.55rem; letter-spacing:.12em; color:var(--orange); z-index:5; }
 
 /* a phone held upright (not the van setup): stack the columns */
@@ -637,7 +640,7 @@ function alarmPanel(d) {
   const cam = d.camera || {}, last = cam.latest, sec = d.security || { mode: cam.armed ? 'on' : 'off', armed: cam.armed };
   // while the alarm runs it is stopped on the mods page or with "disarm" to the Telegram bot, not here in the van
   const head = sec.alarm ? '<div class="sub" style="color:var(--red);font-weight:700">🚨 ALARM since ' + esc(sec.since_text || '') + ': ' + esc(sec.reason_text || '') +
-      '</div><div class="sub">Stop it on the mods page or send "disarm" to the Telegram bot.</div>'
+      '</div><div><button class="btn2" data-act="disarm">Disarm (code)</button></div>'
     : seg('secmode', [['off', 'Off'], ['auto', 'Auto'], ['on', 'On']], sec.mode, sec.mode === 'off' ? '' : 'red') +
       '<div class="sub">' + (sec.mode === 'auto' ? (sec.armed ? 'Armed: your iPhone is away' : !sec.phone_mac ? 'Set the iPhone on the mods page' : sec.phone_here === false ? 'iPhone gone: arms after ' + sec.away_min + ' min away' : 'Not armed: your iPhone is here')
         : sec.armed ? 'Armed: movement or engine start raises the alarm' : 'The alarm is off') + '</div>';
@@ -677,6 +680,24 @@ function pVenus(d) {
 }
 
 // ------------------------------------------------------------------ actions
+// the alarm's disarm code: a keypad (the code is checked by the Pi)
+function askCode(go) {
+  let code = '';
+  const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'C', '0', 'OK'];
+  $('confirm-body').innerHTML = '<h3>Alarm off</h3><div class="sub">Enter the code.</div><div class="codedots" id="c-dots"></div>' +
+    '<div class="keypad">' + keys.map(k => '<button data-k="' + k + '"' + (k === 'OK' ? ' style="background:var(--red);color:#fff"' : '') + '>' + k + '</button>').join('') + '</div>' +
+    '<div class="row"><button id="c-no">Cancel</button></div>';
+  $('confirm').classList.add('on');
+  const dots = () => { $('c-dots').textContent = '•'.repeat(code.length); };
+  $('c-no').onclick = () => $('confirm').classList.remove('on');
+  for (const k of $('confirm-body').querySelectorAll('[data-k]')) k.onclick = () => {
+    const v = k.dataset.k;
+    if (v === 'C') code = '';
+    else if (v === 'OK') { $('confirm').classList.remove('on'); if (code) go(code); return; }
+    else if (code.length < 8) code += v;
+    dots();
+  };
+}
 function confirmAsk(title, text, go) {
   $('confirm-body').innerHTML = '<h3>' + esc(title) + '</h3><div class="sub">' + esc(text) + '</div><div class="row"><button id="c-no">Cancel</button><button class="go" id="c-yes">' + esc(title) + '</button></div>';
   $('confirm').classList.add('on');
@@ -721,10 +742,14 @@ document.addEventListener('click', ev => {
     const go = () => victron('multi_mode', m.service, on ? 1 : 3, on ? '230 V off (charger only)' : '230 V on');
     return on ? confirmAsk('230 V off', 'The inverter stops: the 230 V sockets only work while shore power is connected. Charging from shore goes on.', go) : go();
   }
-  if (act === 'secmode') {
-    const m = b.dataset.v, label = { off: 'Alarm off', on: 'Alarm armed', auto: 'Alarm on auto' }[m];
-    if (d.security && d.security.alarm) return;
-    return post('/api/security', { mode: m, by: 'dashboard' }, label, () => { d.security = Object.assign({}, d.security, { mode: m, armed: m === 'on' }); });
+  if (act === 'secmode' || act === 'disarm') {
+    const m = act === 'disarm' ? 'off' : b.dataset.v, label = { off: 'Alarm off', on: 'Alarm armed', auto: 'Alarm on auto' }[m];
+    const sec = d.security || {};
+    const go = code => post('/api/security', Object.assign({ mode: m, by: 'dashboard' }, code ? { code } : {}), label,
+      () => { d.security = Object.assign({}, sec, { mode: m, armed: m === 'on', alarm: m === 'off' ? null : sec.alarm }); });
+    if (m === 'off' && (sec.mode !== 'off' || sec.alarm)) return askCode(go);   // switching off needs the code
+    if (sec.alarm) return;
+    return go();
   }
   if (act === 'photo') {
     return post('/api/camera_request', {}, 'Taking a photo', () => { d.camera = Object.assign({}, d.camera, { request: 'pending' }); }).then(okd => {
@@ -938,6 +963,7 @@ function demoApi(path, form) {
     if (form.what === 'switch' || form.what === 'relay') demo.vswitches.find(x => x.service === form.service && x.output === form.output).state = v;
     return okr();
   }
+  if (path === '/api/security' && form.mode === 'off' && demo.security.mode !== 'off' && form.code !== '12345') return Promise.resolve({ status: 403, ok: false, data: { ok: false, error: 'wrong code' } });
   if (path === '/api/security') { demo.security.mode = form.mode; demo.security.armed = form.mode === 'on'; demo.camera.armed = form.mode === 'on'; return okr(demo.security); }
   if (path === '/api/camera_request') { demo.camera.latest = { id: 'demo', time: Date.now() / 1000, reason: 'request' }; return okr(); }
   if (path === '/api/camera') return okr(demo.camera);

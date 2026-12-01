@@ -4,6 +4,16 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.14.0 – 2026-12-02
+- **Disarm code** (first code **12345**, change it on *Geofence & security → Settings and test*): switching the alarm
+  off or stopping a running alarm asks for it, on the dashboard with a keypad (*Disarm (code)* while the alarm runs)
+  and on the mods page. The Pi checks it: 5 wrong codes lock it for 5 minutes, and from the 3rd wrong one you get a
+  Telegram message. While armed, changing the alarm settings needs the code too. Telegram's `disarm` needs no code
+  (only your own chat counts).
+- **Geofence follows the iPhone** (on by default once the iPhone's Wi-Fi address is set): while the iPhone is in the
+  van the geofence is paused (you are driving); when it has left (2 searches without it), the parking spot becomes
+  where the van is now, the geofence is switched on and Telegram says so with a map link.
+
 ## 2.13.1 – 2026-12-02
 - Alarm: the iPhone line shows the result of the last search. Before, it said "iPhone in the van" until the
   10 minutes away time was over; now "iPhone not on the van Wi-Fi (last seen 2 min ago): Auto arms after 10 min away"

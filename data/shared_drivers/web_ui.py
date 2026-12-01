@@ -50,7 +50,7 @@ import starlink_hub  # noqa: E402
 
 log = logging.getLogger('web_ui')
 
-VERSION = '2.13.1'   # Venus OS mods version, shown at the top of the page
+VERSION = '2.14.0'   # Venus OS mods version, shown at the top of the page
 OUR_PROCESSES = ('mopeka_venus.py', 'esp32_hydro_tank.py', 'fridge_venus.py', 'io_board.py')
 BUS_ITEM = 'com.victronenergy.BusItem'
 LAN_RANGES = ('192.168.0.0/16', '10.0.0.0/8', '172.16.0.0/12', '100.64.0.0/10')   # incl. Tailscale
@@ -612,6 +612,7 @@ class App(object):
         self._tg_polled = 0
         self._sec_armed = None            # armed at the last tick: Telegram says when auto arms and disarms
         self._alarm_note = 0              # the last "alarm still running" text
+        self._code_fails = {}             # ip -> times of wrong disarm codes
 
     # ---------------------------------------------------------- plumbing
 
@@ -1374,6 +1375,10 @@ class App(object):
         armed = req.form.get('armed', '')
         if armed not in ('0', '1'):
             return jsonr({'ok': False, 'error': 'armed must be 0 or 1'}, 400)
+        if armed == '0' and (self.security.mode != 'off' or self.security.alarm):
+            bad = self.check_code(req)
+            if bad:
+                return bad
         self.set_security_mode('on' if armed == '1' else 'off', 'the dashboard')
         return jsonr({'ok': True, 'armed': self.camera.armed})
 
@@ -1425,9 +1430,34 @@ class App(object):
             self.starlink.alert('security-mode', '✅ Alarm stopped and switched off (%s).' % by, cooldown=0)
         self.security_sync()
 
+    CODE_TRIES, CODE_WINDOW_S = 5, 300
+
+    def check_code(self, req):
+        """None when the disarm code is right, else the error response (5 wrong tries per 5 minutes, per address)."""
+        ip = req.peer[0] if req.peer else ''
+        now = time.time()
+        tries = [t for t in self._code_fails.get(ip, []) if now - t < self.CODE_WINDOW_S]
+        if len(tries) >= self.CODE_TRIES:
+            return jsonr({'ok': False, 'error': 'too many wrong codes, wait 5 minutes', 'code': True}, 429)
+        if self.security.code_ok(req.form.get('code')):
+            self._code_fails.pop(ip, None)
+            return None
+        tries.append(now)
+        self._code_fails[ip] = tries
+        log.warning('alarm: wrong disarm code from %s', ip)
+        self._notify_record('Alarm: wrong disarm code (%s)' % ip)
+        if len(tries) >= 3:
+            self.starlink.alert('security-code', '⚠️ %d wrong alarm codes were entered (%s).' % (len(tries), ip), cooldown=0)
+        return jsonr({'ok': False, 'error': 'wrong code' if req.form.get('code') else 'enter the code', 'code': True}, 403)
+
     def api_security_set(self, req):
         f = req.form
         action = f.get('action', '')
+        sec = self.security
+        if (action == 'disarm' or f.get('mode') == 'off') and (sec.mode != 'off' or sec.alarm):
+            bad = self.check_code(req)                    # switching off needs the code
+            if bad:
+                return bad
         if action == 'disarm':
             self.set_security_mode('off', 'the mods page')
         elif action == 'test':
@@ -1442,6 +1472,14 @@ class App(object):
     def api_security_settings(self, req):
         f = req.form
         values = {}
+        if self.security.armed() or self.security.alarm or f.get('disarm_code'):
+            bad = self.check_code(req)                    # armed (triggers!) or a new code: the current code first
+            if bad:
+                return bad
+        if f.get('disarm_code'):
+            if not (f['disarm_code'].isdigit() and 4 <= len(f['disarm_code']) <= 8):
+                return jsonr({'ok': False, 'error': 'the new code has to be 4 to 8 digits'}, 400)
+            values['disarm_code'] = f['disarm_code']
         if 'phone_mac' in f:
             mac = security.norm_mac(f['phone_mac'])
             if f['phone_mac'].strip() and not mac:
@@ -1459,6 +1497,8 @@ class App(object):
         for t in security.TRIGGERS:
             if f.get('trigger_' + t) in ('0', '1'):
                 values['trigger_' + t] = 'yes' if f['trigger_' + t] == '1' else 'no'
+        if f.get('geofence_auto') in ('0', '1'):
+            values['geofence_auto'] = 'yes' if f['geofence_auto'] == '1' else 'no'
         if not values:
             return jsonr({'ok': False, 'error': 'nothing to save'}, 400)
         old_mac = self.security.phone_mac
@@ -1477,6 +1517,7 @@ class App(object):
     def reload_security(self):
         self.security.configure(ct.parse_ini(self.read_text(self.driver_config)).get('security', {}))
         self.security_sync()
+        self.geofence_follow()
 
     def _reason(self):
         a = self.security.alarm or {}
@@ -1573,8 +1614,32 @@ class App(object):
                 self.starlink.alert('security-back', '✅ Your iPhone is back in the van: the alarm stopped (auto).', cooldown=0)
                 self._notify_record('Alarm stopped: iPhone back (auto)')
             self.security_sync()
+            self.geofence_follow()
         starlink_hub.run_async([sys.executable, os.path.join(HERE, 'security.py'), 'scan', sec.phone_mac], done, timeout=25)
         return True
+
+    def geofence_follow(self):
+        """iPhone in the van: the geofence rests. iPhone gone: the spot is where the van is now, the geofence is on."""
+        step = self.security.geofence_follow()
+        n = self.notifier
+        if step in ('pause', 'unpause'):
+            n.paused = step == 'pause'
+            self._notify_record('Geofence %s' % ('paused: iPhone in the van' if n.paused else 'follows the iPhone no more'))
+        elif step == 'resume':
+            n.paused = False
+            rows = self.starlink.store.data.get('series', {}).get('track', [])
+            gps = n.last.get('gps') or ({'lat': rows[-1][1], 'lon': rows[-1][2]} if rows else None)
+            if not gps:
+                self._notify_record('Geofence on again (no GPS position: the old parking spot stays)')
+                return
+            error = self._save_fence({'fence_lat': '%.6f' % gps['lat'], 'fence_lon': '%.6f' % gps['lon'], 'alert_geofence': 'yes'})
+            if error:
+                log.warning('geofence spot not saved: %s', error)
+            n.on['geofence'] = True
+            n.set_home(gps['lat'], gps['lon'])
+            self.starlink.alert('security-fence', '📍 You left the van: the geofence is on, %d m around here.\n%s' % (
+                n.fence_m, notifier.map_link(gps['lat'], gps['lon'])), cooldown=0)
+            self._notify_record('Geofence on: parking spot set where the van is (iPhone left)')
 
     def telegram_poll(self):
         """Commands to the bot from the owner's chat: disarm, arm, auto, status."""
@@ -2011,6 +2076,7 @@ class App(object):
             distance = round(notifier.distance_m(v['home']['lat'], v['home']['lon'], v['gps']['lat'], v['gps']['lon']))
             state = 'out' if distance > n.fence_m else 'in'
         return jsonr({'ok': True, 'gps': v['gps'], 'home': v['home'], 'radius': n.fence_m, 'distance_m': distance,
+                      'paused': n.paused, 'follows_phone': self.security.geofence_auto and bool(self.security.phone_mac),
                       'state': state, 'on': n.on['geofence'], 'track': rows[-200:],
                       'gps_found': bool(self.gps_info), 'gps_fix': bool(self.gps_info and self.gps_info.get('fix'))})
 

@@ -751,8 +751,12 @@ if you forget it (older installs have `password = …` instead, which still work
   *Private Wi-Fi address* there to *Fixed* or off, not *Rotating*). While
   armed, movement in front of the dashboard phone or starting the engine (the Orion
   XS starts charging) raises the alarm: every 30 s a photo and the position go to
-  Telegram until you disarm it here or send **disarm** to the Telegram bot (also
-  `arm`, `auto`, `status`; only from your own chat). Give the bot's chat a loud
+  Telegram until you disarm it here or send **disarm** to the Telegram bot. Switching
+  the alarm off here or on the dashboard asks for the **disarm code** (first 12345,
+  change it under *Settings and test*). *Geofence follows the iPhone*: while the
+  iPhone is in the van the geofence rests; when it leaves, the parking spot becomes
+  where the van is and the geofence is on. Telegram commands to the bot:
+  `disarm`, `arm`, `auto`, `status` (only from your own chat; no code needed). Give the bot's chat a loud
   sound on your phone. *Test the alarm* tries it all. Below that, the map with the camper, the parking spot and the area around it
   (a dashed circle, red when the camper is outside). The blue line is where the
   camper has been. Press *Use the current position* when you park, or *Pick the spot

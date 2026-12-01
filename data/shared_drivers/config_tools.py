@@ -424,6 +424,10 @@ SCHEMA = {
               max=120, default='10'),
             F('interval_s', 'int', 'Photo and position every', 'While the alarm runs.', unit='s', min=15, max=600, default='30'),
             F('trigger_movement', 'bool', 'Movement', 'The dashboard phone\'s camera sees movement.', options=YES_NO, default='yes'),
+            F('geofence_auto', 'bool', 'Geofence follows the iPhone', 'Paused while the iPhone is in the van; when it '
+              'leaves, the parking spot becomes where the van is and the geofence is on.', options=YES_NO, default='yes'),
+            F('disarm_code', 'secret', 'Disarm code', 'Asked on the dashboard and the mods page to switch the alarm off. '
+              '4 to 8 digits; empty = 12345.'),
             F('trigger_engine', 'bool', 'Engine started', 'The Orion XS starts charging from the alternator.',
               options=YES_NO, default='yes'),
         ],
