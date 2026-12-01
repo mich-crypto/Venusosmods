@@ -4,6 +4,9 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.11.3 – 2026-12-01
+- Switches uses the full width (no left column), like Energy, Levels, Heater and Fridge.
+
 ## 2.11.2 – 2026-12-01
 - **Shower** (hot water boost) is replaced by **Dishes**: hot water in **eco** mode, a second press puts the hot water
   back to what it was. Boost stays under Heater → Hot water.

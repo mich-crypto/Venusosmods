@@ -370,7 +370,7 @@ if (APP) { setInterval(reportPhone, 60000); setTimeout(reportPhone, 5000); }
 // ------------------------------------------------------------------ render
 const PAGES = [['home', 'Home', 'home'], ['energy', 'Energy', 'energy'], ['levels', 'Levels', 'levels'], ['heater', 'Heater', 'flame'],
   ['fridge', 'Fridge', 'fridge'], ['switches', 'Switches', 'switches'], ['venus', 'Venus OS', 'venus']];
-const WIDE = ['energy', 'bms', 'levels', 'heater', 'fridge'];           // without the left column
+const WIDE = ['energy', 'bms', 'levels', 'heater', 'fridge', 'switches'];   // without the left column
 const PARENT = { bms: 'energy' };                                         // the rail item a sub-page belongs to
 
 function render() {
@@ -616,7 +616,7 @@ function phoneLine(ph) {
 }
 function pSwitches(d) {
   const sw = d.switches || [], vs = d.vswitches || [];
-  $('page').innerHTML = '<div class="g2">' +
+  $('page').innerHTML = pageHead('Switches', batteryLine(d)) + '<div class="g2">' +
     sw.map(x => tog('switch', x.output === 'usb' ? 'Phone charging' : x.name,
       !x.available ? 'no answer from the board' : x.output === 'usb' ? phoneLine(d.phone) : x.output === 'ebl' ? '12 V main switch (EBL)' : '',
       x.state, SW_ICON[x.output] || 'switches', ' data-o="' + esc(x.output) + '"', !x.available)).join('') +
