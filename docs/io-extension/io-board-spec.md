@@ -1,7 +1,7 @@
 # I/O board rev 0.5 – specification
 
 Source of truth: the KiCad project in [hardware/io-board](../../hardware/io-board/README.md). Values marked *datasheet* are from the part's datasheet, not measured on this board.
-Firmware `firmware/io_board` (5.1) and the Venus OS driver `io_board.py` belong to this board; what the
+Firmware `firmware/io_board` (5.2) and the Venus OS driver `io_board.py` belong to this board; what the
 firmware does not do for rev 0.5 yet is listed under Open items in the board's README.
 
 ## General
@@ -23,7 +23,7 @@ firmware does not do for rev 0.5 yet is listed under Open items in the board's R
 | Module | ESP32-S3-WROOM-1-**N8** (8 MB flash, no PSRAM – the R8 variants use GPIO35–37) |
 | Radio | Wi-Fi 2.4 GHz, Bluetooth LE 5; PCB antenna at the back edge, no copper under it |
 | Programming | USB-C J1 (native USB, CDC serial 115200), BOOT (SW2) and RESET (SW1) buttons |
-| Firmware | 5.1, Arduino-ESP32 core 3.3.x, OTA over Wi-Fi (`fwget`, `/update`) and Bluetooth |
+| Firmware | 5.2 (PIN lock off for now), Arduino-ESP32 core 3.3.x, OTA over Wi-Fi (`fwget`, `/update`) and Bluetooth |
 
 ## Power
 
@@ -64,7 +64,7 @@ firmware does not do for rev 0.5 yet is listed under Open items in the board's R
 | **Inputs 1–3** | Optocoupler PC817, **9–30 V = active**, ≈ 2.1 mA at 12 V; 1N4148W reverse protection; COM tied to GND by solder jumper JP10 (open it for a floating common). Input 1 = Karman 3Gas+ alarm (12 V on alarm) |
 | **USB-C tablet charging** | Injoinic IP6520 on the board: USB PD 5 V 3 A / 9 V 2.22 A (20 W), PPS 3.3–11 V 2 A, QC up to 12 V 1.5 A *datasheet*; input from 12 V AUX (F7), switched by the ESP32 (Q80/Q81) |
 | **CP plus 12 V** | Fused 12 V out (F6 1 A PTC) for the Truma CP plus panel's own supply |
-| **Truma LIN** | TJA1021 transceiver, 9600 baud, two RJ12 sockets 1:1 in parallel (pin 3 LIN, pin 5 GND), PESD1LIN ESD; firmware 5.1 listens and logs frames, iNet-box answering still to do |
+| **Truma LIN** | TJA1021 transceiver, 9600 baud, two RJ12 sockets 1:1 in parallel (pin 3 LIN, pin 5 GND), PESD1LIN ESD; firmware 5.2 listens and logs frames, iNet-box answering still to do |
 | **Tilt** | LIS3DH, I²C 0x18, ±2 g high resolution, motion interrupt on GPIO47; pitch / roll ≈ 0.1°, wheel-raise numbers |
 | **Climate** | SHT40, I²C 0x44, ±0.2 °C / ±1.8 %RH typical *datasheet*; behind a vent slot, thermally cut off by a routed slot; dew point and condensation flag |
 | **Status LED** | SK6812MINI-HS RGB, fed at ≈ 4.3 V through a diode so 3.3 V data is enough |

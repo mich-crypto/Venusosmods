@@ -82,7 +82,7 @@ public class SettingsActivity extends Activity {
         flip.setChecked(Prefs.of(this).getBoolean("photo_flip", false));
         l.addView(flip);
 
-        text(l, "PIN for these settings (hold the top left corner of the dashboard for 5 seconds; first PIN: 1234)");
+        text(l, "PIN for these settings (hold the top left corner of the dashboard for 5 seconds). Empty = no PIN");
         pin = new EditText(this);
         pin.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
         pin.setText(Prefs.pin(this));
@@ -108,7 +108,7 @@ public class SettingsActivity extends Activity {
         String a = address.getText().toString().trim();
         String p = pin.getText().toString().trim();
         if (a.isEmpty()) { toast("Enter the address of the Pi, or press Search."); return; }
-        if (p.length() < 4) { toast("The PIN needs at least 4 digits."); return; }
+        if (!p.isEmpty() && p.length() < 4) { toast("A PIN needs at least 4 digits (or leave it empty: no PIN)."); return; }
         float darkLux;
         try { darkLux = Float.parseFloat(lux.getText().toString()); } catch (NumberFormatException e) { darkLux = 5f; }
         int id = rotation.getCheckedRadioButtonId();

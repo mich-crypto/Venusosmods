@@ -1,4 +1,4 @@
-# I/O board firmware 5.1
+# I/O board firmware 5.2
 
 Firmware for the **I/O extension**: the I/O board (`hardware/io-board`, ESP32-S3-WROOM-1-N8). Written for rev 0.4; what is
 missing for rev 0.5 is listed under *Open items* in the [board README](../../hardware/io-board/README.md#open-items).
@@ -57,6 +57,10 @@ Checked: compiles without errors or warnings with core 3.3.13 (1.43 MB of the 3 
 **Not run on the board yet**: it has not been built.
 
 ## PIN
+
+**Switched off in 5.2** (`USE_PIN 0` in `config.h`): a stored PIN is ignored (it stays stored), `pin set` is declined,
+everything is open as before 5.0. The Pi's mods page has no login either for now (`[web] login = no`). `USE_PIN 1`
+brings the lock below back.
 
 A 6-digit PIN protects every change (switching, settings, calibration, firmware); readings stay
 open. Wi-Fi: the `X-Pin` request header (the page asks once per browser tab; a website can't add the

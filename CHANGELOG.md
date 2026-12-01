@@ -4,6 +4,17 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.12.0 and Van Display app 1.1.3 – 2026-12-02
+- **No PIN for now**: new setting `[web] login` (default **no**): the mods page and the dashboard work without a PIN.
+  Changes still need the page's own request header, so other websites cannot send any. `login = yes` brings the
+  PIN login back. The I/O extension keeps its PIN; the Pi sends it by itself.
+- **Fixed**: since 2.8.0 the page read only `password` from `[web]`, never the `pin`, so a PIN was always "wrong".
+- **I/O extension firmware 5.2**: the PIN lock is switched off (`USE_PIN 0`): a stored PIN is ignored (kept), `pin set`
+  is declined, the board is open as before 5.0, so the Pi connects again even when its PIN and the board's differed.
+  A board still on 5.1 with a different PIN refuses the Pi: flash 5.2 once over USB in the browser.
+- App 1.1.3: holding the top left corner opens the settings directly (no app PIN unless you set one; the old preset
+  1234 counts as none). The built-in demo is the current dashboard.
+
 ## Repository – 2026-12-01 (no new mods version)
 - I/O board rev 0.5 **prototype ordered** at JLCPCB; next step is `hardware/io-board/BENCH-TEST.md` on delivery.
 - **I/O board rev 0.5** in `hardware/io-board`: KiCad 10 project (4 layers, USB-C charging with the IP6520 on the

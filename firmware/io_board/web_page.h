@@ -285,8 +285,8 @@ function render(){const s=S,io=s.io||{},pw=io.power||{},e=io.ebl||{},fr=io.fresh
  // system
  $('wf-st').textContent=(s.sta_ip?'Connected to '+s.sta_ssid+' ('+s.sta_ip+')':'Not connected to a Wi-Fi network')+' · own Wi-Fi '+(s.ap_on?'on':'off')+' · Bluetooth '+(s.bt?'on':'off');
  $('wf-mode').innerHTML=[['auto','Bluetooth only'],['van','Wi-Fi network'],['ap','Own Wi-Fi always'],['off','Off']].map(([m,n])=>`<button class="${s.wifi_mode===m?'on':''}" onclick="cmd('wifi mode ${m}',1)">${n}</button>`).join('');
- $('nopin').style.display=s.pin===false?'block':'none';
- $('pinst').textContent=s.pin?('PIN set'+(s.pin_lock_s?' · locked for '+s.pin_lock_s+' s after wrong tries':'')+(pinGet()?' · this device knows it':'')):'No PIN set: everyone on this Wi-Fi can change things.';
+ $('nopin').style.display=s.pin===false&&!s.pin_off?'block':'none';
+ $('pinst').textContent=s.pin?('PIN set'+(s.pin_lock_s?' · locked for '+s.pin_lock_s+' s after wrong tries':'')+(pinGet()?' · this device knows it':'')):(s.pin_off?'PIN switched off in this firmware: no PIN is needed.':'No PIN set: everyone on this Wi-Fi can change things.');
  $('fw').textContent='Firmware '+s.version+' · device '+s.device_id+' · up '+Math.floor(s.uptime_s/3600)+' h '+Math.floor(s.uptime_s/60)%60+' min · MAC '+(s.mac||'–');}
 async function refresh(){try{const r=await fetch('/api/status');S=await r.json();render()}catch(e){}}
 function loop(){refresh().finally(()=>setTimeout(loop,2000))}

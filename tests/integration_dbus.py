@@ -377,7 +377,7 @@ def main():
         f.write('[mopeka_standard]\ncapacity_l = 27\n'
                 '[esp32_hydro]\ndevice_id = 1\ntemperature_service = yes\n'
                 '[fridge]\nmac = %s\npoll_interval = 10\n'
-                '[web]\npassword = %s\nopen_firewall = no\n'
+                '[web]\nlogin = yes\npassword = %s\nopen_firewall = no\n'
                 '[starlink]\nhost = 127.0.0.1\nport = %d\ninterval = 2\nhistory_interval = 10\nicmp_interval = 5\n'
                 'icmp_targets = Local=127.0.0.1\ntest_server = http://127.0.0.1:%d\nwan_url = http://127.0.0.1:%d/cdn-cgi/trace\n'
                 % (FRIDGE_MAC, web['password'], dish_port, dish_port, dish_port))

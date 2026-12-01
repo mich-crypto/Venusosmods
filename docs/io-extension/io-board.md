@@ -6,7 +6,7 @@
 One printed circuit board that **replaces the LT 100 panel** and the hand-wired I/O extension
 (ESP32-S3 dev board, buck converter, resistors). It switches the EBL 119, reads the fresh and grey
 tanks, talks to the Truma CP plus, charges a tablet, and has 3 inputs, 2 outputs and a tilt
-sensor. Firmware: `firmware/io_board` (5.1).
+sensor. Firmware: `firmware/io_board` (5.2).
 
 > **Status: rev 0.5, prototype ordered 2026-12-01** (KiCad project and fab files in [hardware/io-board](../../hardware/io-board/README.md)).
 > These are the design notes written up to rev 0.4. What changed in rev 0.5: the RJ45 expansion

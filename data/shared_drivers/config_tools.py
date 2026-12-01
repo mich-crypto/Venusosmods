@@ -418,6 +418,9 @@ SCHEMA = {
     'web': {
         'title': 'This settings page',
         'fields': [
+            F('login', 'bool', 'Login with the PIN', 'No = this page and the dashboard need no PIN (anyone on the van '
+              'network can change settings). Yes = the PIN below is the login. The I/O extension keeps its PIN either way.',
+              options=YES_NO, default='no'),
             F('pin', 'secret', 'PIN', '6 digits. The login of this page and the lock of the I/O extension: '
               'the Pi sets the same PIN there by itself. Empty = the password below is the login.', digits=6),
             F('password', 'secret', 'Password', 'Login when no PIN is set (older installs). Empty and no PIN = '

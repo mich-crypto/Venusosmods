@@ -25,7 +25,8 @@ the other pages use the full width.
   switch pane (relays, GX IO, smart switches), and the **alarm camera**
 * **Venus OS**: opens the full Venus OS screen; **Night**: black screen, a tap wakes it (nothing is switched)
 
-Controls need the mods page PIN once (remembered on the phone). Switching something off that stops charging or power
+No PIN is needed while the login is off (`[web] login = no`, the default for now); with `login = yes` the controls
+need the mods page PIN once (remembered on the phone). Switching something off that stops charging or power
 asks first. The Pi only accepts a fixed list of controls (`/api/dashboard_set`), nothing else on D-Bus. After a Pi
 update the dashboard reloads itself. To try it without the van: open `data/shared_drivers/web/dashboard.html` as a
 file (demo values).
@@ -82,8 +83,8 @@ This **erases the phone**.
    (Releases → `display-v…` → the QR image), shown on another screen or printed.
 4. Android downloads the app and sets the phone up as a dedicated device. Accept the questions.
 5. The app opens its **set-up**: press **Search** (finds the Pi on the Wi-Fi) or type the address
-   (e.g. `192.168.1.20:8088`), choose where the camera is, set a **PIN**, press **Save**.
-6. The dashboard asks for the PIN of the mods page once (it is remembered).
+   (e.g. `192.168.1.20:8088`), choose where the camera is, optionally set an app **PIN**, press **Save**.
+6. With the PIN login on (`[web] login = yes`), the dashboard asks for the PIN of the mods page once (it is remembered).
 
 On Xiaomi phones (MIUI/HyperOS): if the 6 taps do nothing, the build does not support QR set-up; use the
 **fallback** below. Do not sign in to a Xiaomi or Google account during the set-up.
@@ -106,7 +107,7 @@ On Xiaomi phones (MIUI/HyperOS): if the 6 taps do nothing, the build does not su
 
 ## Settings and the way out
 
-Hold the **top left corner** of the dashboard (above the clock) for **5 seconds**, then enter the PIN. There:
+Hold the **top left corner** of the dashboard (above the clock) for **5 seconds** (then the app PIN, if you set one). There:
 Pi address, camera side, night sleep and its light level (the current reading is shown), PIN,
 **Reload dashboard** (after a Pi update; Save does the same), **Check for update**, **Android settings** (e.g. Wi-Fi; the home button brings the dashboard back),
 and **Make a normal phone again** (ends the dedicated mode; then the app can be uninstalled).
