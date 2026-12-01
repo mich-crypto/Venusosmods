@@ -370,7 +370,7 @@ if (APP) { setInterval(reportPhone, 60000); setTimeout(reportPhone, 5000); }
 // ------------------------------------------------------------------ render
 const PAGES = [['home', 'Home', 'home'], ['energy', 'Energy', 'energy'], ['levels', 'Levels', 'levels'], ['heater', 'Heater', 'flame'],
   ['fridge', 'Fridge', 'fridge'], ['switches', 'Switches', 'switches'], ['venus', 'Venus OS', 'venus']];
-const WIDE = ['energy', 'bms', 'levels', 'heater', 'fridge', 'switches'];   // without the left column
+const WIDE = ['energy', 'bms', 'levels', 'heater', 'fridge', 'switches', 'venus'];   // without the left column (only Home has it)
 const PARENT = { bms: 'energy' };                                         // the rail item a sub-page belongs to
 
 function render() {

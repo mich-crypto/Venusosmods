@@ -4,6 +4,9 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.11.4 – 2026-12-01
+- Switches and Venus OS use the full width too: only Home keeps the left column.
+
 ## 2.11.3 – 2026-12-01
 - Switches uses the full width (no left column), like Energy, Levels, Heater and Fridge.
 
