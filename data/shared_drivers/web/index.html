@@ -3651,7 +3651,7 @@ function securityCard() {
         h('label', { class: 'switch' }, tEngine, h('span', {}, 'The engine is started (the Orion XS starts charging)'))),
       h('div', { class: 'field' }, h('div', { class: 'lbl' }, 'Your iPhone\'s Wi-Fi address (for Auto)'), mac,
         h('div', { class: 'help' }, 'On the iPhone: Settings → Wi-Fi → tap (i) next to the van network → "Wi-Fi address". ' +
-          'Keep "Private Wi-Fi address" as it is: the address shown there is the one the van sees. Bluetooth cannot be used: iPhones change their Bluetooth address all the time.')),
+          'Set "Private Wi-Fi address" to "Fixed" (or off), not "Rotating": a rotating address cannot be found. Bluetooth cannot be used: iPhones change their Bluetooth address all the time.')),
       h('div', { class: 'field' }, h('div', { class: 'lbl' }, 'Away after'), h('div', { class: 'with-unit' }, away, h('span', { class: 'unit' }, 'min'))),
       h('div', { class: 'field' }, h('div', { class: 'lbl' }, 'Photo and position every'), h('div', { class: 'with-unit' }, every, h('span', { class: 'unit' }, 's'))),
       h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn primary', disabled: !canEdit(), onclick: save }, 'Save'),

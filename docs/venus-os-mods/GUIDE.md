@@ -747,7 +747,8 @@ if you forget it (older installs have `password = …` instead, which still work
 * **Geofence & security** – at the top the **alarm**: *Off*, *On* (armed until you
   switch it off) or *Auto* (armed while your iPhone has not been on the van Wi-Fi for
   10 minutes; enter the iPhone's Wi-Fi address under *Settings and test*: on the
-  iPhone *Settings → Wi-Fi → (i)* next to the van network → *Wi-Fi address*). While
+  iPhone *Settings → Wi-Fi → (i)* next to the van network → *Wi-Fi address*; set
+  *Private Wi-Fi address* there to *Fixed* or off, not *Rotating*). While
   armed, movement in front of the dashboard phone or starting the engine (the Orion
   XS starts charging) raises the alarm: every 30 s a photo and the position go to
   Telegram until you disarm it here or send **disarm** to the Telegram bot (also
