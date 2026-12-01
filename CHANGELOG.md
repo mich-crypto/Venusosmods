@@ -4,6 +4,11 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.13.1 – 2026-12-02
+- Alarm: the iPhone line shows the result of the last search. Before, it said "iPhone in the van" until the
+  10 minutes away time was over; now "iPhone not on the van Wi-Fi (last seen 2 min ago): Auto arms after 10 min away"
+  (the search runs every minute). Same on the dashboard and in Telegram's `status`.
+
 ## Van Display app 1.1.4 – 2026-12-02
 - Alarm camera: opens the camera again by itself when Android takes it away or it stops delivering pictures
   (before, it stayed dead while the dashboard said "watching").

@@ -61,9 +61,12 @@ class SecurityTests(unittest.TestCase):
         self.assertFalse(s.armed())
         s.scanned(True, '192.168.1.40')
         self.assertFalse(s.armed())
+        self.assertTrue(s.view()['phone_here'])
         self.clock.t += 9 * 60
         s.scanned(False)
         self.assertFalse(s.armed())                         # away for 9 minutes
+        self.assertEqual((s.view()['phone_here'], s.view()['phone_away']), (False, False))
+        self.assertIn('left the Wi-Fi', s.status_text())
         self.clock.t += 60
         self.assertTrue(s.armed())
         self.assertTrue(s.trigger('movement'))

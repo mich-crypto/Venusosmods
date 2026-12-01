@@ -47,6 +47,7 @@ class Security(object):
         self.phone_seen = None             # when the iPhone was last on the Wi-Fi
         self.phone_scanned = None          # when the last search finished
         self.phone_ip = None
+        self.phone_present = None          # the result of the last search
         self.last_report = 0               # last photo request / position report of a running alarm
         self.tg_offset = 0                 # Telegram updates already read
         self.live_message = None           # the Telegram live location of the running alarm
@@ -106,6 +107,7 @@ class Security(object):
         now = self.clock()
         first = self.phone_scanned is None
         self.phone_scanned = now
+        self.phone_present = bool(present)
         if first and not present:
             self.phone_seen = now           # after a restart the away time counts from the first search
         if present:
@@ -158,7 +160,7 @@ class Security(object):
         away = self.phone_away()
         return {'mode': self.mode, 'armed': self.armed(), 'alarm': self.alarm,
                 'reason_text': REASON_TEXT.get((self.alarm or {}).get('reason'), (self.alarm or {}).get('reason')),
-                'phone_mac': self.phone_mac, 'phone_away': away, 'phone_ip': self.phone_ip,
+                'phone_mac': self.phone_mac, 'phone_away': away, 'phone_ip': self.phone_ip, 'phone_here': self.phone_present,
                 'phone_seen_ago': None if not self.phone_seen else int(self.clock() - self.phone_seen),
                 'away_min': self.away_s // 60, 'interval_s': self.interval_s, 'triggers': self.triggers}
 
@@ -171,8 +173,10 @@ class Security(object):
         elif self.armed():
             head = '🔒 Armed%s.' % (' (auto: iPhone away)' if self.mode == 'auto' else '')
         elif self.mode == 'auto':
-            head = '🔓 Auto: not armed, %s.' % ('your iPhone is in the van' if self.phone_away() is False
-                                                 else 'iPhone address not set' if not self.phone_mac else 'iPhone not searched yet')
+            head = '🔓 Auto: not armed, %s.' % (
+                'iPhone address not set' if not self.phone_mac else 'iPhone not searched yet' if self.phone_scanned is None
+                else 'your iPhone is in the van' if self.phone_present
+                else 'your iPhone left the Wi-Fi, arms after %d min away' % (self.away_s // 60))
         else:
             head = '🔓 Alarm off.'
         return head + ' Commands: arm, auto, disarm, status.'
