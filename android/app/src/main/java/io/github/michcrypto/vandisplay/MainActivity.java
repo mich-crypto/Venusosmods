@@ -46,6 +46,7 @@ import java.util.Calendar;
  */
 public class MainActivity extends Activity implements SensorEventListener {
     static volatile float lastLux = -1;                 // for the settings screen
+    static volatile boolean reloadNext;                 // set by the settings screen: load the dashboard again
 
     private static final long DARK_FOR_MS = 5 * 60_000;     // dark this long before the screen sleeps
     private static final long AWAKE_AFTER_TOUCH_MS = 60_000;
@@ -165,7 +166,7 @@ public class MainActivity extends Activity implements SensorEventListener {
             startActivity(new Intent(this, SettingsActivity.class).putExtra("setup", true));
             return;
         }
-        if (!url.equals(dashboard)) { dashboard = url; load(); }
+        if (!url.equals(dashboard) || reloadNext) { reloadNext = false; dashboard = url; load(); }
     }
 
     @Override
