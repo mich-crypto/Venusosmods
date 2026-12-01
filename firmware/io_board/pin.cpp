@@ -26,10 +26,14 @@ static bool wellFormed(const String &p) {
 }
 
 void pin_begin() {
+#if USE_PIN
   prefs.begin("sec", true);
   pinCode = prefs.getString("pin", "");
   prefs.end();
   if (pinCode.length() && !wellFormed(pinCode)) pinCode = "";
+#else
+  pinCode = "";                         // PIN off in this firmware: a stored PIN stays stored, but is not used
+#endif
 }
 
 bool pin_set() { return pinCode.length() > 0; }
@@ -92,6 +96,10 @@ bool pin_cmd(const String &cmd, String &rest) {
   String sub, arg; splitWord(rest, sub, arg);
   sub.toLowerCase();
   if (sub == "set") {
+#if !USE_PIN
+    out->print("ok pin off in this firmware (5.2): not used");   // the Pi still sends it at each check-in
+    return true;
+#endif
     if (!wellFormed(arg)) { out->print("error pin: 6 digits"); return true; }
     if (arg == pinCode) { out->print("ok pin unchanged"); return true; }
     bool had = pin_set();
@@ -104,7 +112,7 @@ bool pin_cmd(const String &cmd, String &rest) {
     dlog("PIN removed (USB)");
     out->print("ok pin removed: everyone on the Wi-Fi can change things again");
   } else {
-    out->printf("PIN %s%s", pin_set() ? "set" : "NOT set: anyone on this Wi-Fi can change things",
+    out->printf("PIN %s%s", !USE_PIN ? "off in this firmware" : pin_set() ? "set" : "NOT set: anyone on this Wi-Fi can change things",
                 pin_locked() ? " (locked after wrong tries)" : "");
   }
   return true;

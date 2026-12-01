@@ -69,6 +69,10 @@ the parts from [wiring.md](../io-extension/wiring.md).
 
 ## Safety: PIN and network
 
+> **For now the PIN is switched off** (mods 2.12, I/O extension firmware 5.2): the mods page, the dashboard and the
+> I/O extension need no PIN. Anyone on the van network (and Tailscale) can change settings. `[web] login = yes` in
+> `config.ini` brings the page login back; what follows describes the PIN when it is on.
+
 * **One 6-digit PIN** protects everything: it is the login of the mods page (port 8088) and locks the
   I/O extension (switching, settings, calibration, firmware updates). Readings stay open. The
   installer prints it; change it on the mods page (*Unlocked ▾ → Change PIN*). The Pi sets the same

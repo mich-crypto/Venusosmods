@@ -9,6 +9,9 @@ The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van
   Changes still need the page's own request header, so other websites cannot send any. `login = yes` brings the
   PIN login back. The I/O extension keeps its PIN; the Pi sends it by itself.
 - **Fixed**: since 2.8.0 the page read only `password` from `[web]`, never the `pin`, so a PIN was always "wrong".
+- **I/O extension firmware 5.2**: the PIN lock is switched off (`USE_PIN 0`): a stored PIN is ignored (kept), `pin set`
+  is declined, the board is open as before 5.0, so the Pi connects again even when its PIN and the board's differed.
+  A board still on 5.1 with a different PIN refuses the Pi: flash 5.2 once over USB in the browser.
 - App 1.1.3: holding the top left corner opens the settings directly (no app PIN unless you set one; the old preset
   1234 counts as none). The built-in demo is the current dashboard.
 

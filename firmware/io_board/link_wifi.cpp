@@ -131,7 +131,7 @@ static void webSeen() {
 static void handleStatus() {
   webSeen();
   String j = "{\"version\":\"" FW_VERSION "\",\"device_id\":" + String(DEVICE_ID) + ",\"board\":\"" + String(BOARD_DEVKIT ? "devkit" : "io") + "\"";
-  j += String(",\"pin\":") + jb(pin_set()) + ",\"pin_lock_s\":" + String(pin_lock_s());
+  j += String(",\"pin\":") + jb(pin_set()) + ",\"pin_lock_s\":" + String(pin_lock_s()) + ",\"pin_off\":" + jb(!USE_PIN);
   j += ",\"mac\":\"" + ble_mac() + "\",\"uptime_s\":" + String(millis() / 1000);
   j += ",\"wifi_mode\":\"" + wifiMode + "\",\"pi_ago_s\":" + String(lastPiHeard ? (long)((millis() - lastPiHeard) / 1000) : -1L);
   j += ",\"sta_ip\":\"" + staIp() + "\",\"ap_on\":" + jb(apOn) + ",\"sta_ssid\":\"" + jsonEsc(staSsid) + "\"";
