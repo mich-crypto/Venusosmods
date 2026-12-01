@@ -145,7 +145,7 @@ bool phone_pairingBegin() {
   BLEServer *srv = BLEDevice::createServer();
   srv->setCallbacks(new PairServer());
   BLEHIDDevice *hid = new BLEHIDDevice(srv);
-  hid->manufacturer("Venus OS mods");
+  hid->manufacturer()->setValue(String("Venus OS mods"));    // manufacturer() creates it; the String form only sets it
   hid->pnp(0x02, 0xe502, 0xa111, 0x0210);
   hid->hidInfo(0x00, 0x01);
   hid->reportMap((uint8_t *)REPORT_MAP, sizeof(REPORT_MAP));
