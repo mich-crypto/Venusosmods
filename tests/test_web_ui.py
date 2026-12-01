@@ -882,6 +882,29 @@ class VenusFeatureTests(AppTestCase):
         self.app.phone_watchdog()
         self.assertEqual(self.sent, [])                                        # only once
 
+    def test_dashboard_switches_and_relays(self):
+        sw = {'/CustomName': 'GX IO', '/SwitchableOutput/output_1/State': 0, '/SwitchableOutput/output_1/Settings/Type': 1,
+              '/SwitchableOutput/output_2/State': 1, '/SwitchableOutput/output_2/Settings/Type': 2}
+        ours = {'/Mgmt/ProcessName': 'fridge_venus.py', '/SwitchableOutput/power/State': 1}
+        self.app.dbus_dump = lambda name, max_age=None: {'com.victronenergy.switch.gx_io': sw, 'com.victronenergy.switch.fridge': ours}[name]
+        self.app.relay_settings = lambda: {0: {'function': 2, 'name': None}, 1: {'function': 0, 'name': None}}
+        ok = self.post('/api/dashboard_set', {'what': 'switch', 'service': 'com.victronenergy.switch.gx_io', 'output': 'output_1', 'value': '1'})
+        self.assertEqual(ok.status, 200)
+        self.assertEqual(self.post('/api/dashboard_set', {'what': 'relay', 'output': '0', 'value': '1'}).status, 200)
+        self.assertEqual([(c[0], c[1], c[5]) for c in self.sent],
+                         [('com.victronenergy.switch.gx_io', '/SwitchableOutput/output_1/State', 1.0),
+                          ('com.victronenergy.system', '/Relay/0/State', 1.0)])
+        for form, status in (({'what': 'switch', 'service': 'com.victronenergy.switch.gx_io', 'output': 'output_2', 'value': '1'}, 400),  # dimmer
+                             ({'what': 'switch', 'service': 'com.victronenergy.switch.fridge', 'output': 'power', 'value': '0'}, 400),  # ours
+                             ({'what': 'switch', 'service': 'com.victronenergy.settings', 'output': 'x', 'value': '1'}, 400),
+                             ({'what': 'switch', 'service': 'com.victronenergy.switch.gx_io', 'output': '../x', 'value': '1'}, 400),
+                             ({'what': 'switch', 'service': 'com.victronenergy.switch.gx_io', 'output': 'output_1', 'value': '5'}, 400),
+                             ({'what': 'relay', 'output': '1', 'value': '1'}, 409),       # relay 2 is not on manual
+                             ({'what': 'relay', 'output': '7', 'value': '1'}, 409)):
+            self.assertEqual(self.post('/api/dashboard_set', form).status, status, form)
+        self.assertEqual(len(self.sent), 2)
+        self.assertEqual(self.post('/api/dashboard_set', {'what': 'relay', 'output': '0', 'value': '1'}, auth=False).status, 401)
+
     # --- dashboard Victron controls
     def victron(self, name):
         return {'com.victronenergy.vebus.ttyS3': {'/Mode': 3, '/ModeIsAdjustable': 1, '/Ac/ActiveIn/CurrentLimit': 6.0,
@@ -1582,6 +1605,35 @@ class DashboardDataTests(unittest.TestCase):
     def test_phone_decision(self):
         self.assertEqual([web_ui.phone_decision(l, on) for l, on in ((80, True), (79, True), (60, False), (40, False), (41, False), (30, True), (None, True))],
                          [0, None, None, 1, None, None, None])
+
+    def test_other_switches_relays_and_bms_details(self):
+        services = [
+            ('com.victronenergy.system', {'/Relay/0/State': 1, '/Relay/1/State': 0}),
+            ('com.victronenergy.switch.gx_io', {'/CustomName': 'GX IO',
+                                                '/SwitchableOutput/output_1/Name': 'Output 1', '/SwitchableOutput/output_1/State': 0,
+                                                '/SwitchableOutput/output_1/Settings/CustomName': 'Starlink',
+                                                '/SwitchableOutput/output_1/Settings/Type': 1, '/SwitchableOutput/output_1/Status': 0,
+                                                '/SwitchableOutput/output_2/Name': 'Output 2', '/SwitchableOutput/output_2/State': 1,
+                                                '/SwitchableOutput/output_2/Settings/Type': 2,          # dimmable: not an on/off switch
+                                                '/SwitchableOutput/output_3/Name': 'Hidden', '/SwitchableOutput/output_3/State': 1,
+                                                '/SwitchableOutput/output_3/Settings/ShowUIControl': 0}),
+            ('com.victronenergy.switch.io_board', {'/Mgmt/ProcessName': 'io_board.py', '/SwitchableOutput/out1/Name': 'Output 1',
+                                                   '/SwitchableOutput/out1/State': 0}),
+            ('com.victronenergy.battery.ttyUSB0', {'/Soc': 80.0, '/Voltages/Cell1': 3.30, '/Voltages/Cell2': 3.31, '/Voltages/Diff': 0.01,
+                                                   '/Balances/Cell2': 1, '/Info/MaxChargeVoltage': 14.2, '/Io/AllowToCharge': 1,
+                                                   '/System/MOSTemperature': 24.5, '/History/ChargeCycles': 12, '/Alarms/LowSoc': 0,
+                                                   '/ProductName': 'JK BMS', '/Serial': ''}),
+        ]
+        d = web_ui.dashboard_data(services, {0: {'function': 2, 'name': 'Battery heater'}, 1: {'function': 0, 'name': None}})
+        self.assertEqual([(x['service'], x['output'], x['name'], x['state']) for x in d['vswitches']],
+                         [('com.victronenergy.switch.gx_io', 'output_1', 'Starlink', 0), ('relay', '0', 'Battery heater', 1)])
+        self.assertEqual(d['bms']['balancing'], [False, True])
+        groups = dict(d['bms']['details'])
+        self.assertEqual(groups['Charge limits'], [['/Info/MaxChargeVoltage', 14.2]])
+        self.assertIn(['/Voltages/Diff', 0.01], groups['Cells'])
+        self.assertNotIn('/Voltages/Cell1', str(groups))                 # cells are the bars, not rows
+        self.assertEqual(groups['Temperatures'], [['/System/MOSTemperature', 24.5]])
+        self.assertEqual(groups['Device'], [['/ProductName', 'JK BMS']])  # empty serial left out
 
     def test_inverter_without_shore_is_no_source(self):
         d = web_ui.dashboard_data([('com.victronenergy.vebus.ttyS3', {'/Ac/ActiveIn/Connected': 0, '/Dc/0/Current': -20.0})])

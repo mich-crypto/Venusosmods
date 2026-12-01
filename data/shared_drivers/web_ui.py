@@ -48,7 +48,7 @@ import starlink_hub  # noqa: E402
 
 log = logging.getLogger('web_ui')
 
-VERSION = '2.9.0'   # Venus OS mods version, shown at the top of the page
+VERSION = '2.10.0'   # Venus OS mods version, shown at the top of the page
 OUR_PROCESSES = ('mopeka_venus.py', 'esp32_hydro_tank.py', 'fridge_venus.py', 'io_board.py')
 BUS_ITEM = 'com.victronenergy.BusItem'
 LAN_RANGES = ('192.168.0.0/16', '10.0.0.0/8', '172.16.0.0/12', '100.64.0.0/10')   # incl. Tailscale
@@ -247,8 +247,9 @@ def _litres(m3, cap_m3):
     return round(m3 * 1000, 1 if cap_m3 is not None and cap_m3 < 0.02 else 0)
 
 
-def dashboard_data(services):
-    """[(service, values)] from D-Bus -> what the dashboard page shows. Pure, so it is tested without D-Bus."""
+def dashboard_data(services, relays=None):
+    """[(service, values)] from D-Bus -> what the dashboard page shows. Pure, so it is tested without D-Bus.
+    relays: {n: {'function': int, 'name': str}} of the GX relays (from localsettings), or None."""
     by_kind = {}
     for name, values in services:
         by_kind.setdefault(name.split('.')[2] if name.count('.') >= 2 else '', []).append((name, values))
@@ -336,7 +337,9 @@ def dashboard_data(services):
         bms = {'service': name, 'name': _name(v, 'Battery'), 'cells': vals, 'cell_min': lo, 'cell_max': hi,
                'diff_mv': round((hi - lo) * 1000) if None not in (lo, hi) else None,
                'temp': _num(v.get('/Dc/0/Temperature')), 'allow_charge': v.get('/Io/AllowToCharge'),
-               'allow_discharge': v.get('/Io/AllowToDischarge'), 'cycles': v.get('/History/ChargeCycles')}
+               'allow_discharge': v.get('/Io/AllowToDischarge'), 'cycles': v.get('/History/ChargeCycles'),
+               'balancing': [bool(v.get('/Balances/Cell%d' % i)) for i, x in cells],
+               'details': bms_details(v)}
         break
 
     # I/O board outputs and the fridge (their own switch services)
@@ -354,9 +357,30 @@ def dashboard_data(services):
             base = '/SwitchableOutput/%s/' % ch
             if base + 'Name' in fv:
                 zones.append({'output': ch, 'name': fv.get(base + 'Settings/CustomName') or fv.get(base + 'Name'),
-                              'target': _num(fv.get(base + 'Dimming')), 'current': _num(fv.get(base + 'Measurement'))})
+                              'target': _num(fv.get(base + 'Dimming')), 'current': _num(fv.get(base + 'Measurement')),
+                              'min': _num(fv.get(base + 'Settings/DimmingMin')), 'max': _num(fv.get(base + 'Settings/DimmingMax')),
+                              'step': _num(fv.get(base + 'Settings/StepSize')) or 1})
         fridge = {'power': fv.get('/SwitchableOutput/power/State'), 'eco': fv.get('/SwitchableOutput/eco/State'),
                   'zones': zones, 'connected': fv.get('/Connected') != 0}
+
+    # every other on/off switch of Venus OS (switch pane): e.g. a Starlink or battery heater relay
+    vswitches = []
+    for name, v in by_kind.get('switch', []):
+        if v.get('/Mgmt/ProcessName') in OUR_SWITCH_PROCESSES:
+            continue                                    # I/O board, fridge, Truma: on their own pages
+        for ch in sorted({k.split('/')[2] for k in v if k.startswith('/SwitchableOutput/') and k.count('/') >= 3}):
+            base = '/SwitchableOutput/%s/' % ch
+            if base + 'State' not in v or v.get(base + 'Settings/Type', 1) != 1 or v.get(base + 'Settings/ShowUIControl') == 0:
+                continue                                # only plain on/off outputs that Venus OS shows
+            vswitches.append({'service': name, 'output': ch,
+                              'name': v.get(base + 'Settings/CustomName') or v.get(base + 'Name') or ch,
+                              'group': v.get(base + 'Settings/Group') or _name(v, ''), 'state': v.get(base + 'State'),
+                              'available': v.get(base + 'Status') != 0x20})
+    # the GX device's own relays, when Venus OS has them on "manual"
+    for n, r in sorted((relays or {}).items()):
+        if r.get('function') == RELAY_MANUAL and '/Relay/%d/State' % n in sysv:
+            vswitches.append({'service': 'relay', 'output': str(n), 'name': r.get('name') or 'Relay %d' % (n + 1),
+                              'group': 'GX relays', 'state': sysv.get('/Relay/%d/State' % n), 'available': True})
 
     # alarms: digital inputs (gas alarm...) and the /Alarms/* of every device
     alarms = []
@@ -423,7 +447,7 @@ def dashboard_data(services):
     return {'battery': battery, 'sources': sources, 'charge_a': round(charge_a, 1) if sources else None,
             'dc_load_w': _num(sysv.get('/Dc/System/Power')),
             'inside': inside, 'outside': outside, 'temps': temps, 'tanks': tanks, 'truma': truma,
-            'multi': multi, 'bms': bms, 'switches': switches, 'fridge': fridge, 'alarms': alarms}
+            'multi': multi, 'bms': bms, 'switches': switches, 'vswitches': vswitches, 'fridge': fridge, 'alarms': alarms}
 
 
 def sun_times(lat, lon, when):
@@ -461,6 +485,39 @@ def phone_decision(level, usb_on):
     if level <= PHONE_MIN and not usb_on:
         return 1
     return None
+
+
+OUR_SWITCH_PROCESSES = ('io_board.py', 'fridge_venus.py', 'esp32_hydro_tank.py')
+RELAY_MANUAL = 2                         # localsettings /Settings/Relay/.../Function: 2 = manual
+BMS_GROUPS = (('State', ('/Soc', '/Soh', '/Dc/0/', '/Capacity', '/InstalledCapacity', '/ConsumedAmphours', '/TimeToGo', '/TimeToSoC/'),),
+              ('Cells', ('/System/MinCell', '/System/MaxCell', '/System/NrOfCells', '/Voltages/', '/Balancing'),),
+              ('Temperatures', ('/System/MinCellTemperature', '/System/MaxCellTemperature', '/System/MOSTemperature',
+                                '/System/Temperature'),),
+              ('Charge limits', ('/Info/',),),
+              ('Switches', ('/Io/', '/System/NrOfModules'),),
+              ('History', ('/History/',),),
+              ('Alarms', ('/Alarms/',),),
+              ('Device', ('/ProductName', '/CustomName', '/HardwareVersion', '/FirmwareVersion', '/Serial', '/Connected',
+                          '/Mgmt/Connection'),))
+
+
+def bms_details(values):
+    """Everything dbus-serialbattery publishes, grouped for the dashboard's BMS page: [[group, [[path, value]]]].
+    Per-cell voltages are left out (shown as bars); values that are lists or empty are skipped."""
+    groups, seen = [], set()
+    for title, prefixes in BMS_GROUPS:
+        rows = []
+        for path in sorted(values):
+            if path in seen or path.startswith('/Voltages/Cell') or not any(path.startswith(p) for p in prefixes):
+                continue
+            v = values[path]
+            if v is None or v == '' or isinstance(v, (list, dict)):
+                continue
+            seen.add(path)
+            rows.append([path, round(v, 3) if isinstance(v, float) else v])
+        if rows:
+            groups.append([title, rows])
+    return groups
 
 
 def starlink_view(summary, stats):
@@ -1205,8 +1262,32 @@ class App(object):
                 continue
         return out
 
+    RELAY_PATHS = {0: '/Settings/Relay/Function', 1: '/Settings/Relay/1/Function'}
+
+    def relay_settings(self):
+        """{n: {'function', 'name'}} of the GX relays, read from localsettings at most once a minute."""
+        hit = getattr(self, '_relays', None)
+        if hit and time.time() - hit[0] < 60:
+            return hit[1]
+        out = {}
+        for n, path in self.RELAY_PATHS.items():
+            try:
+                fn = unwrap(self.bus.get_object('com.victronenergy.settings', path, introspect=False)
+                            .GetValue(dbus_interface=BUS_ITEM, timeout=2))
+            except dbus.exceptions.DBusException:
+                continue
+            name = None
+            try:
+                name = unwrap(self.bus.get_object('com.victronenergy.settings', '/Settings/Relay/%d/CustomName' % n,
+                                                  introspect=False).GetValue(dbus_interface=BUS_ITEM, timeout=2)) or None
+            except dbus.exceptions.DBusException:
+                pass
+            out[n] = {'function': fn, 'name': name}
+        self._relays = (time.time(), out)
+        return out
+
     def api_dashboard(self, req):
-        out = dashboard_data(self.dashboard_services())
+        out = dashboard_data(self.dashboard_services(), self.relay_settings())
         try:
             sl = starlink_view(self.starlink.summary(), netmon.availability(self.starlink.store, 86400))
         except Exception:                                   # noqa: BLE001 - the tile is a nicety
@@ -1223,8 +1304,37 @@ class App(object):
         phone = None
         if self.phone:
             phone = dict(self.phone, age=int(time.time() - self.phone['time']), min=PHONE_MIN, max=PHONE_MAX)
-        return jsonr(dict(out, starlink=sl, sun=sun, phone=phone, ok=True, time=int(time.time()),
+        return jsonr(dict(out, starlink=sl, sun=sun, phone=phone, version=VERSION, ok=True, time=int(time.time()),
                           authed=self.authed(req), password_set=bool(self.password)))
+
+    def _dashboard_switch(self, what, service, output, raw):
+        """A Venus OS on/off switch (switch pane) or a GX relay set to manual. Nothing else."""
+        if raw not in ('0', '1'):
+            return jsonr({'ok': False, 'error': 'value must be 0 or 1'}, 400)
+        value = dbus.Int32(int(raw), variant_level=1)
+        if what == 'relay':
+            n = int(output) if output in ('0', '1') else -1
+            if self.relay_settings().get(n, {}).get('function') != RELAY_MANUAL:
+                return jsonr({'ok': False, 'error': 'this relay is not set to manual in Venus OS'}, 409)
+            name, path = 'com.victronenergy.system', '/Relay/%d/State' % n
+        else:
+            if not service.startswith('com.victronenergy.switch.') or not re.match(r'^[A-Za-z0-9_]{1,40}$', output):
+                return jsonr({'ok': False, 'error': 'wrong switch'}, 400)
+            try:
+                v = self.dbus_dump(service, max_age=2)
+            except dbus.exceptions.DBusException:
+                return jsonr({'ok': False, 'error': 'device not found'}, 404)
+            base = '/SwitchableOutput/%s/' % output
+            if (v.get('/Mgmt/ProcessName') in OUR_SWITCH_PROCESSES or base + 'State' not in v
+                    or v.get(base + 'Settings/Type', 1) != 1):
+                return jsonr({'ok': False, 'error': 'not an on/off switch of Venus OS'}, 400)
+            name, path = service, base + 'State'
+        try:
+            self.bus.call_blocking(name, path, BUS_ITEM, 'SetValue', 'v', [value], timeout=4)
+        except dbus.exceptions.DBusException as e:
+            return jsonr({'ok': False, 'error': 'the device did not accept it: %s' % e}, 502)
+        self._dumps.pop(name, None)
+        return jsonr({'ok': True})
 
     # ---- the dashboard phone's battery: kept between PHONE_MIN and PHONE_MAX with the I/O board's USB socket
     def api_phone(self, req):
@@ -1270,6 +1380,8 @@ class App(object):
     def api_dashboard_set(self, req):
         """The dashboard's Victron controls. Only these four, each checked: nothing else can be written."""
         what, service, raw = req.form.get('what', ''), req.form.get('service', ''), req.form.get('value', '')
+        if what in ('switch', 'relay'):
+            return self._dashboard_switch(what, service, req.form.get('output', ''), raw)
         kinds = {'multi_mode': 'vebus', 'multi_limit': 'vebus', 'solar_mode': 'solarcharger', 'dcdc_mode': 'dcdc'}
         if what not in kinds:
             return jsonr({'ok': False, 'error': 'unknown control'}, 400)
