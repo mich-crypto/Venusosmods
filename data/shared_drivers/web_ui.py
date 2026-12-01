@@ -50,7 +50,7 @@ import starlink_hub  # noqa: E402
 
 log = logging.getLogger('web_ui')
 
-VERSION = '2.18.2'   # Venus OS mods version, shown at the top of the page
+VERSION = '2.18.3'   # Venus OS mods version, shown at the top of the page
 VAN_ALARM = 'van_alarm'        # com.victronenergy.digitalinput.van_alarm: the alarm in Venus OS
 OUR_PROCESSES = ('mopeka_venus.py', 'esp32_hydro_tank.py', 'fridge_venus.py', 'io_board.py')
 BUS_ITEM = 'com.victronenergy.BusItem'

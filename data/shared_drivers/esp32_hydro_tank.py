@@ -24,6 +24,7 @@ import time
 import esp32_hydro_protocol as proto
 import esp32_wifi_link as wifilink
 import rawlog
+from security import write_phone
 import truma_heater
 from gi.repository import GLib
 from venus_service import monotonic_s, shared_pins
@@ -889,6 +890,7 @@ class Esp32HydroDriver(BleDriver):
         # which hardware: 'io' = the I/O board, 'devkit' = an ESP32-S3 dev board (also every 4.x firmware)
         self.tank['/Hydro/Board'] = info.get('board') or 'devkit'
         self.tank['/Hydro/PinSet'] = info.get('pin')          # 1 / 0 (firmware 5.1+), None before
+        write_phone(info.get('phone'))                        # firmware 5.5+: the owner's iPhone, for the alarm
         self._set_host(info.get('ip'))
         if info.get('ip') and info.get('ip') != self._saved_ip():
             try:
@@ -929,6 +931,7 @@ class Esp32HydroDriver(BleDriver):
             self.poller.fast = bool(d.get('filling'))   # filling: read every second
         if 'bt' in d:
             self.tank['/Hydro/Bluetooth'] = int(bool(d.get('bt')))
+        write_phone((d.get('io') or {}).get('phone'))   # firmware 5.4+: the owner's iPhone, for the alarm
         temps = dict((t.get('n'), t.get('c')) for t in (d.get('temps') or []))
         self._last_temp = temps.get(1)
         height = d.get('height_mm')

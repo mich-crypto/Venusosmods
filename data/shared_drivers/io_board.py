@@ -42,27 +42,10 @@ CHANNELS = (('ebl', '12 V system'), ('out1', 'Output 1'), ('out2', 'Output 2'), 
 STATE_OFF, STATE_ON = 2, 3          # digitalinput /State: "Off" / "On"
 
 
-PHONE_FILE = os.path.join(HERE, 'state', 'phone_ble.json')   # the iPhone over Bluetooth, for the alarm (web_ui.py)
+from security import write_phone  # noqa: E402  the iPhone over Bluetooth, for the alarm (web_ui.py)
 
 
 # ------------------------------------------------------------------ pure helpers (tested)
-
-def write_phone(phone, path=PHONE_FILE, now=None):
-    """The board's "phone" part of an io answer -> a small file the alarm reads (atomic)."""
-    import time
-    if not isinstance(phone, dict):
-        return
-    st = {'time': int(now if now is not None else time.time()), 'paired': bool(phone.get('paired')),
-          'pairing': bool(phone.get('pairing')), 'seen': phone.get('seen'), 'rssi': phone.get('rssi'),
-          'msg': phone.get('msg')}
-    try:
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path + '.tmp', 'w') as f:
-            json.dump(st, f)
-        os.replace(path + '.tmp', path)
-    except OSError as e:
-        log.debug('phone state not written: %s', e)
-
 
 def parse(reply):
     """'io {...}' (command answer) or '{...}' (/api/io) -> dict, None for anything else."""
