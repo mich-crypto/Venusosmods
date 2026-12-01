@@ -4,6 +4,12 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.18.1 – 2026-12-02
+- The alarm was shown twice in the dashboard's Health ("Alarm triggered: …: alarm" from Venus OS and "ALARM: …"), and
+  "Any alarm" would have sent it to Telegram a second time: the Venus OS *Van alarm* device is now left out of both.
+- **Arming dims the dashboard** (alarm button, Auto, Telegram `arm`): the screen goes dark like the Night button, a
+  touch wakes it; the camera keeps watching.
+
 ## 2.18.0 and I/O extension firmware 5.4 – 2026-12-02
 - **The iPhone over Bluetooth Low Energy** for the alarm's *Auto* (a sleeping iPhone drops off the Wi-Fi, so the
   Wi-Fi search was not reliable). Every iPhone sends small BLE signals all the time, also locked, from an address that

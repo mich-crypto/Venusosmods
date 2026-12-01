@@ -1762,6 +1762,7 @@ class DashboardDataTests(unittest.TestCase):
                                                  '/SwitchableOutput/setpoint/Measurement': 5.0}),
             ('com.victronenergy.digitalinput.io_board_in1', {'/CustomName': 'Gas alarm', '/Alarm': 2}),
             ('com.victronenergy.digitalinput.esp32_hydro_truma_alarm', {'/Mgmt/ProcessName': 'esp32_hydro_tank.py', '/Alarm': 1}),
+            ('com.victronenergy.digitalinput.van_alarm', {'/CustomName': 'Alarm triggered: test', '/Alarm': 2}),
             ('com.victronenergy.tank.x', {'/Level': 50.0, '/Alarms/Low/Enable': 1, '/Alarms/Low/State': 0}),
         ]
         d = web_ui.dashboard_data(services)
