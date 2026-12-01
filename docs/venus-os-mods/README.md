@@ -32,7 +32,7 @@ update (or use the Update tab); your settings are kept.
 
 Overview of every device and driver; one tab per device (Fridge, Gas, Water, Heater, I/O board) with calibration
 popups; Battery (dbus-serialbattery: cells, curves, all settings); Starlink (quality, outages, speed tests, data
-use); Geofence; Notifications (Telegram: battery, alarms, frost, geofence, alarm photos); Debug (raw sensor data,
+use); Geofence & security (the alarm: Off / Auto / On, Telegram `disarm`); Notifications (Telegram: battery, alarms, frost, geofence, alarm photos); Debug (raw sensor data,
 ping, logs); Update.
 
 ## The dashboard (`http://<pi>:8088/dashboard`)

@@ -417,7 +417,9 @@ function alarms(d) {
   for (const tk of d.tanks) if (tankAlarm(tk)) out.push({ lvl: 'w', text: tk.name + ' ' + Math.round(tk.level) + '%' });
   if (d.battery && ok(d.battery.soc) && d.battery.soc < 20) out.push({ lvl: 'e', text: 'Battery low: ' + Math.round(d.battery.soc) + '%' });
   for (const a of d.alarms || []) out.push(a);
-  if (d.camera && d.camera.armed) out.push({ lvl: 'i', text: 'Alarm armed: the camera watches the van' });
+  const sec = d.security;
+  if (sec && sec.alarm) out.push({ lvl: 'e', text: 'ALARM: ' + (sec.reason_text || '') + ' (since ' + (sec.since_text || '') + ')' });
+  else if (sec ? sec.armed : d.camera && d.camera.armed) out.push({ lvl: 'i', text: 'Alarm armed' + (sec && sec.mode === 'auto' ? ' (auto: iPhone away)' : '') });
   if (d.starlink && d.starlink.outages_24h) out.push({ lvl: 'i', text: 'Starlink: ' + d.starlink.outages_24h + ' outages in 24 h (' + d.starlink.outage_min_24h + ' min)' });
   return out;
 }
@@ -632,13 +634,18 @@ function pSwitches(d) {
 
 // ---- the alarm: the display phone's front camera; movement while armed -> photo to Telegram
 function alarmPanel(d) {
-  const cam = d.camera || {}, last = cam.latest;
-  return '<div class="label" style="margin:12px 2px 6px">' + icon('camera') + 'Alarm camera</div><div class="panel cam">' +
-    '<div class="photo" id="photo">' + (last ? 'Loading…' : 'No photo yet') + '</div><div class="stack" style="display:grid;gap:8px">' +
-    tog('alarm', cam.armed ? 'Alarm armed' : 'Alarm off', cam.armed ? 'Movement: photo to Telegram' : 'The camera is off', cam.armed, 'camera') +
+  const cam = d.camera || {}, last = cam.latest, sec = d.security || { mode: cam.armed ? 'on' : 'off', armed: cam.armed };
+  // while the alarm runs it is stopped on the mods page or with "disarm" to the Telegram bot, not here in the van
+  const head = sec.alarm ? '<div class="sub" style="color:var(--red);font-weight:700">🚨 ALARM since ' + esc(sec.since_text || '') + ': ' + esc(sec.reason_text || '') +
+      '</div><div class="sub">Stop it on the mods page or send "disarm" to the Telegram bot.</div>'
+    : seg('secmode', [['off', 'Off'], ['auto', 'Auto'], ['on', 'On']], sec.mode, sec.mode === 'off' ? '' : 'red') +
+      '<div class="sub">' + (sec.mode === 'auto' ? (sec.armed ? 'Armed: your iPhone is away' : sec.phone_mac ? 'Not armed: your iPhone is here' : 'Set the iPhone on the mods page')
+        : sec.armed ? 'Armed: movement or engine start raises the alarm' : 'The alarm is off') + '</div>';
+  return '<div class="label" style="margin:12px 2px 6px">' + icon('camera') + 'Alarm</div><div class="panel cam">' +
+    '<div class="photo" id="photo">' + (last ? 'Loading…' : 'No photo yet') + '</div><div class="stack" style="display:grid;gap:8px">' + head +
     '<div class="sub" id="camstate">' + esc(cameraState(d)) + '</div>' +
     '<div class="sub">' + (last ? 'Last photo ' + new Date(last.time * 1000).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' }) +
-      ' · ' + (last.reason === 'motion' ? 'movement' : 'taken by hand') : '') + (cam.request ? ' · taking a photo…' : '') + '</div>' +
+      ' · ' + (last.reason === 'motion' ? 'movement' : 'taken by hand') : '') + (cam.request ? (last ? ' · ' : '') + 'taking a photo…' : '') + '</div>' +
     '<div><button class="btn2" data-act="photo"' + (cam.request ? ' disabled' : '') + '>' + icon('camera') + 'Take photo</button></div></div></div>';
 }
 // what the display phone's camera is doing: from the app itself, or (looking from far away) its last report to the Pi
@@ -714,9 +721,10 @@ document.addEventListener('click', ev => {
     const go = () => victron('multi_mode', m.service, on ? 1 : 3, on ? '230 V off (charger only)' : '230 V on');
     return on ? confirmAsk('230 V off', 'The inverter stops: the 230 V sockets only work while shore power is connected. Charging from shore goes on.', go) : go();
   }
-  if (act === 'alarm') {
-    const on = !(d.camera && d.camera.armed);
-    return post('/api/camera_arm', { armed: on ? 1 : 0 }, on ? 'Alarm armed' : 'Alarm off', () => { d.camera = Object.assign({}, d.camera, { armed: on }); });
+  if (act === 'secmode') {
+    const m = b.dataset.v, label = { off: 'Alarm off', on: 'Alarm armed', auto: 'Alarm on auto' }[m];
+    if (d.security && d.security.alarm) return;
+    return post('/api/security', { mode: m, by: 'dashboard' }, label, () => { d.security = Object.assign({}, d.security, { mode: m, armed: m === 'on' }); });
   }
   if (act === 'photo') {
     return post('/api/camera_request', {}, 'Taking a photo', () => { d.camera = Object.assign({}, d.camera, { request: 'pending' }); }).then(okd => {
@@ -908,8 +916,9 @@ const DEMO_STATE = {
     { output: 'setpoint2', name: 'Freezer', current: -17.5, target: -18, min: -20, max: -12, step: 1 }] },
   vswitches: [{ service: 'com.victronenergy.switch.gx_io', output: 'output_1', name: 'Starlink', group: 'GX IO', state: 1, available: true },
     { service: 'relay', output: '0', name: 'Battery heater', group: 'GX relays', state: 0, available: true }],
-  version: '2.11.0',
+  version: '2.13.0',
   camera: { armed: false, request: null, latest: null },
+  security: { mode: 'auto', armed: false, alarm: null, phone_mac: 'aa:bb:cc:dd:ee:ff', phone_away: false, triggers: { movement: true, engine: true } },
   alarms: [],
   authed: true,
 };
@@ -929,7 +938,7 @@ function demoApi(path, form) {
     if (form.what === 'switch' || form.what === 'relay') demo.vswitches.find(x => x.service === form.service && x.output === form.output).state = v;
     return okr();
   }
-  if (path === '/api/camera_arm') { demo.camera.armed = form.armed === '1' || form.armed === 1; return okr(); }
+  if (path === '/api/security') { demo.security.mode = form.mode; demo.security.armed = form.mode === 'on'; demo.camera.armed = form.mode === 'on'; return okr(demo.security); }
   if (path === '/api/camera_request') { demo.camera.latest = { id: 'demo', time: Date.now() / 1000, reason: 'request' }; return okr(); }
   if (path === '/api/camera') return okr(demo.camera);
   if (path === '/api/ioboard_set') { demo.switches.find(x => x.output === form.output).state = +form.value; return okr(); }

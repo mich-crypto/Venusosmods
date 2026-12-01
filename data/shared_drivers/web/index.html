@@ -276,7 +276,7 @@ dialog#wiz { max-width:min(680px,96vw); max-height:92vh; padding:0; overflow:hid
 // ---------------------------------------------------------------- helpers
 const S = { auth: null, tab: 'overview', state: null, driver: null, sb: null, forms: {}, logTimer: null, sbCtl: {} };
 const TABS = [['overview', 'Overview'], ['fridge', 'Fridge'], ['gas', 'Gas'], ['water', 'Water'], ['heater', 'Heater'],
-              ['ioboard', 'I/O board'], ['battery', 'Battery'], ['starlink', 'Starlink'], ['geofence', 'Geofence'], ['notify', 'Notifications'], ['debug', 'Debug'], ['update', 'Update']];
+              ['ioboard', 'I/O board'], ['battery', 'Battery'], ['starlink', 'Starlink'], ['geofence', 'Geofence & security'], ['notify', 'Notifications'], ['debug', 'Debug'], ['update', 'Update']];
 
 function h(tag, attrs, ...kids) {
   const el = document.createElement(tag);
@@ -3602,6 +3602,70 @@ function fenceMap(onPick) {
   };
 }
 
+// the alarm (security.py): Off / Auto / On, the iPhone, triggers, the running alarm
+function securityCard() {
+  let d = null, advOpen = null, dirty = false;
+  const box = h('div', { class: 'card', id: 'security' });
+  const ago = s => s == null ? 'never' : s < 90 ? 'just now' : s < 5400 ? Math.round(s / 60) + ' min ago' : Math.round(s / 3600) + ' h ago';
+  const send = async (form, okText) => { const x = await api('/api/security', form); toast(x.ok ? okText : x.data.error, !x.ok); if (x.ok) { d = x.data; paint(); } };
+  const paint = () => {
+    clear(box);
+    box.append(h('h3', {}, 'Alarm'));
+    if (d.alarm) box.append(h('div', { class: 'banner bad', style: 'display:flex;gap:12px;align-items:center;flex-wrap:wrap' },
+      h('div', { style: 'flex:1;min-width:200px' }, h('b', {}, '🚨 ALARM since ' + d.since_text + ': ' + d.reason_text),
+        h('div', { class: 'muted' }, 'A photo and the position go to Telegram every ' + d.interval_s + ' s.')),
+      h('button', { type: 'button', class: 'btn primary', disabled: !canEdit(), onclick: () => send({ action: 'disarm' }, 'Alarm stopped and switched off') }, 'Disarm')));
+    const modes = [['off', 'Off'], ['auto', 'Auto'], ['on', 'On']];
+    box.append(h('div', { class: 'seg', role: 'group', 'aria-label': 'Alarm mode' }, modes.map(([m, label]) =>
+      h('button', { type: 'button', 'aria-pressed': d.mode === m, disabled: !canEdit(), onclick: () => send({ mode: m },
+        m === 'off' ? 'Alarm off' : m === 'on' ? 'Alarm armed' : 'Alarm on auto') }, label))));
+    const state = d.alarm ? h('span', { class: 'chip bad' }, 'Alarm running')
+      : d.armed ? h('span', { class: 'chip ok' }, 'Armed') : h('span', { class: 'chip' }, 'Not armed');
+    let phone;
+    if (!d.phone_mac) phone = 'iPhone: no Wi-Fi address set (needed for Auto)';
+    else if (d.phone_away === null) phone = 'iPhone: searching…';
+    else phone = d.phone_away ? 'iPhone away (last seen ' + ago(d.phone_seen_ago) + ')' : 'iPhone in the van' + (d.phone_ip ? ' (' + d.phone_ip + ')' : '');
+    box.append(h('div', { class: 'fenceline' }, state, h('span', { class: 'muted' }, phone),
+      ...(d.telegram ? [] : [h('span', { class: 'chip warn' }, 'Telegram not set up')]),
+      ...(d.camera_age == null || d.camera_age > 180 ? [h('span', { class: 'chip warn' }, 'Dashboard phone not reporting')] : [])));
+    box.append(h('div', { class: 'help' }, d.mode === 'auto'
+      ? 'Auto: armed while your iPhone has not been on the van Wi-Fi for ' + d.away_min + ' min; off again when it is back.'
+      : d.mode === 'on' ? 'On: armed until you switch it off here, on the dashboard or with "disarm" to the Telegram bot.'
+        : 'Off: nothing happens. Telegram commands to the bot: arm, auto, disarm, status.'));
+    // settings
+    const mac = h('input', { type: 'text', value: d.phone_mac || '', placeholder: 'aa:bb:cc:dd:ee:ff', autocomplete: 'off', spellcheck: 'false', style: 'max-width:220px' });
+    const away = h('input', { type: 'number', value: d.away_min, min: 2, max: 120, style: 'max-width:90px' });
+    const every = h('input', { type: 'number', value: d.interval_s, min: 15, max: 600, style: 'max-width:90px' });
+    const tMove = h('input', { type: 'checkbox', checked: d.triggers.movement });
+    const tEngine = h('input', { type: 'checkbox', checked: d.triggers.engine });
+    const save = async () => {
+      const x = await api('/api/security_settings', { phone_mac: mac.value.trim(), phone_away_min: away.value, interval_s: every.value,
+        trigger_movement: tMove.checked ? '1' : '0', trigger_engine: tEngine.checked ? '1' : '0' });
+      toast(x.ok ? 'Saved' : x.data.error, !x.ok); if (x.ok) { d = x.data; paint(); }
+    };
+    dirty = false;
+    box.append(h('details', { class: 'adv', open: advOpen == null ? !d.phone_mac : advOpen, ontoggle: ev => { advOpen = ev.target.open; },
+      oninput: () => { dirty = true; }, onchange: () => { dirty = true; } }, h('summary', {}, 'Settings and test'),
+      h('div', { class: 'field' }, h('div', { class: 'lbl' }, 'What starts the alarm (while armed)'),
+        h('label', { class: 'switch' }, tMove, h('span', {}, 'Movement in front of the dashboard phone')), h('br'),
+        h('label', { class: 'switch' }, tEngine, h('span', {}, 'The engine is started (the Orion XS starts charging)'))),
+      h('div', { class: 'field' }, h('div', { class: 'lbl' }, 'Your iPhone\'s Wi-Fi address (for Auto)'), mac,
+        h('div', { class: 'help' }, 'On the iPhone: Settings → Wi-Fi → tap (i) next to the van network → "Wi-Fi address". ' +
+          'Set "Private Wi-Fi address" to "Fixed" (or off), not "Rotating": a rotating address cannot be found. Bluetooth cannot be used: iPhones change their Bluetooth address all the time.')),
+      h('div', { class: 'field' }, h('div', { class: 'lbl' }, 'Away after'), h('div', { class: 'with-unit' }, away, h('span', { class: 'unit' }, 'min'))),
+      h('div', { class: 'field' }, h('div', { class: 'lbl' }, 'Photo and position every'), h('div', { class: 'with-unit' }, every, h('span', { class: 'unit' }, 's'))),
+      h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn primary', disabled: !canEdit(), onclick: save }, 'Save'),
+        h('button', { type: 'button', class: 'btn', disabled: !canEdit() || !!d.alarm, onclick: () => confirmThen('Start a test alarm? It sends photos and the position to Telegram until you press Disarm (or send "disarm").',
+          () => send({ action: 'test' }, 'Test alarm started')) }, 'Test the alarm')),
+      h('div', { class: 'help' }, 'Set the Telegram chat with the bot to a loud sound on your phone: Telegram cannot ring through "silent".')));
+  };
+  const load = async () => {
+    if (dirty || box.querySelector('input:focus')) return;        // do not redraw over unsaved settings
+    const r = await api('/api/security'); if (r.ok) { d = r.data; paint(); }
+  };
+  return { node: box, load };
+}
+
 async function tabGeofence(main) {
   clearInterval(S.fenceTimer);
   if (!canEdit() && S.state.password_set) { main.append(lockedNotice()); return; }
@@ -3638,7 +3702,9 @@ async function tabGeofence(main) {
     sw.checked = d.on; ready = false; radius.set(d.radius); ready = true;
     map.update(d);
   };
-  const load = async () => { const r = await api('/api/geofence'); if (r.ok) { data = r.data; paint(); } };
+  const sec = securityCard();
+  const load = async () => { sec.load(); const r = await api('/api/geofence'); if (r.ok) { data = r.data; paint(); } };
+  main.append(sec.node);
   main.append(h('div', { class: 'card' }, h('h3', {}, 'Where is the camper?'), statusBox, map.node,
     h('div', { class: 'muted', style: 'margin-top:6px' }, 'Drag to move the map, + and − to zoom. The blue line is where the camper has been.')));
   main.append(h('div', { class: 'card' }, h('h3', {}, 'The area'),
@@ -3705,7 +3771,7 @@ async function tabNotify(main) {
     note((live.active_alarms || []).length ? 'Active now: ' + live.active_alarms.join(', ') : 'No alarm is active now. Every Victron device is watched.')));
   main.append(rule('Gas sensor battery', ['alert_sensor', 'sensor_pct']));
   main.append(h('div', { class: 'card' }, h('h3', {}, 'Parking spot (geofence)'),
-    note('The map, the area and the switch are on the Geofence tab. ' + (live.home ? 'The spot is set' + (live.on && live.on.geofence ? ' and the message is on.' : ', the message is off.') : 'No spot is set yet.'))));
+    note('The map, the area and the switch are on the Geofence & security tab. ' + (live.home ? 'The spot is set' + (live.on && live.on.geofence ? ' and the message is on.' : ', the message is off.') : 'No spot is set yet.'))));
   main.append(rule('Orion XS', ['alert_orion'], note(live.orion_state ? 'The Orion is ' + live.orion_state + ' now.' : 'No Orion XS found.')));
   const fc = live.forecast;
   main.append(rule('Frost', ['alert_freeze', 'alert_cold'],

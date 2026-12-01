@@ -744,7 +744,16 @@ if you forget it (older installs have `password = …` instead, which still work
   view shows an error run
   `python3 /data/shared_drivers/diagnostics/starlink_probe.py` and send the
   output.
-* **Geofence** – a map with the camper, the parking spot and the area around it
+* **Geofence & security** – at the top the **alarm**: *Off*, *On* (armed until you
+  switch it off) or *Auto* (armed while your iPhone has not been on the van Wi-Fi for
+  10 minutes; enter the iPhone's Wi-Fi address under *Settings and test*: on the
+  iPhone *Settings → Wi-Fi → (i)* next to the van network → *Wi-Fi address*; set
+  *Private Wi-Fi address* there to *Fixed* or off, not *Rotating*). While
+  armed, movement in front of the dashboard phone or starting the engine (the Orion
+  XS starts charging) raises the alarm: every 30 s a photo and the position go to
+  Telegram until you disarm it here or send **disarm** to the Telegram bot (also
+  `arm`, `auto`, `status`; only from your own chat). Give the bot's chat a loud
+  sound on your phone. *Test the alarm* tries it all. Below that, the map with the camper, the parking spot and the area around it
   (a dashed circle, red when the camper is outside). The blue line is where the
   camper has been. Press *Use the current position* when you park, or *Pick the spot
   on the map* and tap a point. The switch turns the Telegram message on or off and

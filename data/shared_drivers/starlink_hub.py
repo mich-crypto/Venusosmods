@@ -7,6 +7,7 @@ All commands (curl, ping) run through `run_async`, which starts the process and 
 result to a callback from the GLib main loop, so nothing here ever blocks the page.
 """
 
+import json
 import collections
 import logging
 import os
@@ -496,6 +497,31 @@ class Hub(object):
             if rc != 0 or b'"ok":true' not in out.replace(b' ', b''):
                 log.warning('Telegram photo not delivered (%s)', rc)
         run_async(['curl', '-s', '-m', '30', '-K', '-'], done, input_bytes=cfg.encode(), timeout=35)
+        return True
+
+    def tg_ready(self):
+        return bool(self.tg['enabled'] and self.tg['token'] and self.tg['chat_id'])
+
+    def tg_call(self, method, params, done=None, timeout=15):
+        """Any Bot API method with plain parameters; done(answer dict or None). Token on curl's stdin."""
+        if not self.tg_ready():
+            if done:
+                done(None)
+            return False
+        q = lambda t: str(t).replace('\\', '\\\\').replace('"', '\\"').replace('\n', '\\n')
+        cfg = 'url = "https://api.telegram.org/bot%s/%s"\n' % (self.tg['token'], method)
+        cfg += ''.join('data-urlencode = "%s=%s"\n' % (k, q(v)) for k, v in params.items())
+
+        def finished(rc, out):
+            answer = None
+            if rc == 0:
+                try:
+                    answer = json.loads(out.decode('utf-8', 'replace'))
+                except ValueError:
+                    answer = None
+            if done:
+                done(answer)
+        run_async(['curl', '-s', '-m', str(timeout - 2), '-K', '-'], finished, input_bytes=cfg.encode(), timeout=timeout)
         return True
 
     def test_message(self):
