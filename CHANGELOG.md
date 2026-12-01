@@ -5,7 +5,8 @@ The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van
 (`android/release/latest.json`).
 
 ## 2.11.5 – 2026-12-01
-- Home: the Truma button just says **Heating** (lit orange when on), the text fits.
+- Home: the Truma button just says **Heating** (lit orange when on), the text fits; the Truma heading no longer
+  repeats "heating to 21 °C" (the set point is in the line below).
 
 ## 2.11.4 – 2026-12-01
 - Switches and Venus OS use the full width too: only Home keeps the left column.

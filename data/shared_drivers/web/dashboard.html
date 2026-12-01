@@ -438,7 +438,8 @@ function pHome(d) {
   const t = d.truma, live = t && t.live, heat = live && t.heat;
   const al = alarms(d), m = d.multi;
   $('page').innerHTML = '<div class="home">' +
-    '<div class="panel"><div class="label">' + icon('flame', css('--orange')) + 'Truma<span class="r">' + trumaLine(t) + '</span></div>' +
+    // the set point is in the line below: the heading only says when something is wrong or on its way
+    '<div class="panel"><div class="label">' + icon('flame', css('--orange')) + 'Truma<span class="r">' + (!t ? 'not set up' : !t.live ? 'no data' : t.pend ? 'sending…' : '') + '</span></div>' +
       '<div style="display:flex;align-items:baseline;gap:10px;margin:4px 0 8px"><span class="big">' + (live ? f(t.room) : '–') + '<small> °C room</small></span>' +
       '<span class="sub">set ' + (live ? f(t.set, 0) + ' °C' : '–') + (live && t.water !== 'off' ? ' · water ' + t.water : '') + '</span></div>' +
       '<div class="g3" style="grid-template-columns:repeat(4,1fr)">' +
