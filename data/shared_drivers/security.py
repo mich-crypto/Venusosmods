@@ -79,7 +79,8 @@ class Security(object):
 
     def code_ok(self, given):
         """The disarm code (dashboard and mods page; Telegram needs none: only the owner's chat counts)."""
-        given, ok = str(given or ''), len(str(given or '')) == len(self.code)
+        given = str(given or '').strip()
+        ok = len(given) == len(self.code)
         for a, b in zip(given.ljust(len(self.code)), self.code):
             ok = ok and a == b            # no early exit on the first wrong digit
         return ok
@@ -194,7 +195,7 @@ class Security(object):
                 'reason_text': REASON_TEXT.get((self.alarm or {}).get('reason'), (self.alarm or {}).get('reason')),
                 'phone_mac': self.phone_mac, 'phone_away': away, 'phone_ip': self.phone_ip, 'phone_here': self.phone_present,
                 'phone_seen_ago': None if not self.phone_seen else int(self.clock() - self.phone_seen),
-                'away_min': self.away_s // 60, 'fence_m': self.fence_m,
+                'away_min': self.away_s // 60, 'fence_m': self.fence_m, 'code_default': self.code == DEFAULT_CODE,
                 'arm_pos': None if not self.arm_pos else {'lat': self.arm_pos[0], 'lon': self.arm_pos[1]}, 'interval_s': self.interval_s, 'triggers': self.triggers}
 
 
@@ -212,7 +213,7 @@ class Security(object):
                 else 'your iPhone left the Wi-Fi, arms after %d min away' % (self.away_s // 60))
         else:
             head = '🔓 Alarm off.'
-        return head + ' Commands: arm, auto, disarm, status.'
+        return head + ' Commands: arm, auto, disarm, status, code.'
 
 
 # ---------------------------------------------------------------- the engine trigger
@@ -236,7 +237,8 @@ def engine_started(previous, units):
 
 # ---------------------------------------------------------------- Telegram commands
 COMMANDS = {'disarm': 'disarm', '/disarm': 'disarm', 'off': 'disarm', 'stop': 'disarm',
-            'arm': 'arm', '/arm': 'arm', 'auto': 'auto', '/auto': 'auto', 'status': 'status', '/status': 'status'}
+            'arm': 'arm', '/arm': 'arm', 'auto': 'auto', '/auto': 'auto', 'status': 'status', '/status': 'status',
+            'code': 'code', '/code': 'code'}
 
 
 def telegram_commands(updates, chat_id, newer_than=0):

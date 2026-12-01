@@ -50,7 +50,7 @@ import starlink_hub  # noqa: E402
 
 log = logging.getLogger('web_ui')
 
-VERSION = '2.16.0'   # Venus OS mods version, shown at the top of the page
+VERSION = '2.16.1'   # Venus OS mods version, shown at the top of the page
 OUR_PROCESSES = ('mopeka_venus.py', 'esp32_hydro_tank.py', 'fridge_venus.py', 'io_board.py')
 BUS_ITEM = 'com.victronenergy.BusItem'
 LAN_RANGES = ('192.168.0.0/16', '10.0.0.0/8', '172.16.0.0/12', '100.64.0.0/10')   # incl. Tailscale
@@ -1684,6 +1684,9 @@ class App(object):
             self.starlink.alert('security-cmd', sec.status_text(), cooldown=0)
         elif c == 'status':
             self.starlink.alert('security-cmd', sec.status_text(), cooldown=0)
+        elif c == 'code':                                  # only the owner's chat gets here
+            self.starlink.alert('security-cmd', '🔑 The disarm code is %s%s.' % (
+                sec.code, ' (the first code)' if sec.code == security.DEFAULT_CODE else ''), cooldown=0)
 
     def api_camera_image(self, req):
         pid = req.query.get('id') or ((self.camera.photos()[:1] or [{}])[0].get('id'))

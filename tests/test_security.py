@@ -119,9 +119,12 @@ class CodeAndFenceTests(unittest.TestCase):
         self.assertTrue(s.code_ok('12345'))
         self.assertFalse(s.code_ok('1234'))
         self.assertFalse(s.code_ok(None))
+        self.assertTrue(s.code_ok(' 12345 '))
+        self.assertTrue(s.view()['code_default'])
         s.configure({'disarm_code': '4711'})
         self.assertTrue(s.code_ok('4711'))
         self.assertFalse(s.code_ok('12345'))
+        self.assertFalse(s.view()['code_default'])
 
     def test_van_moved(self):
         clock = Clock()
@@ -142,9 +145,9 @@ class TelegramCommandTests(unittest.TestCase):
         return {'update_id': uid, 'message': {'chat': {'id': chat}, 'text': text, 'date': date}}
 
     def test_only_the_owner(self):
-        updates = [self.update(5, 'disarm', chat=99), self.update(6, ' Disarm '), self.update(7, '/status@VanBot'),
+        updates = [self.update(5, 'disarm', chat=99), self.update(6, ' Disarm '), self.update(7, '/status@VanBot'), self.update(7, 'code'),
                    self.update(8, 'hello'), self.update(9, 'arm', date=10)]
-        self.assertEqual(security.telegram_commands(updates, '42', newer_than=1000), (10, ['disarm', 'status']))
+        self.assertEqual(security.telegram_commands(updates, '42', newer_than=1000), (10, ['disarm', 'status', 'code']))
         self.assertEqual(security.telegram_commands([], '42'), (None, []))
         self.assertEqual(security.telegram_commands(None, '42'), (None, []))
 
