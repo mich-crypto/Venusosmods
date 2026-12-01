@@ -108,4 +108,4 @@ projects. What is right, what to check, and what I recommend changing.
 
 * Truma RJ12 measured: pin 3 ≈ 10 V (LIN), pin 4 11.7 V, 1/2/5/6 0 V (see io-board.md). Still to
   beep pin 5 to van ground.
-* Rev 0.5 is routed and ready to order; next is one prototype ([JLCPCB-ORDER.md](../../hardware/io-board/JLCPCB-ORDER.md), then [BENCH-TEST.md](../../hardware/io-board/BENCH-TEST.md)).
+* Rev 0.5 prototype ordered 2026-12-01; next is bring-up (ordered with [JLCPCB-ORDER.md](../../hardware/io-board/JLCPCB-ORDER.md), then [BENCH-TEST.md](../../hardware/io-board/BENCH-TEST.md)).

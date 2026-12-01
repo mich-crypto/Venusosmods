@@ -5,6 +5,7 @@ The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van
 (`android/release/latest.json`).
 
 ## Repository – 2026-12-01 (no new mods version)
+- I/O board rev 0.5 **prototype ordered** at JLCPCB; next step is `hardware/io-board/BENCH-TEST.md` on delivery.
 - **I/O board rev 0.5** in `hardware/io-board`: KiCad 10 project (4 layers, USB-C charging with the IP6520 on the
   board, one front button toggles the EBL, WAGO push-in terminals, RJ45 expansion port removed), Gerbers, JLCPCB
   assembly files, the through-hole parts to solder by hand, `JLCPCB-ORDER.md`, `ORDER-GUIDE.html`, `BENCH-TEST.md`.

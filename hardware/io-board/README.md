@@ -1,10 +1,11 @@
-# I/O board – KiCad project (rev 0.5, routed, USB-C charging on board – prototype)
+# I/O board – KiCad project (rev 0.5, USB-C charging on board – prototype ordered 2026-12-01)
 
 KiCad 10 project for the board described in [docs/io-extension/io-board-spec.md](../../docs/io-extension/io-board-spec.md) (specification) and
 [docs/io-extension/pinout.md](../../docs/io-extension/pinout.md) (every plug and wire). Open `io-board.kicad_pro` in
 **KiCad 10** (the files are saved by KiCad 10.0.8; KiCad 7–9 cannot open them).
 
-**To order:** follow [JLCPCB-ORDER.md](JLCPCB-ORDER.md) step by step.
+**Ordered at JLCPCB on 2026-12-01** (one prototype). When it arrives: [BENCH-TEST.md](BENCH-TEST.md).
+To order again: follow [JLCPCB-ORDER.md](JLCPCB-ORDER.md) step by step.
 
 | File | What |
 |---|---|
@@ -168,9 +169,8 @@ wire is an ≈ 8 V indicator, so no high-voltage clearances are needed.
 
 ## Open items
 
-The board is **not ordered yet**. Before and after ordering:
+The prototype was **ordered on 2026-12-01**. When it arrives:
 
-* Re-run DRC and ERC in the KiCad 10 GUI (see Checked).
 * At bring-up ([BENCH-TEST.md](BENCH-TEST.md)): Truma RJ12 pin 3 = LIN and pin 5 = GND, the ST2 plug
   order, the grey tank rod wire colours (beep test).
 
