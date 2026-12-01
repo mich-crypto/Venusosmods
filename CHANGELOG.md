@@ -4,6 +4,20 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.11.5 – 2026-12-01
+- Home: the Truma button just says **Heating** (lit orange when on), the text fits; the Truma heading no longer
+  repeats "heating to 21 °C" (the set point is in the line below).
+
+## 2.11.4 – 2026-12-01
+- Switches and Venus OS use the full width too: only Home keeps the left column.
+
+## 2.11.3 – 2026-12-01
+- Switches uses the full width (no left column), like Energy, Levels, Heater and Fridge.
+
+## 2.11.2 – 2026-12-01
+- **Shower** (hot water boost) is replaced by **Dishes**: hot water in **eco** mode, a second press puts the hot water
+  back to what it was. Boost stays under Heater → Hot water.
+
 ## 2.11.1 and Van Display app 1.1.2 – 2026-12-01
 - The alarm camera says what it is doing: *Phone camera: watching / no camera permission / camera error … /
   upload failed: HTTP …* under Switches → Alarm camera, also from far away (the phone reports it to the Pi).

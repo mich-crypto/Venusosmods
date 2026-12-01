@@ -266,7 +266,7 @@ const I = {
   battery: '<rect x="3" y="7" width="16" height="10" rx="2"/><path d="M21 10v4"/>',
   tree: '<path d="M12 3l6 9h-4l4 6H6l4-6H6z"/><path d="M12 18v3"/>',
   sat: '<path d="M4 10a8 8 0 0 1 10 10"/><path d="M4 14a4 4 0 0 1 6 6"/><circle cx="5" cy="19" r="1"/><path d="M14 4l6 6-3 3-6-6z"/>',
-  shower: '<path d="M4 20V8a4 4 0 0 1 8 0"/><path d="M9 10h6"/><path d="M10 14v1M13 14v1M16 14v1M11.5 18v1M14.5 18v1"/>',
+  tap: '<path d="M4 9h7a3 3 0 0 1 3 3v1"/><path d="M7 9V6M5 6h4"/><path d="M14 13h3"/><path d="M15.5 16.5c0 1-.7 1.8-1.5 1.8s-1.5-.8-1.5-1.8.7-1.8 1.5-3c.8 1.2 1.5 2 1.5 3z"/>',
   snow: '<path d="M12 2v20M3.3 7l17.4 10M3.3 17L20.7 7"/>',
   power: '<path d="M12 3v9"/><path d="M6.3 6.3a8 8 0 1 0 11.4 0"/>',
   fan: '<circle cx="12" cy="12" r="2"/><path d="M12 10c-1-4 1-7 3-7s2 3-1 6M14 12c4-1 7 1 7 3s-3 2-6-1M12 14c1 4-1 7-3 7s-2-3 1-6M10 12c-4 1-7-1-7-3s3-2 6 1"/>',
@@ -319,7 +319,7 @@ const P = new URLSearchParams(location.search);
 const DEMO = P.has('demo') || location.protocol === 'file:';   // ?demo, or opened as a file / inside the app's demo
 const AUTH_KEY = 'venusAuth';
 const S = { data: null, auth: null, link: false, page: P.get('page') || 'home', busy: false, pendingSet: null, version: null, dragging: false };
-try { S.preShower = localStorage.getItem('preShower'); } catch (e) { /* none */ }
+try { S.preDishes = localStorage.getItem('preDishes'); } catch (e) { /* none */ }
 try { S.auth = sessionStorage.getItem(AUTH_KEY) || localStorage.getItem(AUTH_KEY); } catch (e) { /* none */ }
 
 async function api(path, form, auth) {
@@ -370,7 +370,7 @@ if (APP) { setInterval(reportPhone, 60000); setTimeout(reportPhone, 5000); }
 // ------------------------------------------------------------------ render
 const PAGES = [['home', 'Home', 'home'], ['energy', 'Energy', 'energy'], ['levels', 'Levels', 'levels'], ['heater', 'Heater', 'flame'],
   ['fridge', 'Fridge', 'fridge'], ['switches', 'Switches', 'switches'], ['venus', 'Venus OS', 'venus']];
-const WIDE = ['energy', 'bms', 'levels', 'heater', 'fridge'];           // without the left column
+const WIDE = ['energy', 'bms', 'levels', 'heater', 'fridge', 'switches', 'venus'];   // without the left column (only Home has it)
 const PARENT = { bms: 'energy' };                                         // the rail item a sub-page belongs to
 
 function render() {
@@ -438,12 +438,13 @@ function pHome(d) {
   const t = d.truma, live = t && t.live, heat = live && t.heat;
   const al = alarms(d), m = d.multi;
   $('page').innerHTML = '<div class="home">' +
-    '<div class="panel"><div class="label">' + icon('flame', css('--orange')) + 'Truma<span class="r">' + trumaLine(t) + '</span></div>' +
+    // the set point is in the line below: the heading only says when something is wrong or on its way
+    '<div class="panel"><div class="label">' + icon('flame', css('--orange')) + 'Truma<span class="r">' + (!t ? 'not set up' : !t.live ? 'no data' : t.pend ? 'sending…' : '') + '</span></div>' +
       '<div style="display:flex;align-items:baseline;gap:10px;margin:4px 0 8px"><span class="big">' + (live ? f(t.room) : '–') + '<small> °C room</small></span>' +
       '<span class="sub">set ' + (live ? f(t.set, 0) + ' °C' : '–') + (live && t.water !== 'off' ? ' · water ' + t.water : '') + '</span></div>' +
       '<div class="g3" style="grid-template-columns:repeat(4,1fr)">' +
-        qb('heat', heat ? 'Heating on' : 'Heating off', 'power', heat, live) + qb('comfort', 'Comfort', 'home', heat && t.set === 21, live) +
-        qb('night', 'Night', 'moon', heat && t.set === 17, live) + qb('shower', live && t.water === 'boost' ? 'Shower on' : 'Shower', 'shower', live && t.water === 'boost', live) + '</div></div>' +
+        qb('heat', 'Heating', 'power', heat, live) + qb('comfort', 'Comfort', 'home', heat && t.set === 21, live) +
+        qb('night', 'Night', 'moon', heat && t.set === 17, live) + qb('dishes', 'Dishes', 'tap', live && t.water === 'eco', live) + '</div></div>' +
     '<div class="panel" style="grid-row:span 3;display:flex;flex-direction:column"><div class="label">' + icon('levels') + 'Tanks</div>' +
       mainTanks(d).map(tk => '<div class="trow"><span class="nm">' + esc(tk.name) + '</span><span class="pc">' + (ok(tk.level) ? Math.round(tk.level) + '%' : '–') +
         '</span><span class="l">' + (ok(tk.litres) ? tk.litres + ' L' : '') + '</span><span class="bar"><i style="width:' + (ok(tk.level) ? tk.level : 0) +
@@ -508,7 +509,7 @@ const order = t => ({ room: 0, outdoor: 1, fridge: 2, freezer: 3, generic: 4, ba
 const PRESETS = {
   comfort: { room: 21, label: 'Comfort 21°', icon: 'home' }, night: { room: 17, label: 'Night 17°', icon: 'moon' },
   warmup: { room: 23, fan: 'high', label: 'Warm up 23°', icon: 'fan' }, away: { room: 8, water: 'off', label: 'Frost 8°', icon: 'snow' },
-  shower: { water: 'boost', label: 'Shower', icon: 'shower' }, off: { label: 'All off', icon: 'power' },
+  dishes: { water: 'eco', label: 'Dishes', icon: 'tap' }, off: { label: 'All off', icon: 'power' },
 };
 function pHeater(d) {
   const t = d.truma;
@@ -524,8 +525,7 @@ function pHeater(d) {
       '<div><div class="label" style="margin:0 2px 4px">Hot water' + (ok(t.wt) ? '<span class="r">' + f(t.wt, 0) + ' °C</span>' : '') + '</div>' +
         seg('water', [['off', 'Off'], ['eco', 'Eco'], ['hot', 'Hot'], ['boost', 'Boost']], live ? t.water : '', 'orange', !live) + '</div>' +
       '<div><div class="label" style="margin:0 2px 4px">Fan</div>' + seg('fan', [['eco', 'Eco'], ['high', 'High']], live ? t.fan : '', '', !live) + '</div>' +
-      '<div class="presets">' + Object.entries(PRESETS).map(([k, p]) => qb(k, k === 'shower' && live && t.water === 'boost' ? 'Shower on' : p.label, p.icon,
-        k === 'shower' && live && t.water === 'boost', live)).join('') + '</div>' +
+      '<div class="presets">' + Object.entries(PRESETS).map(([k, p]) => qb(k, p.label, p.icon, k === 'dishes' && live && t.water === 'eco', live)).join('') + '</div>' +
     '</div></div>';
 }
 
@@ -617,7 +617,7 @@ function phoneLine(ph) {
 }
 function pSwitches(d) {
   const sw = d.switches || [], vs = d.vswitches || [];
-  $('page').innerHTML = '<div class="g2">' +
+  $('page').innerHTML = pageHead('Switches', batteryLine(d)) + '<div class="g2">' +
     sw.map(x => tog('switch', x.output === 'usb' ? 'Phone charging' : x.name,
       !x.available ? 'no answer from the board' : x.output === 'usb' ? phoneLine(d.phone) : x.output === 'ebl' ? '12 V main switch (EBL)' : '',
       x.state, SW_ICON[x.output] || 'switches', ' data-o="' + esc(x.output) + '"', !x.available)).join('') +
@@ -768,11 +768,11 @@ document.addEventListener('click', ev => {
     setTimer = setTimeout(() => { const v = S.pendingSet; truma(trumaCmd(t, { room: v, heat: true }), 'Set point ' + v + ' °C').then(() => { S.pendingSet = null; }); }, 900);
     return;
   }
-  if (act === 'shower') {                              // a toggle: boost, then back to what the water was before
-    if (t.water === 'boost') return truma('truma set water=' + (S.preShower || 'eco'), 'Shower off');
-    S.preShower = t.water && t.water !== 'boost' ? t.water : 'eco';
-    try { localStorage.setItem('preShower', S.preShower); } catch (e) { /* none */ }
-    return truma('truma set water=boost', 'Shower: hot water boost');
+  if (act === 'dishes') {                              // a toggle: hot water eco, then back to what it was before
+    if (t.water === 'eco') return truma('truma set water=' + (S.preDishes && S.preDishes !== 'eco' ? S.preDishes : 'off'), 'Hot water off');
+    S.preDishes = t.water || 'off';
+    try { localStorage.setItem('preDishes', S.preDishes); } catch (e) { /* none */ }
+    return truma('truma set water=eco', 'Dishes: hot water eco');
   }
   const p = PRESETS[act];
   const cmd =
