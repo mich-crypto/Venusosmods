@@ -4,6 +4,11 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## I/O extension firmware 5.3 – 2026-12-02
+- The board's own page (System tab) has a **Pins (GPIO)** table: every GPIO in use, what it does, the plug, the
+  type and the live level of the digital inputs. Made from the firmware's pin plan, so it always matches the build
+  (I/O board or dev board). Also as JSON: `GET /api/pins`. Update from the mods page (I/O board tab) or the board's page.
+
 ## 2.17.0 – 2026-12-02
 - **Alarm button on the dashboard's home screen** (at the bottom of the Tanks panel): Off → armed, armed / Auto /
   a running alarm → off, **always with the code** on a keypad. The Off / Auto / On buttons on Switches ask for it too.

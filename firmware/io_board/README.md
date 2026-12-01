@@ -77,6 +77,8 @@ Without a PIN the board is open, as before, and its page says so. Code: `pin.cpp
 * `esp32_hydro_tank.py` (tanks, water temperature, Truma) and `io_board.py` (everything else) talk
   to it over Wi-Fi or Bluetooth. `info` has `"io":1`; `io` (command) and `GET /api/io` return
   everything the devices report; `/api/status` has the tank fields plus `"io"`.
+* `GET /api/pins` (5.3): the pin plan of this build (GPIO, function, plug, type, level of the digital inputs);
+  the page shows it under System → *Pins (GPIO)*.
 
 ## Commands
 

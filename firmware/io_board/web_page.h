@@ -148,6 +148,8 @@ pre{white-space:pre-wrap;word-break:break-word;font-size:12px;background:var(--b
  <div class="card"><h2>Firmware</h2><div class="mut" id="fw"></div>
  <div class="row"><input type="file" id="fwfile" accept=".bin"><button class="p" onclick="upload()">Upload</button></div>
  <div class="row"><button onclick="if(confirm('Restart the board?'))cmd('reboot')">Restart</button></div></div>
+ <div class="card"><h2>Pins (GPIO)</h2><p class="mut" id="pins-hw"></p><table><thead><tr><th>GPIO</th><th>Function</th><th>Plug</th><th>Type</th><th>Level</th></tr></thead><tbody id="pins"></tbody></table>
+ <div class="row"><button onclick="pins()">Refresh</button></div></div>
  <div class="card"><h2>Console</h2><div class="row"><input id="con" placeholder="command, e.g. help" onkeydown="if(event.key==='Enter')cmd(this.value)"><button onclick="cmd($('con').value)">Send</button></div>
  <div class="row"><button onclick="dlog()">Debug log</button></div></div></section>
 
@@ -157,7 +159,7 @@ pre{white-space:pre-wrap;word-break:break-word;font-size:12px;background:var(--b
 const $=id=>document.getElementById(id);
 const TABS=[['overview','Overview'],['power','Battery'],['ebl','12 V system'],['fresh','Fresh water'],['grey','Grey water'],['outputs','Outputs'],['inputs','Inputs'],['usb','USB'],['tilt','Tilt'],['climate','Climate'],['truma','Truma'],['exp','Expansion'],['system','System']];
 let S=null,tab=(location.hash||'#overview').slice(1);
-function show(t){tab=TABS.some(x=>x[0]===t)?t:'overview';location.hash=tab;
+function show(t){tab=TABS.some(x=>x[0]===t)?t:'overview';location.hash=tab;if(tab==='system')pins();
  $('tabs').innerHTML=TABS.filter(([k])=>!(devkit&&BOARD_ONLY.includes(k))).map(([k,n])=>`<button class="${k===tab?'on':''}" onclick="show('${k}')">${n}</button>`).join('');
  for(const[k]of TABS)$('t-'+k).classList.toggle('on',k===tab);
  $('tabs').querySelector('.on').scrollIntoView({inline:'center',block:'nearest'});}
@@ -187,6 +189,11 @@ async function upload(){const f=$('fwfile').files[0];if(!f){alert('Choose the WE
  $('reply').textContent=await pfetch('/update',{method:'POST',body:fd})}
 async function cmd(c,quiet){if(!c)return;try{const t=await pfetch('/api/cmd',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'c='+encodeURIComponent(c)});if(!quiet){$('reply').textContent=t;$('replyc').style.display='block';}refresh();return t;}catch(e){$('reply').textContent='No answer: '+e;$('replyc').style.display='block';}}
 function tset(kv){cmd('truma set '+kv)}
+const KIND={a:'analog in',i:'digital in',o:'output',b:'bus / other'};
+async function pins(){try{const r=await fetch('/api/pins');const d=await r.json();
+ $('pins-hw').textContent=d.devkit?'ESP32-S3 dev board build: only these pins are used.':'I/O board rev 0.5 build (pins.h).';
+ $('pins').innerHTML=d.pins.sort((a,b)=>a.gpio-b.gpio).map(p=>`<tr><td class="mono">${p.gpio}</td><td>${esc(p.what)}</td><td>${esc(p.plug)}</td><td>${KIND[p.kind]||p.kind}</td><td class="mono">${p.level===undefined?'':p.level?'high':'low'}</td></tr>`).join('');}
+ catch(e){$('pins-hw').textContent='Could not read the pins (firmware older than 5.3?)';}}
 async function dlog(){$('reply').textContent=await pfetch('/api/dlog');$('replyc').style.display='block'}
 async function scan(){$('wf-scan').textContent='searching…';const r=await fetch('/api/wifiscan');const l=await r.json();
  $('wf-scan').innerHTML=l.map(n=>`<button onclick="$('wf-s').value=this.dataset.s" data-s="${esc(n.s)}">${esc(n.s)} ${n.r}</button>`).join(' ')||'none found'}
