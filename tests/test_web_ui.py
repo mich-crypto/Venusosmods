@@ -957,11 +957,12 @@ class VenusFeatureTests(AppTestCase):
         self.assertTrue(d['armed'])
         self.assertTrue(self.app.camera.armed)                       # the dashboard phone watches
         # settings: saved in [security] and applied at once
-        self.assertEqual(self.post('/api/security_settings', {'phone_mac': 'xx'}).status, 400)
-        self.assertEqual(self.post('/api/security_settings', {'interval_s': '5'}).status, 400)
+        self.assertEqual(self.post('/api/security_settings', {'interval_s': '45'}).status, 403)    # armed: the code first
+        self.assertEqual(self.post('/api/security_settings', {'phone_mac': 'xx', 'code': '12345'}).status, 400)
+        self.assertEqual(self.post('/api/security_settings', {'interval_s': '5', 'code': '12345'}).status, 400)
         self.app.security_scan = lambda: True
         d = body_of(self.post('/api/security_settings', {'phone_mac': 'AA:BB:CC:DD:EE:FF', 'interval_s': '45',
-                                                         'trigger_movement': '0'}))
+                                                         'trigger_movement': '0', 'code': '12345'}))
         self.assertEqual((d['phone_mac'], d['interval_s'], d['triggers']['movement']), ('aa:bb:cc:dd:ee:ff', 45, False))
         with open(self.config) as f:
             text = f.read()
@@ -1009,7 +1010,48 @@ class VenusFeatureTests(AppTestCase):
         self.assertFalse(self.app.camera.armed)
         # the test button and disarm on the page
         self.assertIsNotNone(body_of(self.post('/api/security', {'action': 'test'}))['alarm'])
-        self.assertIsNone(body_of(self.post('/api/security', {'action': 'disarm'}))['alarm'])
+        self.assertEqual(self.post('/api/security', {'action': 'disarm'}).status, 403)       # the code is needed
+        self.assertEqual(self.post('/api/security', {'mode': 'off', 'code': '999'}).status, 403)
+        self.assertIsNotNone(self.app.security.alarm)
+        self.assertIsNone(body_of(self.post('/api/security', {'action': 'disarm', 'code': '12345'}))['alarm'])
+        # a new code: needs the current one
+        self.assertEqual(self.post('/api/security_settings', {'disarm_code': '4711', 'code': '1'}).status, 403)
+        self.assertEqual(self.post('/api/security_settings', {'disarm_code': '47', 'code': '12345'}).status, 400)
+        self.assertEqual(self.post('/api/security_settings', {'disarm_code': '4711', 'code': '12345'}).status, 200)
+        self.assertEqual(body_of(self.post('/api/security', {'mode': 'on'}))['mode'], 'on')
+        self.assertEqual(self.post('/api/camera_arm', {'armed': '0', 'code': '12345'}).status, 403)
+        self.assertEqual(self.post('/api/camera_arm', {'armed': '0', 'code': '4711'}).status, 200)
+        # 5 wrong codes: locked for 5 minutes, even the right one
+        self.post('/api/security', {'mode': 'on'})
+        for _ in range(5):
+            self.post('/api/security', {'mode': 'off', 'code': '0000'})
+        self.assertEqual(self.post('/api/security', {'mode': 'off', 'code': '4711'}).status, 429)
+        self.assertIn('wrong alarm codes', alerts[-1])
+
+    def test_geofence_follows_the_iphone(self):
+        alerts = []
+        self.app.starlink.alert = lambda key, text, cooldown=1800: alerts.append(text) or True
+        sec, n = self.app.security, self.app.notifier
+        sec.configure({'phone_mac': 'aa:bb:cc:dd:ee:ff'})
+        n.last['gps'] = {'lat': 47.0, 'lon': 8.0}
+        sec.scanned(True)
+        self.app.geofence_follow()
+        self.assertTrue(n.paused)                                       # driving with the iPhone: no geofence
+        self.assertTrue(body_of(self.get('/api/geofence'))['paused'])
+        n.last['gps'] = {'lat': 47.5, 'lon': 8.5}                       # parked somewhere else, iPhone gone
+        sec.phone_seen -= 200
+        sec.scanned(False)
+        self.app.geofence_follow()
+        self.assertFalse(n.paused)
+        self.assertEqual((n.home, n.on['geofence']), ((47.5, 8.5), True))
+        self.assertIn('geofence is on', alerts[-1])
+        with open(self.config) as f:
+            text = f.read()
+        self.assertIn('fence_lat = 47.500000', text)
+        sec.configure({'phone_mac': 'aa:bb:cc:dd:ee:ff', 'geofence_auto': 'no'})
+        sec.scanned(True)
+        self.app.geofence_follow()
+        self.assertFalse(n.paused)                                      # switched off: the geofence stays as it is
 
     def test_camera_photo_alarm_and_telegram(self):
         jpeg = b'\xff\xd8\xff\xe0' + b'x' * 400 + b'\xff\xd9'

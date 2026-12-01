@@ -102,6 +102,7 @@ class Notifier(object):
         self.battery = {}                        # name -> [level, time of the last message]
         self.alarms = {}                         # (device, path) -> {'sent': severity, 'seen': n}
         self.fence = {'state': 'unknown', 'out_seen': 0, 'in_seen': 0, 'last': 0}
+        self.paused = False                      # the geofence rests while the owner's iPhone is in the van
         self.orion = {}                          # name -> (state, mode)
         self.cold = {'since': None, 'sent': False}
         self.freeze_last = None                  # time of the last frost warning
@@ -137,7 +138,7 @@ class Notifier(object):
             self._alarms(snap.get('alarms') or [])
         gps = snap.get('gps')
         self.last['gps'] = gps
-        if self.on['geofence']:
+        if self.on['geofence'] and not self.paused:
             self._geofence(gps)
         if self.on['orion']:
             self._orion(snap.get('dcdc') or [])
@@ -284,6 +285,6 @@ class Notifier(object):
         return {'battery_soc': self.last['battery'], 'orion_state': self.last['orion'],
                 'gps': self.last['gps'], 'home': None if not self.home else {'lat': self.home[0], 'lon': self.home[1]},
                 'distance_m': None if d is None else round(d), 'fence_state': self.fence['state'], 'fence_m': self.fence_m,
-                'temp': self.last['temp'], 'temp_from': self.last['temp_from'], 'forecast': self.last['forecast'],
+                'paused': self.paused, 'temp': self.last['temp'], 'temp_from': self.last['temp_from'], 'forecast': self.last['forecast'],
                 'warn_pct': self.warn_pct, 'alarm_pct': self.alarm_pct, 'on': dict(self.on),
                 'active_alarms': sorted('%s: %s' % (k[0], pretty(k[1])) for k, v in self.alarms.items() if v['sent'])}

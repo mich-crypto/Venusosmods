@@ -29,6 +29,7 @@ import time
 MODES = ('off', 'on', 'auto')
 TRIGGERS = ('movement', 'engine')
 REASON_TEXT = {'movement': 'movement in the van', 'engine': 'the engine was started', 'test': 'test'}
+DEFAULT_CODE = '12345'
 MAC_RE = re.compile(r'^([0-9a-f]{2}:){5}[0-9a-f]{2}$')
 
 
@@ -51,6 +52,7 @@ class Security(object):
         self.last_report = 0               # last photo request / position report of a running alarm
         self.tg_offset = 0                 # Telegram updates already read
         self.live_message = None           # the Telegram live location of the running alarm
+        self.fence_paused = False          # the geofence rests while the iPhone is in the van
         self.configure(cfg or {})
         try:
             with open(state_file) as f:
@@ -69,6 +71,15 @@ class Security(object):
         self.away_s = num('phone_away_min', 10, 2, 120) * 60
         self.interval_s = num('interval_s', 30, 15, 600)
         self.triggers = {t: yes('trigger_' + t, 'yes') for t in TRIGGERS}
+        self.code = str(cfg.get('disarm_code') or DEFAULT_CODE).strip()
+        self.geofence_auto = yes('geofence_auto', 'yes')
+
+    def code_ok(self, given):
+        """The disarm code (dashboard and mods page; Telegram needs none: only the owner's chat counts)."""
+        given, ok = str(given or ''), len(str(given or '')) == len(self.code)
+        for a, b in zip(given.ljust(len(self.code)), self.code):
+            ok = ok and a == b            # no early exit on the first wrong digit
+        return ok
 
     def save(self):
         os.makedirs(os.path.dirname(self.state_file) or '.', exist_ok=True)
@@ -120,6 +131,26 @@ class Security(object):
                 return 'back'
         return None
 
+    FENCE_GONE_S = 150                     # two searches without the iPhone: it has left (not a Wi-Fi hiccup)
+
+    def geofence_follow(self):
+        """The geofence follows the iPhone: 'pause' when it is in the van (you drive), 'resume' when it has left
+        (the parking spot becomes where the van is now), 'unpause' when the setting was switched off. None: no change."""
+        if not (self.geofence_auto and self.phone_mac):
+            if self.fence_paused:
+                self.fence_paused = False
+                return 'unpause'
+            return None
+        if self.phone_scanned is None:
+            return None
+        if self.phone_present and not self.fence_paused:
+            self.fence_paused = True
+            return 'pause'
+        if not self.phone_present and self.fence_paused and self.clock() - (self.phone_seen or 0) >= self.FENCE_GONE_S:
+            self.fence_paused = False
+            return 'resume'
+        return None
+
     # ---------------------------------------------------------- the alarm
     def trigger(self, reason):
         """A trigger happened. True when it starts the alarm (armed, trigger switched on, not running yet)."""
@@ -162,7 +193,7 @@ class Security(object):
                 'reason_text': REASON_TEXT.get((self.alarm or {}).get('reason'), (self.alarm or {}).get('reason')),
                 'phone_mac': self.phone_mac, 'phone_away': away, 'phone_ip': self.phone_ip, 'phone_here': self.phone_present,
                 'phone_seen_ago': None if not self.phone_seen else int(self.clock() - self.phone_seen),
-                'away_min': self.away_s // 60, 'interval_s': self.interval_s, 'triggers': self.triggers}
+                'away_min': self.away_s // 60, 'geofence_auto': self.geofence_auto, 'fence_paused': self.fence_paused, 'interval_s': self.interval_s, 'triggers': self.triggers}
 
 
     def status_text(self):

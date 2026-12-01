@@ -62,8 +62,9 @@ While the alarm is **armed** (dashboard → Switches → *Alarm*: Off / Auto / O
 security*), the phone's front camera watches the van at low resolution. When enough of the picture changes twice in a
 row (someone moving, a light switched on), it sends a photo to the Pi and the **alarm** starts (the engine being
 started starts it too). Until it is disarmed, the phone sends a photo every 30 seconds and the Pi passes each one and
-the position on to **Telegram** (set up on the mods page → Notifications). Stop it with **disarm** to the Telegram bot
-or on the mods page; the dashboard in the van cannot stop a running alarm. *Auto* arms by itself while your iPhone is
+the position on to **Telegram** (set up on the mods page → Notifications). Stop it with **disarm** to the Telegram bot,
+on the mods page, or on the dashboard with *Disarm (code)* and the disarm code (first 12345; switching the alarm
+off asks for it too). *Auto* arms by itself while your iPhone is
 away from the van Wi-Fi. The Pi keeps the last 40 photos. When the alarm is off, the camera is off.
 
 **Take photo** on the same page asks the phone for one photo now, armed or not: from the van, or from far away by
