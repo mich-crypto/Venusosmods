@@ -977,7 +977,7 @@ class VenusFeatureTests(AppTestCase):
         self.assertIsNone(self.app.security.alarm)
         self.app.notify_check()
         self.assertEqual(self.app.security.alarm['reason'], 'engine')
-        self.assertIn('ALARM in the van: the engine was started', alerts[-1])
+        self.assertIn('ALARM in the van: Orion XS (engine started)', alerts[-1])
         self.assertTrue(self.app.camera.pending())
         self.assertTrue(self.app.camera.armed)                       # a running alarm always takes photos
         self.assertEqual(calls[-1][0], 'sendLocation')
@@ -989,7 +989,7 @@ class VenusFeatureTests(AppTestCase):
         self.app.security_tick()
         self.assertEqual(calls[-1][0], 'editMessageLiveLocation')
         d = body_of(self.get('/api/security'))
-        self.assertEqual((d['reason_text'], d['gps'], d['telegram']), ('the engine was started', True, True))
+        self.assertEqual((d['reason_text'], d['gps'], d['telegram']), ('Orion XS (engine started)', True, True))
         # "disarm" from the owner's chat over Telegram
         self.app._tg_polled = 0
         self.app.security_tick()
@@ -1028,6 +1028,35 @@ class VenusFeatureTests(AppTestCase):
         self.assertEqual(self.post('/api/security', {'mode': 'off', 'code': '4711'}).status, 429)
         self.assertIn('wrong alarm codes', alerts[-1])
 
+    def test_alarm_in_venus_os_and_van_moved(self):
+        published = []
+
+        class Dev(object):
+            def publish(inner, level, name=None):
+                published.append((level, name))
+
+            def mark_seen(inner):
+                pass
+        self.app.alarm_dev = Dev()
+        self.app.starlink.alert = lambda key, text, cooldown=1800: True
+        self.app.camera.ask = lambda: None
+        self.assertEqual(self.post('/api/security', {'mode': 'on'}).status, 200)
+        self.assertEqual(published[-1], (0, 'Van alarm'))
+        gps = [{'lat': 47.0, 'lon': 8.0}]
+        self.app.notify_snapshot = lambda: {'dcdc': [], 'batteries': [], 'alarms': [], 'gps': gps[0]}
+        self.app.notify_check()
+        self.assertIsNone(self.app.security.alarm)                    # the spot where it was armed
+        gps[0] = {'lat': 47.0, 'lon': 8.001}                          # 76 m: within 200 m
+        self.app.notify_check()
+        self.assertIsNone(self.app.security.alarm)
+        gps[0] = {'lat': 47.01, 'lon': 8.0}                           # 1.1 km away
+        self.app.notify_check()
+        self.assertEqual(self.app.security.alarm['reason'], 'geofence')
+        self.assertEqual(published[-1], (2, 'Alarm triggered: movement (geofence)'))
+        self.assertEqual(self.post('/api/security', {'action': 'disarm', 'code': '12345'}).status, 200)
+        self.assertEqual(published[-1], (0, 'Van alarm'))
+        self.assertIsNone(self.app.security.arm_pos)
+
     def test_geofence_follows_the_iphone(self):
         alerts = []
         self.app.starlink.alert = lambda key, text, cooldown=1800: alerts.append(text) or True
@@ -1065,7 +1094,7 @@ class VenusFeatureTests(AppTestCase):
         self.assertEqual(self.post('/api/camera_arm', {'armed': '1'}).status, 200)
         self.assertEqual(photo('motion').status, 200)
         self.assertEqual(len(sent), 1)
-        self.assertIn('ALARM: movement in the van', sent[0][1])               # armed: movement starts the alarm
+        self.assertIn('ALARM: movement (camera)', sent[0][1])               # armed: movement starts the alarm
         self.assertTrue(self.app.security.alarm)
         self.assertEqual(photo('motion').status, 200)
         self.assertEqual(len(sent), 1)                                         # 30 s between Telegram photos

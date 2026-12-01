@@ -10,6 +10,7 @@ Modes
 Triggers while armed (each can be switched off in [security])
   movement  the dashboard phone's front camera sees movement (camera_store / CameraWatch)
   engine    the Orion XS starts charging from the alternator: the engine was started
+  geofence  the van moved: further than the geofence distance from where it was when the alarm was armed
 
 The alarm runs until it is disarmed (the mods page, the dashboard, or "disarm" to the Telegram bot):
 every `interval_s` seconds a photo is asked from the dashboard phone and the position goes to Telegram.
@@ -27,8 +28,9 @@ import sys
 import time
 
 MODES = ('off', 'on', 'auto')
-TRIGGERS = ('movement', 'engine')
-REASON_TEXT = {'movement': 'movement in the van', 'engine': 'the engine was started', 'test': 'test'}
+TRIGGERS = ('movement', 'engine', 'geofence')
+REASON_TEXT = {'movement': 'movement (camera)', 'engine': 'Orion XS (engine started)', 'geofence': 'movement (geofence)',
+               'test': 'test'}
 DEFAULT_CODE = '12345'
 MAC_RE = re.compile(r'^([0-9a-f]{2}:){5}[0-9a-f]{2}$')
 
@@ -53,6 +55,7 @@ class Security(object):
         self.tg_offset = 0                 # Telegram updates already read
         self.live_message = None           # the Telegram live location of the running alarm
         self.fence_paused = False          # the geofence rests while the iPhone is in the van
+        self.arm_pos = None                # where the van was when the alarm was armed (the geofence trigger)
         self.configure(cfg or {})
         try:
             with open(state_file) as f:
@@ -61,6 +64,7 @@ class Security(object):
             self.alarm = st.get('alarm') if isinstance(st.get('alarm'), dict) else None
             self.tg_offset = int(st.get('tg_offset') or 0)
             self.live_message = st.get('live_message')
+            self.arm_pos = st.get('arm_pos') if isinstance(st.get('arm_pos'), list) else None
         except (OSError, ValueError, TypeError):
             pass
 
@@ -86,7 +90,7 @@ class Security(object):
         tmp = self.state_file + '.tmp'
         with open(tmp, 'w') as f:
             json.dump({'mode': self.mode, 'alarm': self.alarm, 'tg_offset': self.tg_offset,
-                       'live_message': self.live_message}, f)
+                       'live_message': self.live_message, 'arm_pos': self.arm_pos}, f)
         os.replace(tmp, self.state_file)
 
     # ---------------------------------------------------------- armed or not
@@ -97,6 +101,7 @@ class Security(object):
         if mode == 'off':
             self.alarm = None
             self.live_message = None
+            self.arm_pos = None
         self.save()
 
     def phone_away(self):
@@ -150,6 +155,23 @@ class Security(object):
             self.fence_paused = False
             return 'resume'
         return None
+
+    def moved(self, gps, limit_m):
+        """The geofence trigger: True when the van is further than limit_m from where it was when the alarm was armed.
+        The spot is taken at the first GPS position while armed and forgotten when the alarm is not armed."""
+        if not self.armed():
+            if self.arm_pos is not None and not self.alarm:
+                self.arm_pos = None
+                self.save()
+            return False
+        if not gps or gps.get('lat') is None or gps.get('lon') is None:
+            return False
+        if self.arm_pos is None:
+            self.arm_pos = [round(gps['lat'], 6), round(gps['lon'], 6)]
+            self.save()
+            return False
+        from notifier import distance_m
+        return distance_m(self.arm_pos[0], self.arm_pos[1], gps['lat'], gps['lon']) > limit_m
 
     # ---------------------------------------------------------- the alarm
     def trigger(self, reason):

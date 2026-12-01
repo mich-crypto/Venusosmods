@@ -14,6 +14,7 @@ How it fits with the I/O extension and the Android dashboard: [overview](../OVER
 | **I/O extension** ([its own page](../io-extension/README.md)): fresh water, grey water, water temperature, Truma heater, 12 V system (EBL 119), outputs, USB socket, inputs, room climate, tilt | tanks, temperatures, switch pane, digital inputs, alarms | `com.victronenergy.tank.esp32_hydro`, `.tank.esp32_hydro_grey`, `.temperature.esp32_hydro_temp`, `.switch.io_board`, `.digitalinput.io_board_*`, `.temperature.io_board_climate` (+ Truma) |
 | 12 V compressor **fridge** with the Alpicool Bluetooth controller (confirmed: Hyckes dual-zone) | fridge / freezer temperature, controls on the switch pane | `com.victronenergy.temperature.fridge_zone1` / `_zone2`, a `com.victronenergy.switch` service for the controls |
 | **Starlink** dish (optional) | connection level | `com.victronenergy.tank.starlink` |
+| The van's **alarm** (mods page → Geofence & security) | an alarm input: "Alarm triggered: <reason>" | `com.victronenergy.digitalinput.van_alarm` |
 
 ## Install (one command)
 

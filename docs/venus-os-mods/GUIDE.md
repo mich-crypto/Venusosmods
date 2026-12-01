@@ -749,8 +749,11 @@ if you forget it (older installs have `password = …` instead, which still work
   10 minutes; enter the iPhone's Wi-Fi address under *Settings and test*: on the
   iPhone *Settings → Wi-Fi → (i)* next to the van network → *Wi-Fi address*; set
   *Private Wi-Fi address* there to *Fixed* or off, not *Rotating*). While
-  armed, movement in front of the dashboard phone or starting the engine (the Orion
-  XS starts charging) raises the alarm: every 30 s a photo and the position go to
+  armed, movement in front of the dashboard phone, starting the engine (the Orion
+  XS starts charging) or the van moving further than the geofence distance from
+  where it was armed raises the alarm. Venus OS then shows the notification
+  *"Alarm triggered: movement (camera)"* (or *movement (geofence)*, *Orion XS
+  (engine started)*) from the device *Van alarm*, and every 30 s a photo and the position go to
   Telegram until you disarm it here or send **disarm** to the Telegram bot. Switching
   the alarm off here or on the dashboard asks for the **disarm code** (first 12345,
   change it under *Settings and test*). *Geofence follows the iPhone*: while the
