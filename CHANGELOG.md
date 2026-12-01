@@ -4,6 +4,10 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.18.2 – 2026-12-02
+- Dashboard: the time is on the right of the top line; the green "connected" dot is gone (a red dot only shows when the
+  Pi does not answer).
+
 ## 2.18.1 – 2026-12-02
 - The alarm was shown twice in the dashboard's Health ("Alarm triggered: …: alarm" from Venus OS and "ALARM: …"), and
   "Any alarm" would have sent it to Telegram a second time: the Venus OS *Van alarm* device is now left out of both.
