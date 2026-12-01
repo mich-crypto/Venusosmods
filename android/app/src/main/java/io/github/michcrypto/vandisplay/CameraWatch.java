@@ -42,8 +42,10 @@ final class CameraWatch {
     private static final long FRAME_MS = 500;          // analyse two frames a second
     private static final long WARMUP_MS = 3000;        // exposure settles after opening
     private static final long MOTION_GAP_MS = 30_000;  // one alarm photo per 30 s at most
-    private static final int CELL_DIFF = 18;           // brightness change of a cell (0..255) that counts
-    private static final double CHANGED_SHARE = 0.06;  // share of the cells that must change
+    private static final int CELL_DIFF = 12;           // brightness change of a cell (0..255) that counts ...
+    private static final int CELL_DIFF_DARK = 5;       // ... less in a dark picture: 30 % of the cell's brightness, at least this
+    private static final double CHANGED_SHARE = 0.04;  // share of the cells that must change (8 of 192)
+    private static final long STALL_MS = 15_000;       // no frame for this long while armed: open the camera again
 
     interface Target {
         /** "http://<pi>:8088", or null (demo: nothing is sent). */
@@ -71,6 +73,8 @@ final class CameraWatch {
     private long openedAt, lastFrame, lastMotionPhoto;
     private float[] background;
     private int motionFrames;
+    private int peakPct;                               // the biggest change of the last few seconds, for the status
+    private long peakAt;
 
     CameraWatch(Context ctx, Target target) {
         this.ctx = ctx.getApplicationContext();
@@ -82,10 +86,25 @@ final class CameraWatch {
     }
 
     synchronized void setArmed(boolean on) {
-        if (on == armed) { if (on && device == null && !permitted(ctx)) status = "no camera permission"; return; }
+        if (on == armed) {
+            if (on) recover();
+            return;
+        }
         armed = on;
         Log.i(LOG, "alarm camera " + (on ? "armed" : "off"));
         if (on) open(); else if (wantRequest == null) close();
+    }
+
+    /** Called at every dashboard refresh while armed: a camera that was lost or stopped delivering is opened again. */
+    private void recover() {
+        long now = System.currentTimeMillis();
+        if (!permitted(ctx)) { status = "no camera permission"; return; }
+        if (thread == null) { Log.i(LOG, "alarm camera: opening again"); open(); return; }
+        if (device != null && now - openedAt > STALL_MS && now - lastFrame > STALL_MS) {
+            Log.w(LOG, "alarm camera: no frames, opening again");
+            close();
+            open();
+        }
     }
 
     /** One photo now (the dashboard's "Take photo"), armed or not. */
@@ -122,10 +141,14 @@ final class CameraWatch {
             reader.setOnImageAvailableListener(this::onFrame, bg);
             cm.openCamera(front, new CameraDevice.StateCallback() {
                 @Override public void onOpened(CameraDevice d) { device = d; startSession(); }
-                @Override public void onDisconnected(CameraDevice d) { d.close(); device = null; }
+                @Override public void onDisconnected(CameraDevice d) {
+                    Log.w(LOG, "alarm camera disconnected");
+                    d.close();
+                    lost("camera taken away by the system: opening again");
+                }
                 @Override public void onError(CameraDevice d, int e) {
-                    status = "camera error " + e + (e == ERROR_CAMERA_IN_USE || e == ERROR_MAX_CAMERAS_IN_USE ? " (in use by another app)" : "");
-                    Log.w(LOG, "camera error " + e); d.close(); device = null;
+                    Log.w(LOG, "camera error " + e); d.close();
+                    lost("camera error " + e + (e == ERROR_CAMERA_IN_USE || e == ERROR_MAX_CAMERAS_IN_USE ? " (in use by another app)" : "") + ": trying again");
                 }
             }, bg);
             openedAt = System.currentTimeMillis();
@@ -136,6 +159,16 @@ final class CameraWatch {
             Log.w(LOG, "alarm camera", e);
             stopThread();
         }
+    }
+
+    /** The camera went away: free everything; recover() opens it again at the next dashboard refresh. */
+    private synchronized void lost(String why) {
+        device = null;
+        try { if (session != null) session.close(); } catch (IllegalStateException ignored) { }
+        if (reader != null) reader.close();
+        session = null; reader = null;
+        stopThread();
+        status = why;
     }
 
     /** The YUV size closest to 640 x 480 that the camera offers (4:3 preferred). */
@@ -213,10 +246,15 @@ final class CameraWatch {
             if (background == null || !settled) { background = grid; return; }
             int changed = 0;
             for (int i = 0; i < grid.length; i++) {
-                if (Math.abs(grid[i] - background[i]) > CELL_DIFF) changed++;
+                float limit = Math.max(CELL_DIFF_DARK, Math.min(CELL_DIFF, background[i] * 0.3f));
+                if (Math.abs(grid[i] - background[i]) > limit) changed++;
                 background[i] += (grid[i] - background[i]) * 0.15f;     // follows slow light changes
             }
             motionFrames = changed >= CHANGED_SHARE * grid.length ? motionFrames + 1 : 0;
+            int pct = Math.round(100f * changed / grid.length);
+            if (pct >= peakPct || now - peakAt > 5000) { peakPct = pct; peakAt = now; }
+            if (!status.startsWith("sending") && !status.startsWith("upload") && (!status.startsWith("photo sent") || now - lastMotionPhoto > 10_000))
+                status = "watching · movement " + peakPct + " % (alarm from " + Math.round(CHANGED_SHARE * 100) + " %)";
             if (motionFrames >= 2 && now - lastMotionPhoto > MOTION_GAP_MS) {
                 lastMotionPhoto = now;
                 motionFrames = 0;

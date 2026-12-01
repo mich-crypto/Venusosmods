@@ -3624,7 +3624,9 @@ function securityCard() {
     let phone;
     if (!d.phone_mac) phone = 'iPhone: no Wi-Fi address set (needed for Auto)';
     else if (d.phone_away === null) phone = 'iPhone: searching…';
-    else phone = d.phone_away ? 'iPhone away (last seen ' + ago(d.phone_seen_ago) + ')' : 'iPhone in the van' + (d.phone_ip ? ' (' + d.phone_ip + ')' : '');
+    else if (d.phone_here) phone = 'iPhone in the van' + (d.phone_ip ? ' (' + d.phone_ip + ')' : '');
+    else if (!d.phone_away) phone = 'iPhone not on the van Wi-Fi (last seen ' + ago(d.phone_seen_ago) + '): Auto arms after ' + d.away_min + ' min away';
+    else phone = 'iPhone away (last seen ' + ago(d.phone_seen_ago) + ')';
     box.append(h('div', { class: 'fenceline' }, state, h('span', { class: 'muted' }, phone),
       ...(d.telegram ? [] : [h('span', { class: 'chip warn' }, 'Telegram not set up')]),
       ...(d.camera_age == null || d.camera_age > 180 ? [h('span', { class: 'chip warn' }, 'Dashboard phone not reporting')] : [])));

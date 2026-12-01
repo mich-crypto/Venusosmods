@@ -70,6 +70,8 @@ away from the van Wi-Fi. The Pi keeps the last 40 photos. When the alarm is off,
 opening the dashboard over Tailscale (`http://<pi's Tailscale address>:8088/dashboard`). The photos need the mods
 page PIN, also to look at them.
 
+* Testing: the *Phone camera:* line on Switches shows the live movement level ("movement 2 % (alarm from 4 %)").
+  Walk in front of the phone: it should jump above 4 %.
 * In the dark the photos are dark: switching the light on is itself "movement".
 * A photo upside down: app settings → *Alarm photos upside down*.
 * As a dedicated device the app has the camera permission by itself; a phone set up otherwise asks once.
