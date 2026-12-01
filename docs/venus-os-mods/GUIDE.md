@@ -755,7 +755,7 @@ if you forget it (older installs have `password = …` instead, which still work
   *"Alarm triggered: movement (camera)"* (or *movement (geofence)*, *Orion XS
   (engine started)*) from the device *Van alarm*, and every 30 s a photo and the position go to
   Telegram until you disarm it here or send **disarm** to the Telegram bot. Switching
-  the alarm off here or on the dashboard asks for the **disarm code** (first 12345,
+  the alarm off here or on the dashboard asks for the **disarm code** (first 123456,
   change it under *Settings and test*). Telegram commands to the bot:
   `disarm`, `arm`, `auto`, `status`, `code` (tells you the disarm code; only from
   your own chat; no code needed). Give the bot's chat a loud

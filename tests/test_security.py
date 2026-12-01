@@ -116,14 +116,14 @@ class SecurityTests(unittest.TestCase):
 class CodeAndFenceTests(unittest.TestCase):
     def test_code(self):
         s = security.Security(os.path.join(tempfile.mkdtemp(), 's.json'), {})
-        self.assertTrue(s.code_ok('12345'))
+        self.assertTrue(s.code_ok('123456'))
         self.assertFalse(s.code_ok('1234'))
         self.assertFalse(s.code_ok(None))
-        self.assertTrue(s.code_ok(' 12345 '))
+        self.assertTrue(s.code_ok(' 123456 '))
         self.assertTrue(s.view()['code_default'])
         s.configure({'disarm_code': '4711'})
         self.assertTrue(s.code_ok('4711'))
-        self.assertFalse(s.code_ok('12345'))
+        self.assertFalse(s.code_ok('123456'))
         self.assertFalse(s.view()['code_default'])
 
     def test_van_moved(self):

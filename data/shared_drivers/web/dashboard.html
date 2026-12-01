@@ -119,6 +119,8 @@ button:disabled { opacity:.35; cursor:default; }
 /* home */
 .home { display:grid; grid-template-columns:1.15fr 1fr; grid-template-rows:auto auto 1fr; gap:8px; height:100%; }
 .home .tog { min-height:52px; padding:6px 12px; }
+.home .tog.homealarm { margin-top:auto; background:var(--panel-2); }
+.home .tog.homealarm .t span { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .trow { display:grid; grid-template-columns:1fr auto auto; gap:2px 8px; margin:8px 0 4px; font-size:.85rem; align-items:baseline; }
 .trow .nm { color:var(--ink-2); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .trow .bar { grid-column:1 / -1; order:3; height:12px; border-radius:6px; background:var(--panel-2); overflow:hidden; }
@@ -454,12 +456,20 @@ function pHome(d) {
       mainTanks(d).map(tk => '<div class="trow"><span class="nm">' + esc(tk.name) + '</span><span class="pc">' + (ok(tk.level) ? Math.round(tk.level) + '%' : '–') +
         '</span><span class="l">' + (ok(tk.litres) ? tk.litres + ' L' : '') + '</span><span class="bar"><i style="width:' + (ok(tk.level) ? tk.level : 0) +
         '%;background:' + (tankAlarm(tk) ? css('--red') : fluidColor(tk)) + '"></i></span></div>').join('') +
-    '</div>' +
+      homeAlarm(d) + '</div>' +
     tog('ac', '230 V sockets', acLine(m), acOn(m), 'plug', '', !m || !m.mode_ok) +
     '<div class="panel"><div class="label">' + icon('alert') + 'Health</div><div class="alarms" style="margin-top:6px">' +
       (al.length ? al.map(a => '<div class="al ' + a.lvl + '">' + icon(a.lvl === 'i' ? 'info' : 'alert') + esc(a.text) + '</div>').join('')
         : '<div class="al i">' + icon('info') + 'All good</div>') + '</div></div>' +
     '</div>';
+}
+// the alarm on the home screen: arm and disarm, always with the code (the keypad)
+function homeAlarm(d) {
+  const sec = d.security;
+  if (!sec) return tog('homealarm', 'Alarm', 'needs the mods 2.13 or newer', false, 'lock', '', true).replace('class="tog', 'class="tog homealarm');
+  const sub = sec.alarm ? 'ALARM: ' + (sec.reason_text || '') : sec.mode === 'on' ? 'Armed' : sec.mode === 'auto' ? (sec.armed ? 'Armed (iPhone away)' : 'Auto: iPhone here') : 'Off';
+  return tog('homealarm', 'Alarm', sub, sec.alarm || sec.mode === 'on' ? true : sec.mode === 'auto' ? 'auto' : false, 'lock',
+    sec.alarm ? ' style="box-shadow:inset 0 0 0 2px var(--red)"' : '').replace('class="tog', 'class="tog homealarm');
 }
 const qb = (act, label, ic, on, en) => '<button class="qb' + (on ? ' on' : '') + '" data-act="' + act + '"' + (en ? '' : ' disabled') + '>' + icon(ic) + label + '</button>';
 function trumaLine(t) {
@@ -681,10 +691,10 @@ function pVenus(d) {
 
 // ------------------------------------------------------------------ actions
 // the alarm's disarm code: a keypad (the code is checked by the Pi)
-function askCode(go) {
+function askCode(go, title) {
   let code = '';
   const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'C', '0', 'OK'];
-  $('confirm-body').innerHTML = '<h3>Alarm off</h3><div class="sub">Enter the code.</div><div class="codedots" id="c-dots"></div>' +
+  $('confirm-body').innerHTML = '<h3>' + esc(title || 'Alarm off') + '</h3><div class="sub">Enter the code.</div><div class="codedots" id="c-dots"></div>' +
     '<div class="keypad">' + keys.map(k => '<button data-k="' + k + '"' + (k === 'OK' ? ' style="background:var(--red);color:#fff"' : '') + '>' + k + '</button>').join('') + '</div>' +
     '<div class="row"><button id="c-no">Cancel</button></div>';
   $('confirm').classList.add('on');
@@ -742,14 +752,15 @@ document.addEventListener('click', ev => {
     const go = () => victron('multi_mode', m.service, on ? 1 : 3, on ? '230 V off (charger only)' : '230 V on');
     return on ? confirmAsk('230 V off', 'The inverter stops: the 230 V sockets only work while shore power is connected. Charging from shore goes on.', go) : go();
   }
-  if (act === 'secmode' || act === 'disarm') {
-    const m = act === 'disarm' ? 'off' : b.dataset.v, label = { off: 'Alarm off', on: 'Alarm armed', auto: 'Alarm on auto' }[m];
+  if (act === 'secmode' || act === 'disarm' || act === 'homealarm') {
     const sec = d.security || {};
-    const go = code => post('/api/security', Object.assign({ mode: m, by: 'dashboard' }, code ? { code } : {}), label,
+    // home button: off -> armed, anything else (armed, auto, a running alarm) -> off
+    const m = act === 'disarm' ? 'off' : act === 'homealarm' ? (sec.mode === 'off' && !sec.alarm ? 'on' : 'off') : b.dataset.v;
+    const label = { off: 'Alarm off', on: 'Alarm armed', auto: 'Alarm on auto' }[m];
+    if (sec.alarm && m !== 'off') return;
+    const go = code => post('/api/security', { mode: m, by: 'dashboard', code }, label,
       () => { d.security = Object.assign({}, sec, { mode: m, armed: m === 'on', alarm: m === 'off' ? null : sec.alarm }); });
-    if (m === 'off' && (sec.mode !== 'off' || sec.alarm)) return askCode(go);   // switching off needs the code
-    if (sec.alarm) return;
-    return go();
+    return askCode(go, label);                         // on the dashboard always with the code
   }
   if (act === 'photo') {
     return post('/api/camera_request', {}, 'Taking a photo', () => { d.camera = Object.assign({}, d.camera, { request: 'pending' }); }).then(okd => {
@@ -941,7 +952,7 @@ const DEMO_STATE = {
     { output: 'setpoint2', name: 'Freezer', current: -17.5, target: -18, min: -20, max: -12, step: 1 }] },
   vswitches: [{ service: 'com.victronenergy.switch.gx_io', output: 'output_1', name: 'Starlink', group: 'GX IO', state: 1, available: true },
     { service: 'relay', output: '0', name: 'Battery heater', group: 'GX relays', state: 0, available: true }],
-  version: '2.13.0',
+  version: '2.17.0',
   camera: { armed: false, request: null, latest: null },
   security: { mode: 'auto', armed: false, alarm: null, phone_mac: 'aa:bb:cc:dd:ee:ff', phone_away: false, triggers: { movement: true, engine: true } },
   alarms: [],
@@ -963,7 +974,7 @@ function demoApi(path, form) {
     if (form.what === 'switch' || form.what === 'relay') demo.vswitches.find(x => x.service === form.service && x.output === form.output).state = v;
     return okr();
   }
-  if (path === '/api/security' && form.mode === 'off' && demo.security.mode !== 'off' && form.code !== '12345') return Promise.resolve({ status: 403, ok: false, data: { ok: false, error: 'wrong code' } });
+  if (path === '/api/security' && form.code !== '123456') return Promise.resolve({ status: 403, ok: false, data: { ok: false, error: 'wrong code' } });
   if (path === '/api/security') { demo.security.mode = form.mode; demo.security.armed = form.mode === 'on'; demo.camera.armed = form.mode === 'on'; return okr(demo.security); }
   if (path === '/api/camera_request') { demo.camera.latest = { id: 'demo', time: Date.now() / 1000, reason: 'request' }; return okr(); }
   if (path === '/api/camera') return okr(demo.camera);
