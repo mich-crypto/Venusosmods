@@ -349,6 +349,10 @@ async function refresh() {
     S.data = r.data;
     if (APP && r.data.sun && r.data.sun.rise) APP.setSun(r.data.sun.rise, r.data.sun.set);
     cameraSync(r.data.camera);
+    // armed (button, Auto, Telegram): the screen goes dark like the Night button; a touch wakes it, the camera keeps watching
+    const armedNow = !!(r.data.security && r.data.security.armed);
+    if (armedNow && !S.wasArmed && !DEMO) { if (APP) APP.sleep(); else sleep(true); }
+    S.wasArmed = armedNow;
   }
   render();
 }

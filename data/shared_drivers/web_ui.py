@@ -50,7 +50,8 @@ import starlink_hub  # noqa: E402
 
 log = logging.getLogger('web_ui')
 
-VERSION = '2.18.0'   # Venus OS mods version, shown at the top of the page
+VERSION = '2.18.1'   # Venus OS mods version, shown at the top of the page
+VAN_ALARM = 'van_alarm'        # com.victronenergy.digitalinput.van_alarm: the alarm in Venus OS
 OUR_PROCESSES = ('mopeka_venus.py', 'esp32_hydro_tank.py', 'fridge_venus.py', 'io_board.py')
 BUS_ITEM = 'com.victronenergy.BusItem'
 LAN_RANGES = ('192.168.0.0/16', '10.0.0.0/8', '172.16.0.0/12', '100.64.0.0/10')   # incl. Tailscale
@@ -389,6 +390,8 @@ def dashboard_data(services, relays=None):
     for name, v in by_kind.get('digitalinput', []):
         if v.get('/Mgmt/ProcessName') == 'esp32_hydro_tank.py':
             continue                                    # the Truma code, shown with the heater
+        if name.endswith('.' + VAN_ALARM):
+            continue                                    # the van's alarm: the dashboard shows it itself (security)
         level = v.get('/Alarm')
         if isinstance(level, int) and level > 0:
             alarms.append({'lvl': 'e' if level >= 2 else 'w', 'text': _name(v, 'Input') + ': alarm'})
@@ -1608,7 +1611,7 @@ class App(object):
                 if venus_service.VeDbusService is None:
                     raise RuntimeError('velib_python not found')
                 self.alarm_dev = venus_service.DigitalInputDevice(
-                    self.bus, 'van_alarm', product_name='Van alarm', connection='Venus OS mods',
+                    self.bus, VAN_ALARM, product_name='Van alarm', connection='Venus OS mods',
                     default_instance=self.ALARM_INSTANCE, custom_name='Van alarm', timeout_s=3600)
             except Exception as e:                                   # noqa: BLE001 - the page works without it
                 log.warning('The alarm is not shown in Venus OS: %s', e)
@@ -2038,7 +2041,8 @@ class App(object):
                 log.debug('notifications: %s: %s', name, e)
                 continue
             label = v.get('/CustomName') or v.get('/ProductName') or name.split('.')[-1]
-            snap['alarms'].extend(self._alarm_rows(label, v))
+            if not name.endswith('.' + VAN_ALARM):             # the van's alarm has its own Telegram messages
+                snap['alarms'].extend(self._alarm_rows(label, v))
             if kind == 'battery' and isinstance(v.get('/Soc'), (int, float)):
                 snap['batteries'].append({'name': label, 'soc': float(v['/Soc'])})
             elif kind == 'gps' and snap['gps'] is None:
