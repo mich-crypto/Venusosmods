@@ -50,7 +50,7 @@ import starlink_hub  # noqa: E402
 
 log = logging.getLogger('web_ui')
 
-VERSION = '2.15.0'   # Venus OS mods version, shown at the top of the page
+VERSION = '2.16.0'   # Venus OS mods version, shown at the top of the page
 OUR_PROCESSES = ('mopeka_venus.py', 'esp32_hydro_tank.py', 'fridge_venus.py', 'io_board.py')
 BUS_ITEM = 'com.victronenergy.BusItem'
 LAN_RANGES = ('192.168.0.0/16', '10.0.0.0/8', '172.16.0.0/12', '100.64.0.0/10')   # incl. Tailscale
@@ -756,7 +756,6 @@ class App(object):
             'POST /api/starlink_test': self.api_starlink_test,
             'POST /api/telegram_test': self.api_telegram_test,
             'GET /api/notifications': self.api_notifications,
-            'POST /api/fence_here': self.api_fence_here,
             'POST /api/fence_set': self.api_fence_set,
             'GET /api/geofence': self.api_geofence,
             'POST /api/debug_start': self.api_debug_start,
@@ -1499,8 +1498,6 @@ class App(object):
         for t in security.TRIGGERS:
             if f.get('trigger_' + t) in ('0', '1'):
                 values['trigger_' + t] = 'yes' if f['trigger_' + t] == '1' else 'no'
-        if f.get('geofence_auto') in ('0', '1'):
-            values['geofence_auto'] = 'yes' if f['geofence_auto'] == '1' else 'no'
         if not values:
             return jsonr({'ok': False, 'error': 'nothing to save'}, 400)
         old_mac = self.security.phone_mac
@@ -1519,7 +1516,6 @@ class App(object):
     def reload_security(self):
         self.security.configure(ct.parse_ini(self.read_text(self.driver_config)).get('security', {}))
         self.security_sync()
-        self.geofence_follow()
 
     def _reason(self):
         a = self.security.alarm or {}
@@ -1644,32 +1640,8 @@ class App(object):
                 self.starlink.alert('security-back', '✅ Your iPhone is back in the van: the alarm stopped (auto).', cooldown=0)
                 self._notify_record('Alarm stopped: iPhone back (auto)')
             self.security_sync()
-            self.geofence_follow()
         starlink_hub.run_async([sys.executable, os.path.join(HERE, 'security.py'), 'scan', sec.phone_mac], done, timeout=25)
         return True
-
-    def geofence_follow(self):
-        """iPhone in the van: the geofence rests. iPhone gone: the spot is where the van is now, the geofence is on."""
-        step = self.security.geofence_follow()
-        n = self.notifier
-        if step in ('pause', 'unpause'):
-            n.paused = step == 'pause'
-            self._notify_record('Geofence %s' % ('paused: iPhone in the van' if n.paused else 'follows the iPhone no more'))
-        elif step == 'resume':
-            n.paused = False
-            rows = self.starlink.store.data.get('series', {}).get('track', [])
-            gps = n.last.get('gps') or ({'lat': rows[-1][1], 'lon': rows[-1][2]} if rows else None)
-            if not gps:
-                self._notify_record('Geofence on again (no GPS position: the old parking spot stays)')
-                return
-            error = self._save_fence({'fence_lat': '%.6f' % gps['lat'], 'fence_lon': '%.6f' % gps['lon'], 'alert_geofence': 'yes'})
-            if error:
-                log.warning('geofence spot not saved: %s', error)
-            n.on['geofence'] = True
-            n.set_home(gps['lat'], gps['lon'])
-            self.starlink.alert('security-fence', '📍 You left the van: the geofence is on, %d m around here.\n%s' % (
-                n.fence_m, notifier.map_link(gps['lat'], gps['lon'])), cooldown=0)
-            self._notify_record('Geofence on: parking spot set where the van is (iPhone left)')
 
     def telegram_poll(self):
         """Commands to the bot from the owner's chat: disarm, arm, auto, status."""
@@ -2034,7 +2006,7 @@ class App(object):
             self._orion_states, started = security.engine_started(self._orion_states, snap.get('dcdc'))
             if started and self.security.trigger('engine'):
                 self.alarm_started()
-            if self.security.moved(snap.get('gps'), self.notifier.fence_m) and self.security.trigger('geofence'):
+            if self.security.moved(snap.get('gps')) and self.security.trigger('geofence'):
                 self.alarm_started()
         except Exception:                                      # a bad reading must never stop the timer
             log.exception('notification check failed')
@@ -2066,8 +2038,8 @@ class App(object):
         gps = self.notifier.last.get('gps')
         if gps:
             return gps
-        home = self.notifier.home
-        return {'lat': home[0], 'lon': home[1]} if home else None
+        rows = self.starlink.store.data.get('series', {}).get('track', [])
+        return {'lat': rows[-1][1], 'lon': rows[-1][2]} if rows else None      # where the camper was last seen
 
     def poll_weather(self):
         """Timer: the next 24 hours of temperature at the camper's position, every half hour or after a drive."""
@@ -2100,76 +2072,40 @@ class App(object):
                       'live': self.notifier.view(), 'recent': rows[-15:][::-1]})
 
     def api_geofence(self, req):
-        n = self.notifier
-        v = n.view()
+        """The map: the camper, its track and the alarm's geofence (where the van was when the alarm was armed)."""
+        sec = self.security
+        gps = self.notifier.last.get('gps')
         rows = self.starlink.store.data.get('series', {}).get('track', [])
-        distance, state = v['distance_m'], v['fence_state']
-        if v['home'] and v['gps']:                       # worked out now: the notifier only looks every few seconds
-            distance = round(notifier.distance_m(v['home']['lat'], v['home']['lon'], v['gps']['lat'], v['gps']['lon']))
-            state = 'out' if distance > n.fence_m else 'in'
-        return jsonr({'ok': True, 'gps': v['gps'], 'home': v['home'], 'radius': n.fence_m, 'distance_m': distance,
-                      'paused': n.paused, 'follows_phone': self.security.geofence_auto and bool(self.security.phone_mac),
-                      'state': state, 'on': n.on['geofence'], 'track': rows[-200:],
+        home = sec.view()['arm_pos']
+        distance = state = None
+        if home and gps:
+            distance = round(notifier.distance_m(home['lat'], home['lon'], gps['lat'], gps['lon']))
+            state = 'out' if distance > sec.fence_m else 'in'
+        return jsonr({'ok': True, 'gps': gps, 'home': home, 'radius': sec.fence_m, 'distance_m': distance, 'state': state,
+                      'armed': sec.armed(), 'on': sec.triggers.get('geofence'), 'track': rows[-200:],
                       'gps_found': bool(self.gps_info), 'gps_fix': bool(self.gps_info and self.gps_info.get('fix'))})
 
-    def _save_fence(self, values):
+    def api_fence_set(self, req):
+        """The alarm's geofence distance ([security] fence_m), applied at once. While armed: the code first."""
+        f = req.form
+        try:
+            radius = int(float(f.get('radius', '')))
+        except ValueError:
+            return jsonr({'ok': False, 'error': 'the distance has to be a number of metres'}, 400)
+        if not 20 <= radius <= 100000:
+            return jsonr({'ok': False, 'error': 'the distance has to be between 20 m and 100 km'}, 400)
+        if self.security.armed() or self.security.alarm:
+            bad = self.check_code(req)
+            if bad:
+                return bad
         text = self.read_text(self.driver_config)
-        new = ct.set_values(text, 'telegram', values)
+        new = ct.set_values(text, 'security', {'fence_m': str(radius)})
         problem = ct.check_syntax(new)
         if problem:
-            return 'file would be invalid: ' + problem
+            return jsonr({'ok': False, 'error': 'file would be invalid: ' + problem}, 500)
         ct.write_file(self.driver_config, new)
-        return None
-
-    def api_fence_set(self, req):
-        """The switch and the distance of the geofence: applied at once, without restarting the page."""
-        f = req.form
-        values = {}
-        if f.get('radius', '') != '':
-            try:
-                radius = int(float(f['radius']))
-            except ValueError:
-                return jsonr({'ok': False, 'error': 'the distance has to be a number of metres'}, 400)
-            if not 20 <= radius <= 100000:
-                return jsonr({'ok': False, 'error': 'the distance has to be between 20 m and 100 km'}, 400)
-            values['fence_m'] = str(radius)
-        if f.get('enabled', '') in ('yes', 'no'):
-            values['alert_geofence'] = f['enabled']
-        if not values:
-            return jsonr({'ok': False, 'error': 'nothing to change'}, 400)
-        error = self._save_fence(values)
-        if error:
-            return jsonr({'ok': False, 'error': error}, 500)
-        if 'fence_m' in values:
-            self.notifier.fence_m = float(values['fence_m'])
-        if 'alert_geofence' in values:
-            self.notifier.on['geofence'] = values['alert_geofence'] == 'yes'
+        self.security.fence_m = radius
         return jsonr({'ok': True, 'message': 'Saved'})
-
-    def api_fence_here(self, req):
-        """The parking spot: the point given (picked on the map), else where the camper is now."""
-        f = req.form
-        if f.get('lat', '') != '' or f.get('lon', '') != '':
-            try:
-                gps = {'lat': float(f.get('lat', '')), 'lon': float(f.get('lon', ''))}
-            except ValueError:
-                return jsonr({'ok': False, 'error': 'that is not a position'}, 400)
-            if not (-90 <= gps['lat'] <= 90 and -180 <= gps['lon'] <= 180):
-                return jsonr({'ok': False, 'error': 'that is not a position on Earth'}, 400)
-        else:
-            gps = self.notifier.last.get('gps') or (self.notify_snapshot().get('gps'))
-            if not gps:
-                info = self.gps_info
-                why = ('No GPS found in Venus OS. Check Settings → GPS on the Venus screen.' if not info else
-                       'The GPS is there but has no position yet (%s). Put it where it sees the sky and wait a minute.' % (
-                           'no fix' if not info.get('fix') else 'position unreadable'))
-                return jsonr({'ok': False, 'error': 'No GPS position: ' + why}, 400)
-        error = self._save_fence({'fence_lat': '%.6f' % gps['lat'], 'fence_lon': '%.6f' % gps['lon'], 'alert_geofence': 'yes'})
-        if error:
-            return jsonr({'ok': False, 'error': error}, 500)
-        self.notifier.on['geofence'] = True
-        self.notifier.set_home(gps['lat'], gps['lon'])
-        return jsonr({'ok': True, 'message': 'This is now the parking spot. You get a message when the camper leaves its %d m area.' % self.notifier.fence_m})
 
     def api_telegram_test(self, req):
         m = self.starlink
@@ -3329,6 +3265,8 @@ def main():
     starlink_cfg = dict(parser[args.starlink_section]) if parser.has_section(args.starlink_section) else {}
     telegram_cfg = dict(parser[args.telegram_section]) if parser.has_section(args.telegram_section) else {}
     security_cfg = dict(parser['security']) if parser.has_section('security') else {}
+    if 'fence_m' not in security_cfg and telegram_cfg.get('fence_m'):
+        security_cfg['fence_m'] = telegram_cfg['fence_m']       # the distance of the geofence before 2.16.0
 
     DBusGMainLoop(set_as_default=True)
     import venus_service

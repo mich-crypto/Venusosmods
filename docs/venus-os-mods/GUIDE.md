@@ -756,15 +756,13 @@ if you forget it (older installs have `password = …` instead, which still work
   (engine started)*) from the device *Van alarm*, and every 30 s a photo and the position go to
   Telegram until you disarm it here or send **disarm** to the Telegram bot. Switching
   the alarm off here or on the dashboard asks for the **disarm code** (first 12345,
-  change it under *Settings and test*). *Geofence follows the iPhone*: while the
-  iPhone is in the van the geofence rests; when it leaves, the parking spot becomes
-  where the van is and the geofence is on. Telegram commands to the bot:
+  change it under *Settings and test*). Telegram commands to the bot:
   `disarm`, `arm`, `auto`, `status` (only from your own chat; no code needed). Give the bot's chat a loud
-  sound on your phone. *Test the alarm* tries it all. Below that, the map with the camper, the parking spot and the area around it
-  (a dashed circle, red when the camper is outside). The blue line is where the
-  camper has been. Press *Use the current position* when you park, or *Pick the spot
-  on the map* and tap a point. The switch turns the Telegram message on or off and
-  the slider sets the distance (200 m by default); both apply at once. The map
+  sound on your phone. *Test the alarm* tries it all. Below that, the map with the camper and, while
+  the alarm is armed, its **geofence**: a dashed circle around where the van was
+  when the alarm was armed (red when the van is outside). The blue line is where the
+  camper has been. The slider below sets the geofence distance (200 m by default;
+  while armed it asks for the code). The map
   pictures come from OpenStreetMap through the browser of the device you look at
   the page with, so that device needs internet; without it the circle and the
   camper are still drawn on a plain background.
@@ -773,9 +771,7 @@ if you forget it (older installs have `password = …` instead, which still work
   ID, save, and press *Send a test message*. You can switch each one on or off:
   lithium battery low (a warning and an alarm, 20 % and 10 % by default), any
   alarm or warning a Victron device shows (and when it clears), the gas sensor
-  battery, the **parking spot** (set on the Geofence tab: you
-  get a message with a map link when the camper is more than 200 m away, and when
-  it is back), the **Orion XS** being switched on to charge, **frost** (a warning
+  battery, **frost** (a warning
   when the forecast for the camper's position says it will freeze within 24 hours,
   and one when it has been below 0 °C for 2 hours; the temperature comes from a
   sensor set to *outdoor*, the gas sensor by default, else from the forecast

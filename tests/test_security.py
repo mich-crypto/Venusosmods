@@ -123,23 +123,18 @@ class CodeAndFenceTests(unittest.TestCase):
         self.assertTrue(s.code_ok('4711'))
         self.assertFalse(s.code_ok('12345'))
 
-    def test_geofence_follow(self):
+    def test_van_moved(self):
         clock = Clock()
-        s = security.Security(os.path.join(tempfile.mkdtemp(), 's.json'), {'phone_mac': 'aa:bb:cc:dd:ee:ff'}, clock=clock)
-        self.assertIsNone(s.geofence_follow())             # not searched yet
-        s.scanned(True)
-        self.assertEqual(s.geofence_follow(), 'pause')
-        self.assertIsNone(s.geofence_follow())
-        clock.t += 60
-        s.scanned(False)
-        self.assertIsNone(s.geofence_follow())             # one miss is not leaving
-        clock.t += 100
-        s.scanned(False)
-        self.assertEqual(s.geofence_follow(), 'resume')
-        s.scanned(True)
-        self.assertEqual(s.geofence_follow(), 'pause')
-        s.configure({'phone_mac': 'aa:bb:cc:dd:ee:ff', 'geofence_auto': 'no'})
-        self.assertEqual(s.geofence_follow(), 'unpause')
+        s = security.Security(os.path.join(tempfile.mkdtemp(), 's.json'), {'fence_m': '300'}, clock=clock)
+        self.assertFalse(s.moved({'lat': 52.0, 'lon': 5.0}))             # not armed
+        s.set_mode('on')
+        self.assertFalse(s.moved(None))
+        self.assertFalse(s.moved({'lat': 52.0, 'lon': 5.0}))             # the spot is taken
+        self.assertEqual(s.view()['arm_pos'], {'lat': 52.0, 'lon': 5.0})
+        self.assertFalse(s.moved({'lat': 52.002, 'lon': 5.0}))           # 222 m
+        self.assertTrue(s.moved({'lat': 52.003, 'lon': 5.0}))            # 334 m
+        s.set_mode('off')
+        self.assertIsNone(s.arm_pos)
 
 
 class TelegramCommandTests(unittest.TestCase):

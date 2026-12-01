@@ -3544,7 +3544,7 @@ function fenceMap(onPick) {
       const [hx, hy] = at(d.home.lat, d.home.lon);
       svg.append(ns('circle', { class: 'fc' + (out ? ' out' : ''), cx: hx, cy: hy, r: Math.max(2, d.radius / fenceMetersPerPx(d.home.lat, z)) }));
       svg.append(ns('circle', { class: 'home', cx: hx, cy: hy, r: 7 }));
-      const t = ns('text', { class: 'tag', x: hx + 11, y: hy - 9 }); t.textContent = 'Parking spot'; svg.append(t);
+      const t = ns('text', { class: 'tag', x: hx + 11, y: hy - 9 }); t.textContent = 'Armed here'; svg.append(t);
     }
     if (d.gps) {
       const [vx, vy] = at(d.gps.lat, d.gps.lon);
@@ -3648,11 +3648,10 @@ function securityCard() {
     const tMove = h('input', { type: 'checkbox', checked: d.triggers.movement });
     const tEngine = h('input', { type: 'checkbox', checked: d.triggers.engine });
     const tFence = h('input', { type: 'checkbox', checked: d.triggers.geofence });
-    const fenceAuto = h('input', { type: 'checkbox', checked: d.geofence_auto });
     const newCode = h('input', { type: 'password', inputmode: 'numeric', autocomplete: 'new-password', placeholder: 'unchanged', style: 'max-width:160px' });
     const save = async () => {
       const form = { phone_mac: mac.value.trim(), phone_away_min: away.value, interval_s: every.value,
-        trigger_movement: tMove.checked ? '1' : '0', trigger_engine: tEngine.checked ? '1' : '0', trigger_geofence: tFence.checked ? '1' : '0', geofence_auto: fenceAuto.checked ? '1' : '0' };
+        trigger_movement: tMove.checked ? '1' : '0', trigger_engine: tEngine.checked ? '1' : '0', trigger_geofence: tFence.checked ? '1' : '0' };
       if (newCode.value) form.disarm_code = newCode.value;
       if (d.armed || d.alarm || newCode.value) {
         const code = window.prompt(newCode.value ? 'The current alarm code:' : 'The alarm is armed: enter the code to change its settings:');
@@ -3668,13 +3667,11 @@ function securityCard() {
       h('div', { class: 'field' }, h('div', { class: 'lbl' }, 'What starts the alarm (while armed)'),
         h('label', { class: 'switch' }, tMove, h('span', {}, 'Movement in front of the dashboard phone')), h('br'),
         h('label', { class: 'switch' }, tEngine, h('span', {}, 'The engine is started (the Orion XS starts charging)')), h('br'),
-        h('label', { class: 'switch' }, tFence, h('span', {}, 'The van moves (further than the geofence distance from where it was armed; needs the GPS)')),
+        h('label', { class: 'switch' }, tFence, h('span', {}, 'The van moves: the geofence (further than its distance, below the map, from where the van was when the alarm was armed; needs the GPS)')),
         h('div', { class: 'help' }, 'A running alarm is also an alarm in Venus OS: "Van alarm" (a digital input) shows "Alarm triggered: <reason>".')),
       h('div', { class: 'field' }, h('div', { class: 'lbl' }, 'Your iPhone\'s Wi-Fi address (for Auto)'), mac,
         h('div', { class: 'help' }, 'On the iPhone: Settings → Wi-Fi → tap (i) next to the van network → "Wi-Fi address". ' +
           'Set "Private Wi-Fi address" to "Fixed" (or off), not "Rotating": a rotating address cannot be found. Bluetooth cannot be used: iPhones change their Bluetooth address all the time.')),
-      h('div', { class: 'field' }, h('label', { class: 'switch' }, fenceAuto, h('span', {}, 'Geofence follows the iPhone')),
-        h('div', { class: 'help' }, 'While the iPhone is in the van the geofence rests (you are driving). When it leaves, the parking spot becomes where the van is now and the geofence is on.')),
       h('div', { class: 'field' }, h('div', { class: 'lbl' }, 'New disarm code'), newCode,
         h('div', { class: 'help' }, 'Asked to switch the alarm off, here and on the dashboard. 4 to 8 digits; the first code is 12345. Telegram needs none.')),
       h('div', { class: 'field' }, h('div', { class: 'lbl' }, 'Away after'), h('div', { class: 'with-unit' }, away, h('span', { class: 'unit' }, 'min'))),
@@ -3696,51 +3693,39 @@ async function tabGeofence(main) {
   if (!canEdit() && S.state.password_set) { main.append(lockedNotice()); return; }
   let data = null, ready = false;
   const statusBox = h('div', { class: 'fenceline' });
-  let picking = false;
-  const map = fenceMap(async (lat, lon) => {
-    confirmThen('Use this point as the parking spot?', async () => {
-      const x = await api('/api/fence_here', { lat: lat.toFixed(6), lon: lon.toFixed(6) });
-      toast(x.ok ? x.data.message : x.data.error, !x.ok); picking = false; pickBtn.textContent = 'Pick the spot on the map'; map.picking(false); await load(); if (x.ok) map.refit();
-    });
-  });
-  const pickBtn = h('button', { type: 'button', class: 'btn', disabled: !canEdit(), onclick: () => {
-    picking = !picking; pickBtn.textContent = picking ? 'Tap the map… (cancel)' : 'Pick the spot on the map'; map.picking(picking);
-  } }, 'Pick the spot on the map');
-  const sw = h('input', { type: 'checkbox', disabled: !canEdit() });
-  sw.addEventListener('change', async () => { const x = await api('/api/fence_set', { enabled: sw.checked ? 'yes' : 'no' }); toast(x.ok ? (sw.checked ? 'Geofence is on' : 'Geofence is off') : x.data.error, !x.ok); await load(); });
+  const map = fenceMap(null);
   let saveTimer = null;
   const radius = stepper({ value: 200, min: 20, max: 2000, step: 10, unit: 'm', onchange: v => {
     if (!ready) return;
     if (data) { data.radius = v; map.update(data); }
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(async () => { const x = await api('/api/fence_set', { radius: String(v) }); if (!x.ok) toast(x.data.error, true); }, 600);
+    saveTimer = setTimeout(async () => {
+      const form = { radius: String(v) };
+      if (data && data.armed) { const code = window.prompt('The alarm is armed: enter the code to change the geofence:'); if (!code) { load(); return; } form.code = code; }
+      const x = await api('/api/fence_set', form); if (!x.ok) { toast(x.data.error, true); load(); }
+    }, 900);
   } });
   const paint = () => {
     const d = data, out = d.state === 'out';
     clear(statusBox);
     if (!d.gps_found) statusBox.append(h('span', { class: 'chip bad' }, 'No GPS found'), h('span', { class: 'muted' }, 'Check Settings → GPS on the Venus screen.'));
     else if (!d.gps) statusBox.append(h('span', { class: 'chip warn' }, 'GPS has no fix yet'), h('span', { class: 'muted' }, 'Put it where it sees the sky.'));
-    else if (!d.home) statusBox.append(h('span', { class: 'chip warn' }, 'No parking spot yet'), h('span', { class: 'muted' }, 'Park, then press "Use the current position".'));
-    else if (d.paused) statusBox.append(h('span', { class: 'chip' }, 'Paused: your iPhone is in the van'),
-      h('span', { class: 'muted' }, 'When it leaves, the parking spot becomes where the van is then.'));
-    else statusBox.append(h('span', { class: 'chip ' + (out ? 'bad' : 'ok') }, out ? 'Outside the area' : 'Inside the area'),
-      h('b', {}, d.distance_m == null ? '' : metersText(d.distance_m) + ' from the spot'), h('span', { class: 'muted' }, 'Area: ' + metersText(d.radius) + ' around the spot'),
-      ...(d.on ? [] : [h('span', { class: 'chip' }, 'messages are off')]));
-    sw.checked = d.on; ready = false; radius.set(d.radius); ready = true;
+    else if (!d.armed) statusBox.append(h('span', { class: 'chip' }, 'Alarm not armed'), h('span', { class: 'muted' }, 'When the alarm is armed, the geofence is set around where the van is then.'));
+    else if (!d.on) statusBox.append(h('span', { class: 'chip warn' }, 'Geofence switched off'), h('span', { class: 'muted' }, 'Alarm → Settings and test → "The van moves".'));
+    else if (!d.home) statusBox.append(h('span', { class: 'chip warn' }, 'Waiting for a position'));
+    else statusBox.append(h('span', { class: 'chip ' + (out ? 'bad' : 'ok') }, out ? 'Outside the geofence' : 'Inside the geofence'),
+      h('b', {}, d.distance_m == null ? '' : metersText(d.distance_m) + ' from where it was armed'), h('span', { class: 'muted' }, 'Geofence: ' + metersText(d.radius)));
+    ready = false; radius.set(d.radius); ready = true;
     map.update(d);
   };
   const sec = securityCard();
   const load = async () => { sec.load(); const r = await api('/api/geofence'); if (r.ok) { data = r.data; paint(); } };
   main.append(sec.node);
   main.append(h('div', { class: 'card' }, h('h3', {}, 'Where is the camper?'), statusBox, map.node,
-    h('div', { class: 'muted', style: 'margin-top:6px' }, 'Drag to move the map, + and − to zoom. The blue line is where the camper has been.')));
-  main.append(h('div', { class: 'card' }, h('h3', {}, 'The area'),
-    h('div', { class: 'field' }, h('label', { class: 'switch' }, sw, h('span', {}, 'Send a message when the camper leaves the area')),
-      h('div', { class: 'help' }, 'Telegram has to be set up on the Notifications tab.')),
-    h('div', { class: 'field' }, h('div', { class: 'lbl' }, 'How far from the spot'), radius.node),
-    h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn primary', disabled: !canEdit(), onclick: () => confirmThen('Use where the camper is right now as the parking spot?', async () => {
-      const x = await api('/api/fence_here', {}); toast(x.ok ? x.data.message : x.data.error, !x.ok); await load(); if (x.ok) map.refit();
-    }) }, 'Use the current position'), pickBtn)));
+    h('div', { class: 'muted', style: 'margin-top:6px' }, 'Drag to move the map, + and − to zoom. The blue line is where the camper has been; the circle is the alarm\'s geofence.')));
+  main.append(h('div', { class: 'card' }, h('h3', {}, 'Geofence'),
+    h('div', { class: 'help', style: 'margin-bottom:8px' }, 'Part of the alarm: while it is armed, the van moving further than this from where it was when the alarm was armed raises the alarm ("movement (geofence)"). The spot is set by itself when the alarm is armed.'),
+    h('div', { class: 'field' }, h('div', { class: 'lbl' }, 'How far the van may move'), radius.node)));
   await load();
   S.fenceTimer = setInterval(() => { if (!document.hidden && S.tab === 'geofence' && !$('#dlg').open) load(); }, 10000);
 }
@@ -3797,12 +3782,11 @@ async function tabNotify(main) {
   main.append(rule('Any alarm', ['alert_alarms'],
     note((live.active_alarms || []).length ? 'Active now: ' + live.active_alarms.join(', ') : 'No alarm is active now. Every Victron device is watched.')));
   main.append(rule('Gas sensor battery', ['alert_sensor', 'sensor_pct']));
-  main.append(h('div', { class: 'card' }, h('h3', {}, 'Parking spot (geofence)'),
-    note('The map, the area and the switch are on the Geofence & security tab. ' + (live.home ? 'The spot is set' + (live.on && live.on.geofence ? ' and the message is on.' : ', the message is off.') : 'No spot is set yet.'))));
-  main.append(rule('Orion XS', ['alert_orion'], note(live.orion_state ? 'The Orion is ' + live.orion_state + ' now.' : 'No Orion XS found.')));
+  main.append(h('div', { class: 'card' }, h('h3', {}, 'Alarm, geofence, engine start'),
+    note('These are part of the alarm now: the Geofence & security tab. While armed, the van moving away or the Orion XS starting raises the alarm.')));
   const fc = live.forecast;
   main.append(rule('Frost', ['alert_freeze', 'alert_cold'],
-    note(live.temp == null ? 'No temperature yet. The forecast needs the GPS or a parking spot, and the internet.'
+    note(live.temp == null ? 'No temperature yet. The forecast needs the GPS (or a position seen before), and the internet.'
       : 'It is ' + live.temp.toFixed(1) + ' °C at the camper (from ' + live.temp_from + ').'),
     fc ? note('Forecast, next 24 hours: lowest ' + fc.min.toFixed(0) + ' °C' + (fc.at ? ' around ' + String(fc.at).slice(11, 16) : '') + '.') : null));
   main.append(h('details', { class: 'group' }, h('summary', {}, 'Starlink messages'), h('div', { class: 'body' },

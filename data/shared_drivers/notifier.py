@@ -1,5 +1,6 @@
 """
-The camper's Telegram notifications: low battery, any alarm, geofence and the Orion XS.
+The camper's Telegram notifications: low battery, any alarm, frost. (The geofence and the
+Orion XS / engine start are part of the alarm: security.py.)
 
 Pure Python without D-Bus or network. The page's server reads the Victron devices into a
 snapshot every few seconds and hands it to `Notifier.check`; the messages go out through the
@@ -27,12 +28,11 @@ except ImportError:         # not verified on every Venus OS image: then there i
 REPEAT_ALARM_S = 3 * 3600           # a battery that stays at "alarm" is repeated this often
 REPEAT_WARN_S = 12 * 3600
 FROST_REPEAT_S = 24 * 3600          # frost / cold messages: at most one a day (also across restarts)
-MOVED_UPDATE_S = 600                # while outside the fence: a new position this often
 COLD_HOURS = 2                      # below freezing this long: a warning
 FREEZE_C = 0.0
 CONFIRM = 2                         # a reading must hold for this many looks (a few seconds each)
 
-# what the Orion XS reports in /State (the VE.Direct charger states)
+# what the Orion XS reports in /State (the VE.Direct charger states): security.py's engine trigger uses them
 ORION_STATES = {0: 'off', 1: 'low power', 2: 'fault', 3: 'bulk', 4: 'absorption', 5: 'float', 6: 'storage',
                 7: 'equalize', 11: 'power supply', 245: 'starting up', 252: 'external control'}
 ORION_ACTIVE = (3, 4, 5, 6, 7, 11, 252)
@@ -101,27 +101,16 @@ class Notifier(object):
         self.configure(cfg)
         self.battery = {}                        # name -> [level, time of the last message]
         self.alarms = {}                         # (device, path) -> {'sent': severity, 'seen': n}
-        self.fence = {'state': 'unknown', 'out_seen': 0, 'in_seen': 0, 'last': 0}
-        self.paused = False                      # the geofence rests while the owner's iPhone is in the van
-        self.orion = {}                          # name -> (state, mode)
         self.cold = {'since': None, 'sent': False}
         self.freeze_last = None                  # time of the last frost warning
-        self.last = {'battery': None, 'gps': None, 'distance': None, 'orion': None, 'temp': None, 'temp_from': None, 'forecast': None}
+        self.last = {'battery': None, 'gps': None, 'temp': None, 'temp_from': None, 'forecast': None}
 
     def configure(self, cfg):
         cfg = dict(cfg or {})
         self.on = {'battery': _bool(cfg.get('alert_battery'), True), 'alarms': _bool(cfg.get('alert_alarms'), True),
-                   'geofence': _bool(cfg.get('alert_geofence'), False), 'orion': _bool(cfg.get('alert_orion'), True),
                    'freeze': _bool(cfg.get('alert_freeze'), True), 'cold': _bool(cfg.get('alert_cold'), True)}
         self.warn_pct = _num(cfg.get('battery_warn_pct'), 20, 1, 99)
         self.alarm_pct = min(_num(cfg.get('battery_alarm_pct'), 10, 1, 99), self.warn_pct)
-        self.fence_m = _num(cfg.get('fence_m'), 200, 20, 100000)
-        lat, lon = _num(cfg.get('fence_lat'), None), _num(cfg.get('fence_lon'), None)
-        self.home = (lat, lon) if lat is not None and lon is not None and (lat or lon) else None
-
-    def set_home(self, lat, lon):
-        self.home = (lat, lon)
-        self.fence = {'state': 'in', 'out_seen': 0, 'in_seen': 0, 'last': 0}
 
     def _say(self, key, text, cooldown=0):
         sent = self.send(key, text, cooldown)
@@ -138,12 +127,6 @@ class Notifier(object):
             self._alarms(snap.get('alarms') or [])
         gps = snap.get('gps')
         self.last['gps'] = gps
-        if self.on['geofence'] and not self.paused:
-            self._geofence(gps)
-        if self.on['orion']:
-            self._orion(snap.get('dcdc') or [])
-        else:
-            self.orion = {}
         forecast = snap.get('forecast')
         self.last['forecast'] = forecast
         if self.on['freeze']:
@@ -199,55 +182,6 @@ class Notifier(object):
                 if st['sent']:
                     self._say('alarm-%s-%s-clear' % key, '✅ %s: %s is back to normal' % (key[0], pretty(key[1])))
 
-    def _geofence(self, gps):
-        f = self.fence
-        if not self.home or not gps or gps.get('lat') is None or gps.get('lon') is None:
-            self.last['distance'] = None
-            return
-        d = distance_m(self.home[0], self.home[1], gps['lat'], gps['lon'])
-        self.last['distance'] = d
-        now = self.clock()
-        if d > self.fence_m:
-            f['out_seen'] += 1
-            f['in_seen'] = 0
-            if f['state'] != 'out' and f['out_seen'] >= CONFIRM:
-                f['state'], f['last'] = 'out', now
-                self._say('fence-out', '🚨 The camper left its %d m area: now %d m from home.\n%s' % (
-                    self.fence_m, round(d), map_link(gps['lat'], gps['lon'])))
-            elif f['state'] == 'out' and now - f['last'] >= MOVED_UPDATE_S:
-                f['last'] = now
-                self._say('fence-update', '📍 Still away: %d m from home.\n%s' % (round(d), map_link(gps['lat'], gps['lon'])))
-        else:
-            f['in_seen'] += 1
-            f['out_seen'] = 0
-            if f['state'] == 'out' and f['in_seen'] >= CONFIRM:
-                f['state'] = 'in'
-                self._say('fence-in', '✅ The camper is back inside its %d m area.' % self.fence_m)
-            elif f['state'] == 'unknown':
-                f['state'] = 'in'
-
-    def _orion(self, units):
-        seen = set()
-        for u in units:
-            name = u.get('name') or 'Orion'
-            seen.add(name)
-            state, mode = u.get('state'), u.get('mode')
-            self.last['orion'] = ORION_STATES.get(state, state)
-            old = self.orion.get(name)
-            self.orion[name] = (state, mode)
-            if old is None:
-                continue                                         # the first look is not a change
-            was_off = old[1] == 4 or old[0] in ORION_OFF
-            now_on = mode != 4 and state in ORION_ACTIVE
-            if was_off and now_on:
-                extra = ''
-                if u.get('volts') is not None:
-                    extra = ' (%.1f V%s)' % (u['volts'], '' if u.get('amps') is None else ', %.1f A' % u['amps'])
-                self._say('orion-' + name, '⚡ %s: charging was switched on, %s%s.' % (name, ORION_STATES.get(state, 'state %s' % state), extra), cooldown=60)
-        for name in list(self.orion):
-            if name not in seen:
-                del self.orion[name]
-
     def _freeze(self, forecast):
         if not forecast or forecast.get('min') is None:
             return
@@ -281,10 +215,6 @@ class Notifier(object):
 
     # ------------------------------------------------------------- for the page
     def view(self):
-        d = self.last['distance']
-        return {'battery_soc': self.last['battery'], 'orion_state': self.last['orion'],
-                'gps': self.last['gps'], 'home': None if not self.home else {'lat': self.home[0], 'lon': self.home[1]},
-                'distance_m': None if d is None else round(d), 'fence_state': self.fence['state'], 'fence_m': self.fence_m,
-                'paused': self.paused, 'temp': self.last['temp'], 'temp_from': self.last['temp_from'], 'forecast': self.last['forecast'],
+        return {'battery_soc': self.last['battery'], 'gps': self.last['gps'], 'temp': self.last['temp'], 'temp_from': self.last['temp_from'], 'forecast': self.last['forecast'],
                 'warn_pct': self.warn_pct, 'alarm_pct': self.alarm_pct, 'on': dict(self.on),
                 'active_alarms': sorted('%s: %s' % (k[0], pretty(k[1])) for k, v in self.alarms.items() if v['sent'])}

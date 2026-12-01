@@ -1057,31 +1057,6 @@ class VenusFeatureTests(AppTestCase):
         self.assertEqual(published[-1], (0, 'Van alarm'))
         self.assertIsNone(self.app.security.arm_pos)
 
-    def test_geofence_follows_the_iphone(self):
-        alerts = []
-        self.app.starlink.alert = lambda key, text, cooldown=1800: alerts.append(text) or True
-        sec, n = self.app.security, self.app.notifier
-        sec.configure({'phone_mac': 'aa:bb:cc:dd:ee:ff'})
-        n.last['gps'] = {'lat': 47.0, 'lon': 8.0}
-        sec.scanned(True)
-        self.app.geofence_follow()
-        self.assertTrue(n.paused)                                       # driving with the iPhone: no geofence
-        self.assertTrue(body_of(self.get('/api/geofence'))['paused'])
-        n.last['gps'] = {'lat': 47.5, 'lon': 8.5}                       # parked somewhere else, iPhone gone
-        sec.phone_seen -= 200
-        sec.scanned(False)
-        self.app.geofence_follow()
-        self.assertFalse(n.paused)
-        self.assertEqual((n.home, n.on['geofence']), ((47.5, 8.5), True))
-        self.assertIn('geofence is on', alerts[-1])
-        with open(self.config) as f:
-            text = f.read()
-        self.assertIn('fence_lat = 47.500000', text)
-        sec.configure({'phone_mac': 'aa:bb:cc:dd:ee:ff', 'geofence_auto': 'no'})
-        sec.scanned(True)
-        self.app.geofence_follow()
-        self.assertFalse(n.paused)                                      # switched off: the geofence stays as it is
-
     def test_camera_photo_alarm_and_telegram(self):
         jpeg = b'\xff\xd8\xff\xe0' + b'x' * 400 + b'\xff\xd9'
         sent = []
@@ -1253,7 +1228,7 @@ class NotificationTests(AppTestCase):
         self.assertEqual(self.post('/api/fence_set', {'radius': '300'}, auth=False).status, 401)
         self.app.notify_check()
         d = body_of(self.get('/api/geofence'))
-        self.assertEqual((d['home'], d['radius'], d['on'], d['gps_found'], d['gps_fix']), (None, 200, False, True, True))
+        self.assertEqual((d['home'], d['radius'], d['armed'], d['gps_found'], d['gps_fix']), (None, 200, False, True, True))
         self.assertEqual(d['gps'], {'lat': 52.1, 'lon': 5.2})
         self.assertEqual(len(d['track']), 1)                                   # the first position starts the trail
         self.app.notify_check()
@@ -1261,23 +1236,18 @@ class NotificationTests(AppTestCase):
         self.assertEqual(self.post('/api/fence_set', {'radius': '10'}).status, 400)
         self.assertEqual(self.post('/api/fence_set', {'radius': 'far'}).status, 400)
         self.assertEqual(self.post('/api/fence_set', {}).status, 400)
-        self.assertEqual(self.post('/api/fence_set', {'radius': '350', 'enabled': 'yes'}).status, 200)
-        t = ct.parse_ini(self.config_text())['telegram']
-        self.assertEqual((t['fence_m'], t['alert_geofence']), ('350', 'yes'))
+        self.assertEqual(self.post('/api/fence_set', {'radius': '350'}).status, 200)
+        self.assertEqual(ct.parse_ini(self.config_text())['security']['fence_m'], '350')
+        self.assertEqual(body_of(self.get('/api/geofence'))['radius'], 350)      # applied without a restart
+        # armed: the spot is where the van is; changing the distance needs the code
+        self.app.starlink.alert = lambda key, text, cooldown=1800: True
+        self.assertEqual(self.post('/api/security', {'mode': 'on'}).status, 200)
+        self.app.notify_check()
         d = body_of(self.get('/api/geofence'))
-        self.assertEqual((d['radius'], d['on']), (350, True))                  # applied without a restart
-        self.assertEqual(self.post('/api/fence_here', {'lat': '95', 'lon': '1'}).status, 400)
-        self.assertEqual(self.post('/api/fence_here', {'lat': 'x', 'lon': '1'}).status, 400)
-        self.assertEqual(self.post('/api/fence_here', {'lat': '52.0', 'lon': '5.0'}).status, 200)   # picked on the map
-        d = body_of(self.get('/api/geofence'))
-        self.assertEqual(d['home'], {'lat': 52.0, 'lon': 5.0})
-        self.assertGreater(d['distance_m'], 10000)                              # worked out at once, not at the next look
-        self.assertEqual(d['state'], 'out')
-
-    def test_the_current_position_does_not_make_the_gps_vanish_from_the_page(self):
-        self.assertEqual(self.post('/api/fence_here', {}).status, 200)           # no look at the GPS has happened yet
-        d = body_of(self.get('/api/geofence'))
-        self.assertTrue(d['gps_found'] and d['gps_fix'])
+        self.assertEqual((d['home'], d['distance_m'], d['state'], d['armed'], d['on']), ({'lat': 52.1, 'lon': 5.2}, 0, 'in', True, True))
+        self.assertEqual(self.post('/api/fence_set', {'radius': '5000'}).status, 403)
+        self.assertEqual(self.post('/api/fence_set', {'radius': '500', 'code': '12345'}).status, 200)
+        self.assertIsNone(self.app.security.alarm)                             # the Orion was charging from the start: no change
 
     def test_the_gas_level_is_recorded_for_the_graph(self):
         self.app.mopeka_values = lambda: {'/BatteryVoltage': 2.9, '/Mopeka/BatteryPercent': 80, '/Level': 73.04,
@@ -1384,17 +1354,6 @@ class NotificationTests(AppTestCase):
         self.assertEqual(len(d['recent']), 2)
         self.assertEqual(d['live']['battery_soc'], 17.0)
         self.assertEqual(d['live']['active_alarms'], ['JK BMS: Low soc'])
-
-    def test_use_the_current_position_as_the_parking_spot(self):
-        self.assertEqual(self.post('/api/fence_here', {}, auth=False).status, 401)
-        r = self.post('/api/fence_here', {})
-        self.assertEqual(r.status, 200, r.body)
-        t = ct.parse_ini(self.config_text())['telegram']
-        self.assertEqual((t['fence_lat'], t['fence_lon'], t['alert_geofence']), ('52.100000', '5.200000', 'yes'))
-        self.assertEqual(body_of(self.get('/api/notifications'))['live']['home'], {'lat': 52.1, 'lon': 5.2})
-        self.app._bus = self.Bus({})
-        self.app.notifier.last['gps'] = None
-        self.assertEqual(self.post('/api/fence_here', {}).status, 400)         # no GPS, no spot
 
 
 class SetupGuideTests(AppTestCase):

@@ -4,6 +4,16 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.16.0 – 2026-12-02
+- **The geofence is part of the alarm.** While the alarm is armed, the spot is where the van was when it was armed;
+  the van moving further than the geofence distance raises the alarm (*movement (geofence)*). The map on *Geofence &
+  security* shows that circle; the distance slider stays (while armed it asks for the code). Gone: the separate
+  "left the parking spot" Telegram message with its switch, *Use the current position*, *Pick the spot on the map*
+  and *Geofence follows the iPhone* (Auto arms the alarm while the iPhone is away, which covers it).
+- **Orion XS notification removed** from the Notifications tab: the engine start is an alarm trigger
+  (*Orion XS (engine started)*) while armed.
+- The geofence distance moved to `[security] fence_m` (an old `[telegram] fence_m` is taken over).
+
 ## 2.15.0 – 2026-12-02
 - **The alarm in Venus OS**: a new device *Van alarm* (a digital input, VRM instance 35). While the alarm runs it is in
   alarm and Venus OS shows the notification **"Alarm triggered: <reason>"** on the screen and in VRM; it clears when
