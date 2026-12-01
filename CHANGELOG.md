@@ -4,6 +4,14 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## Van Display app 1.1.4 – 2026-12-02
+- Alarm camera: opens the camera again by itself when Android takes it away or it stops delivering pictures
+  (before, it stayed dead while the dashboard said "watching").
+- More sensitive, also in dim light (a cell counts from 12 brightness steps, in a dark picture from 30 % of its
+  brightness; 4 % of the picture instead of 6 %).
+- The dashboard's "Phone camera:" line shows the live movement level, e.g. "watching · movement 2 % (alarm from 4 %)",
+  so you can see what the camera sees while testing.
+
 ## 2.13.0 – 2026-12-02
 - **Alarm** on the new tab **Geofence & security** (and on the dashboard → Switches): **Off / Auto / On**.
   *Auto* arms the alarm while your iPhone has not been on the van Wi-Fi for 10 minutes and disarms it when the
