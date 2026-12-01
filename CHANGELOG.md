@@ -4,6 +4,24 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.10.0 – 2026-12-01
+
+Dashboard, after the first days on the phone:
+- **Shower** is a toggle: a second press ends the boost and puts the hot water back to what it was.
+- Home: **230 V sockets** on/off (the MultiPlus inverting, or charger only; off asks first), "Status" is now
+  **Health**, only the van's three tanks (fresh, grey, LPG); the left column also shows the **fridge** temperature.
+- **Energy, Levels, Heater and Fridge use the full width** (no left column). Levels: the three tanks and the
+  temperatures.
+- Tap the BMS tile on Energy: a **battery page** with every cell (balancing marked) and everything
+  dbus-serialbattery reports (state, cells, temperatures, charge limits, switches, history, alarms, device).
+- New **Fridge** page: both zones with their set points (− / +, within the fridge's range), power and eco.
+- Heater: the **dial turns with a finger** (drag the knob), − / + still work.
+- Switches: every on/off switch of the **Venus OS switch pane** (GX relays on "manual", GX IO, smart switches),
+  for example a Starlink or battery heater relay. Switching Starlink off warns that the van Wi-Fi may go with it.
+- After a Pi update the dashboard **reloads itself** (from this version on).
+- `POST /api/dashboard_set` also takes `what=switch` (an on/off output of a Venus OS switch service, not the
+  mods' own) and `what=relay` (a GX relay set to manual).
+
 ## 2.9.0 – 2026-11-30
 
 **Dashboard and Van Display app**

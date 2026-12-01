@@ -27,14 +27,16 @@ Run the same command again any time to update; your settings are kept.
 
 Open `http://<pi-address>:8088/dashboard` (or `/d`); the settings page has a **Dashboard** link at the top. Made for a phone
 hanging in landscape (Redmi Note 10 Pro: 873 x 393), styled like the Venus OS display. Always on the left: battery,
-charging current per source (solar, alternator, shore), inside/outside temperature, Starlink connection.
+charging current per source (solar, alternator, shore), inside, outside and fridge temperature, Starlink connection.
 
-* **Home**: Truma with shortcuts (heating, Comfort, Night, Shower), status and warnings, tank levels
+* **Home**: Truma with shortcuts (heating, Comfort, Night, Shower), 230 V sockets on/off, health (warnings), the three tanks
 * **Energy**: MultiPlus mode (On / Charger only / Inverter only / Off) and shore current limit, SmartSolar and
-  Orion XS on/off (when Venus OS can switch them), JK BMS cells (display only)
-* **Levels**: tanks and every temperature sensor
-* **Heater**: Truma set point, heating, hot water, fan, shortcuts (Comfort, Night, Warm up, Frost, Shower, All off)
-* **Switches**: I/O board outputs (12 V system, Output 1/2, USB = phone charging), fridge on/off and eco
+  Orion XS on/off (when Venus OS can switch them), JK BMS; tap it for every cell and value the BMS reports
+* **Levels**: fresh, grey and LPG, and the temperatures
+* **Heater**: a dial you turn with a finger, heating, hot water, fan, shortcuts (Comfort, Night, Warm up, Frost, Shower, All off)
+* **Fridge**: both zones with set points, power and eco
+* **Switches**: I/O board outputs (12 V system, Output 1/2, USB = phone charging) and every on/off switch of the
+  Venus OS switch pane (relays, GX IO, smart switches)
 * **Venus OS**: opens the full Venus OS screen; **Night**: black screen, a tap wakes it (nothing is switched)
 
 Controls need the mods page PIN once (remembered on the phone). Switching something off that stops charging

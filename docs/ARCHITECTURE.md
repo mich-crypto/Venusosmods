@@ -76,7 +76,7 @@ Rules for every route:
 | Overview | `GET /api/state` (public), `GET /api/log?service=`, `POST /api/restart`, `POST /api/service` (enable/disable), `POST /api/reboot` |
 | Set-up | `GET /api/setup`, `POST /api/scan_start`, `GET /api/scan`, `POST /api/device_add`, `POST /api/pair_reset` |
 | Settings files | `GET/POST /api/driver_config`, `GET/POST /api/raw` (`driver` or `serialbattery` only), `GET/POST /api/serialbattery` |
-| Dashboard | `GET /api/dashboard` (everything the display shows), `POST /api/dashboard_set` (only MultiPlus mode and shore current limit, solar charger and DC-DC on/off; each value checked), `POST /api/phone` (the display phone's battery: the Pi switches the I/O board's USB socket to keep it at 40–80 %) |
+| Dashboard | `GET /api/dashboard` (everything the display shows), `POST /api/dashboard_set` (only: MultiPlus mode and shore current limit, solar charger and DC-DC on/off, on/off outputs of other Venus OS switch services, GX relays set to manual; each value checked), `POST /api/phone` (the display phone's battery: the Pi switches the I/O board's USB socket to keep it at 40–80 %) |
 | Fridge | `GET /api/fridge`, `POST /api/fridge_set` (power, eco, set points within the fridge's range) |
 | Gas | `GET /api/mopeka_battery`, `GET /api/gas_history` |
 | I/O board | `GET /api/ioboard`, `POST /api/ioboard_set` (ebl/out1/out2/usb on or off), `POST /api/ioboard_add` |
@@ -103,7 +103,10 @@ never a shell; services and files are only accepted from fixed lists.
 | `bms` | dbus-serialbattery: `/Voltages/Cell*`, min/max cell, `/Io/AllowTo*`, cycles |
 | `temps`, `inside`, `outside` | temperature services (`/TemperatureType`); inside = I/O board climate or room; outside = outdoor (the gas bottle only as a last resort) |
 | `tanks`, `truma` | tank services; the Truma state the water driver keeps in `/Hydro/Truma` |
-| `switches`, `fridge`, `alarms` | the I/O board and fridge switch services; digital inputs and `/Alarms/*` of every device |
+| `switches`, `fridge`, `alarms` | the I/O board and fridge switch services (fridge zones with their ranges); digital inputs and `/Alarms/*` of every device |
+| `vswitches` | on/off outputs of every other switch service (Venus OS switch pane) and the GX relays on "manual" (localsettings) |
+| `bms.details` | everything dbus-serialbattery publishes, grouped (`bms_details()`) |
+| `version` | the mods version: the dashboard reloads itself when it changes |
 | `starlink`, `sun`, `phone` | the Starlink poller (online / asleep / offline), sunrise and sunset at the GPS position, the display phone's last report |
 
 ## Van Display app (`android/`)
