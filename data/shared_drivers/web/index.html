@@ -3648,13 +3648,20 @@ function securityCard() {
     const tMove = h('input', { type: 'checkbox', checked: d.triggers.movement });
     const tEngine = h('input', { type: 'checkbox', checked: d.triggers.engine });
     const tFence = h('input', { type: 'checkbox', checked: d.triggers.geofence });
-    const newCode = h('input', { type: 'password', inputmode: 'numeric', autocomplete: 'new-password', placeholder: 'unchanged', style: 'max-width:160px' });
+    // the code is changed with its own button and prompts: never a password field a browser could fill in by itself
+    const changeCode = async () => {
+      const old = window.prompt('The current disarm code:'); if (!old) return;
+      const n1 = window.prompt('The new code (4 to 8 digits):'); if (!n1) return;
+      const n2 = window.prompt('The new code once more:'); if (n2 == null) return;
+      if (n1 !== n2) { toast('The two new codes are not the same: nothing changed', true); return; }
+      const x = await api('/api/security_settings', { code: old, disarm_code: n1 });
+      toast(x.ok ? 'The disarm code is changed' : x.data.error, !x.ok); if (x.ok) { d = x.data; paint(); }
+    };
     const save = async () => {
       const form = { phone_mac: mac.value.trim(), phone_away_min: away.value, interval_s: every.value,
         trigger_movement: tMove.checked ? '1' : '0', trigger_engine: tEngine.checked ? '1' : '0', trigger_geofence: tFence.checked ? '1' : '0' };
-      if (newCode.value) form.disarm_code = newCode.value;
-      if (d.armed || d.alarm || newCode.value) {
-        const code = window.prompt(newCode.value ? 'The current alarm code:' : 'The alarm is armed: enter the code to change its settings:');
+      if (d.armed || d.alarm) {
+        const code = window.prompt('The alarm is armed: enter the code to change its settings:');
         if (!code) return;
         form.code = code;
       }
@@ -3672,8 +3679,10 @@ function securityCard() {
       h('div', { class: 'field' }, h('div', { class: 'lbl' }, 'Your iPhone\'s Wi-Fi address (for Auto)'), mac,
         h('div', { class: 'help' }, 'On the iPhone: Settings → Wi-Fi → tap (i) next to the van network → "Wi-Fi address". ' +
           'Set "Private Wi-Fi address" to "Fixed" (or off), not "Rotating": a rotating address cannot be found. Bluetooth cannot be used: iPhones change their Bluetooth address all the time.')),
-      h('div', { class: 'field' }, h('div', { class: 'lbl' }, 'New disarm code'), newCode,
-        h('div', { class: 'help' }, 'Asked to switch the alarm off, here and on the dashboard. 4 to 8 digits; the first code is 12345. Telegram needs none.')),
+      h('div', { class: 'field' }, h('div', { class: 'lbl' }, 'Disarm code'),
+        h('div', { class: 'row' }, h('span', {}, d.code_default ? 'The first code, 12345, is in use.' : 'Your own code is in use.'),
+          h('button', { type: 'button', class: 'btn small', disabled: !canEdit(), onclick: changeCode }, 'Change the code')),
+        h('div', { class: 'help' }, 'Asked to switch the alarm off, here and on the dashboard. Forgotten? Send "code" to the Telegram bot. Telegram\'s "disarm" needs no code.')),
       h('div', { class: 'field' }, h('div', { class: 'lbl' }, 'Away after'), h('div', { class: 'with-unit' }, away, h('span', { class: 'unit' }, 'min'))),
       h('div', { class: 'field' }, h('div', { class: 'lbl' }, 'Photo and position every'), h('div', { class: 'with-unit' }, every, h('span', { class: 'unit' }, 's'))),
       h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn primary', disabled: !canEdit(), onclick: save }, 'Save'),

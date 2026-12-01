@@ -4,6 +4,12 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.16.1 – 2026-12-02
+- **Disarm code**: the mods page no longer has a password field for a new code (a browser could fill it in by itself,
+  e.g. with a saved PIN, and *Save* then changed the code without you noticing). *Change the code* asks for the
+  current code and the new one twice. The page says whether the first code (12345) or your own is in use.
+- Telegram command **`code`**: the bot answers with the disarm code (only to your own chat).
+
 ## 2.16.0 – 2026-12-02
 - **The geofence is part of the alarm.** While the alarm is armed, the spot is where the van was when it was armed;
   the van moving further than the geofence distance raises the alarm (*movement (geofence)*). The map on *Geofence &

@@ -757,7 +757,8 @@ if you forget it (older installs have `password = …` instead, which still work
   Telegram until you disarm it here or send **disarm** to the Telegram bot. Switching
   the alarm off here or on the dashboard asks for the **disarm code** (first 12345,
   change it under *Settings and test*). Telegram commands to the bot:
-  `disarm`, `arm`, `auto`, `status` (only from your own chat; no code needed). Give the bot's chat a loud
+  `disarm`, `arm`, `auto`, `status`, `code` (tells you the disarm code; only from
+  your own chat; no code needed). Give the bot's chat a loud
   sound on your phone. *Test the alarm* tries it all. Below that, the map with the camper and, while
   the alarm is armed, its **geofence**: a dashed circle around where the van was
   when the alarm was armed (red when the van is outside). The blue line is where the

@@ -1007,6 +1007,8 @@ class VenusFeatureTests(AppTestCase):
         calls[-1][2]({'ok': True, 'result': [{'update_id': 12, 'message': {'chat': {'id': 42}, 'text': 'Disarm', 'date': now}}]})
         self.assertEqual((self.app.security.mode, self.app.security.alarm), ('off', None))
         self.assertIn('Alarm stopped', alerts[-1])
+        self.app.telegram_command('code')
+        self.assertEqual(alerts[-1], '🔑 The disarm code is 12345 (the first code).')
         self.assertFalse(self.app.camera.armed)
         # the test button and disarm on the page
         self.assertIsNotNone(body_of(self.post('/api/security', {'action': 'test'}))['alarm'])
