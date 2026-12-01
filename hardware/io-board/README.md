@@ -11,6 +11,7 @@ To order again: follow [JLCPCB-ORDER.md](JLCPCB-ORDER.md) step by step.
 |---|---|
 | `fab/io-board-gerbers.zip` | **Send this to the board maker:** Gerbers (4 copper layers, mask, paste, silkscreen, outline) and Excellon drill files (PTH and NPTH separate). Generated with KiCad 10.0.8 on 2026-11-30 |
 | `fab/jlc/io-board-bom-jlc.csv`, `fab/jlc/io-board-cpl-jlc.csv` | **JLCPCB assembly files, SMD parts only:** BOM (62 lines: 30 basic, 32 extended, every one with an LCSC number) and placement list (168 parts) |
+| `fab/lcsc/io-board-lcsc-bom.csv`, `fab/lcsc/io-board-lcsc-quick-order.txt` | **LCSC order of the hand-soldered parts:** BOM to upload in LCSC's BOM Tool, and the same as `part,qty` lines (one board + a spare SW3) |
 | `fab/jlc/io-board-hand-solder.csv`, `io-board-hand-solder.png` | **The 14 through-hole parts you solder yourself** (11 lines, LCSC numbers to order them) and a picture of the board showing which they are |
 | `io-board.kicad_pcb` | Board 120 × 140 mm, **4 layers** (top, In1 = GND plane, In2 = a few charger tracks + GND, bottom), **fully routed**: 0 unconnected, 0 DRC errors (see Checked) |
 | `io-board.kicad_dru` | Custom design rule: 0.15 mm clearance inside the two USB-C sockets (their pad pitch) |

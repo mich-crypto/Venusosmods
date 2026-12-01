@@ -128,6 +128,11 @@ JLCPCB and LCSC belong together: LCSC can ship in the same parcel as the boards 
 "combine shipping" or "add to JLCPCB order". All numbers are in `fab\jlc\io-board-hand-solder.csv`;
 quantities below are **per board** (for 2 boards order twice as many).
 
+**Ready to upload:** `fab/lcsc/io-board-lcsc-bom.csv` in LCSC's **BOM Tool** (lcsc.com → BOM Tool → upload,
+then check that "Quantity" and "LCSC Part Number" are matched to the right columns), or paste
+`fab/lcsc/io-board-lcsc-quick-order.txt` (one `part number,quantity` per line) into a quick-order / batch-add box.
+Both files hold one board plus one spare button (SW3).
+
 | Qty | Refs | Part | LCSC |
 |---|---|---|---|
 | 1 | J4 | Molex Micro-Fit 43045-0600 (ST1, EBL) | C127367 |
