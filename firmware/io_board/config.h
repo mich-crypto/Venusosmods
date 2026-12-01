@@ -1,7 +1,7 @@
 // Settings of the I/O board firmware. Pins are in pins.h (checked against hardware/io-board by tests/test_firmware.py).
 #pragma once
 
-#define FW_VERSION           "5.6"
+#define FW_VERSION           "5.7"
 
 // Which hardware: 0 = the I/O board (hardware/io-board), 1 = an ESP32-S3 dev board (DevKitC or clone)
 // for testing: fresh water level, water temperature (2 probes), grey rods, Truma LIN, links.
