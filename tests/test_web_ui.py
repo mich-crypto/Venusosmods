@@ -865,6 +865,8 @@ class VenusFeatureTests(AppTestCase):
         state['usb'] = 0
         self.assertIsNone(body_of(self.post('/api/phone', {'level': '60'}))['usb'])
         self.assertEqual(body_of(self.post('/api/phone', {'level': '39'}))['usb'], 1)
+        self.post('/api/phone', {'level': '50', 'camera': 'no camera permission'})
+        self.assertEqual(self.app.phone['camera'], 'no camera permission')          # shown on the dashboard, also from far away
         self.assertEqual(self.post('/api/phone', {'level': '120'}).status, 400)
         self.assertEqual(self.post('/api/phone', {'level': 'x'}).status, 400)
         self.assertEqual(self.post('/api/phone', {'level': '50'}, auth=False).status, 401)

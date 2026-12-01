@@ -4,6 +4,12 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.11.1 and Van Display app 1.1.2 – 2026-12-01
+- The alarm camera says what it is doing: *Phone camera: watching / no camera permission / camera error … /
+  upload failed: HTTP …* under Switches → Alarm camera, also from far away (the phone reports it to the Pi).
+- *Take photo* asks for the camera permission too (on a phone that is not a dedicated device).
+- The camera picture size is chosen from what the front camera offers (closest to 640 x 480).
+
 ## Van Display app 1.1.1 – 2026-12-01
 - **Save** in the app settings always loads the dashboard again (it only did when the Pi's address changed), and a
   new **Reload dashboard** button: so a phone shows the new dashboard after a Pi update without a restart.
