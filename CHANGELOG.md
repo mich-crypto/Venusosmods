@@ -4,6 +4,12 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## I/O extension firmware 5.7 – 2026-12-02
+- iPhone pairing: the iPhone connected to "Van alarm" but no pairing was asked for (the library only starts pairing
+  when its own security settings are switched on). Now it asks at once ("Pair?" on the iPhone), takes the iPhone's
+  key also when the library's "done" callback does not come (it looks in the bond store every half second), and
+  logs each step (pairing requested, disconnected, key found).
+
 ## I/O extension firmware 5.6 – 2026-12-02
 - Fixed: *Pair the iPhone* crashed the board right after "own address random" (the pairing keyboard's manufacturer
   name was written before it existed), so "Van alarm" never showed up on the iPhone.

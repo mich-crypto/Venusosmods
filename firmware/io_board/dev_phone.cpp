@@ -106,10 +106,14 @@ class PairSecurity : public BLESecurityCallbacks {
 class PairServer : public BLEServerCallbacks {
   void onConnect(BLEServer *s, ble_gap_conn_desc *d) override {
     pairMsg = "iPhone connected, pairing…";
-    dlog("phone pairing: a device connected");
-    BLESecurity::startSecurity(d->conn_handle);             // ask for pairing at once
+    int rc = -1;
+    bool ok = BLESecurity::startSecurity(d->conn_handle, &rc);   // ask for pairing at once
+    dlog("phone pairing: a device connected, pairing requested %s (rc %d)", ok ? "ok" : "FAILED", rc);
   }
-  void onDisconnect(BLEServer *s) override { if (!pairedNow) BLEDevice::startAdvertising(); }
+  void onDisconnect(BLEServer *s) override {
+    BLESecurity::resetSecurity();
+    if (!pairedNow) { dlog("phone pairing: disconnected (%s)", pairMsg.c_str()); BLEDevice::startAdvertising(); }
+  }
 };
 
 static const uint8_t REPORT_MAP[] = {                       // a minimal keyboard: iOS lists HID devices only
@@ -128,6 +132,7 @@ bool phone_pairingBegin() {
   pairingSince = millis();
   pairMsg = "waiting: open Settings → Bluetooth on the iPhone and tap \"Van alarm\"";
   BLEDevice::init("Van alarm");
+  ble_store_clear();                                        // no old bond may pass for the new one
   // a new random address: the iPhone's "Van alarm" entry never meets the board's normal address
   uint8_t rnd[6];
   esp_fill_random(rnd, 6);
@@ -135,12 +140,16 @@ bool phone_pairingBegin() {
   int rc = ble_hs_id_set_rnd(rnd);
   bool rndOk = rc == 0 && BLEDevice::setOwnAddrType(BLE_OWN_ADDR_RANDOM);
   dlog("phone pairing: own address %s (rc %d)", rndOk ? "random" : "public (random refused)", rc);
-  ble_hs_cfg.sm_bonding = 1;
-  ble_hs_cfg.sm_mitm = 0;
-  ble_hs_cfg.sm_sc = 1;
-  ble_hs_cfg.sm_io_cap = BLE_HS_IO_NO_INPUT_OUTPUT;
+  // security through the library (startSecurity() does nothing unless it is switched on there):
+  // bonding, no MITM ("Just Works": the iPhone asks "Pair?"), secure connections, and both sides hand over
+  // their identity key - the iPhone's IRK is what this is all for
+  BLESecurity *sec = new BLESecurity();
+  sec->setAuthenticationMode(true, false, true);
+  sec->setCapability(ESP_IO_CAP_NONE);
+  sec->setInitEncryptionKey(ESP_BLE_ENC_KEY_MASK | ESP_BLE_ID_KEY_MASK);
+  sec->setRespEncryptionKey(ESP_BLE_ENC_KEY_MASK | ESP_BLE_ID_KEY_MASK);
   ble_hs_cfg.sm_our_key_dist = BLE_SM_PAIR_KEY_DIST_ENC | BLE_SM_PAIR_KEY_DIST_ID;
-  ble_hs_cfg.sm_their_key_dist = BLE_SM_PAIR_KEY_DIST_ENC | BLE_SM_PAIR_KEY_DIST_ID;   // the iPhone's IRK
+  ble_hs_cfg.sm_their_key_dist = BLE_SM_PAIR_KEY_DIST_ENC | BLE_SM_PAIR_KEY_DIST_ID;
   BLEDevice::setSecurityCallbacks(new PairSecurity());
   BLEServer *srv = BLEDevice::createServer();
   srv->setCallbacks(new PairServer());
@@ -164,23 +173,28 @@ bool phone_pairingBegin() {
   return true;
 }
 
-static void finishPairing() {
+// the iPhone's identity key in the bond store (it arrives after encryption is on, in the key exchange)
+static bool storedIrk(uint8_t *be) {
   ble_addr_t peers[MYNEWT_VAL(BLE_STORE_MAX_BONDS)];
   int n = 0;
-  bool got = false;
-  if (ble_store_util_bonded_peers(peers, &n, MYNEWT_VAL(BLE_STORE_MAX_BONDS)) == 0) {
-    for (int i = n - 1; i >= 0 && !got; i--) {
-      struct ble_store_key_sec key = {};
-      struct ble_store_value_sec val = {};
-      key.peer_addr = peers[i];
-      if (ble_store_read_peer_sec(&key, &val) == 0 && val.irk_present) {
-        uint8_t be[16];
-        for (int b = 0; b < 16; b++) be[b] = val.irk[15 - b];   // the store keeps it LSB first
-        saveIrk(be);
-        got = true;
-      }
+  if (ble_store_util_bonded_peers(peers, &n, MYNEWT_VAL(BLE_STORE_MAX_BONDS)) != 0) return false;
+  for (int i = n - 1; i >= 0; i--) {
+    struct ble_store_key_sec key = {};
+    struct ble_store_value_sec val = {};
+    key.peer_addr = peers[i];
+    if (ble_store_read_peer_sec(&key, &val) == 0 && val.irk_present) {
+      for (int b = 0; b < 16; b++) be[b] = val.irk[15 - b];   // the store keeps it LSB first
+      return true;
     }
   }
+  return false;
+}
+
+static void finishPairing() {
+  uint8_t be[16];
+  bool got = false;
+  for (int i = 0; i < 20 && !(got = storedIrk(be)); i++) delay(250);   // up to 5 s for the key exchange
+  if (got) saveIrk(be);
   ble_store_clear();                                        // the bond itself is not needed
   dlog(got ? "phone paired: key stored" : "phone paired, but it sent no identity key");
   Serial.println(got ? "Phone paired: key stored. Restarting." : "Paired, but no identity key received. Restarting.");
@@ -193,7 +207,13 @@ void phone_begin() { loadIrk(); }
 
 void phone_poll() {
   if (pairingMode) {
-    if (pairedNow) { delay(500); finishPairing(); }
+    static uint32_t tCheck = 0;
+    uint8_t be[16];
+    if (pairedNow) finishPairing();
+    else if (millis() - tCheck > 500) {                     // the callback may not come: look in the store
+      tCheck = millis();
+      if (storedIrk(be)) { dlog("phone pairing: key found in the bond store"); finishPairing(); }
+    }
     if (millis() - pairingSince > PAIR_WINDOW_MS) {
       dlog("phone pairing mode ended: nothing paired");
       delay(100);
