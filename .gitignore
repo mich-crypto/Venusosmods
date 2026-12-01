@@ -8,3 +8,8 @@ tools/pdf/guide.html
 data/shared_drivers/state/
 firmware/io_board/build/
 *.kicad_prl
+# KiCad local files
+*.lck
+*-backups/
+.history/
+fp-info-cache

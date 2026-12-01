@@ -1,6 +1,7 @@
 # I/O board firmware 5.1
 
-Firmware for the **I/O extension**: the I/O board rev 0.4 (`hardware/io-board`, ESP32-S3-WROOM-1-N8).
+Firmware for the **I/O extension**: the I/O board (`hardware/io-board`, ESP32-S3-WROOM-1-N8). Written for rev 0.4; what is
+missing for rev 0.5 is listed under *Open items* in the [board README](../../hardware/io-board/README.md#open-items).
 The only firmware in this repository; the ESP32 dev-board firmware (4.x) has been removed.
 
 ## Tabs
@@ -11,7 +12,7 @@ Open `io_board.ino` in the Arduino IDE: every file below is a tab.
 |---|---|
 | `io_board.ino` | `setup()` / `loop()` only |
 | `config.h` | settings (filter, thresholds, Wi-Fi name, intervals) |
-| `pins.h` | pin plan, 1:1 from `hardware/io-board/tools/parts.py` |
+| `pins.h` | pin plan of the board (`tests/test_firmware.py` checks it against the KiCad files) |
 | `common.h`, `devices.h` | shared declarations; every device has `<name>_begin/_poll/_cmd/_json/_help` |
 | `dev_power.cpp` | battery voltage (ST1 blue, 100 k / 22 k on GPIO10), `vbat cal` |
 | `dev_ebl.cpp` | EBL 119: ON/OFF pulses (GPIO35/36), "12 V on" and mains (GPIO37/42) |
@@ -90,6 +91,6 @@ Without a PIN the board is open, as before, and its page says so. Code: `pin.cpp
 * Grey rods: threshold 1200 mV assumes the board's 1 k / 100 k network; check wet/dry values with `grey`.
 * Tilt: set `tilt axes` to how the casing sits, then `tilt level` on level ground.
 * Outputs: the load sense threshold (about 30 mA) comes from the parts values, not measured.
-* Expansion: U92 (PCA9615) is not fitted in rev 0.4, so no expansion board can answer yet.
+* Expansion: the RJ45 port was removed in rev 0.5; `dev_expansion.cpp` finds nothing and is to be removed.
 * Venus OS side: `data/shared_drivers/io_board.py` (switch pane, inputs, climate), the *I/O board* tab
   on the mods page, and the ready-made files in `firmware/bin` (`*_io_board*`).

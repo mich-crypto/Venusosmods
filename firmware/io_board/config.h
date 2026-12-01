@@ -1,4 +1,4 @@
-// Settings of the I/O board firmware. Pins are in pins.h (taken from hardware/io-board/tools/parts.py).
+// Settings of the I/O board firmware. Pins are in pins.h (checked against hardware/io-board by tests/test_firmware.py).
 #pragma once
 
 #define FW_VERSION           "5.1"

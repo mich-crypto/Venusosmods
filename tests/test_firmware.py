@@ -26,22 +26,53 @@ class TrumaLinTests(unittest.TestCase):
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
 
-class PinPlanTests(unittest.TestCase):
-    """pins.h must match the board's netlist (hardware/io-board/tools/parts.py)."""
+def _block(text, start):
+    """The balanced (...) expression of a KiCad file that starts at index start."""
+    depth = 0
+    for i in range(start, len(text)):
+        if text[i] == '(':
+            depth += 1
+        elif text[i] == ')':
+            depth -= 1
+            if depth == 0:
+                return text[start:i + 1]
+    raise ValueError('unbalanced')
 
-    def test_pins_match_parts(self):
+
+def board_gpio_nets():
+    """{net name: GPIO number} of the ESP32 (U3) on the I/O board, read from the KiCad project:
+    pad -> net from io-board.kicad_pcb, pad -> pin name (IO4, ...) from the symbol in io-board.kicad_sch."""
+    import re
+    hw = os.path.join(ROOT, 'hardware', 'io-board')
+    with open(os.path.join(hw, 'io-board.kicad_pcb')) as f:
+        pcb = f.read()
+    fp = _block(pcb, pcb.rfind('(footprint', 0, pcb.index('"Reference" "U3"')))
+    pad_net = {}
+    for m in re.finditer(r'\(pad "(\w+)"', fp):
+        pad = _block(fp, m.start())
+        n = re.search(r'\(net (?:\d+ )?"([^"]*)"\)', pad)
+        if n:
+            pad_net[m.group(1)] = n.group(1)
+    with open(os.path.join(hw, 'io-board.kicad_sch')) as f:
+        sch = f.read()
+    libs = _block(sch, sch.index('(lib_symbols'))
+    sym = _block(libs, libs.rfind('(symbol "', 0, libs.index('ESP32-S3-WROOM-1')))
+    names = {num: name for name, num in re.findall(r'\(name "([^"]*)".*?\(number "([^"]*)"', sym, re.S)}
+    return {net: int(names[pad][2:]) for pad, net in pad_net.items() if names.get(pad, '').startswith('IO')}
+
+
+class PinPlanTests(unittest.TestCase):
+    """pins.h must match the board as drawn in KiCad (hardware/io-board, rev 0.5)."""
+
+    def test_pins_match_board(self):
         import re
-        import sys
-        sys.path.insert(0, os.path.join(ROOT, 'hardware', 'io-board', 'tools'))
-        import parts
-        u3 = next(p for p in parts.P if p[0] == 'U3')[4]
-        gpio = {net: int(k[3:]) for k, net in u3.items() if k.startswith('@IO')}
+        gpio = board_gpio_nets()
         pins = {}
         with open(os.path.join(FW, 'pins.h')) as f:
-            for line in f:
-                m = re.match(r'#define (PIN_\w+)\s+(\d+)', line)
-                if m:
-                    pins[m.group(1)] = int(m.group(2))
+            text = f.read()
+        board = text[:text.index('#else')]          # the I/O board half, not the dev board half
+        for m in re.finditer(r'#define (PIN_\w+)\s+(\d+)', board):
+            pins[m.group(1)] = int(m.group(2))
         expect = {
             'PIN_PRESSURE': 'FRESH_PRESSURE', 'PIN_ONEWIRE': 'FRESH_TEMP', 'PIN_GREY_COMMON': 'GREY_COM_DRV',
             'PIN_VBAT': 'VBAT_SENSE', 'PIN_EBL_ON': 'EBL_ON_DRV', 'PIN_EBL_OFF': 'EBL_OFF_DRV',
@@ -54,8 +85,7 @@ class PinPlanTests(unittest.TestCase):
         for pin, net in expect.items():
             self.assertEqual(pins[pin], gpio[net], '%s should be GPIO%d (%s)' % (pin, gpio[net], net))
         rods = [gpio['GREY_ROD%d' % k] for k in range(1, 5)]
-        with open(os.path.join(FW, 'pins.h')) as f:
-            self.assertIn('{ %s }' % ', '.join(map(str, rods)), f.read())
+        self.assertIn('{ %s }' % ', '.join(map(str, rods)), board)
 
 
 if __name__ == '__main__':

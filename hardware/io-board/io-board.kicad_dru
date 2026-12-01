@@ -1,0 +1,16 @@
+(version 1)
+# USB-C sockets J1 (programming) and J2 (charging): the 0.5 mm pad pitch leaves about 0.2 mm
+# between pads. The HighCurrent class (PD_VBUS) asks for 0.3 mm; inside the socket footprint
+# the footprint's own spacing applies (JLCPCB minimum is 0.1 mm).
+(rule "USB-C socket pads"
+  (constraint clearance (min 0.15mm))
+  (condition "A.intersectsCourtyard('J1') || A.intersectsCourtyard('J2')"))
+
+# Parts that overhang the board edge on purpose (terminal housings, the ESP32 antenna end): their
+# library silkscreen outline runs past the edge; the fab clips silkscreen there anyway.
+(rule "Silkscreen of edge-mounted parts"
+  (constraint silk_clearance (min -10mm))
+  (condition "B.Layer == 'Edge.Cuts' && (A.memberOfFootprint('J5') || A.memberOfFootprint('J10') || A.memberOfFootprint('J11') || A.memberOfFootprint('J12') || A.memberOfFootprint('U3'))"))
+(rule "Silkscreen of edge-mounted parts (edge first)"
+  (constraint silk_clearance (min -10mm))
+  (condition "A.Layer == 'Edge.Cuts' && (B.memberOfFootprint('J5') || B.memberOfFootprint('J10') || B.memberOfFootprint('J11') || B.memberOfFootprint('J12') || B.memberOfFootprint('U3'))"))

@@ -2,7 +2,7 @@
 
 Planning schematic for the board in [io-board.md](io-board.md), drawn sheet by sheet with every
 part and value. The sheet images below are the original planning drawings; the **current design
-is the KiCad project** (rev 0.3) – where they differ, the KiCad files and the parts table below
+is the KiCad project** (rev 0.5, [hardware/io-board](../../hardware/io-board/README.md), schematic as PDF there) – where they differ, the KiCad files and the parts table below
 are right.
 
 **KiCad project:** [hardware/io-board](../../hardware/io-board/README.md) (schematic, placed board,
@@ -108,4 +108,4 @@ projects. What is right, what to check, and what I recommend changing.
 
 * Truma RJ12 measured: pin 3 ≈ 10 V (LIN), pin 4 11.7 V, 1/2/5/6 0 V (see io-board.md). Still to
   beep pin 5 to van ground.
-* KiCad schematic, layout and design audit are done (rev 0.3); next is one prototype.
+* Rev 0.5 is routed and ready to order; next is one prototype ([JLCPCB-ORDER.md](../../hardware/io-board/JLCPCB-ORDER.md), then [BENCH-TEST.md](../../hardware/io-board/BENCH-TEST.md)).
