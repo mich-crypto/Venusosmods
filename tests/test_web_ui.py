@@ -214,6 +214,41 @@ class AppTestCase(unittest.TestCase):
             return f.read()
 
 
+class LoginTests(AppTestCase):
+    """[web] login and pin, read the way the page's start-up reads config.ini."""
+    def options(self, text):
+        import configparser
+        cp = configparser.ConfigParser(interpolation=None)
+        cp.read_string('[web]\n' + text)
+        return web_ui.login_options(lambda k, d='': cp['web'].get(k, d))
+
+    def test_the_pin_reaches_the_page(self):
+        # the bug of 2.8.0 - 2.11.6: only "password" was read, so a PIN was never accepted
+        opts = self.options('pin = 123456\nlogin = yes\n')
+        self.assertEqual(opts, {'pin': '123456', 'password': '', 'login': True})
+        app = self.make_app_with(**opts)
+        self.assertTrue(body_of(self.call('GET', '/api/state', None, basic('123456'), app=app))['authed'])
+        self.assertEqual(self.call('GET', '/api/dashboard', None, basic('000000'), app=app).status, 401)
+
+    def test_login_off_by_default(self):
+        opts = self.options('pin = 123456\n')
+        self.assertFalse(opts['login'])
+        app = self.make_app_with(**opts)
+        r = self.call('GET', '/api/dashboard', None, {}, app=app)
+        self.assertEqual(r.status, 200)
+        self.assertTrue(body_of(r)['authed'])
+        self.assertFalse(body_of(r)['login'])
+        ok = self.call('POST', '/api/camera_arm', {'armed': '1'}, dict(CSRF), app=app)
+        self.assertEqual(ok.status, 200)                                   # no PIN needed
+        self.assertEqual(self.call('POST', '/api/camera_arm', {'armed': '0'}, {}, app=app).status, 403)   # still no cross-site posts
+        self.assertEqual(body_of(self.call('GET', '/api/state', None, {}, app=app))['login'], False)
+
+    def make_app_with(self, **opts):
+        return web_ui.App({'driver_config': self.config, 'init_dir': self.init, 'service_dir': self.svc,
+                           'log_dir': self.logs, 'rc_local': self.rc, 'serialbattery_dir': self.sb,
+                           'state_dir': os.path.join(self.tmp, 'state2'), **opts})
+
+
 class AccessTests(AppTestCase):
     def test_page_is_public(self):
         r = self.get('/', auth=False)

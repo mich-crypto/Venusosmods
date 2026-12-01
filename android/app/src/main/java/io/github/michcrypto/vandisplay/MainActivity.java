@@ -282,6 +282,7 @@ public class MainActivity extends Activity implements SensorEventListener {
 
     // ------------------------------------------------------------------ exit, updates
     private void askPin() {
+        if (Prefs.pin(this).isEmpty()) { startActivity(new Intent(this, SettingsActivity.class)); return; }
         final EditText pin = new EditText(this);
         pin.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
         new AlertDialog.Builder(this).setTitle("PIN").setView(pin)

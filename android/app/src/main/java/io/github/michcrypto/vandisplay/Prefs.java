@@ -5,7 +5,7 @@ import android.content.SharedPreferences;
 
 /** The few settings of the app, kept on the phone. */
 final class Prefs {
-    static final String DEFAULT_PIN = "1234";
+    static final String DEFAULT_PIN = "";               // no PIN: holding the corner opens the settings
     /** The dashboard built into the app, with made-up values: for trying it without a Pi. */
     static final String DEMO_URL = "file:///android_asset/dashboard.html";
 
@@ -17,7 +17,11 @@ final class Prefs {
 
     /** "192.168.1.20:8088", or "" before the set-up. */
     static String address(Context c) { return of(c).getString("address", ""); }
-    static String pin(Context c) { return of(c).getString("pin", DEFAULT_PIN); }
+    /** The settings PIN, or "" for none. The old preset 1234 (app 1.0 - 1.1.2) counts as none. */
+    static String pin(Context c) {
+        String p = of(c).getString("pin", DEFAULT_PIN);
+        return "1234".equals(p) ? "" : p;
+    }
     /** "right" = camera on the right (reverse landscape), "left", or "auto". */
     static String rotation(Context c) { return of(c).getString("rotation", "right"); }
     static boolean sleepOn(Context c) { return of(c).getBoolean("sleep", true); }

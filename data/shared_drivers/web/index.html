@@ -439,7 +439,10 @@ function renderPower() {
 function renderLock() {
   const st = S.state, box = clear($('#lockchip'));
   if (!st) return;
-  if (!st.password_set) {
+  if (st.login === false) {                          // [web] login = no: nothing to unlock
+    box.append(h('button', { type: 'button', class: 'btn small', style: 'margin-right:10px', onclick: () => openSetup() }, 'Setup guide'),
+      h('span', { class: 'chip warn', title: 'No PIN is needed: anyone on the van network can change settings. [web] login = yes in config.ini switches the PIN login on.' }, 'Open · no PIN'));
+  } else if (!st.password_set) {
     box.append(h('span', { class: 'chip warn', title: 'Set a PIN in config.ini ([web] pin = 6 digits) to be able to change settings' }, 'Read-only'));
   } else if (st.authed) {
     // "Unlocked" opens a small menu with Lock, so the bar keeps two buttons

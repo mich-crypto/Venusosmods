@@ -53,7 +53,7 @@ code { font-family:"DejaVu Sans Mono",monospace; font-size:9pt; background:var(-
     <ul class="check">
       <li>The phone, charged to at least <b>50 %</b>.</li>
       <li>The van's <b>Wi-Fi name and password</b>, with <b>internet</b> (Starlink awake: the app is downloaded from GitHub).</li>
-      <li>The <b>PIN of the mods page</b> on the Pi (6 digits; the installer showed it, <code>config.ini</code> section <code>[web]</code>).</li>
+      <li>Only if the PIN login is switched on (<code>[web] login = yes</code>): the <b>PIN of the mods page</b> (6 digits, <code>config.ini</code> section <code>[web]</code>).</li>
       <li>The Pi <b>updated</b>: <code>http://&lt;pi&gt;:8088/dashboard</code> opens on any phone.</li>
       <li>The Venus OS mods with the app <b>on GitHub's master branch</b> (the QR code downloads it from there).</li>
       <li>This QR code on <b>another screen or printed</b> (the phone cannot scan itself).</li>
@@ -101,15 +101,15 @@ code { font-family:"DejaVu Sans Mono",monospace; font-size:9pt; background:var(-
 <p>The app opens its set-up screen:</p>
 <ol>
   <li><b>Just trying it?</b> Press <span class="screen">Demo</span>: the dashboard with made-up values, no Pi needed.
-    Later: hold the top left corner 5 seconds, enter the app PIN, put in the Pi's address.</li>
+    Later: hold the top left corner 5 seconds, put in the Pi's address.</li>
   <li><b>Address of the Pi:</b> press <span class="screen">Search</span>; it finds the Pi on the Wi-Fi (shows e.g. <code>192.168.1.20:8088</code>).
     Not found? Type the address you use for the settings page.</li>
   <li><b>Phone position:</b> <span class="screen">Camera on the right</span> is best: the camera hole then sits behind the menu on the right.</li>
   <li><b>Black screen at night:</b> leave it on.</li>
-  <li><b>App PIN:</b> choose one (at least 4 digits) for these app settings. It is separate from the mods page PIN;
+  <li><b>App PIN</b> (optional): leave it empty, or choose one (at least 4 digits) to protect these app settings. It is separate from the mods page PIN;
     you may use the same number.</li>
   <li>Press <span class="screen">Save</span>. The dashboard appears.</li>
-  <li>The dashboard asks for the <b>PIN of the mods page</b> once. It is remembered.</li>
+  <li>Only with the PIN login on: the dashboard asks for the <b>PIN of the mods page</b> once. It is remembered.</li>
 </ol>
 <div class="box ok">Done when: the dashboard fills the whole screen, no bars at the top or bottom, the green dot next to the clock.</div>
 
@@ -131,7 +131,7 @@ code { font-family:"DejaVu Sans Mono",monospace; font-size:9pt; background:var(-
   <tr><td>Full Venus OS screen</td><td>Menu → <span class="screen">Venus OS</span> → <span class="screen">Open Venus OS</span>. Back with
     <span class="screen">‹ Dashboard</span> (bottom left) or automatically after 2 minutes.</td></tr>
   <tr><td>Switching something off</td><td>MultiPlus off, solar/Orion off, 12 V system or fridge off: the dashboard asks first.</td></tr>
-  <tr><td>App settings</td><td><b>Hold the top left corner</b> (above the clock) for <b>5 seconds</b>, enter the PIN.</td></tr>
+  <tr><td>App settings</td><td><b>Hold the top left corner</b> (above the clock) for <b>5 seconds</b> (and the app PIN, if you set one).</td></tr>
 </table>
 
 <h2><span class="n">7</span>Updates</h2>
@@ -148,7 +148,7 @@ code { font-family:"DejaVu Sans Mono",monospace; font-size:9pt; background:var(-
   <tr><td>"Can't download" / "Couldn't set up"</td><td>The van Wi-Fi has no internet (Starlink asleep?). Wake Starlink, factory reset, try again.</td></tr>
   <tr><td>"Waiting for the Pi at …"</td><td>Pi off, wrong address, or the settings page (web_ui) not running. Open the app settings and press
     <span class="screen">Search</span>.</td></tr>
-  <tr><td>Buttons do nothing / "Unlock"</td><td>Enter the PIN of the mods page when the dashboard asks.</td></tr>
+  <tr><td>Buttons do nothing / "Unlock"</td><td>Only with the PIN login on: enter the PIN of the mods page when the dashboard asks.</td></tr>
   <tr><td>Screen does not go black</td><td>App settings show the current light level ("now: … lux"). Set "dark below" a bit higher than the
     reading with the lights off.</td></tr>
   <tr><td>Screen goes black too early</td><td>Set "dark below" lower, or switch the night sleep off.</td></tr>

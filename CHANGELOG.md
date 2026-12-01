@@ -4,6 +4,14 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.12.0 and Van Display app 1.1.3 – 2026-12-02
+- **No PIN for now**: new setting `[web] login` (default **no**): the mods page and the dashboard work without a PIN.
+  Changes still need the page's own request header, so other websites cannot send any. `login = yes` brings the
+  PIN login back. The I/O extension keeps its PIN; the Pi sends it by itself.
+- **Fixed**: since 2.8.0 the page read only `password` from `[web]`, never the `pin`, so a PIN was always "wrong".
+- App 1.1.3: holding the top left corner opens the settings directly (no app PIN unless you set one; the old preset
+  1234 counts as none). The built-in demo is the current dashboard.
+
 ## 2.11.5 – 2026-12-01
 - Home: the Truma button just says **Heating** (lit orange when on), the text fits; the Truma heading no longer
   repeats "heating to 21 °C" (the set point is in the line below).

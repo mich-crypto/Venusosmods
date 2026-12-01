@@ -49,7 +49,7 @@ import starlink_hub  # noqa: E402
 
 log = logging.getLogger('web_ui')
 
-VERSION = '2.11.6'   # Venus OS mods version, shown at the top of the page
+VERSION = '2.12.0'   # Venus OS mods version, shown at the top of the page
 OUR_PROCESSES = ('mopeka_venus.py', 'esp32_hydro_tank.py', 'fridge_venus.py', 'io_board.py')
 BUS_ITEM = 'com.victronenergy.BusItem'
 LAN_RANGES = ('192.168.0.0/16', '10.0.0.0/8', '172.16.0.0/12', '100.64.0.0/10')   # incl. Tailscale
@@ -577,6 +577,9 @@ class App(object):
         # the login: the 6-digit PIN ([web] pin), or the password of older installs
         self.pin = opts.get('pin', '')
         self.password = self.pin or opts.get('password', '')
+        # login = no: no PIN needed on the page and the dashboard (changes still need the page's own header,
+        # so other websites cannot send any); the I/O extension keeps its PIN, the Pi sends it by itself
+        self.login = opts.get('login', True)
         self.html = opts.get('html', os.path.join(HERE, 'web', 'index.html'))
         self.dashboard_html = opts.get('dashboard_html', os.path.join(HERE, 'web', 'dashboard.html'))
         self.failures = {}                  # ip -> [count, first time]
@@ -610,6 +613,8 @@ class App(object):
         return self._bus
 
     def authed(self, req):
+        if not self.login:
+            return True                   # login switched off ([web] login = no)
         if not self.password:
             return False
         header = req.headers.get('authorization', '')
@@ -649,7 +654,7 @@ class App(object):
     def check_password(self, req, ip):
         """A request with a password: throttled after too many wrong ones, wrong ones counted. None = go on."""
         header = req.headers.get('authorization')
-        if not header or not self.password:
+        if not header or not self.password or not self.login:
             return None
         if self.throttled(ip):
             return 'throttled'
@@ -694,9 +699,9 @@ class App(object):
         writes = req.method == 'POST'
         authed = self.authed(req)
         if writes:
-            if not self.password:
-                return jsonr({'ok': False, 'error': 'read-only: set a password in config.ini '
-                              '([web] password) to enable changes'}, 403)
+            if self.login and not self.password:
+                return jsonr({'ok': False, 'error': 'read-only: set a PIN in config.ini '
+                              '([web] pin) or switch the login off ([web] login = no)'}, 403)
             if req.headers.get(CSRF_HEADER) != CSRF_VALUE:
                 return jsonr({'ok': False, 'error': 'missing request header'}, 403)
             if not authed:
@@ -1315,7 +1320,7 @@ class App(object):
         if self.phone:
             phone = dict(self.phone, age=int(time.time() - self.phone['time']), min=PHONE_MIN, max=PHONE_MAX)
         return jsonr(dict(out, starlink=sl, sun=sun, phone=phone, camera=self.camera.summary(), version=VERSION, ok=True, time=int(time.time()),
-                          authed=self.authed(req), password_set=bool(self.password)))
+                          authed=self.authed(req), password_set=bool(self.password) or not self.login, login=self.login))
 
     def _dashboard_switch(self, what, service, output, raw):
         """A Venus OS on/off switch (switch pane) or a GX relay set to manual. Nothing else."""
@@ -2360,7 +2365,8 @@ class App(object):
         sb = self.serialbattery_path()
         return jsonr({
             'time': int(time.time()), 'host': socket.gethostname(), 'venus': self.venus_version(),
-            'version': VERSION, 'password_set': bool(self.password), 'pin_login': bool(self.pin), 'authed': self.authed(req),
+            'version': VERSION, 'password_set': bool(self.password) or not self.login, 'pin_login': bool(self.pin),
+            'login': self.login, 'authed': self.authed(req),
             'services': self.service_states(), 'devices': ours, 'batteries': batteries,
             'serialbattery': bool(sb), 'starlink': self.starlink.summary(),
             'sender_update': self.sender_update_running(),
@@ -2927,6 +2933,13 @@ class Server(object):
         return True
 
 
+def login_options(get):
+    """The login of the page from [web]: the PIN (2.8.0+), the password of older installs, and whether a login is
+    needed at all (login = no: off; the default for now). get(key, default) reads [web]."""
+    return {'pin': (get('pin') or '').strip(), 'password': get('password') or '',
+            'login': (get('login', 'no') or 'no').strip().lower() in ct.TRUE}
+
+
 def open_firewall(port):
     """Allow the port from local-network addresses only (idempotent)."""
     for source in LAN_RANGES:
@@ -2968,11 +2981,14 @@ def main():
     parser.read(args.config)
     cfg = parser[args.section] if parser.has_section(args.section) else {}
     get = lambda k, d='': cfg.get(k, d) if cfg else d
-    password = get('password')
+    login = login_options(get)
     port = args.port or int(get('port', '8088') or 8088)
     host = args.bind or get('bind', '0.0.0.0') or '0.0.0.0'
-    if not password:
-        log.warning('No password in [%s] of %s: the page is read-only', args.section, args.config)
+    if not login['login']:
+        log.warning('[%s] login = no: the page and the dashboard need no PIN (anyone on the van network can change '
+                    'settings)', args.section)
+    elif not login['pin'] and not login['password']:
+        log.warning('No PIN in [%s] of %s: the page is read-only', args.section, args.config)
 
     starlink_cfg = dict(parser[args.starlink_section]) if parser.has_section(args.starlink_section) else {}
     telegram_cfg = dict(parser[args.telegram_section]) if parser.has_section(args.telegram_section) else {}
@@ -2982,7 +2998,7 @@ def main():
     venus_service.use_venus_timezone(dbus.SystemBus())       # log times in the Venus OS time zone
     GLib.timeout_add_seconds(600, lambda: (venus_service.use_venus_timezone(dbus.SystemBus()), True)[1])
     app = App({'driver_config': args.config, 'init_dir': args.init_dir, 'service_dir': args.service_dir,
-               'log_dir': args.log_dir, 'rc_local': args.rc_local, 'password': password,
+               'log_dir': args.log_dir, 'rc_local': args.rc_local, **login,
                'serialbattery_dir': args.serialbattery_dir, 'sample_s': max(1, args.sample_s),
                'starlink': starlink_cfg, 'telegram': telegram_cfg, 'rawlog_dir': args.rawlog_dir,
                'state_dir': args.state_dir, 'port': port})
