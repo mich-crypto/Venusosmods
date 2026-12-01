@@ -42,6 +42,7 @@ import camera_store  # noqa: E402
 import config_tools as ct  # noqa: E402
 import devices  # noqa: E402
 import rawlog  # noqa: E402
+import security  # noqa: E402
 import netmon  # noqa: E402
 import notifier  # noqa: E402
 import starlink  # noqa: E402
@@ -49,7 +50,7 @@ import starlink_hub  # noqa: E402
 
 log = logging.getLogger('web_ui')
 
-VERSION = '2.12.0'   # Venus OS mods version, shown at the top of the page
+VERSION = '2.13.0'   # Venus OS mods version, shown at the top of the page
 OUR_PROCESSES = ('mopeka_venus.py', 'esp32_hydro_tank.py', 'fridge_venus.py', 'io_board.py')
 BUS_ITEM = 'com.victronenergy.BusItem'
 LAN_RANGES = ('192.168.0.0/16', '10.0.0.0/8', '172.16.0.0/12', '100.64.0.0/10')   # incl. Tailscale
@@ -603,6 +604,14 @@ class App(object):
         self.phone = None                 # the dashboard phone's last battery report, see api_phone
         self.camera = camera_store.CameraStore(os.path.join(self.state_dir, 'camera'))
         self.camera_sent = 0              # when the last alarm photo went to Telegram
+        # the alarm: modes, triggers, the iPhone search, Telegram commands (security.py)
+        self.security = security.Security(os.path.join(self.state_dir, 'security.json'), opts.get('security') or {})
+        self.started = time.time()
+        self._orion_states = {}           # for the engine trigger
+        self._scan_busy = self._tg_busy = False
+        self._tg_polled = 0
+        self._sec_armed = None            # armed at the last tick: Telegram says when auto arms and disarms
+        self._alarm_note = 0              # the last "alarm still running" text
 
     # ---------------------------------------------------------- plumbing
 
@@ -720,6 +729,9 @@ class App(object):
             'POST /api/phone': self.api_phone,
             'GET /api/camera': self.api_camera,
             'POST /api/camera_arm': self.api_camera_arm,
+            'GET /api/security': self.api_security,
+            'POST /api/security': self.api_security_set,
+            'POST /api/security_settings': self.api_security_settings,
             'POST /api/camera_request': self.api_camera_request,
             'POST /api/camera_photo': self.api_camera_photo,
             'GET /api/camera_image': self.api_camera_image,
@@ -1319,7 +1331,7 @@ class App(object):
         phone = None
         if self.phone:
             phone = dict(self.phone, age=int(time.time() - self.phone['time']), min=PHONE_MIN, max=PHONE_MAX)
-        return jsonr(dict(out, starlink=sl, sun=sun, phone=phone, camera=self.camera.summary(), version=VERSION, ok=True, time=int(time.time()),
+        return jsonr(dict(out, starlink=sl, sun=sun, phone=phone, camera=self.camera.summary(), security=self.security_view(), version=VERSION, ok=True, time=int(time.time()),
                           authed=self.authed(req), password_set=bool(self.password) or not self.login, login=self.login))
 
     def _dashboard_switch(self, what, service, output, raw):
@@ -1358,11 +1370,11 @@ class App(object):
         return jsonr(dict(self.camera.summary(), ok=True, photos=self.camera.photos()[:12]))
 
     def api_camera_arm(self, req):
+        """The older on/off switch (app 1.1.x, dashboard): the alarm's mode on or off."""
         armed = req.form.get('armed', '')
         if armed not in ('0', '1'):
             return jsonr({'ok': False, 'error': 'armed must be 0 or 1'}, 400)
-        self.camera.set_armed(armed == '1')
-        log.info('alarm %s', 'armed' if armed == '1' else 'off')
+        self.set_security_mode('on' if armed == '1' else 'off', 'the dashboard')
         return jsonr({'ok': True, 'armed': self.camera.armed})
 
     def api_camera_request(self, req):
@@ -1378,12 +1390,233 @@ class App(object):
         if error:
             return jsonr({'ok': False, 'error': error}, 400)
         telegram = False
-        if reason == 'motion' and self.camera.armed and time.time() - self.camera_sent >= self.CAMERA_TELEGRAM_S:
-            telegram = self.starlink.send_photo(self.camera.path(pid), 'Movement in the van, %s' % time.strftime('%H:%M'))
+        sec = self.security
+        if reason == 'motion' and sec.trigger('movement'):
+            self.alarm_started()
+        if sec.alarm and (reason == 'request' or (reason == 'motion' and time.time() - self.camera_sent >= self.CAMERA_TELEGRAM_S)):
+            telegram = self.starlink.send_photo(self.camera.path(pid), self.alarm_caption())
             if telegram:
                 self.camera_sent = time.time()
-            self._notify_record('Alarm: movement in the van (photo%s)' % (' sent to Telegram' if telegram else ''))
         return jsonr({'ok': True, 'id': pid, 'telegram': telegram})
+
+    # ---- the alarm (security.py): modes off / on / auto, triggers, reports to Telegram, Telegram commands
+    SECURITY_TICK_S, PHONE_SCAN_S = 5, 60
+    TG_POLL_S, TG_POLL_ALARM_S = 20, 5
+    ALARM_NOTE_S = 300                    # "still running" text when no photo came for this long
+
+    def security_view(self):
+        v = self.security.view()
+        v.update(telegram=self.starlink.tg_ready(), gps=bool(self.notifier.last.get('gps')),
+                 camera_age=None if not self.phone else int(time.time() - self.phone['time']),
+                 since_text=time.strftime('%H:%M', time.localtime(v['alarm']['since'])) if v['alarm'] else None)
+        return v
+
+    def api_security(self, req):
+        return jsonr(dict(self.security_view(), ok=True))
+
+    def set_security_mode(self, mode, by):
+        sec = self.security
+        running = sec.alarm is not None
+        sec.set_mode(mode)
+        self._sec_armed = sec.armed()
+        log.info('alarm mode %s (%s)', mode, by)
+        self._notify_record('Alarm %s (%s)' % ({'off': 'off', 'on': 'armed', 'auto': 'on auto'}[mode], by))
+        if running and mode == 'off':
+            self.starlink.alert('security-mode', '✅ Alarm stopped and switched off (%s).' % by, cooldown=0)
+        self.security_sync()
+
+    def api_security_set(self, req):
+        f = req.form
+        action = f.get('action', '')
+        if action == 'disarm':
+            self.set_security_mode('off', 'the mods page')
+        elif action == 'test':
+            if self.security.start('test'):
+                self.alarm_started()
+        elif f.get('mode') in security.MODES:
+            self.set_security_mode(f['mode'], f.get('by') == 'dashboard' and 'the dashboard' or 'the mods page')
+        else:
+            return jsonr({'ok': False, 'error': 'mode must be off, on or auto'}, 400)
+        return jsonr(dict(self.security_view(), ok=True))
+
+    def api_security_settings(self, req):
+        f = req.form
+        values = {}
+        if 'phone_mac' in f:
+            mac = security.norm_mac(f['phone_mac'])
+            if f['phone_mac'].strip() and not mac:
+                return jsonr({'ok': False, 'error': 'the Wi-Fi address looks like 12:34:56:78:9a:bc'}, 400)
+            values['phone_mac'] = mac or None
+        for key, lo, hi in (('phone_away_min', 2, 120), ('interval_s', 15, 600)):
+            if f.get(key, '') != '':
+                try:
+                    n = int(f[key])
+                except ValueError:
+                    return jsonr({'ok': False, 'error': '%s has to be a number' % key}, 400)
+                if not lo <= n <= hi:
+                    return jsonr({'ok': False, 'error': '%s has to be between %d and %d' % (key, lo, hi)}, 400)
+                values[key] = str(n)
+        for t in security.TRIGGERS:
+            if f.get('trigger_' + t) in ('0', '1'):
+                values['trigger_' + t] = 'yes' if f['trigger_' + t] == '1' else 'no'
+        if not values:
+            return jsonr({'ok': False, 'error': 'nothing to save'}, 400)
+        old_mac = self.security.phone_mac
+        text = self.read_text(self.driver_config)
+        new = ct.set_values(text, 'security', values)
+        problem = ct.check_syntax(new)
+        if problem:
+            return jsonr({'ok': False, 'error': 'file would be invalid: ' + problem}, 400)
+        ct.write_file(self.driver_config, new)
+        self.reload_security()
+        if self.security.phone_mac != old_mac:
+            self.security.phone_scanned = self.security.phone_seen = None   # a new phone: start again
+            self.security_scan()
+        return jsonr(dict(self.security_view(), ok=True, message='Saved'))
+
+    def reload_security(self):
+        self.security.configure(ct.parse_ini(self.read_text(self.driver_config)).get('security', {}))
+        self.security_sync()
+
+    def _reason(self):
+        a = self.security.alarm or {}
+        return security.REASON_TEXT.get(a.get('reason'), a.get('reason') or '')
+
+    def alarm_caption(self):
+        gps = self.notifier.last.get('gps')
+        text = '🚨 ALARM: %s · %s' % (self._reason(), time.strftime('%H:%M:%S'))
+        if gps:
+            text += ' · ' + notifier.map_link(gps['lat'], gps['lon'])
+        return text + ' · send "disarm" to stop'
+
+    def alarm_started(self):
+        reason = self._reason()
+        log.warning('ALARM: %s', reason)
+        self._notify_record('ALARM: %s' % reason)
+        gps = self.notifier.last.get('gps')
+        where = (' ' + notifier.map_link(gps['lat'], gps['lon'])) if gps else ''
+        self.starlink.alert('security-alarm', '🚨🚨 ALARM in the van: %s (%s).%s Photos and the position every %d s until '
+                            'you send "disarm" (or switch it off on the mods page).' % (
+                                reason, time.strftime('%H:%M'), where, self.security.interval_s), cooldown=0)
+        self._alarm_note = time.time()
+        self.security_sync()
+        self.security_report()
+
+    def security_sync(self):
+        """The dashboard phone's camera watches while the alarm is armed (and movement is a trigger) or running."""
+        sec = self.security
+        want = bool((sec.armed() and sec.triggers.get('movement')) or sec.alarm)
+        if self.camera.armed != want:
+            self.camera.set_armed(want)
+
+    def security_report(self):
+        """A running alarm: a photo from the dashboard phone and the position (a Telegram live location)."""
+        sec = self.security
+        sec.last_report = time.time()
+        self.camera.ask()                                  # the photo comes back as reason=request
+        gps = self.notifier.last.get('gps')
+        if gps and self.starlink.tg_ready():
+            chat = self.starlink.tg['chat_id']
+            if sec.live_message:
+                self.starlink.tg_call('editMessageLiveLocation', {'chat_id': chat, 'message_id': sec.live_message,
+                                                                  'latitude': gps['lat'], 'longitude': gps['lon']})
+            else:
+                def done(answer):
+                    mid = ((answer or {}).get('result') or {}).get('message_id')
+                    if mid and sec.alarm:
+                        sec.live_message = mid
+                        sec.save()
+                self.starlink.tg_call('sendLocation', {'chat_id': chat, 'latitude': gps['lat'], 'longitude': gps['lon'],
+                                                       'live_period': 86400}, done)
+        if time.time() - max(self.camera_sent, self._alarm_note) >= self.ALARM_NOTE_S:
+            self._alarm_note = time.time()                 # no photos arrive (phone off?): a text now and then
+            self.starlink.alert('security-note', '🚨 The alarm is still running (%s), but no photo comes from the '
+                                'dashboard phone. Send "disarm" to stop.' % self._reason(), cooldown=0)
+
+    def security_tick(self):
+        """Timer: keep the camera in step, report while the alarm runs, tell when auto arms or disarms."""
+        try:
+            sec = self.security
+            armed = sec.armed()
+            if self._sec_armed is not None and armed != self._sec_armed and sec.mode == 'auto':
+                self.starlink.alert('security-auto', '🔒 Alarm armed: your iPhone left the van.' if armed else
+                                    '🔓 Alarm disarmed: your iPhone is back in the van.', cooldown=0)
+                self._notify_record('Alarm %s (auto)' % ('armed' if armed else 'disarmed'))
+            self._sec_armed = armed
+            self.security_sync()
+            if sec.report_due():
+                self.security_report()
+            if time.time() - self._tg_polled >= (self.TG_POLL_ALARM_S if sec.alarm else self.TG_POLL_S):
+                self.telegram_poll()
+        except Exception:                                      # never stop the timer
+            log.exception('alarm tick failed')
+        return True
+
+    def security_scan(self):
+        """Timer: is the iPhone on the van Wi-Fi? (its own process: an ARP sweep takes a few seconds)"""
+        sec = self.security
+        if not sec.phone_mac or self._scan_busy:
+            return True
+        self._scan_busy = True
+
+        def done(rc, out):
+            self._scan_busy = False
+            try:
+                r = json.loads(out.decode('utf-8', 'replace'))
+            except ValueError:
+                log.warning('iPhone search failed (%s)', rc)
+                return
+            if r.get('error'):
+                log.warning('iPhone search: %s', r['error'])
+                return
+            if sec.scanned(bool(r.get('present')), r.get('ip')) == 'back':
+                self.starlink.alert('security-back', '✅ Your iPhone is back in the van: the alarm stopped (auto).', cooldown=0)
+                self._notify_record('Alarm stopped: iPhone back (auto)')
+            self.security_sync()
+        starlink_hub.run_async([sys.executable, os.path.join(HERE, 'security.py'), 'scan', sec.phone_mac], done, timeout=25)
+        return True
+
+    def telegram_poll(self):
+        """Commands to the bot from the owner's chat: disarm, arm, auto, status."""
+        if self._tg_busy or not self.starlink.tg_ready():
+            return
+        self._tg_busy = True
+        self._tg_polled = time.time()
+        sec = self.security
+
+        def done(answer):
+            self._tg_busy = False
+            if not answer or not answer.get('ok'):
+                return
+            offset, commands = security.telegram_commands(answer.get('result'), self.starlink.tg['chat_id'],
+                                                          newer_than=self.started - 60)
+            if offset and offset != sec.tg_offset:
+                sec.tg_offset = offset
+                sec.save()
+            for c in commands:
+                self.telegram_command(c)
+        params = {'timeout': 0, 'allowed_updates': '["message"]'}
+        if sec.tg_offset:
+            params['offset'] = sec.tg_offset
+        self.starlink.tg_call('getUpdates', params, done)
+
+    def telegram_command(self, c):
+        sec = self.security
+        if c == 'disarm':
+            was = sec.alarm is not None
+            sec.disarm()
+            self._sec_armed = False
+            self.security_sync()
+            self._notify_record('Alarm off (Telegram)')
+            self.starlink.alert('security-cmd', '✅ Alarm stopped and switched off.' if was else '🔓 Alarm off.', cooldown=0)
+        elif c in ('arm', 'auto'):
+            sec.set_mode('on' if c == 'arm' else 'auto')
+            self._sec_armed = sec.armed()
+            self.security_sync()
+            self._notify_record('Alarm %s (Telegram)' % ('armed' if c == 'arm' else 'on auto'))
+            self.starlink.alert('security-cmd', sec.status_text(), cooldown=0)
+        elif c == 'status':
+            self.starlink.alert('security-cmd', sec.status_text(), cooldown=0)
 
     def api_camera_image(self, req):
         pid = req.query.get('id') or ((self.camera.photos()[:1] or [{}])[0].get('id'))
@@ -1703,6 +1936,9 @@ class App(object):
             snap = self.notify_snapshot()
             self.notifier.check(snap)
             self.record_track(snap.get('gps'))
+            self._orion_states, started = security.engine_started(self._orion_states, snap.get('dcdc'))
+            if started and self.security.trigger('engine'):
+                self.alarm_started()
         except Exception:                                      # a bad reading must never stop the timer
             log.exception('notification check failed')
         return True
@@ -2536,6 +2772,8 @@ class App(object):
         if missing:
             return jsonr({'ok': False, 'error': 'the file does not contain %s after saving: not saved' % ', '.join(missing)}, 500)
         result = {'ok': True, 'message': 'Saved', 'restarted': False, 'saved': saved}
+        if kind == 'security':
+            self.reload_security()
         if kind in ('web', 'starlink', 'telegram'):
             # these are read once at start-up, so a save is only real after the page restarts
             GLib.timeout_add(800, self._restart_self)
@@ -2992,6 +3230,7 @@ def main():
 
     starlink_cfg = dict(parser[args.starlink_section]) if parser.has_section(args.starlink_section) else {}
     telegram_cfg = dict(parser[args.telegram_section]) if parser.has_section(args.telegram_section) else {}
+    security_cfg = dict(parser['security']) if parser.has_section('security') else {}
 
     DBusGMainLoop(set_as_default=True)
     import venus_service
@@ -3000,7 +3239,7 @@ def main():
     app = App({'driver_config': args.config, 'init_dir': args.init_dir, 'service_dir': args.service_dir,
                'log_dir': args.log_dir, 'rc_local': args.rc_local, **login,
                'serialbattery_dir': args.serialbattery_dir, 'sample_s': max(1, args.sample_s),
-               'starlink': starlink_cfg, 'telegram': telegram_cfg, 'rawlog_dir': args.rawlog_dir,
+               'starlink': starlink_cfg, 'telegram': telegram_cfg, 'security': security_cfg, 'rawlog_dir': args.rawlog_dir,
                'state_dir': args.state_dir, 'port': port})
     server = Server(app, host, port)
     log.info('Settings page on http://%s:%d/', host, server.port)
@@ -3024,6 +3263,10 @@ def main():
     app.poll_dumps()
     GLib.timeout_add_seconds(5, app.poll_dumps)
     GLib.timeout_add_seconds(15, app.notify_check)
+    app.security_sync()
+    GLib.timeout_add_seconds(app.SECURITY_TICK_S, app.security_tick)
+    GLib.timeout_add_seconds(app.PHONE_SCAN_S, app.security_scan)
+    GLib.timeout_add_seconds(3, lambda: (app.security_scan(), False)[1])
     GLib.timeout_add_seconds(30, app.poll_weather)
     GLib.timeout_add_seconds(app.recorder.interval, app.sample_batteries)
     GLib.timeout_add_seconds(5, app.publish_starlink)

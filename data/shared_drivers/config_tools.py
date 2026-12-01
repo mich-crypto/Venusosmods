@@ -415,6 +415,20 @@ SCHEMA = {
         ],
         'presets': [],
     },
+    'security': {
+        'title': 'Alarm (security)',
+        'fields': [
+            F('phone_mac', 'mac', 'iPhone Wi-Fi address', 'For "Auto": the alarm is armed while this phone is not on the '
+              'van Wi-Fi. iPhone: Settings → Wi-Fi → (i) next to the van network → Wi-Fi address.'),
+            F('phone_away_min', 'int', 'Away after', 'Minutes without the iPhone before "Auto" arms.', unit='min', min=2,
+              max=120, default='10'),
+            F('interval_s', 'int', 'Photo and position every', 'While the alarm runs.', unit='s', min=15, max=600, default='30'),
+            F('trigger_movement', 'bool', 'Movement', 'The dashboard phone\'s camera sees movement.', options=YES_NO, default='yes'),
+            F('trigger_engine', 'bool', 'Engine started', 'The Orion XS starts charging from the alternator.',
+              options=YES_NO, default='yes'),
+        ],
+        'presets': [],
+    },
     'web': {
         'title': 'This settings page',
         'fields': [
@@ -442,7 +456,7 @@ SCHEMA = {
 def kind_of(section, values=None):
     """Which driver a config section belongs to, by its `driver =` key or its name."""
     name = ((values or {}).get('driver') or section).lower()
-    for prefix in ('mopeka', 'esp32', 'io_board', 'fridge', 'starlink', 'telegram', 'web'):
+    for prefix in ('mopeka', 'esp32', 'io_board', 'fridge', 'starlink', 'telegram', 'security', 'web'):
         if name.startswith(prefix):
             return prefix
     return None

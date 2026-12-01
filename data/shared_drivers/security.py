@@ -1,0 +1,331 @@
+#!/usr/bin/env python3
+"""
+The van's alarm: modes, triggers and the alarm itself (pure logic, no D-Bus), plus the iPhone search.
+
+Modes
+  off   no alarm
+  on    armed
+  auto  armed while the owner's iPhone is away: not seen on the van Wi-Fi for `phone_away_min` minutes
+
+Triggers while armed (each can be switched off in [security])
+  movement  the dashboard phone's front camera sees movement (camera_store / CameraWatch)
+  engine    the Orion XS starts charging from the alternator: the engine was started
+
+The alarm runs until it is disarmed (the mods page, the dashboard, or "disarm" to the Telegram bot):
+every `interval_s` seconds a photo is asked from the dashboard phone and the position goes to Telegram.
+
+The iPhone search runs as its own process (python3 security.py scan <MAC>) so the page never waits on it:
+an ARP request to every address of the Pi's network; iPhones answer ARP even with the screen off.
+"""
+
+import json
+import os
+import re
+import socket
+import struct
+import sys
+import time
+
+MODES = ('off', 'on', 'auto')
+TRIGGERS = ('movement', 'engine')
+REASON_TEXT = {'movement': 'movement in the van', 'engine': 'the engine was started', 'test': 'test'}
+MAC_RE = re.compile(r'^([0-9a-f]{2}:){5}[0-9a-f]{2}$')
+
+
+def norm_mac(text):
+    """'AA-BB-cc:dd:ee:ff' -> 'aa:bb:cc:dd:ee:ff', or '' when it is not a MAC address."""
+    t = (text or '').strip().lower().replace('-', ':')
+    return t if MAC_RE.match(t) else ''
+
+
+class Security(object):
+    def __init__(self, state_file, cfg=None, clock=time.time):
+        self.state_file = state_file
+        self.clock = clock
+        self.mode = 'off'
+        self.alarm = None                  # {'since', 'reason'} while the alarm runs
+        self.phone_seen = None             # when the iPhone was last on the Wi-Fi
+        self.phone_scanned = None          # when the last search finished
+        self.phone_ip = None
+        self.last_report = 0               # last photo request / position report of a running alarm
+        self.tg_offset = 0                 # Telegram updates already read
+        self.live_message = None           # the Telegram live location of the running alarm
+        self.configure(cfg or {})
+        try:
+            with open(state_file) as f:
+                st = json.load(f)
+            self.mode = st.get('mode') if st.get('mode') in MODES else 'off'
+            self.alarm = st.get('alarm') if isinstance(st.get('alarm'), dict) else None
+            self.tg_offset = int(st.get('tg_offset') or 0)
+            self.live_message = st.get('live_message')
+        except (OSError, ValueError, TypeError):
+            pass
+
+    def configure(self, cfg):
+        yes = lambda k, d: str(cfg.get(k, d)).strip().lower() in ('1', 'yes', 'true', 'on')
+        num = lambda k, d, lo, hi: max(lo, min(hi, int(cfg.get(k, d) or d))) if str(cfg.get(k, d) or d).strip().isdigit() else d
+        self.phone_mac = norm_mac(cfg.get('phone_mac', ''))
+        self.away_s = num('phone_away_min', 10, 2, 120) * 60
+        self.interval_s = num('interval_s', 30, 15, 600)
+        self.triggers = {t: yes('trigger_' + t, 'yes') for t in TRIGGERS}
+
+    def save(self):
+        os.makedirs(os.path.dirname(self.state_file) or '.', exist_ok=True)
+        tmp = self.state_file + '.tmp'
+        with open(tmp, 'w') as f:
+            json.dump({'mode': self.mode, 'alarm': self.alarm, 'tg_offset': self.tg_offset,
+                       'live_message': self.live_message}, f)
+        os.replace(tmp, self.state_file)
+
+    # ---------------------------------------------------------- armed or not
+    def set_mode(self, mode):
+        if mode not in MODES:
+            raise ValueError('mode must be off, on or auto')
+        self.mode = mode
+        if mode == 'off':
+            self.alarm = None
+            self.live_message = None
+        self.save()
+
+    def phone_away(self):
+        """True: the iPhone has not been seen for phone_away_min; None: unknown (no MAC, no search yet)."""
+        if not self.phone_mac or self.phone_scanned is None:
+            return None
+        seen = self.phone_seen or 0
+        return self.clock() - seen >= self.away_s
+
+    def armed(self):
+        if self.mode == 'on':
+            return True
+        if self.mode == 'auto':
+            return self.phone_away() is True
+        return False
+
+    def scanned(self, present, ip=None):
+        """A search finished."""
+        now = self.clock()
+        first = self.phone_scanned is None
+        self.phone_scanned = now
+        if first and not present:
+            self.phone_seen = now           # after a restart the away time counts from the first search
+        if present:
+            self.phone_seen = now
+            self.phone_ip = ip or self.phone_ip
+            if self.mode == 'auto' and self.alarm:
+                self.alarm = None           # the owner is back: auto mode stops a running alarm
+                self.live_message = None
+                self.save()
+                return 'back'
+        return None
+
+    # ---------------------------------------------------------- the alarm
+    def trigger(self, reason):
+        """A trigger happened. True when it starts the alarm (armed, trigger switched on, not running yet)."""
+        if self.alarm or not self.armed():
+            return False
+        if reason in self.triggers and not self.triggers[reason]:
+            return False
+        self.alarm = {'since': int(self.clock()), 'reason': reason}
+        self.last_report = 0
+        self.live_message = None
+        self.save()
+        return True
+
+    def start(self, reason='test'):
+        """Start the alarm whatever the mode (the test button). Runs until disarmed."""
+        if self.alarm:
+            return False
+        self.alarm = {'since': int(self.clock()), 'reason': reason}
+        self.last_report = 0
+        self.live_message = None
+        self.save()
+        return True
+
+    def disarm(self):
+        """Stop a running alarm and switch off (in auto mode it would arm again at once while the phone is away)."""
+        running = self.alarm is not None
+        self.set_mode('off')
+        return running
+
+    def report_due(self):
+        """A running alarm: time for the next photo and position?"""
+        if not self.alarm or self.clock() - self.last_report < self.interval_s:
+            return False
+        self.last_report = self.clock()
+        return True
+
+    def view(self):
+        away = self.phone_away()
+        return {'mode': self.mode, 'armed': self.armed(), 'alarm': self.alarm,
+                'reason_text': REASON_TEXT.get((self.alarm or {}).get('reason'), (self.alarm or {}).get('reason')),
+                'phone_mac': self.phone_mac, 'phone_away': away, 'phone_ip': self.phone_ip,
+                'phone_seen_ago': None if not self.phone_seen else int(self.clock() - self.phone_seen),
+                'away_min': self.away_s // 60, 'interval_s': self.interval_s, 'triggers': self.triggers}
+
+
+    def status_text(self):
+        """One line for Telegram's "status"."""
+        t = time.strftime('%H:%M', time.localtime(self.alarm['since'])) if self.alarm else ''
+        if self.alarm:
+            head = '🚨 ALARM since %s: %s.' % (t, REASON_TEXT.get(self.alarm['reason'], self.alarm['reason']))
+        elif self.armed():
+            head = '🔒 Armed%s.' % (' (auto: iPhone away)' if self.mode == 'auto' else '')
+        elif self.mode == 'auto':
+            head = '🔓 Auto: not armed, %s.' % ('your iPhone is in the van' if self.phone_away() is False
+                                                 else 'iPhone address not set' if not self.phone_mac else 'iPhone not searched yet')
+        else:
+            head = '🔓 Alarm off.'
+        return head + ' Commands: arm, auto, disarm, status.'
+
+
+# ---------------------------------------------------------------- the engine trigger
+def engine_started(previous, units):
+    """Orion XS readings -> (states to keep, True when one started charging: the engine runs).
+    The same rule as the notifier's "charging switched on"; the first reading is never a start."""
+    from notifier import ORION_ACTIVE, ORION_OFF
+    now, started = {}, False
+    for u in units or []:
+        name = u.get('name') or 'Orion'
+        state, mode = u.get('state'), u.get('mode')
+        now[name] = (state, mode)
+        old = (previous or {}).get(name)
+        if old is None:
+            continue
+        was_off = old[1] == 4 or old[0] in ORION_OFF
+        if was_off and mode != 4 and state in ORION_ACTIVE:
+            started = True
+    return now, started
+
+
+# ---------------------------------------------------------------- Telegram commands
+COMMANDS = {'disarm': 'disarm', '/disarm': 'disarm', 'off': 'disarm', 'stop': 'disarm',
+            'arm': 'arm', '/arm': 'arm', 'auto': 'auto', '/auto': 'auto', 'status': 'status', '/status': 'status'}
+
+
+def telegram_commands(updates, chat_id, newer_than=0):
+    """getUpdates result -> (next offset, [command]) for messages from the owner's chat only.
+    Messages older than newer_than (a Unix time) are skipped: no old "disarm" acts after a restart."""
+    offset, out = None, []
+    for u in updates if isinstance(updates, list) else []:
+        if isinstance(u.get('update_id'), int):
+            offset = max(offset or 0, u['update_id'] + 1)
+        msg = u.get('message') or {}
+        if str((msg.get('chat') or {}).get('id')) != str(chat_id):
+            continue                         # somebody else writing to the bot: ignored
+        if (msg.get('date') or 0) < newer_than:
+            continue
+        word = (msg.get('text') or '').strip().lower().split('@')[0]
+        if word in COMMANDS:
+            out.append(COMMANDS[word])
+    return offset, out
+
+
+# ---------------------------------------------------------------- the iPhone search (ARP)
+def _routes(text):
+    """/proc/net/route -> [(interface, network, netmask)] of the directly connected networks (no gateway)."""
+    out = []
+    for line in text.splitlines()[1:]:
+        f = line.split()
+        if len(f) < 8 or f[0] == 'lo' or f[1] == '00000000' or f[2] != '00000000':
+            continue
+        le = lambda h: socket.inet_ntoa(struct.pack('<I', int(h, 16)))
+        out.append((f[0], le(f[1]), le(f[7])))
+    return out
+
+
+def default_interface():
+    """(interface, own IP, netmask, own MAC bytes) of the Pi's local network: the one the internet goes through,
+    else the first one. Read from /proc and /sys (no ioctl)."""
+    with open('/proc/net/route') as f:
+        routes = _routes(f.read())
+    try:
+        with open('/proc/net/route') as f:
+            default = [l.split()[0] for l in f.read().splitlines()[1:] if l.split()[1:2] == ['00000000']]
+    except OSError:
+        default = []
+    routes.sort(key=lambda r: (r[0] not in default, not r[0].startswith(('wlan', 'eth'))))
+    for iface, net, mask in routes:
+        first = socket.inet_ntoa(struct.pack('!I', struct.unpack('!I', socket.inet_aton(net))[0] + 1))
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            s.connect((first, 9))                          # no packet is sent: only picks the source address
+            own = s.getsockname()[0]
+        except OSError:
+            continue
+        finally:
+            s.close()
+        try:
+            with open('/sys/class/net/%s/address' % iface) as f:
+                mac = bytes(int(x, 16) for x in f.read().strip().split(':'))
+        except (OSError, ValueError):
+            continue
+        if len(mac) == 6:
+            return iface, own, mask, mac
+    return None
+
+
+def arp_request(src_mac, src_ip, dst_ip):
+    """An Ethernet broadcast frame: who has dst_ip?"""
+    eth = b'\xff' * 6 + src_mac + b'\x08\x06'
+    arp = struct.pack('!HHBBH6s4s6s4s', 1, 0x0800, 6, 4, 1, src_mac, socket.inet_aton(src_ip), b'\0' * 6, socket.inet_aton(dst_ip))
+    return eth + arp
+
+
+def parse_arp_reply(frame):
+    """(sender MAC 'aa:bb:..', sender IP) of an ARP reply frame, or None."""
+    if len(frame) < 42 or frame[12:14] != b'\x08\x06':
+        return None
+    op = struct.unpack('!H', frame[20:22])[0]
+    if op != 2:
+        return None
+    mac = ':'.join('%02x' % b for b in frame[22:28])
+    return mac, socket.inet_ntoa(frame[28:32])
+
+
+def hosts(ip, mask):
+    """The addresses to ask: the Pi's subnet, at most a /24 around the Pi (a big network is not swept)."""
+    ipn, maskn = struct.unpack('!I', socket.inet_aton(ip))[0], struct.unpack('!I', socket.inet_aton(mask))[0]
+    if bin(maskn).count('1') < 24:
+        maskn = 0xFFFFFF00
+    net = ipn & maskn
+    return [socket.inet_ntoa(struct.pack('!I', net + i)) for i in range(1, (~maskn & 0xFFFFFFFF)) if net + i != ipn]
+
+
+def scan(target_mac, wait_s=3.0, tries=2):
+    """{'present', 'ip', 'seen'}: is target_mac on the Pi's network? (root: a raw socket)"""
+    info = default_interface()
+    if not info:
+        return {'present': False, 'ip': None, 'seen': 0, 'error': 'no network'}
+    iface, ip, mask, mac = info
+    s = socket.socket(socket.AF_PACKET, socket.SOCK_RAW, socket.htons(0x0806))
+    s.bind((iface, 0))
+    s.settimeout(0.2)
+    seen = {}
+    for _ in range(tries):
+        for h in hosts(ip, mask):
+            try:
+                s.send(arp_request(mac, ip, h))
+            except OSError:
+                pass
+        end = time.time() + wait_s
+        while time.time() < end:
+            try:
+                r = parse_arp_reply(s.recv(128))
+            except socket.timeout:
+                continue
+            if r:
+                seen[r[0]] = r[1]
+        if target_mac in seen:
+            break
+    s.close()
+    return {'present': target_mac in seen, 'ip': seen.get(target_mac), 'seen': len(seen)}
+
+
+if __name__ == '__main__':
+    if len(sys.argv) == 3 and sys.argv[1] == 'scan':
+        try:
+            print(json.dumps(scan(norm_mac(sys.argv[2]))))
+        except (OSError, PermissionError) as e:
+            print(json.dumps({'present': False, 'ip': None, 'seen': 0, 'error': str(e)}))
+    else:
+        sys.exit('usage: security.py scan <MAC of the phone>')

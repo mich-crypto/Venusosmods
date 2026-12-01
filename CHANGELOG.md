@@ -4,6 +4,20 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.13.0 – 2026-12-02
+- **Alarm** on the new tab **Geofence & security** (and on the dashboard → Switches): **Off / Auto / On**.
+  *Auto* arms the alarm while your iPhone has not been on the van Wi-Fi for 10 minutes and disarms it when the
+  iPhone is back (the Pi looks for the iPhone's Wi-Fi address every minute with an ARP request; Bluetooth cannot be
+  used, iPhones change their Bluetooth address all the time).
+- While armed, **movement** in front of the dashboard phone or the **engine** being started (the Orion XS starts
+  charging) raises the alarm. It runs until it is disarmed: every 30 s a photo from the dashboard phone and the
+  position go to Telegram (🚨, with a map link, plus a Telegram live location).
+- **Telegram commands** to the bot, only from your own chat: `disarm` (stops the alarm and switches it off), `arm`,
+  `auto`, `status`. Disarm also on the mods page (from anywhere, e.g. over Tailscale); the dashboard in the van
+  cannot stop a running alarm.
+- *Test the alarm* button; new settings section `[security]` (`phone_mac`, `phone_away_min`, `interval_s`,
+  `trigger_movement`, `trigger_engine`). `POST /api/camera_arm` (app and older dashboards) now sets the mode on/off.
+
 ## 2.12.0 and Van Display app 1.1.3 – 2026-12-02
 - **No PIN for now**: new setting `[web] login` (default **no**): the mods page and the dashboard work without a PIN.
   Changes still need the page's own request header, so other websites cannot send any. `login = yes` brings the

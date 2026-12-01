@@ -943,6 +943,74 @@ class VenusFeatureTests(AppTestCase):
         self.assertEqual(self.post('/api/dashboard_set', {'what': 'relay', 'output': '0', 'value': '1'}, auth=False).status, 401)
 
     # --- the alarm camera
+    def test_security_modes_settings_and_telegram(self):
+        alerts, calls = [], []
+        self.app.starlink.alert = lambda key, text, cooldown=1800: alerts.append(text) or True
+        self.app.starlink.tg_ready = lambda: True
+        self.app.starlink.tg = {'enabled': True, 'token': 't', 'chat_id': '42'}
+        self.app.starlink.tg_call = lambda method, params, done=None, timeout=15: calls.append((method, params, done)) or True
+        d = body_of(self.get('/api/security'))
+        self.assertEqual((d['mode'], d['armed'], d['alarm']), ('off', False, None))
+        self.assertEqual(self.post('/api/security', {'mode': 'maybe'}).status, 400)
+        self.assertEqual(self.post('/api/security', {'mode': 'on'}, auth=False).status, 401)
+        d = body_of(self.post('/api/security', {'mode': 'on'}))
+        self.assertTrue(d['armed'])
+        self.assertTrue(self.app.camera.armed)                       # the dashboard phone watches
+        # settings: saved in [security] and applied at once
+        self.assertEqual(self.post('/api/security_settings', {'phone_mac': 'xx'}).status, 400)
+        self.assertEqual(self.post('/api/security_settings', {'interval_s': '5'}).status, 400)
+        self.app.security_scan = lambda: True
+        d = body_of(self.post('/api/security_settings', {'phone_mac': 'AA:BB:CC:DD:EE:FF', 'interval_s': '45',
+                                                         'trigger_movement': '0'}))
+        self.assertEqual((d['phone_mac'], d['interval_s'], d['triggers']['movement']), ('aa:bb:cc:dd:ee:ff', 45, False))
+        with open(self.config) as f:
+            text = f.read()
+        self.assertIn('[security]', text)
+        self.assertIn('phone_mac = aa:bb:cc:dd:ee:ff', text)
+        self.assertFalse(self.app.camera.armed)                      # movement is no trigger now
+        # the engine starts: alarm, Telegram text, photo request and live location
+        self.app.notifier.last['gps'] = {'lat': 47.1, 'lon': 8.2}
+        snaps = iter([{'dcdc': [{'name': 'Orion', 'state': 0, 'mode': 1}]}, {'dcdc': [{'name': 'Orion', 'state': 3, 'mode': 1}]}])
+        self.app.notify_snapshot = lambda: dict(next(snaps), batteries=[], alarms=[], gps={'lat': 47.1, 'lon': 8.2})
+        self.app.notify_check()
+        self.assertIsNone(self.app.security.alarm)
+        self.app.notify_check()
+        self.assertEqual(self.app.security.alarm['reason'], 'engine')
+        self.assertIn('ALARM in the van: the engine was started', alerts[-1])
+        self.assertTrue(self.app.camera.pending())
+        self.assertTrue(self.app.camera.armed)                       # a running alarm always takes photos
+        self.assertEqual(calls[-1][0], 'sendLocation')
+        self.assertEqual(calls[-1][1]['live_period'], 86400)
+        calls[-1][2]({'ok': True, 'result': {'message_id': 77}})
+        self.assertEqual(self.app.security.live_message, 77)
+        self.app.security.last_report = 0
+        self.app._tg_polled = time.time()
+        self.app.security_tick()
+        self.assertEqual(calls[-1][0], 'editMessageLiveLocation')
+        d = body_of(self.get('/api/security'))
+        self.assertEqual((d['reason_text'], d['gps'], d['telegram']), ('the engine was started', True, True))
+        # "disarm" from the owner's chat over Telegram
+        self.app._tg_polled = 0
+        self.app.security_tick()
+        method, params, done = calls[-1]
+        self.assertEqual(method, 'getUpdates')
+        now = int(time.time())
+        done({'ok': True, 'result': [{'update_id': 10, 'message': {'chat': {'id': 9}, 'text': 'disarm', 'date': now}},
+                                     {'update_id': 11, 'message': {'chat': {'id': 42}, 'text': 'status', 'date': now}}]})
+        self.assertIsNotNone(self.app.security.alarm)                # a stranger cannot disarm
+        self.assertIn('ALARM', alerts[-1])
+        self.assertEqual(self.app.security.tg_offset, 12)
+        self.app._tg_busy = False
+        self.app.telegram_poll()
+        self.assertEqual(calls[-1][1]['offset'], 12)
+        calls[-1][2]({'ok': True, 'result': [{'update_id': 12, 'message': {'chat': {'id': 42}, 'text': 'Disarm', 'date': now}}]})
+        self.assertEqual((self.app.security.mode, self.app.security.alarm), ('off', None))
+        self.assertIn('Alarm stopped', alerts[-1])
+        self.assertFalse(self.app.camera.armed)
+        # the test button and disarm on the page
+        self.assertIsNotNone(body_of(self.post('/api/security', {'action': 'test'}))['alarm'])
+        self.assertIsNone(body_of(self.post('/api/security', {'action': 'disarm'}))['alarm'])
+
     def test_camera_photo_alarm_and_telegram(self):
         jpeg = b'\xff\xd8\xff\xe0' + b'x' * 400 + b'\xff\xd9'
         sent = []
@@ -955,7 +1023,8 @@ class VenusFeatureTests(AppTestCase):
         self.assertEqual(self.post('/api/camera_arm', {'armed': '1'}).status, 200)
         self.assertEqual(photo('motion').status, 200)
         self.assertEqual(len(sent), 1)
-        self.assertIn('Movement in the van', sent[0][1])
+        self.assertIn('ALARM: movement in the van', sent[0][1])               # armed: movement starts the alarm
+        self.assertTrue(self.app.security.alarm)
         self.assertEqual(photo('motion').status, 200)
         self.assertEqual(len(sent), 1)                                         # 30 s between Telegram photos
         rid = body_of(self.post('/api/camera_request', {}))['request']

@@ -60,9 +60,11 @@ The same path works for the I/O board's outputs and the EBL, the fridge, and, fo
 the value to Venus OS itself (only a fixed list of controls: MultiPlus mode and shore limit, solar and Orion
 on/off, switch-pane switches).
 
-**An alarm** (example: movement in the van while the alarm is armed)
-1. The phone's front camera sees movement and sends a photo to the Pi.
-2. The Pi keeps it and sends it to Telegram. Warnings of Victron devices, the gas alarm input, low tanks and
+**An alarm** (example: movement in the van while the alarm is armed; *Auto* arms it while your iPhone is not on the
+van Wi-Fi)
+1. The phone's front camera sees movement and sends a photo to the Pi (or the Orion XS starts charging: the engine runs).
+2. The Pi starts the alarm: every 30 s a photo and the position go to Telegram until you send **disarm** to the bot
+   or switch it off on the mods page. Warnings of Victron devices, the gas alarm input, low tanks and
    Truma codes go to the dashboard's *Health* panel and, if switched on, to Telegram too.
 
 ## Network and access
