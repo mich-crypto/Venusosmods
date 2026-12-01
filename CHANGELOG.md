@@ -4,6 +4,10 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## I/O extension firmware 5.6 – 2026-12-02
+- Fixed: *Pair the iPhone* crashed the board right after "own address random" (the pairing keyboard's manufacturer
+  name was written before it existed), so "Van alarm" never showed up on the iPhone.
+
 ## 2.18.3 and I/O extension firmware 5.5 – 2026-12-02
 - *Pair the iPhone* was greyed out with a dev board: only the I/O board driver passed the iPhone's Bluetooth state
   to the alarm, and it does not run for a dev board. The water driver passes it on now too (over Wi-Fi from
