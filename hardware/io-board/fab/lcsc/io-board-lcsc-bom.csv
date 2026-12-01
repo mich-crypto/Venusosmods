@@ -1,0 +1,12 @@
+Quantity,LCSC Part Number,Designator,Manufacturer,Manufacturer Part Number,Description
+1,C127367,J4,Molex,43045-0600,"Micro-Fit 3.0 2x3 right-angle, ST1 EBL cable"
+1,C492352,J6,Molex,43650-0600,"Micro-Fit 3.0 1x6 right-angle, ST2 fresh water"
+1,C492351,J7,Molex,43650-0500,"Micro-Fit 3.0 1x5 right-angle, ST3 grey water"
+1,C3309598,J5,WAGO,2604-1104,"Push-in terminal with lever, 5 mm, 4-pole (12 V AUX, CP plus)"
+2,C7472698,"J11,J12",WAGO,2601-1103,"Push-in terminal with lever, 3.5 mm, 3-pole (outputs)"
+1,C7472748,J10,WAGO,2601-1104,"Push-in terminal with lever, 3.5 mm, 4-pole (inputs)"
+2,C77859,"J8,J9",Connfly,DS1133-S60BPX,RJ12 6P6C socket (Truma LIN)
+2,C30431,"K1,K2",Songle,SRD-12VDC-SL-C,Relay 12 V SPDT (outputs)
+1,C53183920,U1,Traco,TSR 1-2450,"5 V switching regulator, 1 A"
+2,C125034,SW3,Alps,SKHHLQA010,"Right-angle push button, EBL on/off (1 + 1 spare)"
+1,C46550447,C82,,,"100 uF 16 V polymer capacitor, radial 5 mm (charger output)"

@@ -1,4 +1,4 @@
-// Pin plan of the I/O board rev 0.4 (ESP32-S3-WROOM-1-N8), 1:1 from hardware/io-board/tools/parts.py.
+// Pin plan of the I/O board rev 0.5 (ESP32-S3-WROOM-1-N8), checked against the KiCad files in hardware/io-board by tests/test_firmware.py.
 // Active levels from the circuit there.
 #pragma once
 

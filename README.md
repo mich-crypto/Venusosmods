@@ -44,14 +44,31 @@ Diagram, data flow, updates and "what do I need for what": **[docs/OVERVIEW.md](
 
 ## Repository
 
+One folder per part. Four paths stay where they are because installed devices download from them
+on `master`: `get.sh` and `data/` (install and update on the Pi), `firmware/bin/` (firmware updates from
+the mods page) and `android/release/` (app updates and the set-up QR code).
+
 ```
-data/                  Venus OS mods: copied to /data on the Pi (drivers, mods page, dashboard, services)
-firmware/              I/O extension: the Arduino sketch (io_board/) and ready-made firmware files (bin/)
-hardware/io-board/     I/O extension: KiCad project, fabrication files, design review
-android/               Android dashboard: the Van Display app, and release/ (signed app, QR code, latest.json)
-docs/                  documentation, one folder per part, plus OVERVIEW.md and ARCHITECTURE.md
-tools/                 tank tables, QR code, PDF builders, link checker
-tests/                 unit tests, D-Bus integration test, browser test
+1  Venus OS mods (Raspberry Pi)
+   get.sh                 one-command install
+   data/                  copied to /data on the Pi: drivers, mods page, dashboard, services
+   tests/                 unit tests, D-Bus integration test, browser test
+   docs/venus-os-mods/    README, step-by-step guide (+ PDF)
+
+2  I/O extension (ESP32 board)
+   hardware/io-board/     KiCad 10 project rev 0.5, fabrication files, order and bench-test guides
+   firmware/io_board/     the Arduino sketch
+   firmware/bin/          ready-made firmware files
+   docs/io-extension/     README, specification, pinout, wiring, calibration, Truma
+
+3  Android dashboard (phone in the van)
+   android/               the Van Display app; release/ = signed app, latest.json, set-up QR code
+   docs/android-dashboard/ README, set-up guide (+ PDF), QR code
+
+Shared
+   docs/OVERVIEW.md       how the three parts work together
+   docs/ARCHITECTURE.md   code, HTTP API, tests
+   tools/                 tank tables, QR code, PDF builders, link checker
 ```
 
 Tests: `python3 -m unittest discover tests` (more in [ARCHITECTURE.md](docs/ARCHITECTURE.md#tests)).

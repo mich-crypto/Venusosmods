@@ -1,12 +1,18 @@
 # I/O board: specification (planning)
 
 > Full planning schematic, parts list, 3D view and design review: [io-board-schematic.md](io-board-schematic.md).
+> **All pins, wire colours and functions on one page: [pinout.md](pinout.md).**
 
 One printed circuit board that **replaces the LT 100 panel** and the hand-wired I/O extension
 (ESP32-S3 dev board, buck converter, resistors). It switches the EBL 119, reads the fresh and grey
 tanks, talks to the Truma CP plus, charges a tablet, and has 3 inputs, 2 outputs and a tilt
-sensor; more I/O comes later on expansion boards over RJ45. Firmware: `firmware/io_board` (5.1). Status: **rev 0.4, routed and
-reviewed** – KiCad project, fab files and design audit in [hardware/io-board](../../hardware/io-board/README.md).
+sensor. Firmware: `firmware/io_board` (5.2).
+
+> **Status: rev 0.5, prototype ordered 2026-12-01** (KiCad project and fab files in [hardware/io-board](../../hardware/io-board/README.md)).
+> These are the design notes written up to rev 0.4. What changed in rev 0.5: the RJ45 expansion
+> port is gone (expansions will be separate boards with their own connection), USB-C charging
+> (IP6520) is on the board, 4 layers, one front button toggles the EBL, WAGO push-in terminals.
+> The current board in tables: [io-board-spec.md](io-board-spec.md); every plug: [pinout.md](pinout.md).
 
 ## Overview
 
@@ -110,6 +116,9 @@ Step-by-step guide: [fresh-water-wiring.md](fresh-water-wiring.md).
 
 \* Pin numbers as on the LT 100's ST2 (grey 1 … white 5); confirm the pin-1 mark.
 
+**Measured in the van (2026-11-30, LT 100 connected, tank empty), each wire to van ground:**
+white **12 V**, brown, green, yellow, grey 0 V. This confirms white = base (+12 V from the LT 100).
+
 * The cable has 5 wires, so the probe's ground is joined to the sensor's ground (QDY30A green)
   in the tank plug's sensor half and shares the green wire. Pin 6 on the board stays a spare.
 * At the tank, the round 6-way plug's **sensor half** is re-wired (the rod probe comes out); the
@@ -129,6 +138,30 @@ stainless rods in a 53 mm cap, up to 380 mm deep, about 5 m of cable): common (l
 ¼, ½, ¾ and full. Its wire colours (ge/gr, gn, br, ws) are not certain from the datasheet:
 find the common and each level wire with the beep test before crimping.
 
+**Measured in the van (2026-11-30, LT 100 connected, tank empty), each wire to van ground:**
+grey **13 V**, yellow 0, green 0, brown 0, white 0. So **grey is the common** (base) here and
+goes to ST3 **pin 5**. The other four read 0 V because every rod is dry. Which of yellow,
+green, brown and white is ¼, ½, ¾ and full is still open: unplug the LT 100 and measure the
+resistance from grey to each wire with some water in the tank (the lowest rod is wet first), or
+beep each wire through to its rod. Note: the colours differ from the fresh water cable, where
+white is the base.
+
+**From photos of the LT 100's back:** both tank plugs carry the same five colours, in reverse
+order (one plug grey · yellow · green · brown · white, the other white · brown · green · yellow ·
+grey). The two measured bases (white on fresh, grey on grey water) sit at the **same end** of their
+plugs, so the LT 100 uses one pin order for both. That gives, likely (confirm the rod order with
+water):
+
+| ST3 pin | Wire | Rod |
+|---|---|---|
+| 1 | white | full |
+| 2 | brown | ¾ |
+| 3 | green | ½ |
+| 4 | yellow | ¼ |
+| 5 | grey | base (common), 13 V on the LT 100 |
+
+Same colours on both plugs: **label them (FRESH / GREY) before you unplug them.**
+
 * Common rod driven from GPIO9 only during a short pulse (10–50 ms), never constant: no
   corrosion; 1 kΩ in series.
 * Each level rod: **10 kΩ in series, 100 nF to GND and 100 kΩ pull-down** at the board (filter
@@ -141,7 +174,23 @@ find the common and each level wire with the beep test before crimping.
 
 Two RJ12 sockets wired in parallel (pins straight through), like a Truma TIN distributor: one
 cable from the CP plus in, the other out to the next device if there is one. **Pin 3 = LIN, pin 5
-= GND** (from the inetbox.py project, to confirm with a meter); use a 1:1 RJ12 cable. The CP plus
+= GND** (from the inetbox.py project); use a 1:1 RJ12 cable.
+
+**Measured at the TIN bus (2026-11-30), latch up, pins 1 → 6 left to right, to van ground:**
+0 · 0 · **10 V** · **11.7 V** · 0 · 0. Pin numbering confirmed: on the CP plus TIN socket, latch up, pin 1 is on the left. Pin 3 at about 10 V fits LIN (idles near 12 V, the meter
+averages the polling down). Pin 4 is a steady 12 V line; on the board pins 1, 2, 4 and 6 only pass
+from J8 to J9 and touch nothing, so it does no harm. Still open: pin 5 = GND (power off, beep pin 5
+to van ground; 1, 2 and 6 should stay silent). If the latch view was the mirrored one, LIN and the
+12 V line swap; harmless too (the TJA1021 and D60 take 12 V on LIN), the board would just hear
+nothing in `truma lin`.
+
+**The CP plus in this van (photos, 2026-11-30):** label *Truma CP plus HW 04.00, SW C 04.04.x*, PCB
+*Truma X1 53503 V03.00 08/2015*. It has **one** RJ12 socket fitted (marked TIN, pin 1 marked "1" on
+the PCB next to its solder pins), and the heater cable is in it; the "CI Bus" footprint beside it
+is empty. So the board goes **into the chain**: CP plus → J8, J9 → heater (two 1:1 RJ12 cables), or
+a Truma TIN distributor / 1:1 RJ12 splitter at the CP plus with one cable on to J8. To settle the
+pin numbers for good, measure on the socket's solder pins at the back of the CP plus PCB (cable in,
+power on), counting from the pin marked "1". The CP plus
 also needs its own 12 V supply: the board's fused **CP plus 12 V** terminal. The TJA1021
 transceiver listens and answers like an iNet box (see [truma.md](truma.md)).
 

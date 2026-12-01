@@ -15,6 +15,18 @@ The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van
 - App 1.1.3: holding the top left corner opens the settings directly (no app PIN unless you set one; the old preset
   1234 counts as none). The built-in demo is the current dashboard.
 
+## Repository – 2026-12-01 (no new mods version)
+- I/O board rev 0.5 **prototype ordered** at JLCPCB; next step is `hardware/io-board/BENCH-TEST.md` on delivery.
+- **I/O board rev 0.5** in `hardware/io-board`: KiCad 10 project (4 layers, USB-C charging with the IP6520 on the
+  board, one front button toggles the EBL, WAGO push-in terminals, RJ45 expansion port removed), Gerbers, JLCPCB
+  assembly files, the through-hole parts to solder by hand, `JLCPCB-ORDER.md`, `ORDER-GUIDE.html`, `BENCH-TEST.md`.
+- Removed the rev 0.4 leftovers: generator scripts (`tools/`), loose Gerbers, netlist, Specctra file, old BOM and
+  placement files, renders, `DESIGN-REVIEW.md`, `HANDOVER.md` (all still in the git history). Van Display 1.1.1 APK
+  removed (1.1.2 is current; 1.0.0 stays for the set-up QR code).
+- Docs in three parts (`docs/venus-os-mods`, `docs/io-extension`, `docs/android-dashboard`); new rev 0.5
+  specification and one pinout page with the van measurements; README lists the folders by part.
+- `tests/test_firmware.py` checks `pins.h` against the ESP32 nets in the KiCad files (was: the old `parts.py`).
+
 ## 2.11.5 – 2026-12-01
 - Home: the Truma button just says **Heating** (lit orange when on), the text fits; the Truma heading no longer
   repeats "heating to 21 °C" (the set point is in the line below).

@@ -1,0 +1,325 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>I/O Board Ordering Guide</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one working column of numbered order steps (a real sequence), each with the exact option
+   table, tick boxes that remember progress, and the shopping lists at the end. */
+:root {
+  --bg: #f4f6f3; --card: #ffffff; --fg: #18211d; --muted: #59665f; --line: #d5ddd7;
+  --pcb: #1f5a45; --accent: #d9661a; --accent-soft: #fbe6d6; --ok: #2f7d4f; --ok-soft: #e1f0e6; --chip: #e6ece8;
+  --f-display: "Barlow Semi Condensed", "Arial Narrow", Arial, sans-serif;
+  --f-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0e1412; --card: #151d1a; --fg: #e6ece8; --muted: #9babA2; --line: #27332e;
+  --pcb: #2c7a5f; --accent: #f08a3c; --accent-soft: #3a2616; --ok: #6cc18f; --ok-soft: #173024; --chip: #1e2824; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #0e1412; --card: #151d1a; --fg: #e6ece8; --muted: #9babA2; --line: #27332e;
+  --pcb: #2c7a5f; --accent: #f08a3c; --accent-soft: #3a2616; --ok: #6cc18f; --ok-soft: #173024; --chip: #1e2824; color-scheme: dark }
+html { padding-top: env(safe-area-inset-top, 0px); } body { margin: 0; background: var(--bg); color: var(--fg); font: 400 1rem/1.6 var(--f-body); }
+.wrap { max-width: 980px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 2rem 3rem; display: grid; gap: 1.5rem; }
+h1, h2, h3 { font-family: var(--f-display); line-height: 1.1; margin: 0; text-wrap: balance; }
+h1 { font-size: clamp(2rem, 5vw, 3rem); font-weight: 700; }
+h2 { font-size: 1.55rem; font-weight: 700; }
+h3 { font-size: 1.1rem; font-weight: 600; }
+p { margin: 0; }
+.eyebrow { font: 500 .78rem/1 var(--f-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+.muted { color: var(--muted); }
+code, .mono { font-family: var(--f-mono); font-size: .88em; }
+code { background: var(--chip); padding: .08rem .35rem; border-radius: 4px; word-break: break-all; }
+
+header { display: grid; gap: .8rem; }
+.ready { display: flex; flex-wrap: wrap; gap: .5rem; }
+.pill { font: 500 .8rem/1 var(--f-mono); padding: .45rem .65rem; border-radius: 99px; background: var(--ok-soft); color: var(--ok); }
+.pill.warn { background: var(--accent-soft); color: var(--accent); }
+
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 1.2rem 1.25rem; display: grid; gap: .9rem; min-width: 0; }
+.step { display: grid; grid-template-columns: 2.6rem minmax(0, 1fr); gap: 1rem; align-items: start; }
+.num { width: 2.6rem; height: 2.6rem; border-radius: 50%; background: var(--pcb); color: #fff; display: grid; place-items: center; font: 700 1.15rem var(--f-display); }
+.step > div { display: grid; gap: .8rem; min-width: 0; }
+
+.tbl { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: .92rem; }
+th, td { text-align: left; padding: .45rem .55rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font: 500 .74rem var(--f-mono); letter-spacing: .05em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
+td.n { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+th.n { text-align: right; }
+tr.key td:nth-child(2) { font-weight: 600; color: var(--accent); }
+tfoot td { font-weight: 600; border-bottom: none; }
+
+ul.checks { list-style: none; margin: 0; padding: 0; display: grid; gap: .45rem; }
+ul.checks label { display: grid; grid-template-columns: 1.3rem minmax(0, 1fr); gap: .6rem; align-items: start; cursor: pointer; }
+ul.checks input { width: 1.1rem; height: 1.1rem; margin-top: .22rem; accent-color: var(--ok); }
+ul.checks input:checked + span { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--line); }
+input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.note { border-left: 3px solid var(--accent); padding: .55rem .8rem; background: var(--accent-soft); border-radius: 0 6px 6px 0; font-size: .93rem; }
+.files { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7rem; }
+.file { border: 1px solid var(--line); border-radius: 8px; padding: .7rem .8rem; display: grid; gap: .25rem; }
+.file b { font-family: var(--f-mono); font-weight: 500; font-size: .88rem; word-break: break-all; }
+.file span { font-size: .86rem; color: var(--muted); }
+figure { margin: 0; display: grid; gap: .4rem; }
+figure img { width: 100%; height: auto; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+figcaption { font-size: .85rem; color: var(--muted); }
+ol.plain { margin: 0; padding-left: 1.2rem; display: grid; gap: .35rem; }
+.reset { justify-self: start; font: 500 .8rem var(--f-mono); color: var(--muted); background: none; border: 1px solid var(--line); border-radius: 6px; padding: .35rem .6rem; cursor: pointer; }
+.reset:hover { color: var(--fg); }
+@media (max-width: 640px) { .files { grid-template-columns: minmax(0, 1fr); } .step { grid-template-columns: minmax(0, 1fr); } }
+</style>
+
+</head><body>
+<div class="wrap">
+  <header>
+    <p class="eyebrow">Venus OS Mods I/O Board · rev 0.5</p>
+    <h1>Ordering guide</h1>
+    <p>JLCPCB makes the board and fits the 168 SMD parts. You order the 14 through-hole parts from LCSC and solder them yourself, which saves JLCPCB's hand-soldering and extended-part fees. Tick the boxes as you go; they stay ticked in this browser.</p>
+    <div class="ready">
+      <span class="pill">DRC: 0 errors · 0 warnings · 0 unconnected</span>
+      <span class="pill">ERC: only the known U90 note</span>
+      <span class="pill">All LCSC parts in stock (checked 30 Nov 2026)</span>
+      <span class="pill warn">First build: not bench-tested yet</span>
+    </div>
+  </header>
+
+  <section class="card">
+    <h2>The files you need</h2>
+    <p class="muted">All in <code>hardware\io-board</code>. They are already made from the final board; you don't need to run anything.</p>
+    <div class="files">
+      <div class="file"><b>fab\io-board-gerbers.zip</b><span>Step 1: the PCB (4 layers, drill files included)</span></div>
+      <div class="file"><b>fab\jlc\io-board-bom-jlc.csv</b><span>Step 3: parts list for assembly (62 lines, SMD only)</span></div>
+      <div class="file"><b>fab\jlc\io-board-cpl-jlc.csv</b><span>Step 3: placement file (168 parts)</span></div>
+      <div class="file"><b>fab\jlc\io-board-hand-solder.csv</b><span>Step 6: the parts you order at LCSC and solder</span></div>
+    </div>
+    <ul class="checks">
+      <li><label><input type="checkbox" id="c-kicad"><span>Optional last look: open <code>io-board.kicad_pro</code> in KiCad 10, run <b>Inspect → Design Rules Checker</b>; it should show 0 violations and 0 unconnected</span></label></li>
+    </ul>
+  </section>
+
+  <section class="card step">
+    <div class="num">1</div>
+    <div>
+      <h2>The PCB</h2>
+      <ul class="checks">
+        <li><label><input type="checkbox" id="c-1a"><span>Go to <b>jlcpcb.com</b>, log in, click <b>Order now</b></span></label></li>
+        <li><label><input type="checkbox" id="c-1b"><span>Click <b>Add gerber file</b> and choose <code>fab\io-board-gerbers.zip</code>. The viewer should show a 120 × 140 mm, 4-layer board with the small U-shaped slot around the humidity sensor near the front right corner</span></label></li>
+        <li><label><input type="checkbox" id="c-1c"><span>Set the options below; leave everything else at the default</span></label></li>
+      </ul>
+      <div class="tbl"><table>
+        <thead><tr><th>Option</th><th>Choose</th><th>Why</th></tr></thead>
+        <tbody>
+          <tr><td>Base material</td><td>FR-4</td><td></td></tr>
+          <tr class="key"><td>Layers</td><td>4</td><td>inner 1 = ground plane, inner 2 = charger output + ground</td></tr>
+          <tr><td>Impedance / stackup</td><td>no impedance control, default 1.6 mm stackup</td><td>layer order is read from the file names</td></tr>
+          <tr class="key"><td>Inner copper weight</td><td>1 oz (not 0.5 oz)</td><td>the charger's 3 A output runs 78 mm on an inner layer; if only 0.5 oz is offered, take it, the trace just runs warmer</td></tr>
+          <tr><td>Dimensions</td><td>120 × 140 mm (filled in)</td><td></td></tr>
+          <tr><td>PCB qty</td><td>5 (the minimum)</td><td>2 assembled, 3 bare spares</td></tr>
+          <tr><td>Product type</td><td>Industrial / Consumer electronics</td><td></td></tr>
+          <tr><td>Different design · Delivery format</td><td>1 · Single PCB</td><td></td></tr>
+          <tr><td>PCB thickness</td><td>1.6 mm</td><td></td></tr>
+          <tr><td>PCB colour · silkscreen</td><td>green · white</td><td>cheapest and fastest</td></tr>
+          <tr class="key"><td>Surface finish</td><td>LeadFree HASL</td><td>cheap, stores well and hand-solders well. Small risk on the two tiny sensors (tilt LGA-16, humidity DFN), which can be reworked. ENIG is the safer but dearer choice for flat pads; not leaded HASL (the rest is lead-free); not OSP (the pads oxidise before you hand-solder)</td></tr>
+          <tr><td>Outer copper weight</td><td>1 oz</td><td></td></tr>
+          <tr><td>Via covering</td><td>Tented if offered, else Plugged, else Epoxy Filled &amp; Capped if free or cheap, else Untented</td><td>the options depend on finish and layer count; all of them work for this board. Vias are kept clear of SMD pads, and the vias inside the ESP32 and charger ground pads are not affected</td></tr>
+          <tr><td>Min via hole / diameter</td><td>0.3 mm / (0.4/0.45 mm)</td><td>all vias are 0.3 mm, no extra cost</td></tr>
+          <tr><td>Outline tolerance</td><td>±0.2 mm</td><td></td></tr>
+          <tr><td>Confirm production file</td><td>Yes</td><td>free; you approve their files first</td></tr>
+          <tr><td>Mark on PCB</td><td>default, or "Remove mark"</td><td>your choice</td></tr>
+          <tr><td>Electrical test</td><td>Flying probe fully test</td><td></td></tr>
+          <tr><td>Gold fingers · castellated · edge plating</td><td>No</td><td></td></tr>
+        </tbody>
+      </table></div>
+    </div>
+  </section>
+
+  <section class="card step">
+    <div class="num">2</div>
+    <div>
+      <h2>Assembly</h2>
+      <ul class="checks">
+        <li><label><input type="checkbox" id="c-2a"><span>Further down the page, switch <b>PCB Assembly</b> on and set:</span></label></li>
+      </ul>
+      <div class="tbl"><table>
+        <thead><tr><th>Option</th><th>Choose</th><th>Why</th></tr></thead>
+        <tbody>
+          <tr class="key"><td>PCBA type</td><td>Economic if offered, otherwise Standard</td><td>Economic has a lower setup fee and no fee for "preferred" parts; switch if JLCPCB says a part needs Standard</td></tr>
+          <tr><td>Assembly side</td><td>Top side</td><td>all parts are on top</td></tr>
+          <tr class="key"><td>PCBA qty</td><td>2</td><td>enough for the prototype</td></tr>
+          <tr><td>Tooling holes / edge rails</td><td>added by JLCPCB if asked</td><td>the board has its own fiducials; the left and right edges carry only through-hole parts</td></tr>
+          <tr><td>Confirm parts placement</td><td>Yes</td><td>you check the rotations in step 4</td></tr>
+        </tbody>
+      </table></div>
+      <ul class="checks">
+        <li><label><input type="checkbox" id="c-2b"><span>Click <b>Next</b>, check the board preview, click <b>Next</b> again</span></label></li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="card step">
+    <div class="num">3</div>
+    <div>
+      <h2>Parts list and placement</h2>
+      <ul class="checks">
+        <li><label><input type="checkbox" id="c-3a"><span><b>Add BOM file</b>: <code>fab\jlc\io-board-bom-jlc.csv</code></span></label></li>
+        <li><label><input type="checkbox" id="c-3b"><span><b>Add CPL file</b>: <code>fab\jlc\io-board-cpl-jlc.csv</code>, then <b>Process BOM &amp; CPL</b></span></label></li>
+        <li><label><input type="checkbox" id="c-3c"><span>Every line shows a matched LCSC part with a tick (62 lines: 30 basic, 32 extended)</span></label></li>
+        <li><label><input type="checkbox" id="c-3d"><span>If a line is out of stock: click <b>Search</b> and pick the same value, package and rating. For fuses F2, F4, F5 keep a <b>slow-blow</b> Nano2 (0453 series)</span></label></li>
+      </ul>
+      <p class="note">The through-hole parts are missing from this list on purpose: you solder them (step 6). If JLCPCB warns that BOM and CPL differ, check the count: both list the same 168 parts.</p>
+    </div>
+  </section>
+
+  <section class="card step">
+    <div class="num">4</div>
+    <div>
+      <h2>Placement preview: check the rotations</h2>
+      <p>JLCPCB's library sometimes has a part turned differently from KiCad. In the preview a dot or "1" marks pin 1; turn any wrong part in 90° steps until it matches. This is the most common cause of a dead first board.</p>
+      <div class="tbl"><table>
+        <thead><tr><th>Part</th><th>What to check</th></tr></thead>
+        <tbody>
+          <tr><td class="mono">U3</td><td>ESP32 module: antenna end at the back edge</td></tr>
+          <tr><td class="mono">U80</td><td>USB charger chip, turned 180°: pin 1 dot at the corner towards the inductor L80 and the front edge (next to C83); exposed pad centred</td></tr>
+          <tr><td class="mono">U90, U91</td><td>tilt and humidity sensors: pin 1 corner</td></tr>
+          <tr><td class="mono">U60, U2, U4</td><td>pin 1</td></tr>
+          <tr><td class="mono">U5–U8, U71–U73</td><td>optocouplers and photoMOS: pin 1 dot</td></tr>
+          <tr><td class="mono">Q1–Q3, Q80, Q81, Q120–Q123</td><td>transistors: the single pin on the side the footprint shows</td></tr>
+          <tr><td class="mono">D1–D4, D6–D8, D11–D14, D61, D71–D73, D120, D121</td><td>diodes: band (cathode) on the side the silkscreen shows</td></tr>
+          <tr><td class="mono">D20, D21, D31–D34, D60, D80–D83</td><td>bidirectional protection diodes: either way round</td></tr>
+          <tr><td class="mono">D5, D9, D41, D42</td><td>LEDs: pin 1 / cathode mark</td></tr>
+          <tr><td class="mono">J1, J2</td><td>USB-C: openings towards the board edge, socket front flush with the edge</td></tr>
+          <tr><td class="mono">L80</td><td>inductor: not polarised, just centred</td></tr>
+        </tbody>
+      </table></div>
+    </div>
+  </section>
+
+  <section class="card step">
+    <div class="num">5</div>
+    <div>
+      <h2>Quote and order</h2>
+      <ul class="checks">
+        <li><label><input type="checkbox" id="c-5a"><span>Check the price summary: board + assembly + parts + extended-part fees</span></label></li>
+        <li><label><input type="checkbox" id="c-5b"><span>Customs description, e.g. "DIY / hobby electronics"</span></label></li>
+        <li><label><input type="checkbox" id="c-5c"><span><b>Save to cart</b> → <b>Secure checkout</b>, choose shipping and pay</span></label></li>
+        <li><label><input type="checkbox" id="c-5d"><span>When JLCPCB sends the production file and placement images for approval, check the rotations from step 4 once more</span></label></li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="card step">
+    <div class="num">6</div>
+    <div>
+      <h2>Order at LCSC: the parts you solder</h2>
+      <p>Order these at <b>lcsc.com</b>, ideally with the JLCPCB order so they ship in one parcel ("combine shipping" when offered). Quantities are for the <b>2 assembled boards</b>; prices are LCSC's on 30 Nov 2026 (USD, without shipping and import VAT). The same list is in <code>fab\jlc\io-board-hand-solder.csv</code>.</p>
+      <div class="tbl"><table>
+        <thead><tr><th>Refs</th><th>Part</th><th>LCSC</th><th class="n">Qty</th><th class="n">≈ USD</th><th class="n">Stock</th></tr></thead>
+        <tbody>
+          <tr><td class="mono">J5</td><td>WAGO 2604-1104 push-in, lever, 5 mm, 4-pole (12 V AUX, CP plus)</td><td class="mono">C3309598</td><td class="n">2</td><td class="n">11.56</td><td class="n">964</td></tr>
+          <tr><td class="mono">J11, J12</td><td>WAGO 2601-1103 push-in, lever, 3.5 mm, 3-pole (outputs)</td><td class="mono">C7472698</td><td class="n">4</td><td class="n">19.26</td><td class="n">209</td></tr>
+          <tr><td class="mono">J10</td><td>WAGO 2601-1104 push-in, lever, 3.5 mm, 4-pole (inputs)</td><td class="mono">C7472748</td><td class="n">2</td><td class="n">11.24</td><td class="n">104</td></tr>
+          <tr><td class="mono">U1</td><td>Traco TSR 1-2450, 5 V switching regulator</td><td class="mono">C53183920</td><td class="n">2</td><td class="n">11.03</td><td class="n">615</td></tr>
+          <tr><td class="mono">J4</td><td>Molex Micro-Fit 43045-0600, 2 × 3 (ST1, EBL)</td><td class="mono">C127367</td><td class="n">2</td><td class="n">1.10</td><td class="n">33 955</td></tr>
+          <tr><td class="mono">J6</td><td>Molex Micro-Fit 43650-0600, 1 × 6 (ST2, fresh water)</td><td class="mono">C492352</td><td class="n">2</td><td class="n">2.01</td><td class="n">1 936</td></tr>
+          <tr><td class="mono">J7</td><td>Molex Micro-Fit 43650-0500, 1 × 5 (ST3, grey water)</td><td class="mono">C492351</td><td class="n">2</td><td class="n">0.81</td><td class="n">1 798</td></tr>
+          <tr><td class="mono">J8, J9</td><td>Connfly DS1133-S60BPX RJ12 (Truma)</td><td class="mono">C77859</td><td class="n">4</td><td class="n">0.91</td><td class="n">51 106</td></tr>
+          <tr><td class="mono">K1, K2</td><td>Songle SRD-12VDC-SL-C relay</td><td class="mono">C30431</td><td class="n">4</td><td class="n">1.71</td><td class="n">134 743</td></tr>
+          <tr><td class="mono">SW3</td><td>Alps SKHHLQA010 right-angle button (+1 spare)</td><td class="mono">C125034</td><td class="n">3</td><td class="n">0.45</td><td class="n">1 082</td></tr>
+          <tr><td class="mono">C82</td><td>100 µF 16 V polymer capacitor, radial 5 mm (charger output)</td><td class="mono">C46550447</td><td class="n">2</td><td class="n">0.15</td><td class="n">23 420</td></tr>
+        </tbody>
+        <tfoot><tr><td></td><td>Total for 2 boards</td><td></td><td class="n">29</td><td class="n">≈ 60</td><td></td></tr></tfoot>
+      </table></div>
+      <p class="note">LCSC stock of the WAGO terminals is small (about 100–1 000 each): order them together with the boards. If you later build the 3 bare spare boards too, multiply by 5 instead of 2.</p>
+    </div>
+  </section>
+
+  <section class="card step">
+    <div class="num">7</div>
+    <div>
+      <h2>Extras: what else to have</h2>
+      <p class="muted">Not on the board and not in the LCSC list, but needed to install or test it.</p>
+      <h3>For the van</h3>
+      <ul class="checks">
+        <li><label><input type="checkbox" id="c-7a"><span><b>Wire for J5:</b> 12 V AUX in and its ground, 2.5–4 mm² (the terminal takes 0.2–4 mm², strip 9–11 mm). The supply needs its own fuse at the source, at most 10 A (EBL Spare 4)</span></label></li>
+        <li><label><input type="checkbox" id="c-7b"><span><b>Wire for the outputs and inputs (J10–J12):</b> 0.75–1.5 mm² stranded, or up to 2.5 mm² solid; strip 8–9 mm</span></label></li>
+        <li><label><input type="checkbox" id="c-7c"><span><b>Ferrules</b> for stranded wire: 0.25–2.5 mm² for J5, 0.25–1.5 mm² for the others, plus a crimp tool</span></label></li>
+        <li><label><input type="checkbox" id="c-7d"><span><b>RJ12 cable, 6P6C, straight (1:1)</b> between the board and the Truma CP plus. Telephone cables are often crossed and then LIN arrives on the wrong pin; Truma's own cable is 1:1</span></label></li>
+        <li><label><input type="checkbox" id="c-7e"><span><b>ST1, ST2, ST3:</b> the van's existing LT 100 plugs fit J4, J6 and J7; nothing to buy</span></label></li>
+      </ul>
+      <h3>For the casing and front plate</h3>
+      <ul class="checks">
+        <li><label><input type="checkbox" id="c-7f"><span><b>Two light pipes</b> for the green "12 V on" LED (D9) and the RGB status LED (D5). Both shine upwards at the front edge, so the pipe bends the light out through the plate</span></label></li>
+        <li><label><input type="checkbox" id="c-7g"><span><b>A short push-rod or button cap</b> for SW3: its plunger ends flush with the board edge, so the plate needs something that reaches it</span></label></li>
+        <li><label><input type="checkbox" id="c-7h"><span><b>Front-plate cutout for USB-C (J2):</b> about 13 × 7 mm, or the size of your cable's plug grip</span></label></li>
+        <li><label><input type="checkbox" id="c-7i"><span><b>4 × M3 screws and spacers</b> for the mounting holes H1–H4</span></label></li>
+      </ul>
+      <h3>For soldering and the first test</h3>
+      <ul class="checks">
+        <li><label><input type="checkbox" id="c-7j"><span>Soldering iron with a fine tip and a larger chisel tip (relays and J5 sit on big copper areas), solder, flux</span></label></li>
+        <li><label><input type="checkbox" id="c-7k"><span>Bench power supply with current limit (12 V, set to 50–500 mA for the first power-up)</span></label></li>
+        <li><label><input type="checkbox" id="c-7l"><span>Multimeter, and a USB-C power meter to test the charging port before a tablet goes on it</span></label></li>
+        <li><label><input type="checkbox" id="c-7m"><span>Optional for the desk test: Micro-Fit plug housings and crimp pins (Molex 43025-0600, 43645-0600, 43645-0500 with 43030 terminals) to make short test leads instead of using the van cables</span></label></li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="card step">
+    <div class="num">8</div>
+    <div>
+      <h2>Soldering the through-hole parts</h2>
+      <figure>
+        <img src="io-board-hand-solder.png" alt="Board top view: orange parts are soldered by hand, blue parts are fitted by JLCPCB">
+        <figcaption>Orange: you solder. Blue: JLCPCB fits.</figcaption>
+      </figure>
+      <p>Low parts first. For each part: push it flat, solder <b>one</b> pin, check it sits straight, reheat if not, then solder the rest.</p>
+      <ul class="checks">
+        <li><label><input type="checkbox" id="c-8a"><span><b>C82</b> polymer capacitor: the longer + lead into the square pad</span></label></li>
+        <li><label><input type="checkbox" id="c-8b"><span><b>SW3</b> button and <b>U1</b> regulator (pin 1 marked on its side and on the silkscreen)</span></label></li>
+        <li><label><input type="checkbox" id="c-8c"><span><b>J4, J6, J7</b> Micro-Fit: openings towards the front edge</span></label></li>
+        <li><label><input type="checkbox" id="c-8d"><span><b>J5, J10, J11, J12</b> WAGO: wire openings towards the board edge, levers on top. Each pole has two pins: solder both</span></label></li>
+        <li><label><input type="checkbox" id="c-8e"><span><b>J8, J9</b> RJ12: they click into their holes, openings to the right edge</span></label></li>
+        <li><label><input type="checkbox" id="c-8f"><span><b>K1, K2</b> relays last (tallest). Their pins and J5's sit on large copper areas: use the bigger tip and a few seconds more heat</span></label></li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="card step">
+    <div class="num">9</div>
+    <div>
+      <h2>When the boards arrive</h2>
+      <ol class="plain">
+        <li>Look at both boards under good light: no solder bridges on the USB-C sockets, the ESP32 and the charger chip.</li>
+        <li>Follow <code>BENCH-TEST.md</code> on the desk with the current-limited supply before the board goes into the van.</li>
+        <li>Test the USB-C charging port with the power meter before plugging in the tablet.</li>
+        <li>Press SW3 with LEDs on the EBL lines (bench step 6b): one short pulse per press, ON or OFF depending on the "12 V on" input.</li>
+      </ol>
+    </div>
+  </section>
+
+  <button class="reset" id="reset" type="button">Clear all ticks</button>
+</div>
+
+<script>
+(function () {
+  const boxes = document.querySelectorAll('ul.checks input[type=checkbox]');
+  const KEY = 'io-board-order-v1';
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) { saved = {}; }
+  boxes.forEach(b => {
+    if (saved[b.id]) b.checked = true;
+    b.addEventListener('change', () => {
+      saved[b.id] = b.checked;
+      try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch (e) {}
+    });
+  });
+  document.getElementById('reset').addEventListener('click', () => {
+    boxes.forEach(b => { b.checked = false; });
+    saved = {};
+    try { localStorage.removeItem(KEY); } catch (e) {}
+  });
+})();
+</script>
+
+</body></html>

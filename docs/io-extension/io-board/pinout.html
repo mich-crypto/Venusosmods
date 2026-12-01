@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>I/O board rev 0.5 – connector pinout</title>
+<style>
+:root{--ink:#1d2330;--mute:#5f6b7a;--line:#d9dde3;--bg:#fff;--head:#f3f5f8}
+*{box-sizing:border-box}
+body{margin:0;padding:24px;font:14px/1.45 system-ui,-apple-system,Segoe UI,sans-serif;color:var(--ink);background:var(--bg)}
+h1{font-size:22px;margin:0 0 4px}
+.sub{color:var(--mute);margin:0 0 20px;max-width:75ch}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(440px,1fr));gap:18px}
+section{border:1px solid var(--line);border-radius:10px;overflow:hidden;break-inside:avoid}
+section h2{margin:0;padding:10px 14px;font-size:15px;background:var(--head);border-bottom:1px solid var(--line)}
+section h2 small{font-weight:400;color:var(--mute)}
+table{border-collapse:collapse;width:100%}
+th,td{padding:6px 10px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:12px;color:var(--mute);font-weight:600}
+tr:last-child td{border-bottom:0}
+td.p{width:36px;font-weight:700;font-variant-numeric:tabular-nums}
+.w{display:inline-flex;align-items:center;gap:7px;white-space:nowrap}
+.s{display:inline-block;width:30px;height:12px;border-radius:6px;border:1px solid rgba(0,0,0,.35)}
+.yellow{background:#f5d000}.green{background:#2e9d3f}.white{background:#fff}.pink{background:#ff8fc2}
+.brown{background:#7a4a1e}.blue{background:#2367d1}.grey{background:#9aa0a6}.red{background:#d32f2f}
+.black{background:#1b1b1b}.orange{background:#f08a00}.none{background:repeating-linear-gradient(45deg,#fff 0 3px,#ccc 3px 6px)}
+.wo{background:repeating-linear-gradient(90deg,#fff 0 6px,#f08a00 6px 12px)}
+.wg{background:repeating-linear-gradient(90deg,#fff 0 6px,#2e9d3f 6px 12px)}
+.wb{background:repeating-linear-gradient(90deg,#fff 0 6px,#2367d1 6px 12px)}
+.wbr{background:repeating-linear-gradient(90deg,#fff 0 6px,#7a4a1e 6px 12px)}
+.plug{display:flex;gap:6px;padding:12px 14px 4px;flex-wrap:wrap}
+.cell{width:62px;border:1px solid var(--line);border-radius:6px;padding:5px 4px;text-align:center;font-size:12px}
+.cell b{display:block;font-size:13px}
+.cell .s{width:100%;height:10px;margin-top:4px}
+.rows{padding:8px 14px 4px}
+.rows .lbl{font-size:12px;color:var(--mute);margin:4px 0 2px}
+.note{padding:8px 14px 12px;color:var(--mute);font-size:12.5px}
+.warn{color:#b3261e;font-weight:600}
+@media print{body{padding:8mm}.grid{grid-template-columns:1fr 1fr;gap:10px}section{font-size:11.5px}}
+</style></head><body>
+<h1>I/O board rev 0.5 – connector pinout</h1>
+<p class="sub">Pin numbers and nets from the KiCad project (hardware/io-board). ST1 and ST2 wire colours were measured in the van. Plugs are drawn <b>from the wire side, with the clip/latch on top</b>, left to right.</p>
+<div class="grid">
+
+<section><h2>ST1 (J4) · EBL 119 cable <small>Micro-Fit 3.0, 2×3</small></h2>
+<div class="rows"><div class="lbl">clip row</div>
+<div class="plug" style="padding:0">
+<div class="cell"><b>6</b>blue<span class="s blue"></span></div><div class="cell"><b>5</b>brown<span class="s brown"></span></div><div class="cell"><b>4</b>pink<span class="s pink"></span></div></div>
+<div class="lbl">other row</div>
+<div class="plug" style="padding:0 0 6px">
+<div class="cell"><b>3</b>white<span class="s white"></span></div><div class="cell"><b>2</b>green<span class="s green"></span></div><div class="cell"><b>1</b>yellow<span class="s yellow"></span></div></div></div>
+<table><tr><th>Pin</th><th>Wire</th><th>Function</th><th>On the board</th></tr>
+<tr><td class="p">1</td><td><span class="w"><span class="s yellow"></span>yellow</span></td><td>EBL <b>OFF</b> button (12 V idle)</td><td>photoMOS → GND 300 ms · SW3 toggle · GPIO36</td></tr>
+<tr><td class="p">2</td><td><span class="w"><span class="s green"></span>green</span></td><td>EBL <b>ON</b> button (12 V idle)</td><td>photoMOS → GND 300 ms · SW3 toggle · GPIO35</td></tr>
+<tr><td class="p">3</td><td><span class="w"><span class="s white"></span>white</span></td><td>"12 V on" (≈2 V off / 12 V on)</td><td>PC817 → GPIO37 · green LED D9</td></tr>
+<tr><td class="p">4</td><td><span class="w"><span class="s pink"></span>pink</span></td><td>mains present (0 / ≈8 V)</td><td>PC817 → GPIO42</td></tr>
+<tr><td class="p">5</td><td><span class="w"><span class="s brown"></span>brown</span></td><td>ground</td><td>GND</td></tr>
+<tr><td class="p">6</td><td><span class="w"><span class="s blue"></span>blue</span></td><td>+12 V permanent</td><td>F1 0.5 A → supply · battery V → GPIO10</td></tr>
+</table></section>
+
+<section><h2>ST2 (J6) · fresh water cable <small>Micro-Fit 3.0, 1×6</small></h2>
+<div class="plug">
+<div class="cell"><b>6</b>spare<span class="s none"></span></div><div class="cell"><b>5</b>white<span class="s white"></span></div><div class="cell"><b>4</b>brown<span class="s brown"></span></div><div class="cell"><b>3</b>green<span class="s green"></span></div><div class="cell"><b>2</b>yellow<span class="s yellow"></span></div><div class="cell"><b>1</b>grey<span class="s grey"></span></div></div>
+<table><tr><th>Pin</th><th>Cable</th><th>Function</th><th>Sensor wire at the tank</th></tr>
+<tr><td class="p">1</td><td><span class="w"><span class="s grey"></span>grey</span></td><td>temperature data (DS18B20) · GPIO5</td><td><span class="w"><span class="s yellow"></span>probe yellow</span></td></tr>
+<tr><td class="p">2</td><td><span class="w"><span class="s yellow"></span>yellow</span></td><td>pressure signal 0–3.3 V · GPIO4</td><td><span class="w"><span class="s yellow"></span>QDY30A yellow</span></td></tr>
+<tr><td class="p">3</td><td><span class="w"><span class="s green"></span>green</span></td><td>GND</td><td><span class="w"><span class="s green"></span>QDY30A green</span> + <span class="w"><span class="s black"></span>probe black</span></td></tr>
+<tr><td class="p">4</td><td><span class="w"><span class="s brown"></span>brown</span></td><td>+5 V sensor supply (50 mA PTC)</td><td><span class="w"><span class="s red"></span>QDY30A red</span></td></tr>
+<tr><td class="p">5</td><td><span class="w"><span class="s white"></span>white</span></td><td>+3.3 V probe supply</td><td><span class="w"><span class="s red"></span>probe red</span></td></tr>
+<tr><td class="p">6</td><td><span class="w"><span class="s none"></span>–</span></td><td>spare</td><td>–</td></tr>
+</table><p class="note">Was the LT 100 rod cable (grey full, yellow ¾, green ½, brown ¼, white base +12 V). Tank plug cable half, latch on top: top row white · brown · green, bottom row yellow · grey · empty.</p></section>
+
+<section><h2>ST3 (J7) · grey water rods <small>Micro-Fit 3.0, 1×5</small></h2>
+<table><tr><th>Pin</th><th>Rod</th><th>Function</th><th>GPIO</th></tr>
+<tr><td class="p">1</td><td>full</td><td>level rod, 10 k + 100 nF, 100 k to GND</td><td>8</td></tr>
+<tr><td class="p">2</td><td>¾</td><td>level rod</td><td>7</td></tr>
+<tr><td class="p">3</td><td>½</td><td>level rod</td><td>2</td></tr>
+<tr><td class="p">4</td><td>¼</td><td>level rod</td><td>1</td></tr>
+<tr><td class="p">5</td><td>base</td><td>common (longest rod), 1 k, pulsed 20 ms</td><td>9</td></tr>
+</table><p class="note warn">Wire colours of the sender are not certain: find common and each rod with the beep test before crimping.</p></section>
+
+<section><h2>J5 · 12 V AUX in + CP plus supply <small>WAGO 2604 push-in, 5.0 mm, 4-way</small></h2>
+<table><tr><th>Pin</th><th>Silk</th><th>Function</th><th>Wire</th></tr>
+<tr><td class="p">1</td><td>AUX+</td><td>12 V AUX in (EBL Spare 4) · 10 A fuse on board</td><td><span class="w"><span class="s red"></span>red 2.5 mm²</span></td></tr>
+<tr><td class="p">2</td><td>GND</td><td>AUX ground – must be wired</td><td><span class="w"><span class="s black"></span>black 2.5 mm²</span></td></tr>
+<tr><td class="p">3</td><td>CP+</td><td>12 V out to Truma CP plus (1 A PTC)</td><td>CP plus supply + (check)</td></tr>
+<tr><td class="p">4</td><td>GND</td><td>CP plus ground</td><td>CP plus supply − (check)</td></tr>
+</table></section>
+
+<section><h2>J11 / J12 · Output 1 / Output 2 <small>WAGO 2601 push-in, 3.5 mm, 3-way</small></h2>
+<table><tr><th>Pin</th><th>Silk</th><th>Function</th><th>Typical use</th></tr>
+<tr><td class="p">1</td><td>C</td><td>relay common (12 V AUX, 5 A fuse, link JP1/JP2)</td><td>remove the link for a dry contact</td></tr>
+<tr><td class="p">2</td><td>NO</td><td>+12 V when relay on</td><td>load +, or wall switch tab A</td></tr>
+<tr><td class="p">3</td><td>NC</td><td>+12 V when relay off</td><td>wall switch tab B (two-way)</td></tr>
+</table><p class="note">Two-way light: NO → ON-ON switch A, NC → B, middle → lamp +, lamp − → GND. Firmware: <code>out 1 mode twoway</code>.</p></section>
+
+<section><h2>J10 · inputs <small>WAGO 2601 push-in, 3.5 mm, 4-way</small></h2>
+<table><tr><th>Pin</th><th>Silk</th><th>Function</th><th>Wire</th></tr>
+<tr><td class="p">1</td><td>COM</td><td>common, GND via solder jumper JP10</td><td>–</td></tr>
+<tr><td class="p">2</td><td>IN1</td><td>gas / CO alarm (12 V on alarm) · GPIO11</td><td><span class="w"><span class="s white"></span>Karman 3Gas+ white "Alarm out"</span></td></tr>
+<tr><td class="p">3</td><td>IN2</td><td>free, 9–30 V = active · GPIO12</td><td>dry contact from +12 V</td></tr>
+<tr><td class="p">4</td><td>IN3</td><td>free, 9–30 V = active · GPIO13</td><td>dry contact from +12 V</td></tr>
+</table></section>
+
+<section><h2>J8 / J9 · Truma CP plus LIN <small>RJ12 6P6C, 1:1 in parallel</small></h2>
+<table><tr><th>Pin</th><th>Typical flat cable*</th><th>Function</th></tr>
+<tr><td class="p">1</td><td><span class="w"><span class="s white"></span>white</span></td><td>passed through</td></tr>
+<tr><td class="p">2</td><td><span class="w"><span class="s black"></span>black</span></td><td>passed through</td></tr>
+<tr><td class="p">3</td><td><span class="w"><span class="s red"></span>red</span></td><td><b>LIN</b> → TJA1021 (GPIO17 / 18 / 21)</td></tr>
+<tr><td class="p">4</td><td><span class="w"><span class="s green"></span>green</span></td><td>passed through</td></tr>
+<tr><td class="p">5</td><td><span class="w"><span class="s yellow"></span>yellow</span></td><td><b>GND</b></td></tr>
+<tr><td class="p">6</td><td><span class="w"><span class="s blue"></span>blue</span></td><td>passed through</td></tr>
+</table><p class="note">* Colours vary by cable maker. Use a 1:1 cable. LIN on 3 / GND on 5 is from inetbox.py – <span class="warn">check with a meter</span> (LIN idles near 12 V).</p></section>
+
+<section><h2>USB-C and front plate</h2>
+<table><tr><th>Ref</th><th>Function</th></tr>
+<tr><td class="p">J1</td><td>USB-C programming + serial log (back edge, GPIO19/20)</td></tr>
+<tr><td class="p">J2</td><td>USB-C tablet charging, IP6520 PD 20 W (front plate, GPIO41)</td></tr>
+<tr><td class="p">SW3</td><td>12 V ON/OFF toggle – pulses U5 or U6 depending on the "12 V on" wire, works without the ESP32</td></tr>
+<tr><td class="p">D9</td><td><span class="w"><span class="s green"></span>green LED: "12 V on"</span></td></tr>
+<tr><td class="p">D5</td><td>RGB status: blue Venus OS · green own Wi-Fi · yellow warning · fast red gas alarm</td></tr>
+</table></section>
+
+</div></body></html>

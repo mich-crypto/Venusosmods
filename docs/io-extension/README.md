@@ -16,18 +16,24 @@ turn its readings into normal Venus OS tanks, temperatures, switches and alarms.
 | Climate, tilt | Room temperature and humidity, levelling and movement |
 | Own web page | `IOextension-1` Wi-Fi, `http://192.168.4.1`: works without the Pi too |
 
-**Status:** firmware **5.2** (the PIN lock of 5.1 is switched off for now: no PIN needed). The board is at **rev 0.4,
-routed and design-audited** (prototype); the firmware also runs on an ESP32-S3 dev board for testing. The Truma LIN
+**Status:** firmware **5.2** (the PIN lock of 5.1 is switched off for now: no PIN needed). The board is at **rev 0.5**
+(4 layers, USB-C charging on the board, prototype ordered 2026-12-01); the firmware also runs on an ESP32-S3 dev board for testing. The Truma LIN
 part is written and tested on a PC against recordings of real heaters, not yet at a heater.
 
 ## Documents
 
 **Building and connecting**
-* [I/O board specification](io-board.md): connectors, pins, wire colours, what each block does
-* [Schematic, parts list and 3D view](io-board-schematic.md)
+* [I/O board rev 0.5 specification](io-board-spec.md): the board in tables (power, controller, every block)
+* [Pinout](pinout.md): every plug, wire colour and function, with what was measured in the van
+  ([printable page](io-board/pinout.html))
+* [Design notes](io-board.md): why each block is built the way it is, van measurements
+* [Planning schematic, 3D view of board and casing](io-board-schematic.md)
 * [Wiring](wiring.md): the dev board for testing, and the LT 100 cables
 * [Fresh water wiring](fresh-water-wiring.md): the pressure sensor in the existing fresh water cable
-* KiCad project, fabrication files and design audit: [`hardware/io-board`](../../hardware/io-board/README.md)
+* KiCad project and fabrication files: [`hardware/io-board`](../../hardware/io-board/README.md)
+* Ordering at JLCPCB: [JLCPCB-ORDER.md](../../hardware/io-board/JLCPCB-ORDER.md)
+  ([checklist page](../../hardware/io-board/ORDER-GUIDE.html)); after delivery:
+  [BENCH-TEST.md](../../hardware/io-board/BENCH-TEST.md)
 
 **Firmware**
 * [Firmware](../../firmware/io_board/README.md): the Arduino sketch, PIN, commands, Wi-Fi
