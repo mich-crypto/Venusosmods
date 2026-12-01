@@ -4,6 +4,12 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.17.0 – 2026-12-02
+- **Alarm button on the dashboard's home screen** (at the bottom of the Tanks panel): Off → armed, armed / Auto /
+  a running alarm → off, **always with the code** on a keypad. The Off / Auto / On buttons on Switches ask for it too.
+- The first disarm code is now **123456** (an own code set on the mods page stays). A code sent along with any
+  mode change must be right.
+
 ## 2.16.1 – 2026-12-02
 - **Disarm code**: the mods page no longer has a password field for a new code (a browser could fill it in by itself,
   e.g. with a saved PIN, and *Save* then changed the code without you noticing). *Change the code* asks for the

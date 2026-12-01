@@ -423,7 +423,7 @@ SCHEMA = {
             F('fence_m', 'int', 'Geofence distance', 'While armed: the van further than this from where it was when '
               'the alarm was armed raises the alarm.', unit='m', min=20, max=100000, default='200'),
             F('disarm_code', 'secret', 'Disarm code', 'Asked on the dashboard and the mods page to switch the alarm off. '
-              '4 to 8 digits; empty = 12345.'),
+              '4 to 8 digits; empty = 123456.'),
             F('trigger_engine', 'bool', 'Engine started', 'The Orion XS starts charging from the alternator.',
               options=YES_NO, default='yes'),
         ],

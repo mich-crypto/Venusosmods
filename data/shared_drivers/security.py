@@ -31,7 +31,7 @@ MODES = ('off', 'on', 'auto')
 TRIGGERS = ('movement', 'engine', 'geofence')
 REASON_TEXT = {'movement': 'movement (camera)', 'engine': 'Orion XS (engine started)', 'geofence': 'movement (geofence)',
                'test': 'test'}
-DEFAULT_CODE = '12345'
+DEFAULT_CODE = '123456'
 MAC_RE = re.compile(r'^([0-9a-f]{2}:){5}[0-9a-f]{2}$')
 
 

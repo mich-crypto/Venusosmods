@@ -198,4 +198,4 @@ chat_id =
 #trigger_engine = yes      ; the Orion XS starts charging
 #trigger_geofence = yes    ; the van moves further than fence_m from where it was armed
 #fence_m = 200
-#disarm_code =             ; empty = 12345
+#disarm_code =             ; empty = 123456

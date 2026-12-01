@@ -23,7 +23,7 @@ async function newPage(opts, headers) {
   // a 400 is the refused value from the range check, on purpose
   page.on('console', m => { if (m.type() === 'error' && !/status of 400/.test(m.text())) page.errors.push(m.text()); });
   page.on('response', r => { if (r.status() >= 500) page.errors.push(r.status() + ' ' + r.url().replace(/^https?:\/\/[^/]+/, '')); });
-  page.on('dialog', d => d.type() === 'prompt' ? d.accept('12345') : d.accept());   // confirm(); prompt() = the alarm code
+  page.on('dialog', d => d.type() === 'prompt' ? d.accept('123456') : d.accept());   // confirm(); prompt() = the alarm code
   return page;
 }
 const shot = (page, name) => page.screenshot({ path: `${shots}/${name}.png`, fullPage: false });

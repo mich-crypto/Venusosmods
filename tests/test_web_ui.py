@@ -952,17 +952,19 @@ class VenusFeatureTests(AppTestCase):
         d = body_of(self.get('/api/security'))
         self.assertEqual((d['mode'], d['armed'], d['alarm']), ('off', False, None))
         self.assertEqual(self.post('/api/security', {'mode': 'maybe'}).status, 400)
+        self.assertEqual(self.post('/api/security', {'mode': 'on', 'code': '111111'}).status, 403)   # a code sent along must be right
+        self.app._code_fails.clear()
         self.assertEqual(self.post('/api/security', {'mode': 'on'}, auth=False).status, 401)
         d = body_of(self.post('/api/security', {'mode': 'on'}))
         self.assertTrue(d['armed'])
         self.assertTrue(self.app.camera.armed)                       # the dashboard phone watches
         # settings: saved in [security] and applied at once
         self.assertEqual(self.post('/api/security_settings', {'interval_s': '45'}).status, 403)    # armed: the code first
-        self.assertEqual(self.post('/api/security_settings', {'phone_mac': 'xx', 'code': '12345'}).status, 400)
-        self.assertEqual(self.post('/api/security_settings', {'interval_s': '5', 'code': '12345'}).status, 400)
+        self.assertEqual(self.post('/api/security_settings', {'phone_mac': 'xx', 'code': '123456'}).status, 400)
+        self.assertEqual(self.post('/api/security_settings', {'interval_s': '5', 'code': '123456'}).status, 400)
         self.app.security_scan = lambda: True
         d = body_of(self.post('/api/security_settings', {'phone_mac': 'AA:BB:CC:DD:EE:FF', 'interval_s': '45',
-                                                         'trigger_movement': '0', 'code': '12345'}))
+                                                         'trigger_movement': '0', 'code': '123456'}))
         self.assertEqual((d['phone_mac'], d['interval_s'], d['triggers']['movement']), ('aa:bb:cc:dd:ee:ff', 45, False))
         with open(self.config) as f:
             text = f.read()
@@ -1008,20 +1010,20 @@ class VenusFeatureTests(AppTestCase):
         self.assertEqual((self.app.security.mode, self.app.security.alarm), ('off', None))
         self.assertIn('Alarm stopped', alerts[-1])
         self.app.telegram_command('code')
-        self.assertEqual(alerts[-1], '🔑 The disarm code is 12345 (the first code).')
+        self.assertEqual(alerts[-1], '🔑 The disarm code is 123456 (the first code).')
         self.assertFalse(self.app.camera.armed)
         # the test button and disarm on the page
         self.assertIsNotNone(body_of(self.post('/api/security', {'action': 'test'}))['alarm'])
         self.assertEqual(self.post('/api/security', {'action': 'disarm'}).status, 403)       # the code is needed
         self.assertEqual(self.post('/api/security', {'mode': 'off', 'code': '999'}).status, 403)
         self.assertIsNotNone(self.app.security.alarm)
-        self.assertIsNone(body_of(self.post('/api/security', {'action': 'disarm', 'code': '12345'}))['alarm'])
+        self.assertIsNone(body_of(self.post('/api/security', {'action': 'disarm', 'code': '123456'}))['alarm'])
         # a new code: needs the current one
         self.assertEqual(self.post('/api/security_settings', {'disarm_code': '4711', 'code': '1'}).status, 403)
-        self.assertEqual(self.post('/api/security_settings', {'disarm_code': '47', 'code': '12345'}).status, 400)
-        self.assertEqual(self.post('/api/security_settings', {'disarm_code': '4711', 'code': '12345'}).status, 200)
+        self.assertEqual(self.post('/api/security_settings', {'disarm_code': '47', 'code': '123456'}).status, 400)
+        self.assertEqual(self.post('/api/security_settings', {'disarm_code': '4711', 'code': '123456'}).status, 200)
         self.assertEqual(body_of(self.post('/api/security', {'mode': 'on'}))['mode'], 'on')
-        self.assertEqual(self.post('/api/camera_arm', {'armed': '0', 'code': '12345'}).status, 403)
+        self.assertEqual(self.post('/api/camera_arm', {'armed': '0', 'code': '123456'}).status, 403)
         self.assertEqual(self.post('/api/camera_arm', {'armed': '0', 'code': '4711'}).status, 200)
         # 5 wrong codes: locked for 5 minutes, even the right one
         self.post('/api/security', {'mode': 'on'})
@@ -1055,7 +1057,7 @@ class VenusFeatureTests(AppTestCase):
         self.app.notify_check()
         self.assertEqual(self.app.security.alarm['reason'], 'geofence')
         self.assertEqual(published[-1], (2, 'Alarm triggered: movement (geofence)'))
-        self.assertEqual(self.post('/api/security', {'action': 'disarm', 'code': '12345'}).status, 200)
+        self.assertEqual(self.post('/api/security', {'action': 'disarm', 'code': '123456'}).status, 200)
         self.assertEqual(published[-1], (0, 'Van alarm'))
         self.assertIsNone(self.app.security.arm_pos)
 
@@ -1248,7 +1250,7 @@ class NotificationTests(AppTestCase):
         d = body_of(self.get('/api/geofence'))
         self.assertEqual((d['home'], d['distance_m'], d['state'], d['armed'], d['on']), ({'lat': 52.1, 'lon': 5.2}, 0, 'in', True, True))
         self.assertEqual(self.post('/api/fence_set', {'radius': '5000'}).status, 403)
-        self.assertEqual(self.post('/api/fence_set', {'radius': '500', 'code': '12345'}).status, 200)
+        self.assertEqual(self.post('/api/fence_set', {'radius': '500', 'code': '123456'}).status, 200)
         self.assertIsNone(self.app.security.alarm)                             # the Orion was charging from the start: no change
 
     def test_the_gas_level_is_recorded_for_the_graph(self):

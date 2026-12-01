@@ -3680,7 +3680,7 @@ function securityCard() {
         h('div', { class: 'help' }, 'On the iPhone: Settings → Wi-Fi → tap (i) next to the van network → "Wi-Fi address". ' +
           'Set "Private Wi-Fi address" to "Fixed" (or off), not "Rotating": a rotating address cannot be found. Bluetooth cannot be used: iPhones change their Bluetooth address all the time.')),
       h('div', { class: 'field' }, h('div', { class: 'lbl' }, 'Disarm code'),
-        h('div', { class: 'row' }, h('span', {}, d.code_default ? 'The first code, 12345, is in use.' : 'Your own code is in use.'),
+        h('div', { class: 'row' }, h('span', {}, d.code_default ? 'The first code, 123456, is in use.' : 'Your own code is in use.'),
           h('button', { type: 'button', class: 'btn small', disabled: !canEdit(), onclick: changeCode }, 'Change the code')),
         h('div', { class: 'help' }, 'Asked to switch the alarm off, here and on the dashboard. Forgotten? Send "code" to the Telegram bot. Telegram\'s "disarm" needs no code.')),
       h('div', { class: 'field' }, h('div', { class: 'lbl' }, 'Away after'), h('div', { class: 'with-unit' }, away, h('span', { class: 'unit' }, 'min'))),
