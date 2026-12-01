@@ -29,11 +29,11 @@ Open `http://<pi-address>:8088/dashboard` (or `/d`); the settings page has a **D
 hanging in landscape (Redmi Note 10 Pro: 873 x 393), styled like the Venus OS display. Always on the left: battery,
 charging current per source (solar, alternator, shore), inside, outside and fridge temperature, Starlink connection.
 
-* **Home**: Truma with shortcuts (heating, Comfort, Night, Shower), 230 V sockets on/off, health (warnings), the three tanks
+* **Home**: Truma with shortcuts (heating, Comfort, Night, Dishes = hot water eco), 230 V sockets on/off, health (warnings), the three tanks
 * **Energy**: MultiPlus mode (On / Charger only / Inverter only / Off) and shore current limit, SmartSolar and
   Orion XS on/off (when Venus OS can switch them), JK BMS; tap it for every cell and value the BMS reports
 * **Levels**: fresh, grey and LPG, and the temperatures
-* **Heater**: a dial you turn with a finger, heating, hot water, fan, shortcuts (Comfort, Night, Warm up, Frost, Shower, All off)
+* **Heater**: a dial you turn with a finger, heating, hot water, fan, shortcuts (Comfort, Night, Warm up, Frost, Dishes, All off)
 * **Fridge**: both zones with set points, power and eco
 * **Switches**: I/O board outputs (12 V system, Output 1/2, USB = phone charging), every on/off switch of the
   Venus OS switch pane (relays, GX IO, smart switches), and the **alarm camera**: armed, the phone's front camera
