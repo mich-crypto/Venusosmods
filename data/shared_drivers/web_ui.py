@@ -38,6 +38,7 @@ from dbus.mainloop.glib import DBusGMainLoop  # noqa: E402
 from gi.repository import GLib  # noqa: E402
 
 import battery_debug  # noqa: E402
+import camera_store  # noqa: E402
 import config_tools as ct  # noqa: E402
 import devices  # noqa: E402
 import rawlog  # noqa: E402
@@ -48,7 +49,7 @@ import starlink_hub  # noqa: E402
 
 log = logging.getLogger('web_ui')
 
-VERSION = '2.10.0'   # Venus OS mods version, shown at the top of the page
+VERSION = '2.11.0'   # Venus OS mods version, shown at the top of the page
 OUR_PROCESSES = ('mopeka_venus.py', 'esp32_hydro_tank.py', 'fridge_venus.py', 'io_board.py')
 BUS_ITEM = 'com.victronenergy.BusItem'
 LAN_RANGES = ('192.168.0.0/16', '10.0.0.0/8', '172.16.0.0/12', '100.64.0.0/10')   # incl. Tailscale
@@ -560,7 +561,9 @@ class Request(object):
     def __init__(self, method, path, query, headers, body, peer):
         self.method, self.path, self.query, self.headers, self.body, self.peer = \
             method, path, query, headers, body, peer
-        self.form = parse_form(body) if method == 'POST' else {}
+        # a photo from the alarm camera is the raw JPEG, not a form
+        image = headers.get('content-type', '').startswith('image/')
+        self.form = parse_form(body) if method == 'POST' and not image else {}
 
 
 class App(object):
@@ -595,6 +598,8 @@ class App(object):
         self.rawlog_dir = opts.get('rawlog_dir') or rawlog.DEFAULT_DIR
         self.starlink_dev = None          # the dish as a Venus OS device; False = could not be created
         self.phone = None                 # the dashboard phone's last battery report, see api_phone
+        self.camera = camera_store.CameraStore(os.path.join(self.state_dir, 'camera'))
+        self.camera_sent = 0              # when the last alarm photo went to Telegram
 
     # ---------------------------------------------------------- plumbing
 
@@ -708,6 +713,11 @@ class App(object):
             'GET /api/dashboard': self.api_dashboard,
             'POST /api/dashboard_set': self.api_dashboard_set,
             'POST /api/phone': self.api_phone,
+            'GET /api/camera': self.api_camera,
+            'POST /api/camera_arm': self.api_camera_arm,
+            'POST /api/camera_request': self.api_camera_request,
+            'POST /api/camera_photo': self.api_camera_photo,
+            'GET /api/camera_image': self.api_camera_image,
             'GET /api/starlink': self.api_starlink,
             'GET /api/setup': self.api_setup,
             'POST /api/scan_start': self.api_scan_start,
@@ -1304,7 +1314,7 @@ class App(object):
         phone = None
         if self.phone:
             phone = dict(self.phone, age=int(time.time() - self.phone['time']), min=PHONE_MIN, max=PHONE_MAX)
-        return jsonr(dict(out, starlink=sl, sun=sun, phone=phone, version=VERSION, ok=True, time=int(time.time()),
+        return jsonr(dict(out, starlink=sl, sun=sun, phone=phone, camera=self.camera.summary(), version=VERSION, ok=True, time=int(time.time()),
                           authed=self.authed(req), password_set=bool(self.password)))
 
     def _dashboard_switch(self, what, service, output, raw):
@@ -1335,6 +1345,47 @@ class App(object):
             return jsonr({'ok': False, 'error': 'the device did not accept it: %s' % e}, 502)
         self._dumps.pop(name, None)
         return jsonr({'ok': True})
+
+    # ---- the alarm camera: the dashboard phone's front camera (camera_store.py)
+    CAMERA_TELEGRAM_S = 30            # at most one alarm photo to Telegram per this many seconds
+
+    def api_camera(self, req):
+        return jsonr(dict(self.camera.summary(), ok=True, photos=self.camera.photos()[:12]))
+
+    def api_camera_arm(self, req):
+        armed = req.form.get('armed', '')
+        if armed not in ('0', '1'):
+            return jsonr({'ok': False, 'error': 'armed must be 0 or 1'}, 400)
+        self.camera.set_armed(armed == '1')
+        log.info('alarm %s', 'armed' if armed == '1' else 'off')
+        return jsonr({'ok': True, 'armed': self.camera.armed})
+
+    def api_camera_request(self, req):
+        """'Take photo': the dashboard phone sees the request at its next refresh (a few seconds)."""
+        return jsonr({'ok': True, 'request': self.camera.ask()})
+
+    def api_camera_photo(self, req):
+        """A JPEG from the phone (body = the image). Motion while armed also goes to Telegram."""
+        reason = req.query.get('reason', '')
+        if not req.headers.get('content-type', '').startswith('image/jpeg'):
+            return jsonr({'ok': False, 'error': 'send the photo as image/jpeg'}, 400)
+        pid, error = self.camera.add(req.body, reason, req.query.get('req'))
+        if error:
+            return jsonr({'ok': False, 'error': error}, 400)
+        telegram = False
+        if reason == 'motion' and self.camera.armed and time.time() - self.camera_sent >= self.CAMERA_TELEGRAM_S:
+            telegram = self.starlink.send_photo(self.camera.path(pid), 'Movement in the van, %s' % time.strftime('%H:%M'))
+            if telegram:
+                self.camera_sent = time.time()
+            self._notify_record('Alarm: movement in the van (photo%s)' % (' sent to Telegram' if telegram else ''))
+        return jsonr({'ok': True, 'id': pid, 'telegram': telegram})
+
+    def api_camera_image(self, req):
+        pid = req.query.get('id') or ((self.camera.photos()[:1] or [{}])[0].get('id'))
+        data = self.camera.read(pid)
+        if data is None:
+            return jsonr({'ok': False, 'error': 'no such photo'}, 404)
+        return Response(200, data, 'image/jpeg')
 
     # ---- the dashboard phone's battery: kept between PHONE_MIN and PHONE_MAX with the I/O board's USB socket
     def api_phone(self, req):
@@ -2727,7 +2778,7 @@ def build_response(resp):
             'Content-Type: ' + resp.ctype, 'Content-Length: %d' % len(resp.body),
             'Cache-Control: no-store', 'X-Content-Type-Options: nosniff',
             'Content-Security-Policy: default-src \'self\'; style-src \'self\' \'unsafe-inline\'; '
-            'script-src \'self\' \'unsafe-inline\'; img-src \'self\' data: https://tile.openstreetmap.org; frame-ancestors \'none\'',
+            'script-src \'self\' \'unsafe-inline\'; img-src \'self\' data: blob: https://tile.openstreetmap.org; frame-ancestors \'none\'',
             'Connection: close']
     head += ['%s: %s' % kv for kv in resp.headers.items()]
     return ('\r\n'.join(head) + '\r\n\r\n').encode('latin-1') + resp.body

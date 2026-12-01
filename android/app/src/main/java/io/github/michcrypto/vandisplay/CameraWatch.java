@@ -1,0 +1,295 @@
+package io.github.michcrypto.vandisplay;
+
+import android.annotation.SuppressLint;
+import android.content.Context;
+import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.ImageFormat;
+import android.graphics.Matrix;
+import android.graphics.Rect;
+import android.graphics.YuvImage;
+import android.hardware.camera2.CameraAccessException;
+import android.hardware.camera2.CameraCaptureSession;
+import android.hardware.camera2.CameraCharacteristics;
+import android.hardware.camera2.CameraDevice;
+import android.hardware.camera2.CameraManager;
+import android.hardware.camera2.CaptureRequest;
+import android.media.Image;
+import android.media.ImageReader;
+import android.os.Handler;
+import android.os.HandlerThread;
+import android.util.Log;
+
+import java.io.ByteArrayOutputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.net.URLEncoder;
+import java.nio.ByteBuffer;
+import java.util.Collections;
+
+/**
+ * The alarm camera: the front camera at 640 x 480, only while the alarm is armed (or for one "Take photo").
+ * Every half second the picture is compared with a slowly following background (a 16 x 12 grid of brightness);
+ * when enough of it changes twice in a row, a JPEG goes to the Pi (/api/camera_photo), at most one per 30 s.
+ * The Pi keeps the photos and sends alarm photos to Telegram.
+ */
+final class CameraWatch {
+    private static final String LOG = "VanDisplay";
+    private static final int W = 640, H = 480, GX = 16, GY = 12;
+    private static final long FRAME_MS = 500;          // analyse two frames a second
+    private static final long WARMUP_MS = 3000;        // exposure settles after opening
+    private static final long MOTION_GAP_MS = 30_000;  // one alarm photo per 30 s at most
+    private static final int CELL_DIFF = 18;           // brightness change of a cell (0..255) that counts
+    private static final double CHANGED_SHARE = 0.06;  // share of the cells that must change
+
+    interface Target {
+        /** "http://<pi>:8088", or null (demo: nothing is sent). */
+        String base();
+        /** The Authorization header the dashboard uses (the mods page PIN). */
+        String auth();
+        /** Display rotation in degrees (0, 90, 180, 270). */
+        int displayDegrees();
+        /** An extra 180° turn of the photo (a setting, if a phone mounts the camera the other way). */
+        boolean flip();
+    }
+
+    private final Context ctx;
+    private final Target target;
+    private HandlerThread thread;
+    private Handler bg;
+    private CameraDevice device;
+    private CameraCaptureSession session;
+    private ImageReader reader;
+    private int sensorDegrees;
+    private volatile boolean armed;
+    private volatile String wantRequest;               // a "Take photo" waiting for a frame
+    private long openedAt, lastFrame, lastMotionPhoto;
+    private float[] background;
+    private int motionFrames;
+
+    CameraWatch(Context ctx, Target target) {
+        this.ctx = ctx.getApplicationContext();
+        this.target = target;
+    }
+
+    static boolean permitted(Context c) {
+        return c.checkSelfPermission(android.Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    synchronized void setArmed(boolean on) {
+        if (on == armed) return;
+        armed = on;
+        Log.i(LOG, "alarm camera " + (on ? "armed" : "off"));
+        if (on) open(); else if (wantRequest == null) close();
+    }
+
+    /** One photo now (the dashboard's "Take photo"), armed or not. */
+    synchronized void snapshot(String requestId) {
+        wantRequest = requestId;
+        open();
+    }
+
+    // ------------------------------------------------------------------ camera
+    @SuppressLint("MissingPermission")
+    private synchronized void open() {
+        if (device != null || !permitted(ctx)) {
+            if (!permitted(ctx)) Log.w(LOG, "alarm camera: no camera permission");
+            return;
+        }
+        thread = new HandlerThread("camera");
+        thread.start();
+        bg = new Handler(thread.getLooper());
+        CameraManager cm = (CameraManager) ctx.getSystemService(Context.CAMERA_SERVICE);
+        try {
+            String front = null;
+            for (String id : cm.getCameraIdList()) {
+                CameraCharacteristics ch = cm.getCameraCharacteristics(id);
+                Integer facing = ch.get(CameraCharacteristics.LENS_FACING);
+                if (facing != null && facing == CameraCharacteristics.LENS_FACING_FRONT) {
+                    front = id;
+                    Integer so = ch.get(CameraCharacteristics.SENSOR_ORIENTATION);
+                    sensorDegrees = so == null ? 0 : so;
+                    break;
+                }
+            }
+            if (front == null) { Log.w(LOG, "alarm camera: no front camera"); stopThread(); return; }
+            reader = ImageReader.newInstance(W, H, ImageFormat.YUV_420_888, 2);
+            reader.setOnImageAvailableListener(this::onFrame, bg);
+            cm.openCamera(front, new CameraDevice.StateCallback() {
+                @Override public void onOpened(CameraDevice d) { device = d; startSession(); }
+                @Override public void onDisconnected(CameraDevice d) { d.close(); device = null; }
+                @Override public void onError(CameraDevice d, int e) { Log.w(LOG, "camera error " + e); d.close(); device = null; }
+            }, bg);
+            openedAt = System.currentTimeMillis();
+            background = null;
+            motionFrames = 0;
+        } catch (CameraAccessException | SecurityException | IllegalArgumentException e) {
+            Log.w(LOG, "alarm camera", e);
+            stopThread();
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    private void startSession() {
+        try {
+            device.createCaptureSession(Collections.singletonList(reader.getSurface()), new CameraCaptureSession.StateCallback() {
+                @Override public void onConfigured(CameraCaptureSession s) {
+                    session = s;
+                    try {
+                        CaptureRequest.Builder b = device.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW);
+                        b.addTarget(reader.getSurface());
+                        s.setRepeatingRequest(b.build(), null, bg);
+                    } catch (CameraAccessException | IllegalStateException e) {
+                        Log.w(LOG, "camera request", e);
+                    }
+                }
+                @Override public void onConfigureFailed(CameraCaptureSession s) { Log.w(LOG, "camera session failed"); }
+            }, bg);
+        } catch (CameraAccessException | IllegalStateException e) {
+            Log.w(LOG, "camera session", e);
+        }
+    }
+
+    synchronized void close() {
+        try { if (session != null) session.close(); } catch (IllegalStateException ignored) { }
+        if (device != null) device.close();
+        if (reader != null) reader.close();
+        session = null; device = null; reader = null;
+        stopThread();
+    }
+
+    private void stopThread() {
+        if (thread != null) thread.quitSafely();
+        thread = null; bg = null;
+    }
+
+    // ------------------------------------------------------------------ frames
+    private void onFrame(ImageReader r) {
+        Image img;
+        try { img = r.acquireLatestImage(); } catch (IllegalStateException e) { return; }
+        if (img == null) return;
+        try {
+            long now = System.currentTimeMillis();
+            if (now - lastFrame < FRAME_MS) return;
+            lastFrame = now;
+            boolean settled = now - openedAt > WARMUP_MS;
+            String req = wantRequest;
+            if (req != null && now - openedAt > 1500) {                  // "Take photo": the first good frame
+                wantRequest = null;
+                send(jpeg(img), "request", req);
+                if (!armed) bg.post(this::close);
+                return;
+            }
+            if (!armed) return;
+            float[] grid = grid(img);
+            if (background == null || !settled) { background = grid; return; }
+            int changed = 0;
+            for (int i = 0; i < grid.length; i++) {
+                if (Math.abs(grid[i] - background[i]) > CELL_DIFF) changed++;
+                background[i] += (grid[i] - background[i]) * 0.15f;     // follows slow light changes
+            }
+            motionFrames = changed >= CHANGED_SHARE * grid.length ? motionFrames + 1 : 0;
+            if (motionFrames >= 2 && now - lastMotionPhoto > MOTION_GAP_MS) {
+                lastMotionPhoto = now;
+                motionFrames = 0;
+                Log.i(LOG, "alarm camera: movement (" + changed + " of " + grid.length + " cells)");
+                send(jpeg(img), "motion", null);
+            }
+        } catch (RuntimeException e) {
+            Log.w(LOG, "camera frame", e);
+        } finally {
+            img.close();
+        }
+    }
+
+    /** Average brightness of a 16 x 12 grid, from the Y plane (every 4th pixel). */
+    private static float[] grid(Image img) {
+        Image.Plane y = img.getPlanes()[0];
+        ByteBuffer buf = y.getBuffer();
+        int rs = y.getRowStride(), ps = y.getPixelStride(), w = img.getWidth(), h = img.getHeight();
+        float[] out = new float[GX * GY];
+        int[] n = new int[GX * GY];
+        for (int row = 0; row < h; row += 4) {
+            int gy = row * GY / h;
+            for (int col = 0; col < w; col += 4) {
+                int i = gy * GX + col * GX / w;
+                out[i] += buf.get(row * rs + col * ps) & 0xff;
+                n[i]++;
+            }
+        }
+        for (int i = 0; i < out.length; i++) out[i] = n[i] == 0 ? 0 : out[i] / n[i];
+        return out;
+    }
+
+    /** YUV_420_888 -> NV21 -> JPEG, turned upright for the way the phone hangs. */
+    private byte[] jpeg(Image img) {
+        int w = img.getWidth(), h = img.getHeight();
+        byte[] nv21 = new byte[w * h * 3 / 2];
+        Image.Plane[] p = img.getPlanes();
+        copyPlane(p[0], w, h, nv21, 0, 1);
+        int uvW = w / 2, uvH = h / 2;
+        ByteBuffer u = p[1].getBuffer(), v = p[2].getBuffer();
+        int urs = p[1].getRowStride(), ups = p[1].getPixelStride(), vrs = p[2].getRowStride(), vps = p[2].getPixelStride();
+        int o = w * h;
+        for (int row = 0; row < uvH; row++) {
+            for (int col = 0; col < uvW; col++) {
+                nv21[o++] = v.get(row * vrs + col * vps);
+                nv21[o++] = u.get(row * urs + col * ups);
+            }
+        }
+        ByteArrayOutputStream raw = new ByteArrayOutputStream();
+        new YuvImage(nv21, ImageFormat.NV21, w, h, null).compressToJpeg(new Rect(0, 0, w, h), 85, raw);
+        // front camera: the sensor's turn minus how the phone is turned (Camera2's JPEG_ORIENTATION rule)
+        int device = (360 - target.displayDegrees()) % 360;
+        int turn = (sensorDegrees - device + 360 + (target.flip() ? 180 : 0)) % 360;
+        if (turn == 0) return raw.toByteArray();
+        Bitmap bm = BitmapFactory.decodeByteArray(raw.toByteArray(), 0, raw.size());
+        Matrix m = new Matrix();
+        m.postRotate(turn);
+        Bitmap up = Bitmap.createBitmap(bm, 0, 0, bm.getWidth(), bm.getHeight(), m, true);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        up.compress(Bitmap.CompressFormat.JPEG, 85, out);
+        bm.recycle();
+        up.recycle();
+        return out.toByteArray();
+    }
+
+    private static void copyPlane(Image.Plane plane, int w, int h, byte[] out, int offset, int step) {
+        ByteBuffer b = plane.getBuffer();
+        int rs = plane.getRowStride(), ps = plane.getPixelStride(), o = offset;
+        for (int row = 0; row < h; row++) {
+            for (int col = 0; col < w; col++) {
+                out[o] = b.get(row * rs + col * ps);
+                o += step;
+            }
+        }
+    }
+
+    /** To the Pi, in the background; the Pi stores it and (motion, armed) sends it to Telegram. */
+    private void send(final byte[] jpeg, final String reason, final String request) {
+        final String base = target.base(), auth = target.auth();
+        if (base == null) { Log.i(LOG, "alarm camera: demo, photo not sent"); return; }
+        new Thread(() -> {
+            try {
+                String q = "?reason=" + reason + (request != null ? "&req=" + URLEncoder.encode(request, "UTF-8") : "");
+                HttpURLConnection h = (HttpURLConnection) new URL(base + "/api/camera_photo" + q).openConnection();
+                h.setConnectTimeout(8000);
+                h.setReadTimeout(15000);
+                h.setDoOutput(true);
+                h.setRequestMethod("POST");
+                h.setRequestProperty("Content-Type", "image/jpeg");
+                h.setRequestProperty("X-Requested-With", "venussettings");
+                if (auth != null && !auth.isEmpty()) h.setRequestProperty("Authorization", auth);
+                h.setFixedLengthStreamingMode(jpeg.length);
+                try (OutputStream o = h.getOutputStream()) { o.write(jpeg); }
+                int code = h.getResponseCode();
+                if (code != 200) Log.w(LOG, "alarm photo: HTTP " + code);
+                h.disconnect();
+            } catch (Exception e) {
+                Log.w(LOG, "alarm photo not sent", e);
+            }
+        }).start();
+    }
+}

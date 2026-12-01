@@ -4,6 +4,21 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.11.0 – 2026-12-01 (Van Display app 1.1.0)
+
+**Alarm camera**
+- The display phone's **front camera** watches the van while the alarm is **armed** (Switches page → *Alarm camera*,
+  or `POST /api/camera_arm`). On movement it takes a photo; the Pi keeps it and sends it to **Telegram**
+  ("Movement in the van", at most one photo per 30 s). Off when not armed.
+- **Take photo** (Switches page) also works from far away, e.g. the dashboard over Tailscale: the phone takes one
+  photo at its next refresh, armed or not.
+- The Pi keeps the last 40 photos in `state/camera/` (`camera_store.py`); new routes `GET /api/camera`,
+  `POST /api/camera_arm`, `POST /api/camera_request`, `POST /api/camera_photo` (JPEG body), `GET /api/camera_image`.
+  All need the PIN.
+- Van Display **1.1.0**: camera permission (granted by itself as dedicated device), motion detection
+  (brightness grid, two changed frames in a row), photos turned upright; setting "Alarm photos upside down".
+  Installed phones update themselves from `android/release/latest.json`.
+
 ## 2.10.0 – 2026-12-01
 
 Dashboard, after the first days on the phone:

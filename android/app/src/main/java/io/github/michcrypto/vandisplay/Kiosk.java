@@ -1,5 +1,6 @@
 package io.github.michcrypto.vandisplay;
 
+import android.Manifest;
 import android.app.admin.DevicePolicyManager;
 import android.content.ComponentName;
 import android.content.Context;
@@ -38,6 +39,8 @@ final class Kiosk {
             d.setKeyguardDisabled(a, true);                 // no lock screen after a reboot
             d.setStatusBarDisabled(a, true);                // no pull-down shade
             d.setGlobalSetting(a, Settings.Global.STAY_ON_WHILE_PLUGGED_IN, "7");   // AC, USB, wireless
+            d.setPermissionGrantState(a, c.getPackageName(), Manifest.permission.CAMERA,
+                DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED);                 // the alarm camera, without asking
         } catch (SecurityException | IllegalArgumentException e) {
             Log.w(TAG, "policy", e);
         }

@@ -483,6 +483,21 @@ class Hub(object):
         run_async(['curl', '-s', '-m', '10', '-K', '-'], done, input_bytes=cfg.encode(), timeout=14)
         return True
 
+    def send_photo(self, path, caption):
+        """A photo (the alarm camera) to the Telegram chat; False when Telegram is not set up.
+        The token goes to curl on stdin (-K -), never on the command line."""
+        if not self.tg['enabled'] or not self.tg['token'] or not self.tg['chat_id']:
+            return False
+        q = lambda t: str(t).replace('\\', '\\\\').replace('"', '\\"').replace('\n', ' ')
+        cfg = ('url = "https://api.telegram.org/bot%s/sendPhoto"\nform = "chat_id=%s"\nform = "photo=@%s"\n'
+               'form-string = "caption=%s"\n' % (self.tg['token'], q(self.tg['chat_id']), q(path), q(caption)))
+
+        def done(rc, out):
+            if rc != 0 or b'"ok":true' not in out.replace(b' ', b''):
+                log.warning('Telegram photo not delivered (%s)', rc)
+        run_async(['curl', '-s', '-m', '30', '-K', '-'], done, input_bytes=cfg.encode(), timeout=35)
+        return True
+
     def test_message(self):
         self.queue.append('Venus OS mods: test message.')
         self.flush()

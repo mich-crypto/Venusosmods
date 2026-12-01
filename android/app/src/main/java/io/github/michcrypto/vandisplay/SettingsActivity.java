@@ -31,7 +31,7 @@ import java.util.concurrent.atomic.AtomicReference;
 /** Set-up (first start) and settings (behind the PIN). */
 public class SettingsActivity extends Activity {
     private EditText address, pin, lux;
-    private CheckBox sleep;
+    private CheckBox sleep, flip;
     private RadioGroup rotation;
     private TextView status;
 
@@ -77,7 +77,12 @@ public class SettingsActivity extends Activity {
         lux.setText(String.valueOf(Prefs.darkLux(this)));
         l.addView(lux);
 
-        text(l, "PIN for these settings (hold the top left corner of the dashboard for 5 seconds)");
+        flip = new CheckBox(this);
+        flip.setText("Alarm photos upside down: turn them 180°");
+        flip.setChecked(Prefs.of(this).getBoolean("photo_flip", false));
+        l.addView(flip);
+
+        text(l, "PIN for these settings (hold the top left corner of the dashboard for 5 seconds; first PIN: 1234)");
         pin = new EditText(this);
         pin.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
         pin.setText(Prefs.pin(this));
@@ -107,7 +112,7 @@ public class SettingsActivity extends Activity {
         try { darkLux = Float.parseFloat(lux.getText().toString()); } catch (NumberFormatException e) { darkLux = 5f; }
         int id = rotation.getCheckedRadioButtonId();
         Prefs.of(this).edit().putString("address", a).putString("pin", p).putBoolean("sleep", sleep.isChecked())
-            .putFloat("dark_lux", darkLux).putString("rotation", id == 2 ? "left" : id == 3 ? "auto" : "right").apply();
+            .putFloat("dark_lux", darkLux).putBoolean("photo_flip", flip.isChecked()).putString("rotation", id == 2 ? "left" : id == 3 ? "auto" : "right").apply();
         startActivity(new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP));
         finish();
     }

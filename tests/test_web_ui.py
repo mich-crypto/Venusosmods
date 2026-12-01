@@ -905,6 +905,37 @@ class VenusFeatureTests(AppTestCase):
         self.assertEqual(len(self.sent), 2)
         self.assertEqual(self.post('/api/dashboard_set', {'what': 'relay', 'output': '0', 'value': '1'}, auth=False).status, 401)
 
+    # --- the alarm camera
+    def test_camera_photo_alarm_and_telegram(self):
+        jpeg = b'\xff\xd8\xff\xe0' + b'x' * 400 + b'\xff\xd9'
+        sent = []
+        self.app.starlink.send_photo = lambda path, caption: sent.append((path, caption)) or True
+        photo = lambda reason, extra='', ctype='image/jpeg', auth=True: self.app.handle(web_ui.Request(
+            'POST', '/api/camera_photo', web_ui.parse_form('reason=' + reason + extra),
+            dict(CSRF, **({'content-type': ctype}), **(basic(self.PASSWORD) if auth else {})), jpeg, ('9.9.9.9', 1)))
+        self.assertEqual(photo('motion').status, 200)
+        self.assertEqual(sent, [])                                             # not armed: stored only
+        self.assertEqual(self.post('/api/camera_arm', {'armed': '1'}).status, 200)
+        self.assertEqual(photo('motion').status, 200)
+        self.assertEqual(len(sent), 1)
+        self.assertIn('Movement in the van', sent[0][1])
+        self.assertEqual(photo('motion').status, 200)
+        self.assertEqual(len(sent), 1)                                         # 30 s between Telegram photos
+        rid = body_of(self.post('/api/camera_request', {}))['request']
+        self.assertEqual(self.app.camera.pending(), rid)
+        self.assertEqual(photo('request', '&req=' + rid).status, 200)
+        self.assertIsNone(self.app.camera.pending())
+        d = body_of(self.get('/api/camera'))
+        self.assertTrue(d['armed'])
+        self.assertEqual(len(d['photos']), 4)
+        img = self.get('/api/camera_image', query='id=' + d['photos'][0]['id'])
+        self.assertEqual((img.status, img.ctype, img.body), (200, 'image/jpeg', jpeg))
+        self.assertEqual(self.get('/api/camera_image', query='id=../alarm').status, 404)
+        self.assertEqual(self.get('/api/camera_image', auth=False).status, 401)         # photos need the PIN
+        self.assertEqual(photo('motion', ctype='text/plain').status, 400)
+        self.assertEqual(photo('motion', auth=False).status, 401)
+        self.assertEqual(self.post('/api/camera_arm', {'armed': 'yes'}).status, 400)
+
     # --- dashboard Victron controls
     def victron(self, name):
         return {'com.victronenergy.vebus.ttyS3': {'/Mode': 3, '/ModeIsAdjustable': 1, '/Ac/ActiveIn/CurrentLimit': 6.0,
