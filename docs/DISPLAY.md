@@ -78,7 +78,7 @@ On Xiaomi phones (MIUI/HyperOS): if the 6 taps do nothing, the build does not su
 
 Hold the **top left corner** of the dashboard (above the clock) for **5 seconds**, then enter the PIN. There:
 Pi address, camera side, night sleep and its light level (the current reading is shown), PIN,
-**Check for update**, **Android settings** (e.g. Wi-Fi; the home button brings the dashboard back),
+**Reload dashboard** (after a Pi update; Save does the same), **Check for update**, **Android settings** (e.g. Wi-Fi; the home button brings the dashboard back),
 and **Make a normal phone again** (ends the dedicated mode; then the app can be uninstalled).
 
 ## Releasing a new version (maintainer)

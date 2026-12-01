@@ -91,6 +91,7 @@ public class SettingsActivity extends Activity {
         LinearLayout buttons = new LinearLayout(this);
         button(buttons, "Save", v -> save());
         if (!setup) {
+            button(buttons, "Reload dashboard", v -> { MainActivity.reloadNext = true; finish(); });
             button(buttons, "Check for update", v -> Updater.check(this, true));
             button(buttons, "Android settings", v -> leave());
             if (Kiosk.isOwner(this)) button(buttons, "Make a normal phone again", v -> release());
@@ -113,6 +114,7 @@ public class SettingsActivity extends Activity {
         int id = rotation.getCheckedRadioButtonId();
         Prefs.of(this).edit().putString("address", a).putString("pin", p).putBoolean("sleep", sleep.isChecked())
             .putFloat("dark_lux", darkLux).putBoolean("photo_flip", flip.isChecked()).putString("rotation", id == 2 ? "left" : id == 3 ? "auto" : "right").apply();
+        MainActivity.reloadNext = true;                   // Save always loads the dashboard again (e.g. after a Pi update)
         startActivity(new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP));
         finish();
     }

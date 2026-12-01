@@ -4,6 +4,11 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## Van Display app 1.1.1 – 2026-12-01
+- **Save** in the app settings always loads the dashboard again (it only did when the Pi's address changed), and a
+  new **Reload dashboard** button: so a phone shows the new dashboard after a Pi update without a restart.
+  (Dashboards from 2.10.0 on also reload themselves.)
+
 ## 2.11.0 – 2026-12-01 (Van Display app 1.1.0)
 
 **Alarm camera**
