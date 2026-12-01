@@ -47,7 +47,7 @@ public class SettingsActivity extends Activity {
         title(l, setup ? "Van Display: set-up" : "Van Display: settings");
         status = text(l, "Version " + version() + (Kiosk.isOwner(this) ? " · dedicated device" : " · normal app (not installed with the QR code)"));
 
-        text(l, "Address of the Pi (the settings page, port 8088)");
+        text(l, "Address of the Pi (the settings page, port 8088), or \"demo\" to try it with made-up values");
         LinearLayout row = new LinearLayout(this);
         address = new EditText(this);
         address.setHint("192.168.1.20:8088");
@@ -55,6 +55,7 @@ public class SettingsActivity extends Activity {
         address.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         row.addView(address, new LinearLayout.LayoutParams(0, -2, 1));
         button(row, "Search", v -> search());
+        button(row, "Demo", v -> address.setText("demo"));
         l.addView(row);
 
         text(l, "Phone position (where the front camera is)");

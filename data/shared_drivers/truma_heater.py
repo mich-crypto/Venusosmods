@@ -1,8 +1,8 @@
 """
-Truma Combi heater (CP plus panel) through the I/O extension's ESP32 - in preparation.
+Truma Combi heater (CP plus panel) through the I/O extension's ESP32.
 
-The ESP32 will sit on the heater's LIN bus like Truma's iNet box (docs/truma.md). This part,
-inside the water driver, already does everything around it:
+The ESP32 sits on the heater's LIN bus like Truma's iNet box (firmware truma_lin.cpp, docs/truma.md;
+not yet tried at a heater). This part, inside the water driver, does everything around it:
 
   * at each check-in the driver also sends "truma"; the answer "truma {json}" is published:
       com.victronenergy.temperature  "Truma room"   room temperature
@@ -12,8 +12,8 @@ inside the water driver, already does everything around it:
       "truma set heat=on room=21 water=eco"
   * frost guard: room below heater_frost_c with the heating off -> heating on at frost_c + 2 C
 
-Until the firmware has the LIN part the sensor answers {"lin": "no LIN data yet ..."} and
-nothing is published as measured; the controls are there but greyed out (no reading).
+Without LIN traffic (heater not connected, USE_TRUMA off) the board answers {"lin": "..."} other than
+"ok" and nothing is published as measured; the controls are there but greyed out (no reading).
 """
 
 import json
@@ -63,43 +63,9 @@ BUILTIN_CODES = {
     'E624': 'Short circuit in the FrostControl heating element',
     'E632': '230 V overheating protection tripped (Combi E)',
 }
-# what to do, for the settings page (Venus OS only shows the short meaning above)
-BUILTIN_HELP = {
-    'W17': 'Switch the heater off, let it cool down completely, fill the water container, then switch it on again.',
-    'W18': 'Connect all warm-air ducts and check them for kinks, clear the outlets and the recirculation intake, ventilate the installation space.',
-    'W24': 'Check with the engine running; charge the battery, check the contacts, replace an old battery.',
-    'E29': 'The FrostControl heating element needs replacing.',
-    'W42': 'Close and lock the window above or next to the flue cowl: its window switch stops the heater.',
-    'E43': 'Make sure the heater gets a proper 12 V under load; as a test, disconnect the charger and the solar charger.',
-    'E44': 'Charge the battery, check the contacts, replace an old battery.',
-    'W45': 'Make sure the heater has 230 V; have the 230 V fuse checked by a qualified person; reset the 230 V overheating protection.',
-    'E111': 'Make sure the heater gets a proper 12 V under load; as a test, disconnect the charger and the solar charger. If it stays: Truma Service.',
-    'E112': 'Check the gas: bottle not empty and open, quick-closing valve in the gas line open, regulator not iced up (a regulator heater such as EisEx helps), propane rather than butane (butane does not work well below 10 °C), and the flue cowl outside free of snow, ice or leaves. A faulty gas regulator is a job for a gas engineer.',
-    'E121': 'Check the gas: bottle not empty and open, quick-closing valve in the gas line open, regulator not iced up (a regulator heater such as EisEx helps), propane rather than butane (butane does not work well below 10 °C), and the flue cowl outside free of snow, ice or leaves. A faulty gas regulator is a job for a gas engineer.',
-    'E122': 'Check the gas: bottle not empty and open, quick-closing valve in the gas line open, regulator not iced up (a regulator heater such as EisEx helps), propane rather than butane (butane does not work well below 10 °C), and the flue cowl outside free of snow, ice or leaves. A faulty gas regulator is a job for a gas engineer. Also possible: flue blocked, regulator or electronics faulty (then Truma Service).',
-    'E202': 'Check the gas: bottle not empty and open, quick-closing valve in the gas line open, regulator not iced up (a regulator heater such as EisEx helps), propane rather than butane (butane does not work well below 10 °C), and the flue cowl outside free of snow, ice or leaves. A faulty gas regulator is a job for a gas engineer.',
-    'E211': 'Check the gas: bottle not empty and open, quick-closing valve in the gas line open, regulator not iced up (a regulator heater such as EisEx helps), propane rather than butane (butane does not work well below 10 °C), and the flue cowl outside free of snow, ice or leaves. A faulty gas regulator is a job for a gas engineer.',
-    'E212': 'Check the gas: bottle not empty and open, quick-closing valve in the gas line open, regulator not iced up (a regulator heater such as EisEx helps), propane rather than butane (butane does not work well below 10 °C), and the flue cowl outside free of snow, ice or leaves. A faulty gas regulator is a job for a gas engineer. Also possible: flue blocked, regulator or electronics faulty (then Truma Service).',
-    'W255': "Switch the heater's 12 V back on (often on the vehicle's own control panel), check that the panel cable sits firmly at the CP plus and the heater, check the fuses. Do NOT run RESET → PR SET. The warning goes away by itself.",
-    'W301': 'Make sure the heater gets a proper 12 V under load; as a test, disconnect the charger and the solar charger.',
-    'W417': 'Make sure the heater gets a proper 12 V under load; as a test, disconnect the charger and the solar charger.',
-    'W302': 'Charge the battery, check the contacts, replace an old battery.',
-    'W418': 'Charge the battery, check the contacts, replace an old battery.',
-    'W303': 'Check with the engine running; charge the battery, check the contacts, replace an old battery.',
-    'W411': 'Check with the engine running; charge the battery, check the contacts, replace an old battery.',
-    'W401': 'Switch the heater off, let it cool down completely, fill the water container, then switch it on again.',
-    'W402': 'Connect all warm-air ducts and check them for kinks, clear the outlets and the recirculation intake, ventilate the installation space.',
-    'W407': 'Make sure the heater has 230 V; have the 230 V fuse checked by a qualified person.',
-    'W408': 'Restore the gas supply, start in gas mode, acknowledge the fault, then switch back to mixed mode.',
-    'W412': 'Close and lock the window above or next to the flue cowl: its window switch stops the heater.',
-    'E507': 'Check the gas: bottle not empty and open, quick-closing valve in the gas line open, regulator not iced up (a regulator heater such as EisEx helps), propane rather than butane (butane does not work well below 10 °C), and the flue cowl outside free of snow, ice or leaves. A faulty gas regulator is a job for a gas engineer.',
-    'E516': 'Check the gas: bottle not empty and open, quick-closing valve in the gas line open, regulator not iced up (a regulator heater such as EisEx helps), propane rather than butane (butane does not work well below 10 °C), and the flue cowl outside free of snow, ice or leaves. A faulty gas regulator is a job for a gas engineer.',
-    'E517': 'Check the gas: bottle not empty and open, quick-closing valve in the gas line open, regulator not iced up (a regulator heater such as EisEx helps), propane rather than butane (butane does not work well below 10 °C), and the flue cowl outside free of snow, ice or leaves. A faulty gas regulator is a job for a gas engineer.',
-    'E607': 'Remove the actual cause first, wait 15 minutes, then acknowledge the fault.',
-    'E621': 'If the code flashes, wait out the 15-minute lockout and acknowledge. If it stays: check the cable and connectors; the sensor reads about 12.6 kΩ at 20 °C; replace it if faulty.',
-    'E624': 'The FrostControl heating element needs replacing.',
-    'E632': 'Reset the 230 V overheating protection (reset button, see the Combi manual).',
-}
+# "what to do" for each code is on the settings page (web/index.html, TRUMA_CODES); a test keeps both lists equal
+
+
 def load_codes(path=None):
     """{'W42': 'meaning', ...}: the built-in Truma list (fixed)."""
     return dict(BUILTIN_CODES)

@@ -1,7 +1,7 @@
 # Fab-style renders of the bare board (pcb-render-top/bottom.png): layers exported by kicad-cli as
 # black-and-white SVGs, rasterised with rsvg-convert, coloured here (mask, pads, silkscreen, holes).
 # usage: sh render.sh  (in tools/; needs kicad-cli, rsvg-convert, KiCad 7 python with PIL and numpy)
-import sys, json, numpy as np
+import json, numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 D = '/tmp/claude-0/render/'
 holes = json.load(open(D + 'holes.json'))   # [x_mm, y_mm, d_mm, plated]

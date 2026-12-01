@@ -6,7 +6,7 @@
 #   wget -qO- https://raw.githubusercontent.com/mich-crypto/Venusosmods/master/get.sh | sh
 #
 # It downloads the mods, runs a pre-flight check, switches on the settings page and prints
-# its address and password. Everything else (gas sensor, fridge, water tank, Starlink) is
+# its address and PIN. Everything else (gas sensor, fridge, water tank, Starlink) is
 # added from that page, step by step. Run it again at any time to update: your settings stay.
 
 set -e

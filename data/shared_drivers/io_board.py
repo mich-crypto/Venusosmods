@@ -20,7 +20,7 @@ Connection:
         The address: sensor_host, else the one the water driver found (state/<water_service>.ip),
         else watertank.local.
   ble   Bluetooth GATT like the water driver ("auth <PIN>", "auth <password>", then "io"), every `ble_interval` s.
-Changes need the board's PIN (firmware 5.0): the [web] pin of config.ini, sent as X-Pin over Wi-Fi.
+Changes need the board's PIN (firmware 5.1): the [web] pin of config.ini, sent as X-Pin over Wi-Fi.
         Slower: use it only without Wi-Fi.
 """
 

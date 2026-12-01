@@ -560,6 +560,12 @@ class StarlinkApiTests(AppTestCase):
             f.write('[wifi_b827_43616d706572_managed_psk]\nName=Camper\nPassphrase=van-pass 123\n')
         self.app.CONNMAN_DIRS = (base,)
 
+    def test_wifi_networks_without_connman(self):
+        self.app.wifi_services = lambda: None
+        r = self.get('/api/wifi_networks')
+        self.assertEqual(r.status, 200)
+        self.assertEqual(body_of(r), {'ok': True, 'available': False, 'pi': None, 'networks': []})
+
     def test_wifi_networks_and_the_pis_own(self):
         self.connman()
         d = body_of(self.get('/api/wifi_networks'))
@@ -723,7 +729,7 @@ class StarlinkApiTests(AppTestCase):
         self.assertIn('now runs firmware 4.1', log['text'])
 
     def test_reinstalling_the_same_version_finishes_too(self):
-        sent = self.sensor_ready()
+        self.sensor_ready()
         self.values['/Hydro/Uptime'] = 5000
         self.post('/api/sender_update', {})
         image = bytearray(200000)
@@ -752,7 +758,7 @@ class StarlinkApiTests(AppTestCase):
         self.assertFalse(body_of(self.get('/api/state'))['sender_update'])
 
     def test_sensor_update_reports_the_sensor_error(self):
-        sent = self.sensor_ready()
+        self.sensor_ready()
         self.post('/api/sender_update', {})
         image = bytearray(200000)
         image[0], image[27] = 0xE9, 0x3C
@@ -941,7 +947,6 @@ class VenusFeatureTests(AppTestCase):
 
     # --- Starlink as a Venus OS device
     def test_starlink_in_venus_os(self):
-        import test_starlink as tsl
         hub = self.app.starlink
         hub.time, hub.status = hub.clock(), starlink_status(drop_rate=0.0, latency_ms=30.0)
         self.assertTrue(self.app.publish_starlink())
@@ -1374,6 +1379,7 @@ class RawFileTests(AppTestCase):
 
 class ServiceTests(AppTestCase):
     def test_states(self):
+        self.app.code_mtime = lambda: time.time() - 3600                   # files older than the driver's start
         states = dict((s['name'], s) for s in self.app.service_states())
         self.assertEqual(states['fridge'], {'name': 'fridge', 'enabled': True, 'state': 'up',
                                             'seconds': 12, 'pid': 99, 'old_code': False})

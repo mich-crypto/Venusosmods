@@ -57,6 +57,14 @@ button, select, input, textarea { font:inherit; color:inherit; }
 .btn.small { padding:4px 10px; min-height:32px; font-size:.85rem; }
 .btn:disabled { opacity:.35; cursor:not-allowed; }
 .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+/* drivers table on a phone: name and status on one line, the buttons side by side below */
+@media (max-width:560px) {
+  table.svc th { display:none; }
+  table.svc tr { display:grid; grid-template-columns:1fr auto; align-items:center; border-bottom:1px solid var(--line-soft); padding:6px 0; }
+  table.svc td { border:0; padding:2px 0; }
+  table.svc td:nth-child(3) { grid-column:1 / -1; }
+  table.svc .chip { white-space:nowrap; }
+}
 table { width:100%; border-collapse:collapse; }
 td, th { text-align:left; padding:7px 6px; border-bottom:1px solid var(--line-soft); font-size:.92rem; }
 tbody tr:hover td { background:#0c0c0c; }
@@ -333,6 +341,7 @@ function unlock() {
       S.state = r.data; S.locked = false;
       renderLock();
       toast('Unlocked');
+      checkUpdate();
       w.close();
       return;
     }
@@ -464,9 +473,10 @@ function lockedNotice() {
   const st = S.state;
   return h('div', { class: 'banner warn' },
     st && !st.password_set
-      ? 'No password is set, so this page is read-only. Set one with: nano /data/shared_drivers/config.ini  ([web] password = ...) and restart the page.'
-      : ['Settings are hidden until you unlock the page (the password is printed by the install command, '
-         + 'and is in /data/shared_drivers/config.ini under [web]). ', h('a', { href: '#', onclick: ev => { ev.preventDefault(); unlock(); } }, 'Unlock')]);
+      ? 'No PIN is set, so this page is read-only. Set one with: nano /data/shared_drivers/config.ini  ([web] pin = 6 digits) and restart the page.'
+      : ['Settings are hidden until you unlock the page with the ' + (st && st.pin_login === false ? 'password' : 'PIN')
+         + ' (the install command printed it; it is in /data/shared_drivers/config.ini under [web]). ',
+         h('a', { href: '#', onclick: ev => { ev.preventDefault(); unlock(); } }, 'Unlock')]);
 }
 
 async function renderTab() {
@@ -474,7 +484,10 @@ async function renderTab() {
   const main = clear($('#main'));
   const f = { overview: tabOverview, fridge: () => tabDevice('fridge'), gas: () => tabDevice('mopeka'),
               water: () => tabDevice('esp32'), heater: tabHeater, ioboard: tabIoBoard, battery: tabBattery, starlink: tabStarlink, geofence: tabGeofence, notify: tabNotify, debug: tabDebug, update: tabUpdate }[S.tab];
-  await f(main);
+  // a tab that waits for the Pi (battery history, logs) says so instead of staying blank
+  const loading = h('div', { class: 'muted', style: 'padding:24px 4px' }, 'Loading…');
+  const slow = setTimeout(() => { if (!main.childElementCount) main.append(loading); }, 300);
+  try { await f(main); } finally { clearTimeout(slow); loading.remove(); }
 }
 
 // ------------------------------------------------------- I/O board (io_board.py): 12 V, outputs, USB, inputs, climate, tilt
@@ -671,7 +684,7 @@ async function tabOverview(main) {
         s.enabled ? h('button', { class: 'btn small', disabled: !canEdit() || held, onclick: () => svcRestart(s.name) }, 'Restart') : null,
         s.name !== 'web_ui' ? h('button', { class: 'btn small', disabled: !canEdit() || held, onclick: () => svcToggle(s) }, s.enabled ? 'Turn off' : 'Turn on') : null)));
   });
-  main.append(h('div', { class: 'card' }, h('table', {}, h('tr', {}, h('th', {}, 'Driver'), h('th', {}, 'Status'), h('th', {}, '')), rows)));
+  main.append(h('div', { class: 'card' }, h('table', { class: 'svc' }, h('tr', {}, h('th', {}, 'Driver'), h('th', {}, 'Status'), h('th', {}, '')), rows)));
   if (st.serialbattery) {
     main.append(h('div', { class: 'card row' }, h('div', {}, h('b', {}, 'dbus-serialbattery'), h('div', { class: 'muted' }, 'Battery driver (JK BMS etc.), settings on the Battery tab')),
       h('span', { class: 'spacer' }),
@@ -968,7 +981,7 @@ async function gasHistoryCard() {
   return card;
 }
 
-// ------------------------------------------------- Truma heater (in preparation, docs/truma.md)
+// ------------------------------------------------- Truma heater (LIN through the I/O extension, docs/truma.md)
 // Through the I/O extension's ESP32 on the heater's LIN bus. The driver keeps the last status
 // on the water sensor (/Hydro/Truma); changes go to the I/O extension as "truma set ...".
 function heaterStatus() {
@@ -2109,11 +2122,13 @@ async function tabBattery(main) {
   const views = [['live', 'Live & cells'], ['limits', 'Limits & curves'], ['settings', 'All settings']];
   main.append(h('div', { class: 'pills', role: 'group' }, views.map(([id, label]) =>
     h('button', { type: 'button', 'aria-pressed': S.sbView === id, onclick: () => { S.sbView = id; renderTab(); } }, label))));
-  const box = h('div', {});
-  main.append(box);
-  if (S.sbView === 'settings') return tabBatterySettings(box);
-  if (S.sbView === 'limits') return tabBatteryLimits(box);
-  await liveView(box);
+  const box = h('div', {}), loading = h('div', { class: 'muted', style: 'padding:24px 4px' }, 'Loading…');
+  main.append(loading, box);                      // the history takes a moment on a Pi
+  try {
+    if (S.sbView === 'settings') return await tabBatterySettings(box);
+    if (S.sbView === 'limits') return await tabBatteryLimits(box);
+    await liveView(box);
+  } finally { loading.remove(); }
   S.bTimer = setInterval(() => {
     if (document.hidden || S.tab !== 'battery' || S.sbView !== 'live' || $('#dlg').open) return;
     liveView(box);
@@ -2818,6 +2833,7 @@ async function slSettings(box) {
 // The page asks the Pi on load and every 30 min; the Pi asks GitHub at most every 6 h
 // (or when "Check now" is pressed). A new version shows a banner on every tab.
 async function checkUpdate(tries) {
+  if (S.state && S.state.password_set && !canEdit()) return;    // locked: both need the PIN; asked again after unlocking
   const [r, f] = await Promise.all([api('/api/update_check'), api('/api/sender_fw')]);
   if (f.ok) S.senderFw = f.data;
   if (!r.ok) return;

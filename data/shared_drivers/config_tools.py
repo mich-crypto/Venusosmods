@@ -295,7 +295,7 @@ SCHEMA = {
               min=1, max=100, default='100'),
             F('grey_instance', 'int', 'Grey tank VRM instance', '', min=0, max=999, advanced=True, default='23'),
             F('grey_alarm_instance', 'int', 'Grey alarm VRM instance', '', min=0, max=999, advanced=True, default='28'),
-            F('heater', 'bool', 'Truma heater', 'Truma Combi with CP plus on the I/O extension (in preparation, '
+            F('heater', 'bool', 'Truma heater', 'Truma Combi with CP plus on the I/O extension (not yet tried at a heater, '
               'docs/truma.md): room temperature, heating, set point and hot water in Venus OS.', options=YES_NO, default='no'),
             F('heater_name', 'text', 'Heater name', 'Shown in Venus OS and VRM.', default='Truma heater'),
             F('heater_frost_guard', 'bool', 'Frost guard', 'Switch the heating on when the room gets colder than '
@@ -660,10 +660,6 @@ def parse_default_ini(text):
             if pending and pending[-1].strip():
                 pending.append('')          # keep paragraph breaks inside a help block
     return [g for g in groups if g['entries']]
-
-
-def _norm_list(text):
-    return ', '.join(p.strip() for p in text.split(',') if p.strip() != '' or text.strip() == '')
 
 
 def normalize_value(entry, text):

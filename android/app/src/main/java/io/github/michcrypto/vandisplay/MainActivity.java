@@ -18,7 +18,9 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.net.Uri;
 import android.text.InputType;
+import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
@@ -34,6 +36,7 @@ import android.webkit.WebViewClient;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.Toast;
 
 import java.util.Calendar;
 
@@ -76,11 +79,18 @@ public class MainActivity extends Activity implements SensorEventListener {
         s.setDomStorageEnabled(true);
         s.setMediaPlaybackRequiresUserGesture(true);
         s.setTextZoom(100);
+        s.setAllowFileAccess(false);                    // the demo page is an asset (file:///android_asset), allowed anyway
         web.setBackgroundColor(Color.BLACK);
         web.addJavascriptInterface(new Bridge(), "VanApp");
         web.setWebViewClient(new WebViewClient() {
             @Override
             public void onPageFinished(WebView v, String url) { showBack(url); }
+
+            /** Only the Pi (dashboard, Venus OS screen) and the built-in demo: VanApp must not reach other sites. */
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
+                return !allowed(r.getUrl());
+            }
 
             @Override
             public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
@@ -167,18 +177,27 @@ public class MainActivity extends Activity implements SensorEventListener {
         }
     }
 
+    /** The Pi's address (any port: 8088 dashboard, 80 Venus OS) or the app's own demo page. */
+    private boolean allowed(Uri u) {
+        if ("file".equals(u.getScheme())) return Prefs.DEMO_URL.equals(u.toString().split("[?#]")[0]);
+        if (!"http".equals(u.getScheme()) || dashboard == null || dashboard.startsWith("file:")) return false;
+        String pi = Uri.parse(dashboard).getHost();
+        return pi != null && pi.equalsIgnoreCase(u.getHost());
+    }
+
     private void load() {
         if (dashboard != null) web.loadUrl(dashboard);
+        if (Prefs.DEMO_URL.equals(dashboard)) Toast.makeText(this, "Demo with made-up values. Settings: hold the top left corner 5 s.", Toast.LENGTH_LONG).show();
     }
 
     private void showBack(String url) {
-        back.setVisibility(url != null && url.startsWith("http") && !url.contains("/dashboard") ? View.VISIBLE : View.GONE);
+        back.setVisibility(url != null && url.startsWith("http") && !url.contains("/dashboard") ? View.VISIBLE : View.GONE);   // the Venus OS screen
     }
 
     /** The Pi does not answer (yet): a quiet page, and try again every 10 seconds. */
     private void waitForPi() {
         web.loadDataWithBaseURL(null, "<body style='background:#000;color:#777;font:16px sans-serif;display:flex;height:90vh;"
-            + "align-items:center;justify-content:center'>Waiting for the Pi at " + Prefs.address(this) + " …</body>", "text/html", "utf-8", null);
+            + "align-items:center;justify-content:center'>Waiting for the Pi at " + TextUtils.htmlEncode(Prefs.address(this)) + " …</body>", "text/html", "utf-8", null);
         ui.postDelayed(this::load, 10_000);
     }
 

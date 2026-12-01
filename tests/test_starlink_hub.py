@@ -1,7 +1,6 @@
 """The Starlink hub with a fake command runner: no curl, no ping, no clock."""
 
 import os
-import struct
 import sys
 import tempfile
 import unittest

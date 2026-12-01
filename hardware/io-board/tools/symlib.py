@@ -1,4 +1,4 @@
-import re,os
+import re
 LIBDIR='/usr/share/kicad/symbols'
 _cache={}
 def _sexpr_block(text,start):
