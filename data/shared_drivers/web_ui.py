@@ -49,7 +49,7 @@ import starlink_hub  # noqa: E402
 
 log = logging.getLogger('web_ui')
 
-VERSION = '2.11.0'   # Venus OS mods version, shown at the top of the page
+VERSION = '2.11.1'   # Venus OS mods version, shown at the top of the page
 OUR_PROCESSES = ('mopeka_venus.py', 'esp32_hydro_tank.py', 'fridge_venus.py', 'io_board.py')
 BUS_ITEM = 'com.victronenergy.BusItem'
 LAN_RANGES = ('192.168.0.0/16', '10.0.0.0/8', '172.16.0.0/12', '100.64.0.0/10')   # incl. Tailscale
@@ -1398,6 +1398,7 @@ class App(object):
             return jsonr({'ok': False, 'error': 'level must be 0-100'}, 400)
         auto = req.form.get('auto', '1') != '0'
         self.phone = {'level': level, 'charging': req.form.get('charging') == '1', 'auto': auto, 'time': time.time(),
+                      'camera': (req.form.get('camera') or '')[:160],             # the alarm camera's state, for the dashboard
                       'switched': (self.phone or {}).get('switched')}
         action = None
         if auto:

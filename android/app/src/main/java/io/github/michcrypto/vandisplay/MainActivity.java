@@ -347,7 +347,16 @@ public class MainActivity extends Activity implements SensorEventListener {
 
         /** "Take photo" from the dashboard (also from far away, through the Pi). */
         @JavascriptInterface
-        public void snapshot(String requestId) { camera.snapshot(requestId); }
+        public void snapshot(String requestId) {
+            if (!CameraWatch.permitted(MainActivity.this) && !Kiosk.isOwner(MainActivity.this)) {
+                ui.post(() -> requestPermissions(new String[] {android.Manifest.permission.CAMERA}, 1));
+            }
+            camera.snapshot(requestId);
+        }
+
+        /** What the camera is doing, shown on the dashboard's Alarm camera section. */
+        @JavascriptInterface
+        public String cameraStatus() { return camera.status; }
 
         /** The login the dashboard uses, for sending the photos to the Pi. */
         @JavascriptInterface

@@ -37,7 +37,8 @@ import java.util.Collections;
  */
 final class CameraWatch {
     private static final String LOG = "VanDisplay";
-    private static final int W = 640, H = 480, GX = 16, GY = 12;
+    private static final int GX = 16, GY = 12;
+    private int w = 640, h = 480;                       // chosen from the sizes the front camera offers
     private static final long FRAME_MS = 500;          // analyse two frames a second
     private static final long WARMUP_MS = 3000;        // exposure settles after opening
     private static final long MOTION_GAP_MS = 30_000;  // one alarm photo per 30 s at most
@@ -64,6 +65,8 @@ final class CameraWatch {
     private ImageReader reader;
     private int sensorDegrees;
     private volatile boolean armed;
+    /** What the camera is doing, for the dashboard (window.VanApp.cameraStatus()). */
+    volatile String status = "off";
     private volatile String wantRequest;               // a "Take photo" waiting for a frame
     private long openedAt, lastFrame, lastMotionPhoto;
     private float[] background;
@@ -79,7 +82,7 @@ final class CameraWatch {
     }
 
     synchronized void setArmed(boolean on) {
-        if (on == armed) return;
+        if (on == armed) { if (on && device == null && !permitted(ctx)) status = "no camera permission"; return; }
         armed = on;
         Log.i(LOG, "alarm camera " + (on ? "armed" : "off"));
         if (on) open(); else if (wantRequest == null) close();
@@ -94,10 +97,9 @@ final class CameraWatch {
     // ------------------------------------------------------------------ camera
     @SuppressLint("MissingPermission")
     private synchronized void open() {
-        if (device != null || !permitted(ctx)) {
-            if (!permitted(ctx)) Log.w(LOG, "alarm camera: no camera permission");
-            return;
-        }
+        if (device != null) return;
+        if (!permitted(ctx)) { status = "no camera permission"; Log.w(LOG, "alarm camera: no camera permission"); return; }
+        status = "opening";
         thread = new HandlerThread("camera");
         thread.start();
         bg = new Handler(thread.getLooper());
@@ -111,24 +113,44 @@ final class CameraWatch {
                     front = id;
                     Integer so = ch.get(CameraCharacteristics.SENSOR_ORIENTATION);
                     sensorDegrees = so == null ? 0 : so;
+                    pickSize(ch);
                     break;
                 }
             }
-            if (front == null) { Log.w(LOG, "alarm camera: no front camera"); stopThread(); return; }
-            reader = ImageReader.newInstance(W, H, ImageFormat.YUV_420_888, 2);
+            if (front == null) { status = "no front camera"; Log.w(LOG, "alarm camera: no front camera"); stopThread(); return; }
+            reader = ImageReader.newInstance(w, h, ImageFormat.YUV_420_888, 2);
             reader.setOnImageAvailableListener(this::onFrame, bg);
             cm.openCamera(front, new CameraDevice.StateCallback() {
                 @Override public void onOpened(CameraDevice d) { device = d; startSession(); }
                 @Override public void onDisconnected(CameraDevice d) { d.close(); device = null; }
-                @Override public void onError(CameraDevice d, int e) { Log.w(LOG, "camera error " + e); d.close(); device = null; }
+                @Override public void onError(CameraDevice d, int e) {
+                    status = "camera error " + e + (e == ERROR_CAMERA_IN_USE || e == ERROR_MAX_CAMERAS_IN_USE ? " (in use by another app)" : "");
+                    Log.w(LOG, "camera error " + e); d.close(); device = null;
+                }
             }, bg);
             openedAt = System.currentTimeMillis();
             background = null;
             motionFrames = 0;
         } catch (CameraAccessException | SecurityException | IllegalArgumentException e) {
+            status = "cannot open the camera: " + e.getMessage();
             Log.w(LOG, "alarm camera", e);
             stopThread();
         }
+    }
+
+    /** The YUV size closest to 640 x 480 that the camera offers (4:3 preferred). */
+    private void pickSize(CameraCharacteristics ch) {
+        android.hardware.camera2.params.StreamConfigurationMap map = ch.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
+        android.util.Size[] sizes = map == null ? null : map.getOutputSizes(ImageFormat.YUV_420_888);
+        if (sizes == null || sizes.length == 0) return;
+        android.util.Size best = sizes[0];
+        long bestScore = Long.MAX_VALUE;
+        for (android.util.Size s : sizes) {
+            long score = Math.abs((long) s.getWidth() * s.getHeight() - 640L * 480) + (s.getWidth() * 3 == s.getHeight() * 4 ? 0 : 100_000);
+            if (score < bestScore) { bestScore = score; best = s; }
+        }
+        w = best.getWidth();
+        h = best.getHeight();
     }
 
     @SuppressWarnings("deprecation")
@@ -141,13 +163,16 @@ final class CameraWatch {
                         CaptureRequest.Builder b = device.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW);
                         b.addTarget(reader.getSurface());
                         s.setRepeatingRequest(b.build(), null, bg);
+                        status = armed ? "watching (" + w + " x " + h + ")" : "taking a photo";
                     } catch (CameraAccessException | IllegalStateException e) {
+                        status = "camera request failed: " + e.getMessage();
                         Log.w(LOG, "camera request", e);
                     }
                 }
-                @Override public void onConfigureFailed(CameraCaptureSession s) { Log.w(LOG, "camera session failed"); }
+                @Override public void onConfigureFailed(CameraCaptureSession s) { status = "camera session failed (" + w + " x " + h + ")"; Log.w(LOG, "camera session failed"); }
             }, bg);
         } catch (CameraAccessException | IllegalStateException e) {
+            status = "camera session failed: " + e.getMessage();
             Log.w(LOG, "camera session", e);
         }
     }
@@ -158,6 +183,7 @@ final class CameraWatch {
         if (reader != null) reader.close();
         session = null; device = null; reader = null;
         stopThread();
+        if (!status.startsWith("photo") && !status.startsWith("upload")) status = "off";
     }
 
     private void stopThread() {
@@ -198,6 +224,7 @@ final class CameraWatch {
                 send(jpeg(img), "motion", null);
             }
         } catch (RuntimeException e) {
+            status = "frame error: " + e;
             Log.w(LOG, "camera frame", e);
         } finally {
             img.close();
@@ -270,7 +297,8 @@ final class CameraWatch {
     /** To the Pi, in the background; the Pi stores it and (motion, armed) sends it to Telegram. */
     private void send(final byte[] jpeg, final String reason, final String request) {
         final String base = target.base(), auth = target.auth();
-        if (base == null) { Log.i(LOG, "alarm camera: demo, photo not sent"); return; }
+        if (base == null) { status = "demo: photo not sent"; Log.i(LOG, "alarm camera: demo, photo not sent"); return; }
+        status = "sending a photo…";
         new Thread(() -> {
             try {
                 String q = "?reason=" + reason + (request != null ? "&req=" + URLEncoder.encode(request, "UTF-8") : "");
@@ -285,9 +313,12 @@ final class CameraWatch {
                 h.setFixedLengthStreamingMode(jpeg.length);
                 try (OutputStream o = h.getOutputStream()) { o.write(jpeg); }
                 int code = h.getResponseCode();
-                if (code != 200) Log.w(LOG, "alarm photo: HTTP " + code);
                 h.disconnect();
+                status = code == 200 ? "photo sent " + new java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.ROOT).format(new java.util.Date())
+                    : "upload failed: HTTP " + code + (code == 401 ? " (unlock the dashboard with the PIN)" : "");
+                if (code != 200) Log.w(LOG, "alarm photo: HTTP " + code);
             } catch (Exception e) {
+                status = "upload failed: " + e.getMessage();
                 Log.w(LOG, "alarm photo not sent", e);
             }
         }).start();

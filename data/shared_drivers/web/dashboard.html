@@ -362,7 +362,8 @@ async function reportPhone() {
   if (!APP || !S.data || !S.data.authed) return;
   let b = {};
   try { b = JSON.parse(APP.battery()); } catch (e) { return; }
-  if (typeof b.level === 'number') await api('/api/phone', { level: b.level, charging: b.charging ? 1 : 0 });
+  const cam = APP.cameraStatus ? APP.cameraStatus() : (APP.setAlarm ? '' : 'app too old for the camera: app settings → Check for update');
+  if (typeof b.level === 'number') await api('/api/phone', { level: b.level, charging: b.charging ? 1 : 0, camera: cam || '' });
 }
 if (APP) { setInterval(reportPhone, 60000); setTimeout(reportPhone, 5000); }
 
@@ -635,9 +636,15 @@ function alarmPanel(d) {
   return '<div class="label" style="margin:12px 2px 6px">' + icon('camera') + 'Alarm camera</div><div class="panel cam">' +
     '<div class="photo" id="photo">' + (last ? 'Loading…' : 'No photo yet') + '</div><div class="stack" style="display:grid;gap:8px">' +
     tog('alarm', cam.armed ? 'Alarm armed' : 'Alarm off', cam.armed ? 'Movement: photo to Telegram' : 'The camera is off', cam.armed, 'camera') +
+    '<div class="sub" id="camstate">' + esc(cameraState(d)) + '</div>' +
     '<div class="sub">' + (last ? 'Last photo ' + new Date(last.time * 1000).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' }) +
       ' · ' + (last.reason === 'motion' ? 'movement' : 'taken by hand') : '') + (cam.request ? ' · taking a photo…' : '') + '</div>' +
     '<div><button class="btn2" data-act="photo"' + (cam.request ? ' disabled' : '') + '>' + icon('camera') + 'Take photo</button></div></div></div>';
+}
+// what the display phone's camera is doing: from the app itself, or (looking from far away) its last report to the Pi
+function cameraState(d) {
+  if (APP) return 'Phone camera: ' + (APP.cameraStatus ? APP.cameraStatus() : APP.setAlarm ? 'ready' : 'this app is too old: app settings → Check for update');
+  return d.phone && d.phone.camera ? 'Phone camera: ' + d.phone.camera + (d.phone.age > 180 ? ' (' + Math.round(d.phone.age / 60) + ' min ago)' : '') : '';
 }
 // photos need the PIN, so they come through fetch (with the login) as a blob, not as a plain <img src>
 async function showPhoto() {
@@ -719,8 +726,10 @@ document.addEventListener('click', ev => {
       let n = 0;
       const look = setInterval(async () => {
         const r = await api('/api/camera');
+        const cs = $('camstate'); if (cs && S.data) cs.textContent = cameraState(S.data);
+        if (APP) reportPhone();
         if (r.ok && r.data.latest && r.data.latest.id !== before) { clearInterval(look); if (S.data) S.data.camera = r.data; render(); toast('Photo ✓'); }
-        else if (++n > 12) { clearInterval(look); toast('No photo: is the display phone running the Van Display app (1.1.0 or newer)?', true); }
+        else if (++n > 12) { clearInterval(look); toast('No photo. ' + (cameraState(S.data) || 'Is the display phone running the Van Display app 1.1 or newer?'), true); }
       }, 2500);
     });
   }
