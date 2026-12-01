@@ -147,6 +147,59 @@ static void handleStatus() {
   server.send(200, "application/json", j);
 }
 
+// ---- the pin plan (pins.h) for the page's System tab: which GPIO does what, on which plug
+struct PinRow { const char* what; const char* plug; int gpio; char kind; };   // kind: a analog, i input, o output, b bus
+static const int GREY_GPIO[] = GREY_PINS;
+static const PinRow PIN_ROWS[] = {
+  {"Fresh water pressure sensor", "ST2", PIN_PRESSURE, 'a'},
+  {"Water temperature (DS18B20)", "ST2", PIN_ONEWIRE, 'b'},
+  {"Water temperature 2 (DS18B20)", "-", PIN_ONEWIRE2, 'b'},
+  {"Grey water common rod (drive)", "ST3", PIN_GREY_COMMON, 'o'},
+  {"Grey water rod 1 (lowest)", "ST3", GREY_GPIO[0], 'a'},
+  {"Grey water rod 2", "ST3", GREY_GPIO[1], 'a'},
+  {"Grey water rod 3", "ST3", GREY_GPIO[2], 'a'},
+  {"Grey water rod 4 (top)", "ST3", GREY_GPIO[3], 'a'},
+  {"Battery voltage (divider)", "ST1", PIN_VBAT, 'a'},
+  {"EBL on (green wire)", "ST1", PIN_EBL_ON, 'o'},
+  {"EBL off (yellow wire)", "ST1", PIN_EBL_OFF, 'o'},
+  {"EBL 12 V on (white wire, low = on)", "ST1", PIN_EBL_12V, 'i'},
+  {"EBL mains (pink wire, low = on)", "ST1", PIN_EBL_MAINS, 'i'},
+  {"Input 1 (low = voltage)", "J10", PIN_IN1, 'i'},
+  {"Input 2 (low = voltage)", "J10", PIN_IN2, 'i'},
+  {"Input 3 (low = voltage)", "J10", PIN_IN3, 'i'},
+  {"Output 1 relay", "J11", PIN_OUT1_DRV, 'o'},
+  {"Output 2 relay", "J12", PIN_OUT2_DRV, 'o'},
+  {"Output 1 current sense", "J11", PIN_OUT1_SENSE, 'i'},
+  {"Output 2 current sense", "J12", PIN_OUT2_SENSE, 'i'},
+  {"USB-C socket power", "J2", PIN_USB_EN, 'o'},
+  {"I2C SDA (tilt, climate, expansion)", "-", PIN_SDA, 'b'},
+  {"I2C SCL", "-", PIN_SCL, 'b'},
+  {"Tilt sensor interrupt", "-", PIN_TILT_INT, 'i'},
+  {"Expansion interrupt (RJ45 pin 7)", "RJ45", PIN_EXP_INT, 'i'},
+  {"Truma LIN RX", "LIN", PIN_LIN_RX, 'b'},
+  {"Truma LIN TX", "LIN", PIN_LIN_TX, 'b'},
+  {"Truma LIN sleep (high = on)", "LIN", PIN_LIN_SLP, 'o'},
+  {"Status LED", "-", PIN_LED, 'b'},
+  {"BOOT button", "-", PIN_BOOT_BUTTON, 'i'},
+};
+
+static void handlePins() {
+  webSeen();
+  String j = "{\"devkit\":" + String(BOARD_DEVKIT ? "true" : "false") + ",\"pins\":[";
+  bool first = true;
+  for (const PinRow& r : PIN_ROWS) {
+    if (r.gpio < 0) continue;                                  // not on this hardware
+    if (!first) j += ",";
+    first = false;
+    j += "{\"what\":\"" + String(r.what) + "\",\"plug\":\"" + String(r.plug) + "\",\"gpio\":" + String(r.gpio) +
+         ",\"kind\":\"" + String(r.kind) + "\"";
+    if (r.kind == 'i') j += ",\"level\":" + String(digitalRead(r.gpio));   // configured inputs only: reading does not disturb them
+    j += "}";
+  }
+  server.sendHeader("Cache-Control", "no-store");
+  server.send(200, "application/json", j + "]}");
+}
+
 static void handleIo() {
   webSeen();
   server.sendHeader("Cache-Control", "no-store");
@@ -350,6 +403,7 @@ void wifi_begin() {
   server.on("/", HTTP_GET, []() { server.send_P(200, "text/html", PAGE); });
   server.on("/api/status", HTTP_GET, handleStatus);
   server.on("/api/io", HTTP_GET, handleIo);
+  server.on("/api/pins", HTTP_GET, handlePins);
   server.on("/api/cmd", HTTP_POST, handleCmd);
   server.on("/api/wifiscan", HTTP_GET, []() { lastWebUse = millis(); server.send(200, "application/json", wifiScanJson(25)); });
   server.on("/api/dlog", HTTP_GET, []() { if (!webTrusted()) { denied(); return; } server.sendHeader("Cache-Control", "no-store"); server.send(200, "text/plain; charset=utf-8", dlogText()); });
