@@ -3647,11 +3647,12 @@ function securityCard() {
     const every = h('input', { type: 'number', value: d.interval_s, min: 15, max: 600, style: 'max-width:90px' });
     const tMove = h('input', { type: 'checkbox', checked: d.triggers.movement });
     const tEngine = h('input', { type: 'checkbox', checked: d.triggers.engine });
+    const tFence = h('input', { type: 'checkbox', checked: d.triggers.geofence });
     const fenceAuto = h('input', { type: 'checkbox', checked: d.geofence_auto });
     const newCode = h('input', { type: 'password', inputmode: 'numeric', autocomplete: 'new-password', placeholder: 'unchanged', style: 'max-width:160px' });
     const save = async () => {
       const form = { phone_mac: mac.value.trim(), phone_away_min: away.value, interval_s: every.value,
-        trigger_movement: tMove.checked ? '1' : '0', trigger_engine: tEngine.checked ? '1' : '0', geofence_auto: fenceAuto.checked ? '1' : '0' };
+        trigger_movement: tMove.checked ? '1' : '0', trigger_engine: tEngine.checked ? '1' : '0', trigger_geofence: tFence.checked ? '1' : '0', geofence_auto: fenceAuto.checked ? '1' : '0' };
       if (newCode.value) form.disarm_code = newCode.value;
       if (d.armed || d.alarm || newCode.value) {
         const code = window.prompt(newCode.value ? 'The current alarm code:' : 'The alarm is armed: enter the code to change its settings:');
@@ -3666,7 +3667,9 @@ function securityCard() {
       oninput: () => { dirty = true; }, onchange: () => { dirty = true; } }, h('summary', {}, 'Settings and test'),
       h('div', { class: 'field' }, h('div', { class: 'lbl' }, 'What starts the alarm (while armed)'),
         h('label', { class: 'switch' }, tMove, h('span', {}, 'Movement in front of the dashboard phone')), h('br'),
-        h('label', { class: 'switch' }, tEngine, h('span', {}, 'The engine is started (the Orion XS starts charging)'))),
+        h('label', { class: 'switch' }, tEngine, h('span', {}, 'The engine is started (the Orion XS starts charging)')), h('br'),
+        h('label', { class: 'switch' }, tFence, h('span', {}, 'The van moves (further than the geofence distance from where it was armed; needs the GPS)')),
+        h('div', { class: 'help' }, 'A running alarm is also an alarm in Venus OS: "Van alarm" (a digital input) shows "Alarm triggered: <reason>".')),
       h('div', { class: 'field' }, h('div', { class: 'lbl' }, 'Your iPhone\'s Wi-Fi address (for Auto)'), mac,
         h('div', { class: 'help' }, 'On the iPhone: Settings → Wi-Fi → tap (i) next to the van network → "Wi-Fi address". ' +
           'Set "Private Wi-Fi address" to "Fixed" (or off), not "Rotating": a rotating address cannot be found. Bluetooth cannot be used: iPhones change their Bluetooth address all the time.')),

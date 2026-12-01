@@ -528,6 +528,7 @@ def main():
             http_call('raw_fridge', 'GET', '/api/rawlog?source=fridge', headers=auth)
             http_call('log', 'GET', '/api/log?service=fridge', headers=auth)
             http_call('pair', 'POST', '/api/pair_reset', {'section': 'mopeka_standard'}, dict(auth, **csrf))
+            http_call('sec_test', 'POST', '/api/security', {'action': 'test'}, dict(auth, **csrf))
             http_call('reboot', 'POST', '/api/reboot', {}, dict(auth, **csrf))
         except Exception as e:                       # noqa: BLE001 - reported by the main thread
             out['exception'] = repr(e)
@@ -561,6 +562,10 @@ def main():
                     '/Level', '/Connected', '/Starlink/State', '/Starlink/Label', '/Starlink/DownMbps', '/ProductName'))
             except dbus.exceptions.DBusException as e:
                 result['starlink_venus_error'] = str(e)
+            try:                                           # the test alarm as a Venus OS alarm
+                result['van_alarm'] = values('com.victronenergy.digitalinput.van_alarm', ('/Alarm', '/CustomName', '/State'))
+            except dbus.exceptions.DBusException as e:
+                result['van_alarm_error'] = str(e)
             keep = int(os.environ.get('KEEP_UI') or 0)
             if keep:
                 print('UI at http://127.0.0.1:%d/  password %s' % (web['port'], web['password']), flush=True)
@@ -633,6 +638,8 @@ def main():
     # Mopeka paired via the sync button and stored the MAC in localsettings
     assert result['paired_mac'] == MOPEKA_MAC, result['paired_mac']
     check_web_results(web, result)
+    va = result.get('van_alarm')
+    assert va and va['/Alarm'] == 2 and va['/CustomName'] == 'Alarm triggered: test', result.get('van_alarm_error', va)
     assert codes == [0, 0, 0, -15, -15, 0], codes   # the fake battery and GPS have no signal handler (SIGTERM = -15)
     print('INTEGRATION OK')
 

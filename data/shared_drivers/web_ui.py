@@ -50,7 +50,7 @@ import starlink_hub  # noqa: E402
 
 log = logging.getLogger('web_ui')
 
-VERSION = '2.14.0'   # Venus OS mods version, shown at the top of the page
+VERSION = '2.15.0'   # Venus OS mods version, shown at the top of the page
 OUR_PROCESSES = ('mopeka_venus.py', 'esp32_hydro_tank.py', 'fridge_venus.py', 'io_board.py')
 BUS_ITEM = 'com.victronenergy.BusItem'
 LAN_RANGES = ('192.168.0.0/16', '10.0.0.0/8', '172.16.0.0/12', '100.64.0.0/10')   # incl. Tailscale
@@ -613,6 +613,8 @@ class App(object):
         self._sec_armed = None            # armed at the last tick: Telegram says when auto arms and disarms
         self._alarm_note = 0              # the last "alarm still running" text
         self._code_fails = {}             # ip -> times of wrong disarm codes
+        self.alarm_dev = None             # the alarm as a Venus OS device (a digital input); False = not possible
+        self._alarm_dev_state = 'new'      # what Venus OS was last told (a fresh device is told once)
 
     # ---------------------------------------------------------- plumbing
 
@@ -1549,6 +1551,7 @@ class App(object):
         want = bool((sec.armed() and sec.triggers.get('movement')) or sec.alarm)
         if self.camera.armed != want:
             self.camera.set_armed(want)
+        self.publish_alarm()                               # and the alarm in Venus OS
 
     def security_report(self):
         """A running alarm: a photo from the dashboard phone and the position (a Telegram live location)."""
@@ -1592,6 +1595,33 @@ class App(object):
         except Exception:                                      # never stop the timer
             log.exception('alarm tick failed')
         return True
+
+    ALARM_INSTANCE = 35
+
+    def publish_alarm(self):
+        """The alarm in Venus OS: a digital input "Van alarm" that is in alarm while the alarm runs. Venus OS shows a
+        notification (on the screen, in VRM) named "Alarm triggered: <reason>"."""
+        if self.alarm_dev is False:
+            return
+        if self.alarm_dev is None:
+            try:
+                import venus_service
+                if venus_service.VeDbusService is None:
+                    raise RuntimeError('velib_python not found')
+                self.alarm_dev = venus_service.DigitalInputDevice(
+                    self.bus, 'van_alarm', product_name='Van alarm', connection='Venus OS mods',
+                    default_instance=self.ALARM_INSTANCE, custom_name='Van alarm', timeout_s=3600)
+            except Exception as e:                                   # noqa: BLE001 - the page works without it
+                log.warning('The alarm is not shown in Venus OS: %s', e)
+                self.alarm_dev = False
+                return
+        a = self.security.alarm
+        state = (a['reason'], a['since']) if a else None
+        if state != self._alarm_dev_state:
+            self._alarm_dev_state = state
+            self.alarm_dev.publish(2 if a else 0, 'Alarm triggered: %s' % self._reason() if a else 'Van alarm')
+        else:
+            self.alarm_dev.mark_seen()
 
     def security_scan(self):
         """Timer: is the iPhone on the van Wi-Fi? (its own process: an ARP sweep takes a few seconds)"""
@@ -2003,6 +2033,8 @@ class App(object):
             self.record_track(snap.get('gps'))
             self._orion_states, started = security.engine_started(self._orion_states, snap.get('dcdc'))
             if started and self.security.trigger('engine'):
+                self.alarm_started()
+            if self.security.moved(snap.get('gps'), self.notifier.fence_m) and self.security.trigger('geofence'):
                 self.alarm_started()
         except Exception:                                      # a bad reading must never stop the timer
             log.exception('notification check failed')

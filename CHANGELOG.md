@@ -4,6 +4,15 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.15.0 – 2026-12-02
+- **The alarm in Venus OS**: a new device *Van alarm* (a digital input, VRM instance 35). While the alarm runs it is in
+  alarm and Venus OS shows the notification **"Alarm triggered: <reason>"** on the screen and in VRM; it clears when
+  the alarm is disarmed.
+- Reasons: **movement (camera)**, **movement (geofence)**, **Orion XS (engine started)** (and *test*), the same in
+  Telegram, on the dashboard and the mods page.
+- New trigger **van moved** (geofence): while armed, the van is further than the geofence distance (200 m by default)
+  from where it was when the alarm was armed. Needs the GPS; can be switched off like the others.
+
 ## 2.14.0 – 2026-12-02
 - **Disarm code** (first code **12345**, change it on *Geofence & security → Settings and test*): switching the alarm
   off or stopping a running alarm asks for it, on the dashboard with a keypad (*Disarm (code)* while the alarm runs)
