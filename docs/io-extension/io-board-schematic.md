@@ -5,7 +5,7 @@ part and value. The sheet images below are the original planning drawings; the *
 is the KiCad project** (rev 0.3) – where they differ, the KiCad files and the parts table below
 are right.
 
-**KiCad project:** [hardware/io-board](../hardware/io-board/README.md) (schematic, placed board,
+**KiCad project:** [hardware/io-board](../../hardware/io-board/README.md) (schematic, placed board,
 parts list).
 
 ## 3D view

@@ -39,7 +39,7 @@ check, so you know it works before moving on.
 
 You need: the Raspberry Pi running Venus OS on the same network (Wi-Fi or
 LAN) as a laptop, a USB-C **data** cable (some cables only charge), and
-the parts from [wiring.md](wiring.md).
+the parts from [wiring.md](../io-extension/wiring.md).
 
 ---
 
@@ -88,7 +88,7 @@ temperature, switches the EBL 119 and two outputs, reads three inputs, the room 
 tilt, and talks to the Truma CP plus. Its own Wi-Fi is `IOextension-1`, its page
 `http://192.168.4.1` or `watertank.local`.
 
-Connectors, pins and wire colours: [io-board.md](io-board.md). In short:
+Connectors, pins and wire colours: [io-board.md](../io-extension/io-board.md). In short:
 
 1. ST1 (EBL cable), ST2 (fresh water cable, now to the pressure sensor and the temperature
    probe), ST3 (grey water rods) plug in where the LT 100's plugs were.
@@ -341,7 +341,7 @@ tab shows a dial thermostat (drag the ring or use − / +, the round button swit
 on/off), the fan (Eco / High), hot water (off/eco/hot/boost) and the status; timer,
 simulation, setup and the frost guard are folded away under **Settings** (gas Combi only); Venus OS gets the room temperature and the
 controls on the switch pane. The LIN part of the I/O board firmware is written and tested on a PC with
-recordings of real heaters, but not yet at a heater; wiring and first steps at the heater in `docs/truma.md`. **Simulation**: the Heater tab (or
+recordings of real heaters, but not yet at a heater; wiring and first steps at the heater in [truma.md](../io-extension/truma.md). **Simulation**: the Heater tab (or
 `truma sim on` on the sensor) starts a simulated heater, so Venus OS, VRM and both
 pages can be tried without the heater; *Warning W 42* / *Error E 112* show how codes
 appear. The sensor's own page has the same Heater card (power button, − / + set point,
@@ -425,12 +425,12 @@ The I/O extension's page refuses the `FLASH-AT-0x0_…` file the other way round
 ## Part 4 – Calibrate the water tank
 
 **Your wheel-arch tank:** the firmware already contains its filling chart,
-calculated from the technical drawing ([tank-filling-chart.md](tank-filling-chart.md)).
+calculated from the technical drawing ([tank-filling-chart.md](../io-extension/tank-filling-chart.md)).
 Put the sensor at the bottom of the tank's leg, park level, empty the tank and
 type `zero`. Then check with a few buckets as described in that chapter.
 
 For any other tank, or to measure yours exactly, follow
-[calibration.md](calibration.md). Short version, with the van level and the
+[calibration.md](../io-extension/calibration.md). Short version, with the van level and the
 tank empty:
 
 ```

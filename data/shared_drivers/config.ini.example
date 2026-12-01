@@ -72,7 +72,7 @@ temperature_type = generic
 temperature2_service = yes
 temperature2_name = Temperature 2
 temperature2_type = generic
-# Grey water tank: the rod sender on the same board (ST3, docs/io-board.md).
+# Grey water tank: the rod sender on the same board (ST3, docs/io-extension/io-board.md).
 # A tank service of its own (waste water) and an alarm when it is full.
 #grey_tank = yes
 #grey_name = Grey water

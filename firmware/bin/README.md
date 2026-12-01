@@ -18,5 +18,5 @@ right update file by itself (the board reports which hardware it is; firmware 4.
 * A 6-digit PIN protects every change on the board (`firmware/io_board/README.md`, "PIN"); the Pi's
   mods page PIN is the same one and is set on the board by itself.
 * The dev-board build only uses GPIO4, 5, 6 (water), 1, 2, 7, 8, 9 (grey rods), 17, 18 (Truma LIN),
-  48 (LED) and 0 (BOOT): wiring in `docs/wiring.md` ("Testing on a dev board"). Never put the
+  48 (LED) and 0 (BOOT): wiring in `docs/io-extension/wiring.md` ("Testing on a dev board"). Never put the
   I/O board build on a dev board: it drives GPIO35-37, which are the PSRAM on N8R8 / N16R8 modules.

@@ -2,7 +2,7 @@
 
 Calculated from the tank's technical drawing
 ([tank/tank-drawing.jpg](tank/tank-drawing.jpg)) with
-[`tools/tank_wheelarch.py`](../tools/tank_wheelarch.py). **This table is already
+[`tools/tank_wheelarch.py`](../../tools/tank_wheelarch.py). **This table is already
 the firmware's default**, so after `zero` on the empty tank the ESP32 shows
 litres without any filling calibration.
 
@@ -116,5 +116,5 @@ python3 tools/tank_wheelarch.py --capacity 0     # pure geometry (106 L)
 
 Each prints `cal point ...` lines to paste into the Serial Monitor (followed
 by `cal save`), plus the C table for `DEFAULT_TABLE` in `firmware/io_board/dev_fresh.cpp`.
-`--markdown --svg docs/tank/tank-filling-chart.svg` regenerates this table
+`--markdown --svg docs/io-extension/tank/tank-filling-chart.svg` regenerates this table
 and the chart.

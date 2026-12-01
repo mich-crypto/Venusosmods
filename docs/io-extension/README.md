@@ -1,0 +1,40 @@
+# I/O extension
+
+An ESP32 board for the van that **replaces the LT 100 panel** of the EBL 119 and connects everything Venus OS cannot
+reach by itself. It reports to the Raspberry Pi over Bluetooth or Wi-Fi; the [Venus OS mods](../venus-os-mods/README.md)
+turn its readings into normal Venus OS tanks, temperatures, switches and alarms. How the parts fit together:
+[overview](../OVERVIEW.md).
+
+| What | How |
+|---|---|
+| **Fresh water** in litres | Pressure sensor at the bottom of the tank (QDY30A), height → litres table for odd-shaped tanks, temperature probe |
+| **Grey water** | The existing rod sender (4 levels) |
+| **12 V system (EBL 119)** | On/off like the LT 100's buttons, "12 V on", mains present, battery voltage |
+| **Truma Combi** (CP plus) | On the LIN bus like Truma's iNet box: heating, set point, hot water, fan, codes |
+| Outputs, USB socket | 2 relays (e.g. a light, the water pump), USB-C charging socket (the display phone) |
+| Inputs | 3 inputs (e.g. the gas alarm) |
+| Climate, tilt | Room temperature and humidity, levelling and movement |
+| Own web page | `IOextension-1` Wi-Fi, `http://192.168.4.1`: works without the Pi too |
+
+**Status:** firmware **5.1** (one PIN locks every change, the same PIN as the mods page). The board is at **rev 0.4,
+routed and design-audited** (prototype); the firmware also runs on an ESP32-S3 dev board for testing. The Truma LIN
+part is written and tested on a PC against recordings of real heaters, not yet at a heater.
+
+## Documents
+
+**Building and connecting**
+* [I/O board specification](io-board.md): connectors, pins, wire colours, what each block does
+* [Schematic, parts list and 3D view](io-board-schematic.md)
+* [Wiring](wiring.md): the dev board for testing, and the LT 100 cables
+* [Fresh water wiring](fresh-water-wiring.md): the pressure sensor in the existing fresh water cable
+* KiCad project, fabrication files and design audit: [`hardware/io-board`](../../hardware/io-board/README.md)
+
+**Firmware**
+* [Firmware](../../firmware/io_board/README.md): the Arduino sketch, PIN, commands, Wi-Fi
+* [Ready-made firmware files](../../firmware/bin/README.md): first flash in the browser, updates from the mods page
+* Step by step: [guide parts 2–4](../venus-os-mods/GUIDE.md#part-2--the-io-extension-io-board) (build, flash, calibrate)
+
+**Tanks and heater**
+* [Calibrating the water tank](calibration.md) (odd-shaped tanks)
+* [Filling chart of the wheel-arch tank](tank-filling-chart.md)
+* [Truma Combi heater](truma.md): wiring, LIN, first steps at the heater, codes

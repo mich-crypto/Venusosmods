@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Build the height -> litres table for an irregular tank from its dimensions,
-for when you cannot calibrate by filling it in steps (see docs/calibration.md).
+for when you cannot calibrate by filling it in steps (see docs/io-extension/calibration.md).
 
 Measure the inside of the tank at several heights from the bottom: width
 (left-right) and depth (front-back). Shapes with steps, slopes, wheel-arch

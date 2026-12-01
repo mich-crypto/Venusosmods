@@ -64,8 +64,8 @@ measure the Truma RJ12 and van wiring; then build one prototype and bring it up 
 *The sections below are the original audit of rev 0.2.*
 
 
-Scope: the whole project as committed at `2b359ed` (requirements in `docs/io-board.md`,
-`docs/io-board-schematic.md`, `docs/wiring.md`, KiCad files, BOM, fab outputs, scripts).
+Scope: the whole project as committed at `2b359ed` (requirements in `docs/io-extension/io-board.md`,
+`docs/io-extension/io-board-schematic.md`, `docs/io-extension/wiring.md`, KiCad files, BOM, fab outputs, scripts).
 Method: five passes (understanding, components, electrical, layout/manufacturing, final
 failure sweep). **No design file was changed during this audit.** Every finding below is
 either measured on the KiCad files with the KiCad 7 Python API, read from a manufacturer
@@ -94,7 +94,7 @@ system. Functional blocks:
 
 ## B. Documentation audit
 
-Reviewed: `docs/io-board.md`, `docs/io-board-schematic.md`, `docs/wiring.md`, `docs/truma.md`,
+Reviewed: `docs/io-extension/io-board.md`, `docs/io-extension/io-board-schematic.md`, `docs/io-extension/wiring.md`, `docs/io-extension/truma.md`,
 `hardware/io-board/README.md`, `tools/parts.py` (source netlist), `io-board.kicad_sch`, `.kicad_pcb`,
 `.kicad_pro`, `io-board.net`, `io-board-bom.csv`, `fab/*`, DRC report (KiCad 7.0.11).
 

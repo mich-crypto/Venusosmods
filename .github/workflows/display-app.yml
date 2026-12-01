@@ -71,5 +71,5 @@ jobs:
             exit 0
           fi
           gh release create "$GITHUB_REF_NAME" --title "Van Display $DISPLAY_VERSION" \
-            --notes "Android app for the van dashboard. New phones: factory reset, tap the welcome screen 6 times, scan VanDisplay-setup-QR.png (docs/DISPLAY.md). Installed phones update themselves." \
+            --notes "Android app for the van dashboard. New phones: factory reset, tap the welcome screen 6 times, scan VanDisplay-setup-QR.png (docs/android-dashboard/README.md). Installed phones update themselves." \
             "$RUNNER_TEMP/VanDisplay-$DISPLAY_VERSION.apk" "$RUNNER_TEMP/VanDisplay-setup-QR.png" "$RUNNER_TEMP/provisioning.json"

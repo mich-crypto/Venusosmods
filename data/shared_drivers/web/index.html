@@ -981,7 +981,7 @@ async function gasHistoryCard() {
   return card;
 }
 
-// ------------------------------------------------- Truma heater (LIN through the I/O extension, docs/truma.md)
+// ------------------------------------------------- Truma heater (LIN through the I/O extension, docs/io-extension/truma.md)
 // Through the I/O extension's ESP32 on the heater's LIN bus. The driver keeps the last status
 // on the water sensor (/Hydro/Truma); changes go to the I/O extension as "truma set ...".
 function heaterStatus() {
@@ -1151,7 +1151,7 @@ async function tabHeater(main) {
     h('div', { class: 'row', style: 'justify-content:space-between;align-items:center;margin:0' },
       h('h3', { style: 'margin:0' }, 'Truma heater'),
       h('span', { class: 'chip ' + (t && t.sim ? 'bad' : live ? 'ok' : 'warn') }, t && t.sim ? 'simulation' : live ? 'connected' : 'not connected yet')),
-    !live ? h('div', { class: 'muted', style: 'margin:8px 0' }, t ? 'No data from the heater: ' + t.lin + '. Wiring: docs/truma.md; try it meanwhile with the simulation under Settings.' : 'The sensor has not reported the heater yet.') : null,
+    !live ? h('div', { class: 'muted', style: 'margin:8px 0' }, t ? 'No data from the heater: ' + t.lin + '. Wiring: docs/io-extension/truma.md; try it meanwhile with the simulation under Settings.' : 'The sensor has not reported the heater yet.') : null,
     code ? h('div', { class: 'banner ' + (t.ecls === 'E' ? 'bad' : 'warn'), style: 'margin:8px 0' }, h('div', {}, h('b', {}, code.title), h('div', { class: 'muted' }, code.help),
       code.ack ? h('div', { class: 'muted', style: 'margin-top:4px' }, code.ack) : null)) : null,
     dial,
@@ -1243,7 +1243,7 @@ function emptyDevice(spec) {
     h('button', { type: 'button', class: 'btn primary', disabled: !canEdit(), onclick: () => { const w = wizOpen(spec.title); spec.add(w); w.back = () => openSetup(); } }, 'Add the ' + spec.what));
 }
 
-// Front view of the wheel-arch tank (docs/tank/tank-drawing.jpg), mm, floor of the leg = 0.
+// Front view of the wheel-arch tank (docs/io-extension/tank/tank-drawing.jpg), mm, floor of the leg = 0.
 // Water is drawn to the height the sender measures; the shape clips it.
 function tankSvg(hmm, litres, cap, id) {
   const W = 1150, H = 695, XC = 590, R = 385, LEG = XC - R, BOX = H - R;

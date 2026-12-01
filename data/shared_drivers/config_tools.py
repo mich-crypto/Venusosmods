@@ -283,7 +283,7 @@ SCHEMA = {
               options=[['1', 'Temperature probe 1'], ['2', 'Temperature probe 2']], default='1', advanced=True),
             F('frost_instance', 'int', 'Frost alarm VRM instance', '', min=0, max=999, advanced=True, default='27'),
             F('grey_tank', 'bool', 'Grey water tank', 'The grey tank\'s rod sender on the I/O extension (firmware '
-              'ST3 on the I/O board, docs/io-board.md). Shown in Venus OS as waste water.', options=YES_NO, default='no'),
+              'ST3 on the I/O board, docs/io-extension/io-board.md). Shown in Venus OS as waste water.', options=YES_NO, default='no'),
             F('grey_name', 'text', 'Grey tank name', 'Shown in Venus OS and VRM.', default='Grey water'),
             F('grey_capacity_l', 'float', 'Grey tank size', 'Litres, for the litres in Venus OS. 0 = only percent.',
               unit='L', min=0, max=10000, default='0'),
@@ -296,7 +296,7 @@ SCHEMA = {
             F('grey_instance', 'int', 'Grey tank VRM instance', '', min=0, max=999, advanced=True, default='23'),
             F('grey_alarm_instance', 'int', 'Grey alarm VRM instance', '', min=0, max=999, advanced=True, default='28'),
             F('heater', 'bool', 'Truma heater', 'Truma Combi with CP plus on the I/O extension (not yet tried at a heater, '
-              'docs/truma.md): room temperature, heating, set point and hot water in Venus OS.', options=YES_NO, default='no'),
+              'docs/io-extension/truma.md): room temperature, heating, set point and hot water in Venus OS.', options=YES_NO, default='no'),
             F('heater_name', 'text', 'Heater name', 'Shown in Venus OS and VRM.', default='Truma heater'),
             F('heater_frost_guard', 'bool', 'Frost guard', 'Switch the heating on when the room gets colder than '
               'the frost limit and it is off.', options=YES_NO, default='no'),

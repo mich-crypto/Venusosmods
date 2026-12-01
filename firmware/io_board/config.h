@@ -14,7 +14,7 @@
 // ---------------------------------------------------------------- fresh water (pressure sensor, ST2)
 // QDY30A 0-3.3 V on ST2 yellow; on the board 10 k in series and 1 M to GND (R21/R22),
 // so the pin sees 1 M / 1.01 M of the sensor's voltage.
-#define DIVIDER_RATIO        1.01f  // dev board: wire the same 10 k / 1 M (docs/wiring.md)
+#define DIVIDER_RATIO        1.01f  // dev board: wire the same 10 k / 1 M (docs/io-extension/wiring.md)
 #define SIGNAL_AT_ZERO       0.0f   // V at 0 pressure
 #define SIGNAL_AT_FULL       3.3f   // V at full scale
 #define SENSOR_RANGE_MM      2000.0f// full scale in mm of water (2 m H2O)

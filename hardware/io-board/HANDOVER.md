@@ -25,7 +25,7 @@ State on 2026-11-28, branch `claude/inspiring-einstein-00bds5`, last commit `60d
    is off, finding L3), SMBJ15A/18A, BZT52C12, ESDA6V1-5SC6, USBLC6, SHT40, Connfly DS1128 RJ45
    (footprint from KiCad's library). Pinouts rest on KiCad's library.
 3. Truma RJ12 pinout (pin 3 LIN, pin 5 GND) is from inetbox.py – measure in the van.
-4. The planning images in `docs/io-board/` (3D views, schematic sheets, placement) are old;
+4. The planning images in `docs/io-extension/io-board/` (3D views, schematic sheets, placement) are old;
    the docs say the KiCad files take precedence.
 5. ~~Firmware does not yet use the board's pin plan~~ Done: `firmware/io_board` (firmware 5.0)
    uses the pin plan from `tools/parts.py` (`pins.h`). Compiled, not yet run on a board.

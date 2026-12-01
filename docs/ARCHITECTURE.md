@@ -1,7 +1,7 @@
 # Architecture
 
 How the parts of the Venus OS mods fit together: for anyone changing the code. Installing and using the mods is
-in [GUIDE.md](GUIDE.md); the phone display in [DISPLAY.md](DISPLAY.md).
+in [GUIDE.md](venus-os-mods/GUIDE.md); the phone display in [DISPLAY.md](android-dashboard/README.md).
 
 ## Overview
 
@@ -39,6 +39,38 @@ in [GUIDE.md](GUIDE.md); the phone display in [DISPLAY.md](DISPLAY.md).
 | Devices | `venus_service.py` (`TankDevice`, `TemperatureDevice`, `SwitchDevice`, `DigitalInputDevice`, `BleDriver`) | one Victron D-Bus service each; mandatory paths, device instance from localsettings, timeouts |
 | Drivers | `mopeka_venus.py`, `fridge_venus.py`, `esp32_hydro_tank.py` (+ `truma_heater.py`), `io_board.py` | connect a parser/transport to devices; one process per sensor, configured by a `config.ini` section |
 | Page server | `web_ui.py`, `camera_store.py`, `config_tools.py`, `devices.py`, `rawlog.py`, `battery_debug.py`, `starlink*.py`, `netmon.py`, `notifier.py` | HTTP on GLib; all D-Bus reads come from a background poll (`poll_dumps`), so a page never waits on D-Bus |
+
+## Files of the Venus OS mods (`data/`, copied to `/data` on the Pi)
+
+```
+shared_drivers/
+  venus_service.py               shared layer: VenusDevice, TankDevice, TemperatureDevice, SwitchDevice, BleDriver
+  ble_scanner.py                 passive BLE listener via BlueZ D-Bus (GLib loop, no bleak)
+  ble_gatt.py                    BLE GATT client via BlueZ D-Bus (fridge, I/O extension link)
+  esp32_wifi_link.py             the I/O extension link over Wi-Fi instead of Bluetooth (status, commands, firmware)
+  mopeka_std_parser.py           decoder: Mopeka Standard advertisements
+  esp32_hydro_protocol.py        decoder: I/O extension advertisement (shared spec with the firmware)
+  alpicool_protocol.py           decoder: fridge frames
+  mopeka_venus.py                driver: Mopeka -> tank
+  esp32_hydro_tank.py            driver: I/O extension -> water tanks, temperature; check-ins, firmware updates
+  truma_heater.py                Truma Combi through the I/O extension: Venus OS services, commands, codes, frost guard
+  io_board.py                    driver: I/O board -> switch pane (12 V, outputs, USB), inputs, climate, tilt
+  fridge_venus.py                driver: fridge -> temperature per zone, controls
+  web_ui.py                      mods page and dashboard server (port 8088), HTTP API
+  web/index.html                 the mods page (set-up guide, device tabs, battery, Starlink, notifications, debug)
+  web/dashboard.html             the dashboard (the Android dashboard shows it)
+  camera_store.py                alarm camera photos from the display phone, armed switch, "Take photo"
+  config_tools.py                config.ini parsing, validation and safe writing
+  devices.py                     recognises Mopeka / fridge / I/O extensions in a Bluetooth scan
+  rawlog.py                      rolling log of the raw sensor bytes (Debug tab)
+  battery_debug.py               battery history for the graphs
+  starlink.py, starlink_hub.py   Starlink dish status (gRPC-web), ping, speed tests, WAN IP, Telegram sending
+  netmon.py                      energy, data use, outage and test bookkeeping (JSON store)
+  notifier.py                    Telegram notifications: battery, alarms, geofence, frost, Orion XS
+  diagnostics/                   read-only pre-flight check, fridge and Starlink probes
+  config.ini.example, install.sh, uninstall.sh, update.sh
+etc/init.d/<service>/run         daemontools services (+ log/run), linked into /service by install.sh
+```
 
 ## Configuration
 
@@ -119,7 +151,7 @@ the QR code, `Kiosk.java`). It only loads pages of the Pi and its own demo page,
 bridge (`window.VanApp`: battery level, sleep, sunrise/sunset, and for the alarm camera `setAlarm`, `snapshot`,
 `setAuth`). `CameraWatch.java` runs the front camera only while the alarm is armed or for one photo, detects movement
 on a 16 x 12 brightness grid and sends JPEGs to `POST /api/camera_photo`. `Updater.java` installs newer signed versions
-from `android/release/latest.json` or `display-v*` GitHub releases. Details and release steps: [DISPLAY.md](DISPLAY.md).
+from `android/release/latest.json` or `display-v*` GitHub releases. Details and release steps: [DISPLAY.md](android-dashboard/README.md).
 
 ## Tests
 
@@ -130,3 +162,31 @@ from `android/release/latest.json` or `display-v*` GitHub releases. Details and 
 | Settings page in a browser (65 checks) | integration test with `WEB_PORT=18088 KEEP_UI=600`, then `node tests/ui_smoke.mjs http://127.0.0.1:18088 pw-XYZ-123 <screenshot dir>` | Playwright with Chromium |
 | Truma LIN code on a PC | part of the unit tests (`tests/firmware/test_truma_lin.cpp`, built with g++) | g++ |
 | Android app | `cd android && echo sdk.dir=$ANDROID_HOME > local.properties && gradle assembleRelease` | JDK 17+, Android SDK 35 |
+
+## Design decisions
+
+| Topic | How it is handled |
+|---|---|
+| Mopeka Standard | `mopeka-iot-ble` only decodes the Pro series. The Standard (company id 0x000D) decoder is a port of ESPHome's `mopeka_std_check`. |
+| asyncio vs GLib | No bleak. BlueZ publishes advertisements and GATT on the system D-Bus, so everything runs in the GLib loop vedbus needs. No threads, no `pip install`, survives Venus OS updates. |
+| Units | Config in litres. D-Bus `/Capacity` and `/Remaining` in m³ (60 L → 0.06), `/Level` in %. |
+| Fluid types | Victron enum: 0 fuel, 1 fresh water, 2 waste water, 5 black water, 8 LPG, 11 raw water. |
+| Metadata | velib_python `add_mandatory_paths` (Mgmt/*, DeviceInstance, ProductId, ProductName, Connected...), `/CustomName`, `/Status`. Each service is registered only after all its paths exist (`register=False` + `register()`). |
+| Device instance | Stored in localsettings `/Settings/Devices/<id>/ClassAndVrmInstance`, which also resolves clashes. Stable across reboots, changeable in the GUI. |
+| Several services | Each service has its own private D-Bus connection (vedbus object paths are per connection) and a unique, stable name from config. |
+| velib path | Searched in `ext/velib_python`, `dbus-systemcalc-py` and `/opt/victronenergy/*/ext/velib_python`. The diagnostics report which one is used. |
+| Sensor health | Per-device last-seen time. After `timeout`: `/Connected` = 0, `/Status` = disconnected, values set to invalid. Recovers on the next valid reading. Sensor faults show as `/Status` error, never as "empty". |
+| Temperature | The tank `/Temperature` path is documented for Mopeka only, so the water temperature is optionally also published as its own `com.victronenergy.temperature` service. DS18B20: CRC is checked, 85 °C power-on values are rejected, and the value is dropped after 3 bad reads. |
+| Shutdown | SIGTERM (`svc -d`) is handled: the fridge connection is closed cleanly. |
+| Persistence | Services in `/data/etc/init.d`, linked into `/service` and re-linked at boot by `/data/rc.local`. |
+| Config format | INI rather than JSON: it can have comments and is easier to edit with `nano` over SSH. Checked by the diagnostics (MAC format, unique services, value types). |
+| Non-square tank | Height → litres table measured by filling in steps (stored in the I/O extension) or calculated from dimensions with `tools/tank_table.py`. |
+| Bluetooth on the Pi | A GATT connection fails ("Busy") while any process scans, so the fridge driver pauses the other drivers' scanning for its few seconds of each read (`/tmp/venusosmods-ble-pause`). |
+
+## Documentation
+
+One folder per part in `docs/` (`venus-os-mods/`, `io-extension/`, `android-dashboard/`), each with a README as its
+entry page, plus [OVERVIEW.md](OVERVIEW.md) and this file. `python3 tools/check_links.py` checks every relative link
+and heading anchor in the Markdown and HTML documents. The PDFs are built from the documents:
+`cd tools/pdf && npm install && npm run build` (the guide) and `npm run display-guide` (the Van Display set-up guide).
+

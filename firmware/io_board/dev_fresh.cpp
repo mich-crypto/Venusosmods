@@ -2,7 +2,7 @@
 // The board's 10 k / 1 M input is in DIVIDER_RATIO.
 #include "devices.h"
 
-// Wheel-arch tank from docs/tank/tank-drawing.jpg (tools/tank_wheelarch.py), nominal 100 L
+// Wheel-arch tank from docs/io-extension/tank/tank-drawing.jpg (tools/tank_wheelarch.py), nominal 100 L
 static const TankPoint DEFAULT_TABLE[] = {
   {0.0f, 0.0f}, {20.0f, 0.8f}, {40.0f, 1.6f}, {60.0f, 2.4f}, {80.0f, 3.3f}, {100.0f, 4.1f},
   {120.0f, 5.0f}, {140.0f, 5.9f}, {160.0f, 6.9f}, {180.0f, 7.8f}, {200.0f, 8.9f}, {220.0f, 9.9f},

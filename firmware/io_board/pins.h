@@ -54,7 +54,7 @@
 // Only what a dev board has: fresh water, water temperature, grey rods, Truma LIN, LED, BOOT.
 // GPIO35-37 are never used (octal PSRAM on N8R8 / N16R8 modules).
 #define HAS_BOARD_IO      0
-#define PIN_PRESSURE      4    // 10 k in series, 100 nF + 1 M to GND (docs/wiring.md)
+#define PIN_PRESSURE      4    // 10 k in series, 100 nF + 1 M to GND (docs/io-extension/wiring.md)
 #define PIN_ONEWIRE       5    // temperature probe 1 (4.7 k to 3V3)
 #define PIN_ONEWIRE2      6    // temperature probe 2 (4.7 k to 3V3)
 #define PIN_GREY_COMMON   9

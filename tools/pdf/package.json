@@ -1,7 +1,7 @@
 {
   "name": "venusosmods-pdf",
   "private": true,
-  "description": "Builds the PDF guides: docs/Venus-OS-Mods-Guide.pdf (Markdown docs) and docs/Van-Display-Setup-Guide.pdf",
+  "description": "Builds the PDF guides: docs/venus-os-mods/Venus-OS-Mods-Guide.pdf (Markdown docs) and docs/android-dashboard/Van-Display-Setup-Guide.pdf",
   "type": "module",
   "scripts": {
     "build": "node build_pdf.mjs",

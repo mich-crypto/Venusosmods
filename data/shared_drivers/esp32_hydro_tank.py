@@ -241,13 +241,13 @@ class Esp32HydroDriver(BleDriver):
                 custom_name='%s frost' % self.frost_name, timeout_s=timeout)
             self.devices.append(self.frost)
 
-        # Grey water tank: a rod sender on the same I/O extension (docs/wiring.md)
+        # Grey water tank: a rod sender on the same I/O extension (docs/io-extension/wiring.md)
         self.grey = None
         if config.getboolean('grey_tank', False):
             self.grey = GreyTank(self.bus, config, uid, connection, timeout)
             self.devices.extend(self.grey.devices)
 
-        # Truma heater through the same I/O extension (LIN bus; docs/truma.md)
+        # Truma heater through the same I/O extension (LIN bus; docs/io-extension/truma.md)
         self.heater = None
         if config.getboolean('heater', False):
             self.heater = truma_heater.TrumaHeater(self.bus, config, uid, connection, timeout, self._heater_send)

@@ -1,0 +1,56 @@
+# Venus OS mods
+
+Software for the Raspberry Pi with Venus OS. It makes devices that Venus OS does not support show up as normal
+Victron tanks, temperatures, switches and alarms (in the Venus OS screen, on VRM, in Modbus-TCP and MQTT), and it
+runs the **mods page** and the **dashboard** on port 8088.
+
+How it fits with the I/O extension and the Android dashboard: [overview](../OVERVIEW.md).
+
+## What it adds to Venus OS
+
+| Device | Shown in Venus OS as | D-Bus service(s) |
+|---|---|---|
+| Mopeka Check **Standard / XL** gas sensor (original, not Pro) | LPG tank (+ bottle temperature) | `com.victronenergy.tank.mopeka_standard` |
+| **I/O extension** ([its own page](../io-extension/README.md)): fresh water, grey water, water temperature, Truma heater, 12 V system (EBL 119), outputs, USB socket, inputs, room climate, tilt | tanks, temperatures, switch pane, digital inputs, alarms | `com.victronenergy.tank.esp32_hydro`, `.tank.esp32_hydro_grey`, `.temperature.esp32_hydro_temp`, `.switch.io_board`, `.digitalinput.io_board_*`, `.temperature.io_board_climate` (+ Truma) |
+| 12 V compressor **fridge** with the Alpicool Bluetooth controller (confirmed: Hyckes dual-zone) | fridge / freezer temperature, controls on the switch pane | `com.victronenergy.temperature.fridge_zone1` / `_zone2`, a `com.victronenergy.switch` service for the controls |
+| **Starlink** dish (optional) | connection level | `com.victronenergy.tank.starlink` |
+
+## Install (one command)
+
+Open an SSH session to the Pi as `root` (Termius on a phone or iPad works) and paste:
+
+```sh
+wget -qO- https://raw.githubusercontent.com/mich-crypto/Venusosmods/master/get.sh | sh
+```
+
+It downloads the mods, checks the Pi, switches on the mods page and prints its address and **6-digit PIN**. Open the
+address on your phone, press **Unlock** and follow the **setup guide**: it finds the gas sensor, fridge and I/O
+extension over Bluetooth, adds them to Venus OS and tells you where to find them. Run the same command again to
+update (or use the Update tab); your settings are kept.
+
+## The mods page (`http://<pi>:8088`)
+
+Overview of every device and driver; one tab per device (Fridge, Gas, Water, Heater, I/O board) with calibration
+popups; Battery (dbus-serialbattery: cells, curves, all settings); Starlink (quality, outages, speed tests, data
+use); Geofence; Notifications (Telegram: battery, alarms, frost, geofence, alarm photos); Debug (raw sensor data,
+ping, logs); Update.
+
+## The dashboard (`http://<pi>:8088/dashboard`)
+
+Made for a phone hanging in landscape, styled like the Venus OS display: battery, charging, tanks, Truma,
+MultiPlus, fridge, switches, BMS details, alarm camera. It works in any browser; as a fixed display use the
+[Android dashboard](../android-dashboard/README.md).
+
+## Documents
+
+* **[Step-by-step guide](GUIDE.md)**: preparing Venus OS, installing, each device, the mods page, updates,
+  troubleshooting. Also as a printable **[PDF](Venus-OS-Mods-Guide.pdf)** (with the I/O extension chapters).
+* [Changelog](../../CHANGELOG.md): what changed in each version.
+* [Architecture](../ARCHITECTURE.md): code layers, configuration, the HTTP API, tests.
+
+## Status
+
+Verified on the real installation (Venus OS 3.79, Raspberry Pi): the diagnostics, Mopeka Standard decoding, reading
+a Hyckes dual-zone fridge, the dashboard on a Redmi Note 10 Pro. On the Pi's built-in Bluetooth a GATT connection
+fails ("Busy") while any process scans, so the fridge driver pauses the other drivers' scanning for the few seconds
+of each read (`/tmp/venusosmods-ble-pause`).

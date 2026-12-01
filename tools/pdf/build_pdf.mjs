@@ -1,4 +1,4 @@
-// Builds docs/Venus-OS-Mods-Guide.pdf from docs/GUIDE.md, wiring.md and calibration.md.
+// Builds docs/venus-os-mods/Venus-OS-Mods-Guide.pdf from docs/venus-os-mods/GUIDE.md, wiring.md and calibration.md.
 //
 //   cd tools/pdf && npm install && npm run build
 //
@@ -6,7 +6,7 @@
 
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { dirname, join } from 'node:path';
+import { dirname, join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { marked } from 'marked';
 
@@ -15,33 +15,35 @@ const { chromium } = require('playwright');
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DOCS = join(HERE, '..', '..', 'docs');
-const OUT = join(DOCS, 'Venus-OS-Mods-Guide.pdf');
+const OUT = join(DOCS, 'venus-os-mods', 'Venus-OS-Mods-Guide.pdf');
 
+// file: relative to docs/ (the guide is in venus-os-mods/, the I/O extension chapters in io-extension/)
 const CHAPTERS = [
-  { file: 'GUIDE.md', id: 'guide', title: 'Installation guide' },
-  { file: 'wiring.md', id: 'wiring', title: 'Wiring' },
-  { file: 'calibration.md', id: 'calibration', title: 'Calibrating the water tank' },
-  { file: 'tank-filling-chart.md', id: 'tank-filling-chart', title: 'Filling chart: wheel-arch tank' },
+  { file: 'venus-os-mods/GUIDE.md', id: 'guide', title: 'Installation guide' },
+  { file: 'io-extension/wiring.md', id: 'wiring', title: 'Wiring' },
+  { file: 'io-extension/calibration.md', id: 'calibration', title: 'Calibrating the water tank' },
+  { file: 'io-extension/tank-filling-chart.md', id: 'tank-filling-chart', title: 'Filling chart: wheel-arch tank' },
 ];
 
 const slug = (s) => s.toLowerCase().replace(/<[^>]+>/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
 // Cross-document links become in-PDF anchors; links to repo files point to GitHub
 const REPO = 'https://github.com/mich-crypto/Venusosmods/blob/master/';
-function fixLinks(md) {
+function fixLinks(md, dir) {
   return md
-    // images are embedded from disk
-    .replace(/!\[([^\]]*)\]\((?!https?:)([^)]+)\)/g, (_, alt, p) => `![${alt}](file://${join(DOCS, p)})`)
-    .replace(/\]\((?:docs\/)?(GUIDE|wiring|calibration|tank-filling-chart)\.md(#[^)]*)?\)/gi,
+    // images are embedded from disk (relative to the chapter's folder)
+    .replace(/!\[([^\]]*)\]\((?!https?:)([^)]+)\)/g, (_, alt, p) => `![${alt}](file://${join(DOCS, dir, p)})`)
+    .replace(/\]\((?:[\w./-]*\/)?(GUIDE|wiring|calibration|tank-filling-chart)\.md(#[^)]*)?\)/gi,
       (_, f, a) => `](#${a ? a.slice(1) : f.toLowerCase()})`)
     .replace(/\]\((?!https?:|#|file:)([^)]+)\)/g,
-      (_, p) => `](${REPO}${p.startsWith('../') ? p.slice(3) : 'docs/' + p})`);
+      (_, p) => `](${REPO}${posix.normalize(posix.join('docs', dir, p))})`);
 }
 
 const toc = [];
 let body = '';
 for (const ch of CHAPTERS) {
   let md = readFileSync(join(DOCS, ch.file), 'utf8');
+  const dir = dirname(ch.file);
   md = md.replace(/^# .*\n/, '');          // the chapter title comes from CHAPTERS
   const renderer = new marked.Renderer();
   renderer.heading = (text, level) => {
@@ -49,7 +51,7 @@ for (const ch of CHAPTERS) {
     if (level === 2) toc.push({ id, text, chapter: ch.id });
     return `<h${level + 1} id="${id}">${text}</h${level + 1}>\n`;
   };
-  const html = marked.parse(fixLinks(md), { renderer, gfm: true });
+  const html = marked.parse(fixLinks(md, dir), { renderer, gfm: true });
   toc.push({ id: ch.id, text: ch.title, chapter: ch.id, top: true });
   body += `<section class="chapter" id="${ch.id}"><h1>${ch.title}</h1>${html}</section>\n`;
 }
@@ -63,12 +65,12 @@ const tocHtml = ordered.map((t) => t.top
   ? `<li class="toc-ch"><a href="#${t.id}">${t.text}</a></li>`
   : `<li><a href="#${t.id}">${t.text}</a></li>`).join('\n');
 
-// Appendix: datasheet images from docs/datasheets
-const sheets = readdirSync(join(DOCS, 'datasheets')).filter((f) => /\.(png|jpe?g)$/i.test(f)).sort();
+// Appendix: datasheet images from docs/io-extension/datasheets
+const sheets = readdirSync(join(DOCS, 'io-extension', 'datasheets')).filter((f) => /\.(png|jpe?g)$/i.test(f)).sort();
 if (sheets.length) {
   toc.push({ id: 'datasheets', text: 'Appendix: datasheets', chapter: 'datasheets', top: true });
   body += `<section class="chapter" id="datasheets"><h1>Appendix: datasheets</h1>` +
-    sheets.map((f) => `<figure><img src="${join(DOCS, 'datasheets', f)}"><figcaption>${f}</figcaption></figure>`).join('') +
+    sheets.map((f) => `<figure><img src="${join(DOCS, 'io-extension', 'datasheets', f)}"><figcaption>${f}</figcaption></figure>`).join('') +
     `</section>`;
 }
 

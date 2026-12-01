@@ -1,4 +1,36 @@
-# Van Display: the dashboard as a dedicated phone
+# Android dashboard
+
+The van's control screen: the **dashboard** (a web page on the Pi, part of the [Venus OS mods](../venus-os-mods/README.md))
+shown full screen on a phone that hangs in the van, by the **Van Display** app. How the parts fit together:
+[overview](../OVERVIEW.md). Printable set-up guide with the QR code: **[Van-Display-Setup-Guide.pdf](Van-Display-Setup-Guide.pdf)**.
+
+![Dashboard](dashboard-landscape.png)
+
+## The dashboard
+
+`http://<pi>:8088/dashboard` (or `/d`), in any browser too; the mods page has a **Dashboard** link at the top. Made for
+a phone in landscape (Redmi Note 10 Pro: 873 x 393), styled like the Venus OS display. Home has a left column with the
+battery, charging current per source (solar, alternator, shore), inside, outside and fridge temperature and Starlink;
+the other pages use the full width.
+
+* **Home**: Truma (Heating, Comfort, Night, Dishes = hot water eco), 230 V sockets on/off, *Health* (warnings and
+  alarms of Victron devices and the mods), the three tanks
+* **Energy**: MultiPlus mode (On / Charger only / Inverter only / Off) and shore current limit, SmartSolar and Orion XS
+  on/off (when Venus OS can switch them), JK BMS; tap it for every cell and value the BMS reports
+* **Levels**: fresh, grey and LPG, and the temperatures
+* **Heater**: a dial you turn with a finger, heating, hot water, fan, shortcuts (Comfort, Night, Warm up, Frost,
+  Dishes, All off)
+* **Fridge**: both zones with set points, power and eco
+* **Switches**: I/O board outputs (12 V system, Output 1/2, USB = phone charging), every on/off switch of the Venus OS
+  switch pane (relays, GX IO, smart switches), and the **alarm camera**
+* **Venus OS**: opens the full Venus OS screen; **Night**: black screen, a tap wakes it (nothing is switched)
+
+Controls need the mods page PIN once (remembered on the phone). Switching something off that stops charging or power
+asks first. The Pi only accepts a fixed list of controls (`/api/dashboard_set`), nothing else on D-Bus. After a Pi
+update the dashboard reloads itself. To try it without the van: open `data/shared_drivers/web/dashboard.html` as a
+file (demo values).
+
+## The Van Display app
 
 The **Van Display** app (`android/`) turns an Android phone into a fixed display for the van, the way Victron's
 *Android GX WiFi Display* does for Venus OS: after a factory reset the phone runs only this app, full screen,
@@ -20,12 +52,10 @@ What it does on its own:
 * **Venus OS screen**: the Venus OS button on the dashboard opens the full Venus OS screen; a
   *‹ Dashboard* button (and 2 minutes without touching) brings the dashboard back.
 
-**Printable step-by-step guide with the QR code: [Van-Display-Setup-Guide.pdf](Van-Display-Setup-Guide.pdf).**
-
 **Without a Pi:** in the app's set-up press **Demo** (address `demo`): the dashboard built into the app, with made-up values.
 Opened as a file in any browser, `data/shared_drivers/web/dashboard.html` shows the same demo.
 
-## Alarm camera (app 1.1.0)
+### Alarm camera (app 1.1 and newer)
 
 While the alarm is **armed** (dashboard → Switches → *Alarm camera*), the phone's front camera watches the van at
 low resolution. When enough of the picture changes twice in a row (someone moving, a light switched on), it takes

@@ -1,7 +1,7 @@
 # I/O board – KiCad project (rev 0.4, routed, audited, JLCPCB parts – prototype)
 
-KiCad 7 project for the board described in [docs/io-board.md](../../docs/io-board.md) and
-[docs/io-board-schematic.md](../../docs/io-board-schematic.md). Open `io-board.kicad_pro` in
+KiCad 7 project for the board described in [docs/io-extension/io-board.md](../../docs/io-extension/io-board.md) and
+[docs/io-extension/io-board-schematic.md](../../docs/io-extension/io-board-schematic.md). Open `io-board.kicad_pro` in
 KiCad 7 or newer.
 
 | File | What |

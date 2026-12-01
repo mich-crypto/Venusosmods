@@ -1,7 +1,7 @@
 """
 Truma Combi heater (CP plus panel) through the I/O extension's ESP32.
 
-The ESP32 sits on the heater's LIN bus like Truma's iNet box (firmware truma_lin.cpp, docs/truma.md;
+The ESP32 sits on the heater's LIN bus like Truma's iNet box (firmware truma_lin.cpp, docs/io-extension/truma.md;
 not yet tried at a heater). This part, inside the water driver, does everything around it:
 
   * at each check-in the driver also sends "truma"; the answer "truma {json}" is published:

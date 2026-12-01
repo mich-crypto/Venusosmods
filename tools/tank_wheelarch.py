@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Filling chart (height -> litres) for the L-shaped wheel-arch water tank in
-docs/tank/tank-drawing.jpg, computed from the drawing.
+docs/io-extension/tank/tank-drawing.jpg, computed from the drawing.
 
 Model (outer dimensions from the drawing, mm):
   * upper box over the full length L = 1150, from the top down to the arch
@@ -21,7 +21,7 @@ the ESP32's height after "zero" on the empty tank.
 
   python3 tools/tank_wheelarch.py                      # serial commands + C table (100 L)
   python3 tools/tank_wheelarch.py --capacity 0         # pure geometry, no scaling
-  python3 tools/tank_wheelarch.py --markdown --svg docs/tank/tank-filling-chart.svg
+  python3 tools/tank_wheelarch.py --markdown --svg docs/io-extension/tank/tank-filling-chart.svg
 """
 
 import argparse

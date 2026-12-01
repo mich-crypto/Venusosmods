@@ -74,7 +74,7 @@ Dashboard, after the first days on the phone:
   USB socket; back on when the phone goes quiet for 20 minutes), sunrise/sunset from the GPS position.
 - **Van Display** Android app 1.0.0 (`android/`): dedicated-device display set up with a QR code like Victron's
   GX display app, black at night (light sensor after sunset), updates itself from GitHub. Guide:
-  `docs/Van-Display-Setup-Guide.pdf`, details: `docs/DISPLAY.md`.
+  `docs/android-dashboard/Van-Display-Setup-Guide.pdf`, details: `docs/android-dashboard/README.md`.
 
 **Fixes and clean-up (repository audit)**
 - The locked settings page still talked about a "password" and `[web] password`: now the PIN.
