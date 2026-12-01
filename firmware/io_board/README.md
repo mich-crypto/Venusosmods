@@ -77,6 +77,9 @@ Without a PIN the board is open, as before, and its page says so. Code: `pin.cpp
 * `esp32_hydro_tank.py` (tanks, water temperature, Truma) and `io_board.py` (everything else) talk
   to it over Wi-Fi or Bluetooth. `info` has `"io":1`; `io` (command) and `GET /api/io` return
   everything the devices report; `/api/status` has the tank fields plus `"io"`.
+* The owner's iPhone (5.4, `dev_phone.cpp`): `phone pair` restarts into a pairing mode ("Van alarm" in the
+  iPhone's Bluetooth settings) to learn the iPhone's identity key; then a passive scan (30 ms every 300 ms)
+  recognises the iPhone's changing Bluetooth address. `io` → `"phone":{"paired","seen","rssi"}`.
 * `GET /api/pins` (5.3): the pin plan of this build (GPIO, function, plug, type, level of the digital inputs);
   the page shows it under System → *Pins (GPIO)*.
 

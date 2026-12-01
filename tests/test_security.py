@@ -73,6 +73,16 @@ class SecurityTests(unittest.TestCase):
         self.assertEqual(s.scanned(True), 'back')           # owner back: the alarm stops, auto stays
         self.assertEqual((s.mode, s.alarm, s.armed()), ('auto', None, False))
 
+    def test_auto_with_bluetooth_only(self):
+        s = self.make()                                     # no Wi-Fi address: the I/O extension knows the iPhone
+        s.set_mode('auto')
+        s.phone_ble = True
+        s.scanned(True, how='bluetooth')
+        self.assertEqual((s.armed(), s.view()['phone_how']), (False, 'bluetooth'))
+        self.clock.t += 600
+        s.scanned(False)
+        self.assertTrue(s.armed())
+
     def test_auto_after_a_restart_counts_from_the_first_search(self):
         s = self.make(phone_mac='aa:bb:cc:dd:ee:ff')
         s.set_mode('auto')
@@ -86,7 +96,7 @@ class SecurityTests(unittest.TestCase):
         s.set_mode('auto')
         s.scanned(False)
         self.assertFalse(s.armed())
-        self.assertIn('iPhone address not set', s.status_text())
+        self.assertIn('iPhone not set up', s.status_text())
 
     def test_test_alarm_and_status(self):
         s = self.make()

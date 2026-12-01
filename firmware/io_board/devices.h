@@ -24,6 +24,7 @@ DEVICE(climate)    // SHT40: room temperature, humidity
 DEVICE(truma)      // Truma CP plus (LIN)
 DEVICE(expansion)  // RJ45 expansion port
 DEVICE(led)        // status LED
+DEVICE(phone)      // the owner's iPhone over Bluetooth (alarm Auto mode)
 #undef DEVICE
 
 // ---- what the Bluetooth broadcast and the page read from the devices
@@ -59,5 +60,6 @@ float power_volts();
 // led
 void led_write(uint8_t r, uint8_t g, uint8_t b);
 
+bool phone_pairingBegin();                       // ble_begin(): true = pairing mode instead of the link
 // everything at once: "io" command, /api/io, /api/status "io"
 String ioJson();

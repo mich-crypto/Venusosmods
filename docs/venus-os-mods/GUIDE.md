@@ -746,9 +746,11 @@ if you forget it (older installs have `password = …` instead, which still work
   output.
 * **Geofence & security** – at the top the **alarm**: *Off*, *On* (armed until you
   switch it off) or *Auto* (armed while your iPhone has not been on the van Wi-Fi for
-  10 minutes; enter the iPhone's Wi-Fi address under *Settings and test*: on the
-  iPhone *Settings → Wi-Fi → (i)* next to the van network → *Wi-Fi address*; set
-  *Private Wi-Fi address* there to *Fixed* or off, not *Rotating*). While
+  10 minutes). The iPhone is found over **Bluetooth** by the I/O extension
+  (firmware 5.4): *Settings and test → Pair the iPhone*, then on the iPhone
+  *Settings → Bluetooth*, tap *Van alarm*, *Pair* (once; it works while the iPhone
+  sleeps and costs it no battery). Optionally also its Wi-Fi address (*Settings →
+  Wi-Fi → (i)* → *Wi-Fi address*, *Private Wi-Fi address* on *Fixed*). While
   armed, movement in front of the dashboard phone, starting the engine (the Orion
   XS starts charging) or the van moving further than the geofence distance from
   where it was armed raises the alarm. Venus OS then shows the notification

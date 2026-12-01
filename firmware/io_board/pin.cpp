@@ -70,7 +70,7 @@ bool pin_check(const String &candidate) {
 bool cmd_public(const String &cmd, const String &rest) {
   static const char *always[] = { "help", "?", "hb", "info", "io", "live", "status", "temps", "table" };
   for (const char *c : always) if (cmd == c) return true;
-  static const char *bare[] = { "tank", "grey", "truma", "out", "in", "ebl", "usb", "vbat", "tilt", "climate", "exp", "wifi", "pin" };
+  static const char *bare[] = { "tank", "grey", "truma", "out", "in", "ebl", "usb", "vbat", "tilt", "climate", "exp", "wifi", "pin", "phone" };
   if (rest.length() == 0) for (const char *c : bare) if (cmd == c) return true;
   return cmd == "truma" && rest == "lin";
 }

@@ -70,6 +70,7 @@ void setup() {
 
   pin_begin();
   wifi_loadSettings();    // first: the Wi-Fi password is the Bluetooth key, "bt off" is stored there
+  phone_begin();
   ble_begin();
   wifi_begin();
   Serial.println(BOARD_DEVKIT ? "I/O extension " FW_VERSION " (dev board). Type 'help' for the commands."
@@ -91,6 +92,7 @@ void loop() {
   expansion_poll();
 
   ble_poll();
+  phone_poll();
   pollSerial();
   wifi_poll();
   led_poll();
