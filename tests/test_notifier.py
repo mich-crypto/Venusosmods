@@ -104,89 +104,20 @@ class AlarmTests(unittest.TestCase):
         self.assertEqual(notifier.pretty('/Alarm'), 'Alarm')
 
 
-class FenceTests(unittest.TestCase):
-    HOME = dict(alert_geofence='yes', fence_lat='52.000000', fence_lon='5.000000', fence_m='200')
-
-    def at(self, metres_north):
-        return {'gps': {'lat': 52.0 + metres_north / 111195.0, 'lon': 5.0}}
+class GeofenceAndOrionMovedToTheAlarmTests(unittest.TestCase):
+    """Since 2.16.0 the geofence and the Orion XS are alarm triggers (security.py), not notifications."""
 
     def test_distance(self):
         self.assertAlmostEqual(notifier.distance_m(52, 5, 52.001, 5), 111.2, delta=0.5)
 
-    def test_leaving_and_returning(self):
+    def test_no_messages_for_moving_or_the_orion(self):
         s = Sink()
-        n = s.make(**self.HOME)
-        n.check(self.at(10))
-        n.check(self.at(150))
+        n = s.make(alert_geofence='yes', fence_lat='52.0', fence_lon='5.0', alert_orion='yes')
+        for snap in ({'gps': {'lat': 53.0, 'lon': 5.0}, 'dcdc': [{'name': 'Orion XS', 'state': 0, 'mode': 4}]},
+                     {'gps': {'lat': 53.0, 'lon': 5.0}, 'dcdc': [{'name': 'Orion XS', 'state': 3, 'mode': 1}]}) * 2:
+            n.check(snap)
         self.assertEqual(s.sent, [])
-        n.check(self.at(260))
-        self.assertEqual(s.sent, [])                           # GPS jitter: it has to hold for two looks
-        n.check(self.at(270))
-        self.assertEqual(len(s.sent), 1)
-        self.assertIn('left its 200 m area', s.sent[0])
-        self.assertIn('maps.google.com/?q=52.00', s.sent[0])
-        n.check(self.at(400))
-        self.assertEqual(len(s.sent), 1)
-        s.t += 700
-        n.check(self.at(800))
-        self.assertIn('Still away', s.sent[-1])                # an update every ten minutes while it is away
-        n.check(self.at(20))
-        n.check(self.at(20))
-        self.assertIn('back inside', s.sent[-1])
-
-    def test_nothing_without_a_spot_a_fix_or_the_switch(self):
-        s = Sink()
-        n = s.make(alert_geofence='yes')
-        n.check(self.at(5000))
-        n.check(self.at(5000))
-        n = s.make(**self.HOME)
-        n.check({'gps': None})
-        n.check({})
-        n = s.make(**dict(self.HOME, alert_geofence='no'))
-        n.check(self.at(5000))
-        n.check(self.at(5000))
-        self.assertEqual(s.sent, [])
-
-    def test_set_home_uses_the_current_position(self):
-        s = Sink()
-        n = s.make(alert_geofence='yes')
-        n.set_home(52.0, 5.0)
-        n.check(self.at(10))
-        n.check(self.at(500))
-        n.check(self.at(500))
-        self.assertEqual(len(s.sent), 1)
-
-
-class OrionTests(unittest.TestCase):
-    def orion(self, state, mode=1, volts=13.8, amps=20.0):
-        return {'dcdc': [{'name': 'Orion XS', 'state': state, 'mode': mode, 'volts': volts, 'amps': amps}]}
-
-    def test_switching_on(self):
-        s = Sink()
-        n = s.make()
-        n.check(self.orion(0, mode=4))                          # first look: not a change
-        n.check(self.orion(0, mode=4))
-        self.assertEqual(s.sent, [])
-        n.check(self.orion(3))
-        self.assertEqual(s.sent, ['⚡ Orion XS: charging was switched on, bulk (13.8 V, 20.0 A).'])
-        n.check(self.orion(4))
-        n.check(self.orion(5))
-        self.assertEqual(len(s.sent), 1)
-        n.check(self.orion(0, mode=4))
-        n.check(self.orion(3))
-        self.assertEqual(len(s.sent), 2)
-
-    def test_the_mode_switch_counts_too_and_it_can_be_turned_off(self):
-        s = Sink()
-        n = s.make()
-        n.check(self.orion(1, mode=4))
-        n.check(self.orion(3, mode=1))
-        self.assertEqual(len(s.sent), 1)
-        s2 = Sink()
-        n = s2.make(alert_orion='no')
-        n.check(self.orion(0, mode=4))
-        n.check(self.orion(3))
-        self.assertEqual(s2.sent, [])
+        self.assertEqual(n.last['gps'], {'lat': 53.0, 'lon': 5.0})
 
 
 class FrostTests(unittest.TestCase):

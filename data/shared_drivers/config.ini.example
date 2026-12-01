@@ -180,13 +180,22 @@ enabled = no
 token =
 chat_id =
 # What you get (all switchable on the page): lithium battery low, any alarm, gas sensor battery,
-# leaving the parking spot, Orion XS charging switched on, Starlink events.
+# frost, Starlink events. (Geofence and engine start are part of the alarm: [security].)
 #alert_battery = yes
 #battery_warn_pct = 20
 #battery_alarm_pct = 10
 #alert_alarms = yes
-#alert_geofence = no
-#fence_m = 200
-#alert_orion = yes
 #alert_freeze = yes
 #alert_cold = yes
+
+# ---------------------------------------------------------------- the alarm (Geofence & security tab)
+# Off / Auto / On is set on the page (kept in state/security.json). Everything here is set there too.
+#[security]
+#phone_mac =               ; the iPhone's Wi-Fi address, for Auto
+#phone_away_min = 10
+#interval_s = 30           ; a photo and the position to Telegram this often while the alarm runs
+#trigger_movement = yes    ; the dashboard phone's camera
+#trigger_engine = yes      ; the Orion XS starts charging
+#trigger_geofence = yes    ; the van moves further than fence_m from where it was armed
+#fence_m = 200
+#disarm_code =             ; empty = 12345

@@ -393,12 +393,6 @@ SCHEMA = {
             F('alert_alarms', 'bool', 'Any alarm', 'Every alarm or warning that any Victron device shows.', options=YES_NO, default='yes'),
             F('alert_sensor', 'bool', 'Gas sensor battery low', '', options=YES_NO, default='yes'),
             F('sensor_pct', 'int', 'Gas sensor battery alert at', '', unit='%', min=1, max=100, default='20'),
-            F('alert_geofence', 'bool', 'Leaves the parking spot', 'Needs the GPS. Set the spot with "Use the current position".',
-              options=YES_NO, default='no'),
-            F('fence_m', 'int', 'Distance', '', unit='m', min=20, max=100000, default='200'),
-            F('fence_lat', 'float', 'Spot latitude', '', min=-90, max=90, advanced=True),
-            F('fence_lon', 'float', 'Spot longitude', '', min=-180, max=180, advanced=True),
-            F('alert_orion', 'bool', 'Orion XS charging switched on', '', options=YES_NO, default='yes'),
             F('alert_freeze', 'bool', 'Frost forecast', 'Frost expected at the camper within 24 hours. Needs the GPS or a parking spot, and the internet.',
               options=YES_NO, default='yes'),
             F('alert_cold', 'bool', 'Below 0 °C for 2 hours', 'Uses a temperature sensor set to outdoor (the gas sensor by default), else the forecast service.',
@@ -426,8 +420,8 @@ SCHEMA = {
             F('trigger_movement', 'bool', 'Movement', 'The dashboard phone\'s camera sees movement.', options=YES_NO, default='yes'),
             F('trigger_geofence', 'bool', 'Van moved', 'Further than the geofence distance from where the van was when '
               'the alarm was armed. Needs the GPS.', options=YES_NO, default='yes'),
-            F('geofence_auto', 'bool', 'Geofence follows the iPhone', 'Paused while the iPhone is in the van; when it '
-              'leaves, the parking spot becomes where the van is and the geofence is on.', options=YES_NO, default='yes'),
+            F('fence_m', 'int', 'Geofence distance', 'While armed: the van further than this from where it was when '
+              'the alarm was armed raises the alarm.', unit='m', min=20, max=100000, default='200'),
             F('disarm_code', 'secret', 'Disarm code', 'Asked on the dashboard and the mods page to switch the alarm off. '
               '4 to 8 digits; empty = 12345.'),
             F('trigger_engine', 'bool', 'Engine started', 'The Orion XS starts charging from the alternator.',

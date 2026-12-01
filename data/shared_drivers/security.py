@@ -54,7 +54,6 @@ class Security(object):
         self.last_report = 0               # last photo request / position report of a running alarm
         self.tg_offset = 0                 # Telegram updates already read
         self.live_message = None           # the Telegram live location of the running alarm
-        self.fence_paused = False          # the geofence rests while the iPhone is in the van
         self.arm_pos = None                # where the van was when the alarm was armed (the geofence trigger)
         self.configure(cfg or {})
         try:
@@ -76,7 +75,7 @@ class Security(object):
         self.interval_s = num('interval_s', 30, 15, 600)
         self.triggers = {t: yes('trigger_' + t, 'yes') for t in TRIGGERS}
         self.code = str(cfg.get('disarm_code') or DEFAULT_CODE).strip()
-        self.geofence_auto = yes('geofence_auto', 'yes')
+        self.fence_m = num('fence_m', 200, 20, 100000)  # the geofence: how far the van may move while armed
 
     def code_ok(self, given):
         """The disarm code (dashboard and mods page; Telegram needs none: only the owner's chat counts)."""
@@ -136,28 +135,8 @@ class Security(object):
                 return 'back'
         return None
 
-    FENCE_GONE_S = 150                     # two searches without the iPhone: it has left (not a Wi-Fi hiccup)
-
-    def geofence_follow(self):
-        """The geofence follows the iPhone: 'pause' when it is in the van (you drive), 'resume' when it has left
-        (the parking spot becomes where the van is now), 'unpause' when the setting was switched off. None: no change."""
-        if not (self.geofence_auto and self.phone_mac):
-            if self.fence_paused:
-                self.fence_paused = False
-                return 'unpause'
-            return None
-        if self.phone_scanned is None:
-            return None
-        if self.phone_present and not self.fence_paused:
-            self.fence_paused = True
-            return 'pause'
-        if not self.phone_present and self.fence_paused and self.clock() - (self.phone_seen or 0) >= self.FENCE_GONE_S:
-            self.fence_paused = False
-            return 'resume'
-        return None
-
-    def moved(self, gps, limit_m):
-        """The geofence trigger: True when the van is further than limit_m from where it was when the alarm was armed.
+    def moved(self, gps, limit_m=None):
+        """The geofence trigger: True when the van is further than fence_m from where it was when the alarm was armed.
         The spot is taken at the first GPS position while armed and forgotten when the alarm is not armed."""
         if not self.armed():
             if self.arm_pos is not None and not self.alarm:
@@ -171,7 +150,7 @@ class Security(object):
             self.save()
             return False
         from notifier import distance_m
-        return distance_m(self.arm_pos[0], self.arm_pos[1], gps['lat'], gps['lon']) > limit_m
+        return distance_m(self.arm_pos[0], self.arm_pos[1], gps['lat'], gps['lon']) > (limit_m or self.fence_m)
 
     # ---------------------------------------------------------- the alarm
     def trigger(self, reason):
@@ -215,7 +194,8 @@ class Security(object):
                 'reason_text': REASON_TEXT.get((self.alarm or {}).get('reason'), (self.alarm or {}).get('reason')),
                 'phone_mac': self.phone_mac, 'phone_away': away, 'phone_ip': self.phone_ip, 'phone_here': self.phone_present,
                 'phone_seen_ago': None if not self.phone_seen else int(self.clock() - self.phone_seen),
-                'away_min': self.away_s // 60, 'geofence_auto': self.geofence_auto, 'fence_paused': self.fence_paused, 'interval_s': self.interval_s, 'triggers': self.triggers}
+                'away_min': self.away_s // 60, 'fence_m': self.fence_m,
+                'arm_pos': None if not self.arm_pos else {'lat': self.arm_pos[0], 'lon': self.arm_pos[1]}, 'interval_s': self.interval_s, 'triggers': self.triggers}
 
 
     def status_text(self):
