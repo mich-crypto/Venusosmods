@@ -43,7 +43,7 @@ WIFI_MODES = ('auto', 'van', 'ap', 'off')
 
 
 def auth_frames(password, pins=()):
-    """The login: the PIN(s) (changes, firmware 5.0+), then the sender's Wi-Fi password (readings).
+    """The login: the PIN(s) (changes, firmware 5.1+), then the sender's Wi-Fi password (readings).
     5.0 adds them up, so a wrong or old one does no harm; 4.x only looks at the last one, which is
     why the password comes last."""
     return [b'Cauth ' + p.encode() for p in pins if p] + [b'Cauth ' + password.encode('utf-8')]

@@ -872,7 +872,13 @@ class AlarmTests(unittest.TestCase):
         self.assertEqual(h.alarm.service['/Alarm'], 2)                      # E = alarm
         self.assertIn('E 112 H: Flame out or not detected', h.alarm.service['/CustomName'])   # short meaning only
         import truma_heater as th
-        self.assertEqual(set(th.BUILTIN_CODES), set(th.BUILTIN_HELP))     # every code has its "what to do"
+        # the page's list (meaning + what to do) has exactly the driver's codes, so the two cannot drift apart
+        import os
+        import re
+        with open(os.path.join(os.path.dirname(th.__file__), 'web', 'index.html')) as f:
+            page = f.read()
+        table = page[page.index('const TRUMA_CODES = {'):page.index('};', page.index('const TRUMA_CODES = {'))]
+        self.assertEqual(set(re.findall(r'^  ([WE]\d+): \[', table, re.M)), set(th.BUILTIN_CODES))
         self.assertIn('E517', th.BUILTIN_CODES)
         h.apply({'lin': 'ok', 'room': 18, 'set': 20, 'heat': 0, 'water': 'eco', 'err': 0, 'ecls': 'W'})
         self.assertEqual(h.alarm.service['/Alarm'], 0)

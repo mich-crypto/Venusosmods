@@ -7,7 +7,7 @@ on Modbus-TCP/MQTT):
 | Device | D-Bus service(s) | Shown as |
 |---|---|---|
 | Mopeka Check **Standard / XL** (original, not Pro) | `com.victronenergy.tank.mopeka_standard` | LPG tank |
-| **I/O extension** (the I/O board, `hardware/io-board`, firmware 5.0): fresh water (pressure sensor), grey tank rods, water temperature, Truma heater; 12 V system (EBL 119), Output 1/2, USB socket, inputs 1–3, room climate, tilt | `com.victronenergy.tank.esp32_hydro`, `.tank.esp32_hydro_grey`, `.temperature.esp32_hydro_temp`, `.switch.io_board`, `.digitalinput.io_board_*`, `.temperature.io_board_climate` (+ alarms, Truma switch) | tanks, temperatures, switch pane, alarms |
+| **I/O extension** (the I/O board, `hardware/io-board`, firmware 5.1): fresh water (pressure sensor), grey tank rods, water temperature, Truma heater; 12 V system (EBL 119), Output 1/2, USB socket, inputs 1–3, room climate, tilt | `com.victronenergy.tank.esp32_hydro`, `.tank.esp32_hydro_grey`, `.temperature.esp32_hydro_temp`, `.switch.io_board`, `.digitalinput.io_board_*`, `.temperature.io_board_climate` (+ alarms, Truma switch) | tanks, temperatures, switch pane, alarms |
 | 12 V compressor **fridge** with the Alpicool Bluetooth controller (confirmed with a Hyckes dual-zone fridge) | `com.victronenergy.temperature.fridge_zone1` / `_zone2` | fridge / freezer temperature |
 
 ## Install (one command)
@@ -19,7 +19,7 @@ wget -qO- https://raw.githubusercontent.com/mich-crypto/Venusosmods/master/get.s
 ```
 
 It downloads the mods, checks the Pi, switches on the **settings page** and prints its address and
-password. Open that address on your phone, press **Unlock** and follow the **setup guide**: it finds your
+6-digit PIN. Open that address on your phone, press **Unlock** and follow the **setup guide**: it finds your
 gas sensor, fridge and I/O extension over Bluetooth, adds them to Venus OS and tells you where to find them.
 Run the same command again any time to update; your settings are kept.
 
@@ -63,7 +63,8 @@ data/                              -> copied to /data on the Pi
     mopeka_venus.py                driver: Mopeka  -> tank
     esp32_hydro_tank.py            driver: ESP32   -> tank (+ temperature), Bluetooth check-in (Wi-Fi mode, firmware version)
     io_board.py                    driver: I/O board -> switch pane (12 V, outputs, USB), inputs, climate, tilt
-    esp32_ota.py                   I/O extension firmware update from the Pi (Bluetooth, or HTTP on the van Wi-Fi)
+    esp32_wifi_link.py             the I/O extension link over Wi-Fi instead of Bluetooth (status, commands, firmware)
+    truma_heater.py                Truma Combi through the I/O extension: Venus OS services, commands, codes, frost guard
     fridge_venus.py                driver: fridge  -> temperature per zone
     web_ui.py + web/index.html     settings page on port 8088: setup guide, calibration popups, drivers, dbus-serialbattery
     web/dashboard.html             phone dashboard on /dashboard (landscape): battery, charging, tanks, Truma, MultiPlus, switches, Starlink
@@ -82,13 +83,13 @@ data/                              -> copied to /data on the Pi
     config.ini.example
     install.sh / uninstall.sh
   etc/init.d/<service>/run         daemontools services (+ log/run)
-firmware/io_board/                 Arduino sketch for the I/O board (firmware 5.0, one tab per device)
+firmware/io_board/                 Arduino sketch for the I/O board (firmware 5.1, one tab per device)
 firmware/bin/                      ready-made firmware for the browser flasher and the page's update
 tools/tank_table.py                height->litres table from tank dimensions
 tools/display_qr.py                set-up QR code for the Van Display app
 android/                           Van Display app (dedicated phone for the dashboard), built by .github/workflows/display-app.yml
 tools/tank_wheelarch.py            filling chart of the wheel-arch tank (docs/tank/tank-drawing.jpg)
-docs/                              guide, wiring, calibration
+docs/                              guide, wiring, calibration, ARCHITECTURE.md (components, HTTP API), DISPLAY.md
 tests/                             unit tests + D-Bus integration test with simulated sensors
 ```
 
@@ -124,7 +125,7 @@ python3 -m unittest discover tests -v
 These test the decoders (including frames captured from real fridges) and the
 driver logic with fake D-Bus objects, so they run on any PC.
 
-`tests/integration_dbus.py` runs all three real drivers with the real
+`tests/integration_dbus.py` runs the real drivers with the real
 velib_python on a private D-Bus. A fake BlueZ sends Mopeka/ESP32
 advertisements and plays a dual-zone fridge over GATT, and the test checks
 every published value plus the clean shutdown:
@@ -132,6 +133,15 @@ every published value plus the clean shutdown:
 git clone https://github.com/victronenergy/velib_python /tmp/velib_python
 VELIB=/tmp/velib_python dbus-run-session -- python3 tests/integration_dbus.py
 ```
+
+The settings page in a real browser (65 checks, needs Playwright with Chromium), against the integration
+test left running:
+```sh
+WEB_PORT=18088 KEEP_UI=600 VELIB=/tmp/velib_python dbus-run-session -- python3 tests/integration_dbus.py &
+node tests/ui_smoke.mjs http://127.0.0.1:18088 pw-XYZ-123 /tmp/shots
+```
+All tests and how they fit together: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#tests). Changes per
+version: [CHANGELOG.md](CHANGELOG.md).
 
 The firmware compiles warning-free on Arduino-ESP32 2.0.17 (Bluedroid) and
 3.3.x (NimBLE).

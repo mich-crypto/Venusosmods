@@ -48,7 +48,7 @@ import starlink_hub  # noqa: E402
 
 log = logging.getLogger('web_ui')
 
-VERSION = '2.8.0'   # Venus OS mods version, shown at the top of the page
+VERSION = '2.9.0'   # Venus OS mods version, shown at the top of the page
 OUR_PROCESSES = ('mopeka_venus.py', 'esp32_hydro_tank.py', 'fridge_venus.py', 'io_board.py')
 BUS_ITEM = 'com.victronenergy.BusItem'
 LAN_RANGES = ('192.168.0.0/16', '10.0.0.0/8', '172.16.0.0/12', '100.64.0.0/10')   # incl. Tailscale
@@ -2069,10 +2069,11 @@ class App(object):
 
     def api_wifi_networks(self, req):
         nets = self.wifi_services()
-        if nets is None:
-            return jsonr({'ok': False, 'error': 'the Pi\'s Wi-Fi list is not available (connman not running?)'}, 502)
+        if nets is None:                             # no connman (a Pi without Wi-Fi): not an error for the page
+            return jsonr({'ok': True, 'available': False, 'pi': None, 'networks': []})
         pi = next((n['name'] for n in nets if n['state'] in ('ready', 'online')), None)
-        return jsonr({'ok': True, 'pi': pi, 'networks': [dict((k, n[k]) for k in ('name', 'strength', 'state')) for n in nets]})
+        return jsonr({'ok': True, 'available': True, 'pi': pi,
+                      'networks': [dict((k, n[k]) for k in ('name', 'strength', 'state')) for n in nets]})
 
     # Wi-Fi commands for the sensor, sent at once over Bluetooth by the water driver (no restart).
     # The answer arrives in /Hydro/CommandResult, which the page asks for with GET.

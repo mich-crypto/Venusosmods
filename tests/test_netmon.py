@@ -1,6 +1,5 @@
 """Bookkeeping behind the Starlink tabs."""
 
-import json
 import os
 import sys
 import tempfile

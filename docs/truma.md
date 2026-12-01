@@ -1,4 +1,4 @@
-# Truma Combi heater (CP plus) – in preparation
+# Truma Combi heater (CP plus) – written, not yet tried at a heater
 
 Goal: see and control a Truma Combi heater (gas or diesel, Combi 4/6, D/E variants)
 with the **CP plus** panel from Venus OS, VRM and the Venus OS mods page, through the
@@ -8,7 +8,7 @@ with the **CP plus** panel from Venus OS, VRM and the Venus OS mods page, throug
 |---|---|
 | Wiring plan (below) | ready |
 | Sensor firmware: heater state, `truma` / `truma set …` commands, Heater card on its page | ready (`USE_TRUMA 0` = off by default) |
-| Sensor firmware: LIN bus (talking to the CP plus) | **to do**: needs the transceiver wired and tests at the heater |
+| I/O board firmware: LIN bus (talking to the CP plus, `truma_lin.cpp`) | written and tested on a PC against recordings of real heaters; **not yet tried at a heater** |
 | Pi driver: reads the heater at every check-in, Venus OS services, commands, frost guard | ready (setting *Truma heater* = yes) |
 | Mods page: Heater tab (status, control, automations) | ready |
 | Simulation (`truma sim on`, codes `truma sim err W42`) | ready: try Venus OS and both pages without the heater |
@@ -119,9 +119,9 @@ simulation; the LIN part will map it onto the frames.
 The CP plus shows codes like **W 42 H** (W = warning: the heater keeps running and the
 warning goes away by itself) or **E 517 H** (E = error: remove the cause, then
 acknowledge on the CP plus). The full list for the **gas Combi** (4, 6, 4 E, 6 E) from the
-troubleshooting guide of the Truma CP plus manual is built in (`BUILTIN_CODES` /
-`BUILTIN_HELP` in `truma_heater.py`, `TRUMA_CODES` on the settings page, `TCODES` on the
-sensor page):
+troubleshooting guide of the Truma CP plus manual is built in (meanings: `BUILTIN_CODES` in
+`truma_heater.py`; meanings and what to do: `TRUMA_CODES` on the settings page, `TCODES` on the
+I/O board's own page; a test keeps the driver's and the settings page's lists equal):
 
 * Venus OS gets the short meaning as the warning/alarm name.
 * The Venus OS mods page and the sensor's page show the meaning, *What to do*, and for

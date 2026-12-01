@@ -14,7 +14,7 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, '..', 'data', 'shared_drivers'))
 
 import fakes  # noqa: E402  (must come first: replaces dbus, gi, vedbus in sys.modules)
-from fakes import FakeBus, FakeService, FakeSettings  # noqa: E402
+from fakes import FakeSettings  # noqa: E402
 
 CLOCK = fakes.CLOCK
 

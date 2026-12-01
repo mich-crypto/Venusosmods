@@ -22,6 +22,7 @@ async function newPage(opts, headers) {
   page.on('pageerror', e => page.errors.push(String(e)));
   // a 400 is the refused value from the range check, on purpose
   page.on('console', m => { if (m.type() === 'error' && !/status of 400/.test(m.text())) page.errors.push(m.text()); });
+  page.on('response', r => { if (r.status() >= 500) page.errors.push(r.status() + ' ' + r.url().replace(/^https?:\/\/[^/]+/, '')); });
   page.on('dialog', d => d.accept());                       // confirm() prompts
   return page;
 }
@@ -36,8 +37,8 @@ check(await page.getByText('Mopeka Standard').first().isVisible(), 'overview sho
 check(await page.getByText('Fridge', { exact: false }).first().isVisible(), 'overview shows the fridge');
 await shot(page, '01-overview-locked');
 await tab(page, 'Gas');
-await page.getByText('Unlock the page to change settings').waitFor();
-check(true, 'config tabs ask for the password');
+await page.getByText('Settings are hidden until you unlock').first().waitFor();
+check(true, 'config tabs ask to unlock');
 check(page.errors.length === 0, 'no console errors (locked): ' + page.errors.join(' | '));
 await page.context().close();
 
@@ -45,14 +46,14 @@ await page.context().close();
 const ctx = await browser.newContext({ viewport: { width: 1024, height: 768 }, httpCredentials: { username: 'x', password } });
 page = await ctx.newPage();
 await page.goto(base + '/unlock');
-await page.getByText('Unlocked').waitFor();
+await page.getByRole('button', { name: /^Unlocked/ }).waitFor();
 check(true, '/unlock logs in and returns to the page');
 await ctx.close();
 
 // ---- 3. unlocked
 page = await newPage({}, { Authorization: auth });
 await page.goto(base + '/');
-await page.getByText('Unlocked').waitFor();
+await page.getByRole('button', { name: /^Unlocked/ }).waitFor();
 await shot(page, '02-overview');
 await page.locator('table tr').nth(3).waitFor();
 check((await page.locator('table tr').count()) >= 4, 'driver table lists the services');
@@ -127,6 +128,7 @@ await shot(page, '05b-fridge-controls');
 
 // water: calibration popup, buttons only
 await tab(page, 'Water');
+await page.locator('details.fold summary', { hasText: 'Settings' }).click();      // settings and calibration are folded away
 await page.getByRole('button', { name: 'Change the I/O extension' }).waitFor();
 await shot(page, '06-water');
 await page.getByRole('button', { name: 'Calibrate', exact: true }).click();
@@ -241,7 +243,7 @@ await shot(page, '07c5-starlink-settings');
 // software update has its own tab
 await tab(page, 'Update');
 await page.getByText('Software update').waitFor();
-await page.getByText('looks for a new version by itself').waitFor();
+await page.getByRole('button', { name: 'Check now' }).first().waitFor();
 check(true, 'software update lives on its own tab');
 await shot(page, '07c6-update');
 
@@ -323,7 +325,7 @@ await page.getByRole('button', { name: 'Close', exact: true }).last().click();
 // ---- 4. phone size
 page = await newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 }, { Authorization: auth });
 await page.goto(base + '/');
-await page.getByText('Unlocked').waitFor();
+await page.getByRole('button', { name: /^Unlocked/ }).waitFor();
 await shot(page, '11-phone-overview');
 await tab(page, 'Battery');
 await page.getByText('What I notice').waitFor();

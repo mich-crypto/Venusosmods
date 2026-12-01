@@ -8,7 +8,7 @@
    wget -qO- https://raw.githubusercontent.com/mich-crypto/Venusosmods/master/get.sh | sh
    ```
 
-2. It prints the address of the settings page and a password. Open the address on your phone and press **Unlock**.
+2. It prints the address of the settings page and a 6-digit PIN. Open the address on your phone and press **Unlock**.
 3. The **setup guide** opens by itself the first time (later: the *Setup guide* button at the top). Pick what you want to add:
    - **Gas bottle:** press the sensor's button, the guide finds it, press *Use this*, pick the bottle.
    - **Fridge:** switch the fridge on, the guide finds it, press *Use this*.
@@ -334,14 +334,14 @@ as a warning or alarm in Venus OS, named with the code and its short meaning; th
 Heater tab and the sensor's page show what to do. The full code list of the gas Combi
 is built in.
 
-**Truma heater (in preparation)**: a Truma Combi with CP plus panel can be connected
+**Truma heater (not yet tried at a heater)**: a Truma Combi with CP plus panel can be connected
 to the I/O extension's ESP32 over its LIN bus, with a small transceiver chip. The
 Pi side is ready: the **Heater** tab switches it on (*Settings → Truma heater: setup*). The
 tab shows a dial thermostat (drag the ring or use − / +, the round button switches heating
 on/off), the fan (Eco / High), hot water (off/eco/hot/boost) and the status; timer,
 simulation, setup and the frost guard are folded away under **Settings** (gas Combi only); Venus OS gets the room temperature and the
-controls on the switch pane. The LIN part of the sensor firmware is still to be
-written; wiring and plan in `docs/truma.md`. **Simulation**: the Heater tab (or
+controls on the switch pane. The LIN part of the I/O board firmware is written and tested on a PC with
+recordings of real heaters, but not yet at a heater; wiring and first steps at the heater in `docs/truma.md`. **Simulation**: the Heater tab (or
 `truma sim on` on the sensor) starts a simulated heater, so Venus OS, VRM and both
 pages can be tried without the heater; *Warning W 42* / *Error E 112* show how codes
 appear. The sensor's own page has the same Heater card (power button, − / + set point,
@@ -664,14 +664,14 @@ made for a phone or iPad.
 sh /data/shared_drivers/update.sh
 sh /data/shared_drivers/install.sh web_ui
 ```
-The installer prints a random **password** and the address, for example
-`http://192.168.1.50:8088`. The password is also in `config.ini` under `[web]`
-if you forget it. Open the address in Safari and add it to the home screen.
+The installer prints a random 6-digit **PIN** and the address, for example
+`http://192.168.1.50:8088`. The PIN is also in `config.ini` under `[web]` (`pin = …`)
+if you forget it (older installs have `password = …` instead, which still works). Open the address in Safari and add it to the home screen.
 
 **What is on the page**
 * **Overview** – live values and the state of every driver (running, restarts,
   last log line). Anyone on your network can look; nobody can change anything
-  without the password.
+  without the PIN.
 * **Fridge, Gas, Water** – one form per sensor. Bottle presets fill in volume
   and shape, *Use as empty* / *Use as full* copy the current sensor reading, a
   blank field means "use the default". Press *Save*, or *Save & restart driver*

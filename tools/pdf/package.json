@@ -1,8 +1,13 @@
 {
   "name": "venusosmods-pdf",
   "private": true,
-  "description": "Builds docs/Venus-OS-Mods-Guide.pdf from the Markdown docs",
+  "description": "Builds the PDF guides: docs/Venus-OS-Mods-Guide.pdf (Markdown docs) and docs/Van-Display-Setup-Guide.pdf",
   "type": "module",
-  "scripts": { "build": "node build_pdf.mjs" },
-  "dependencies": { "marked": "12.0.2" }
+  "scripts": {
+    "build": "node build_pdf.mjs",
+    "display-guide": "node build_display_guide.mjs"
+  },
+  "dependencies": {
+    "marked": "12.0.2"
+  }
 }

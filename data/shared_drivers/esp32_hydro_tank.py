@@ -247,7 +247,7 @@ class Esp32HydroDriver(BleDriver):
             self.grey = GreyTank(self.bus, config, uid, connection, timeout)
             self.devices.extend(self.grey.devices)
 
-        # Truma heater through the same sensor (in preparation, docs/truma.md)
+        # Truma heater through the same I/O extension (LIN bus; docs/truma.md)
         self.heater = None
         if config.getboolean('heater', False):
             self.heater = truma_heater.TrumaHeater(self.bus, config, uid, connection, timeout, self._heater_send)
@@ -542,7 +542,7 @@ class Esp32HydroDriver(BleDriver):
         GLib.timeout_add(0, self._ota_step)
 
     def _auth(self):
-        """The login frames: PIN(s) from [web] (changes, firmware 5.0+), then the sender password."""
+        """The login frames: PIN(s) from [web] (changes, firmware 5.1+), then the sender password."""
         return proto.auth_frames(self.sender_password, shared_pins())
 
     def _client(self):
@@ -888,7 +888,7 @@ class Esp32HydroDriver(BleDriver):
         self.tank['/Hydro/WifiIp'] = info.get('ip') or ''
         # which hardware: 'io' = the I/O board, 'devkit' = an ESP32-S3 dev board (also every 4.x firmware)
         self.tank['/Hydro/Board'] = info.get('board') or 'devkit'
-        self.tank['/Hydro/PinSet'] = info.get('pin')          # 1 / 0 (firmware 5.0+), None before
+        self.tank['/Hydro/PinSet'] = info.get('pin')          # 1 / 0 (firmware 5.1+), None before
         self._set_host(info.get('ip'))
         if info.get('ip') and info.get('ip') != self._saved_ip():
             try:

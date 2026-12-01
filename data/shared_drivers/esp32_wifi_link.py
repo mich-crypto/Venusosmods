@@ -86,7 +86,7 @@ class WifiClient(object):
     (Bluetooth update) are refused: over Wi-Fi the whole file goes to /update instead."""
 
     def __init__(self, host, on_notify, pins=None):
-        """pins: callable -> (PIN, previous PIN), sent as X-Pin (firmware 5.0+ needs it for changes)."""
+        """pins: callable -> (PIN, previous PIN), sent as X-Pin (firmware 5.1+ needs it for changes)."""
         self.host = host
         self.pins = pins or (lambda: ('', ''))
         self._use_old = False                    # the sender still has the previous PIN
