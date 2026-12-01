@@ -4,6 +4,18 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.18.0 and I/O extension firmware 5.4 – 2026-12-02
+- **The iPhone over Bluetooth Low Energy** for the alarm's *Auto* (a sleeping iPhone drops off the Wi-Fi, so the
+  Wi-Fi search was not reliable). Every iPhone sends small BLE signals all the time, also locked, from an address that
+  changes every ~15 minutes; the I/O extension recognises yours with its identity key (IRK), learned once by pairing.
+  No app, no extra battery use on the iPhone; the board listens 10 % of the time beside its other work.
+- Mods page → *Geofence & security* → *Settings and test* → **Pair the iPhone**: the I/O extension restarts as
+  "Van alarm" for 3 minutes; on the iPhone *Settings → Bluetooth*, tap *Van alarm*, *Pair*. It then shows "Paired:
+  seen 10 s ago, −60 dBm". The Wi-Fi address still counts as a second way (either one finding it is enough).
+- Firmware: commands `phone`, `phone pair`, `phone forget`, `phone key <IRK hex>`; `io` has `"phone"`. Pi: the I/O
+  board driver writes `state/phone_ble.json`, `POST /api/security_phone` (`action=pair|forget`).
+- Not tested with a real iPhone yet: please report what the page shows after pairing.
+
 ## I/O extension firmware 5.3 – 2026-12-02
 - The board's own page (System tab) has a **Pins (GPIO)** table: every GPIO in use, what it does, the plug, the
   type and the live level of the digital inputs. Made from the firmware's pin plan, so it always matches the build

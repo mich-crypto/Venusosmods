@@ -50,7 +50,7 @@ import starlink_hub  # noqa: E402
 
 log = logging.getLogger('web_ui')
 
-VERSION = '2.17.0'   # Venus OS mods version, shown at the top of the page
+VERSION = '2.18.0'   # Venus OS mods version, shown at the top of the page
 OUR_PROCESSES = ('mopeka_venus.py', 'esp32_hydro_tank.py', 'fridge_venus.py', 'io_board.py')
 BUS_ITEM = 'com.victronenergy.BusItem'
 LAN_RANGES = ('192.168.0.0/16', '10.0.0.0/8', '172.16.0.0/12', '100.64.0.0/10')   # incl. Tailscale
@@ -735,6 +735,7 @@ class App(object):
             'GET /api/security': self.api_security,
             'POST /api/security': self.api_security_set,
             'POST /api/security_settings': self.api_security_settings,
+            'POST /api/security_phone': self.api_security_phone,
             'POST /api/camera_request': self.api_camera_request,
             'POST /api/camera_photo': self.api_camera_photo,
             'GET /api/camera_image': self.api_camera_image,
@@ -1412,6 +1413,8 @@ class App(object):
 
     def security_view(self):
         v = self.security.view()
+        ble = self.phone_ble_state()
+        v.update(ble=None if not ble else {k: ble.get(k) for k in ('paired', 'pairing', 'msg', 'seen', 'rssi', 'fresh')})
         v.update(telegram=self.starlink.tg_ready(), gps=bool(self.notifier.last.get('gps')),
                  camera_age=None if not self.phone else int(time.time() - self.phone['time']),
                  since_text=time.strftime('%H:%M', time.localtime(v['alarm']['since'])) if v['alarm'] else None)
@@ -1619,10 +1622,42 @@ class App(object):
         else:
             self.alarm_dev.mark_seen()
 
+    PHONE_BLE_FILE = os.path.join(HERE, 'state', 'phone_ble.json')   # written by io_board.py
+    BLE_SEEN_S, BLE_FRESH_S = 90, 180
+
+    def phone_ble_state(self):
+        """The I/O extension's view of the iPhone over Bluetooth, or None (no firmware 5.4, no recent answer)."""
+        try:
+            with open(self.PHONE_BLE_FILE) as f:
+                st = json.load(f)
+        except (OSError, ValueError):
+            return None
+        if not isinstance(st, dict):
+            return None
+        st['fresh'] = time.time() - (st.get('time') or 0) < self.BLE_FRESH_S
+        return st
+
     def security_scan(self):
-        """Timer: is the iPhone on the van Wi-Fi? (its own process: an ARP sweep takes a few seconds)"""
+        """Timer: is the iPhone in the van? Bluetooth through the I/O extension (works with a sleeping iPhone),
+        and / or its Wi-Fi address (ARP, its own process: an ARP sweep takes a few seconds). Either one is enough."""
         sec = self.security
-        if not sec.phone_mac or self._scan_busy:
+        ble = self.phone_ble_state()
+        if ble and ble.get('fresh'):
+            sec.phone_ble = bool(ble.get('paired'))
+        ble_known = bool(ble and ble.get('fresh') and ble.get('paired'))
+        ble_here = ble_known and isinstance(ble.get('seen'), int) and 0 <= ble['seen'] <= self.BLE_SEEN_S
+
+        def result(present, ip=None, how=None):
+            if sec.scanned(present, ip, how) == 'back':
+                self.starlink.alert('security-back', '✅ Your iPhone is back in the van: the alarm stopped (auto).', cooldown=0)
+                self._notify_record('Alarm stopped: iPhone back (auto)')
+            self.security_sync()
+
+        if not sec.phone_mac:
+            if ble_known:                              # Bluetooth only (no answer from the board: no verdict)
+                result(ble_here, how='bluetooth')
+            return True
+        if self._scan_busy:
             return True
         self._scan_busy = True
 
@@ -1631,17 +1666,36 @@ class App(object):
             try:
                 r = json.loads(out.decode('utf-8', 'replace'))
             except ValueError:
-                log.warning('iPhone search failed (%s)', rc)
-                return
+                r = {'error': 'no answer (%s)' % rc}
             if r.get('error'):
                 log.warning('iPhone search: %s', r['error'])
+                if ble_known:
+                    result(ble_here, how='bluetooth')
                 return
-            if sec.scanned(bool(r.get('present')), r.get('ip')) == 'back':
-                self.starlink.alert('security-back', '✅ Your iPhone is back in the van: the alarm stopped (auto).', cooldown=0)
-                self._notify_record('Alarm stopped: iPhone back (auto)')
-            self.security_sync()
+            if ble_here:
+                result(True, r.get('ip'), 'bluetooth')
+            else:
+                result(bool(r.get('present')), r.get('ip'), 'wifi' if r.get('present') else None)
         starlink_hub.run_async([sys.executable, os.path.join(HERE, 'security.py'), 'scan', sec.phone_mac], done, timeout=25)
         return True
+
+    def api_security_phone(self, req):
+        """Pair the iPhone with the I/O extension over Bluetooth (or forget it): the board restarts into pairing mode."""
+        action = req.form.get('action', '')
+        if action not in ('pair', 'forget'):
+            return jsonr({'ok': False, 'error': 'action must be pair or forget'}, 400)
+        if self.security.armed() or self.security.alarm:
+            bad = self.check_code(req)
+            if bad:
+                return bad
+        ok, error, status = self.send_sender_command('phone ' + action)
+        if not ok:
+            return jsonr({'ok': False, 'error': error}, status)
+        if action == 'forget':
+            self.security.phone_ble = False
+        return jsonr({'ok': True, 'message': 'Sent to the I/O extension. ' + (
+            'It restarts as "Van alarm" for 3 minutes: on the iPhone open Settings → Bluetooth, tap "Van alarm", then Pair.'
+            if action == 'pair' else 'It forgets the iPhone.')})
 
     def telegram_poll(self):
         """Commands to the bot from the owner's chat: disarm, arm, auto, status."""
@@ -2519,7 +2573,7 @@ class App(object):
 
     # Wi-Fi commands for the sensor, sent at once over Bluetooth by the water driver (no restart).
     # The answer arrives in /Hydro/CommandResult, which the page asks for with GET.
-    SENDER_CMD = re.compile(r'^(wifi (mode (auto|van|ap|off)|join [^\n\r]{1,100}|forget [^\t\n\r]{1,32}|scan)|reboot|dlog|bt (on|off)|truma sim (on|off|err ([WE]\d{1,3}|0))|truma|truma set( (heat=(on|off)|room=\d{1,2}|fan=(eco|high)|water=(off|eco|hot|boost)|energy=(gas|electricity|mix)|power=(0|900|1800)|timer=(on|off)|tstart=\d\d:\d\d|tstop=\d\d:\d\d|troom=\d{1,2}|twater=(off|eco|hot|boost))){1,9})$')
+    SENDER_CMD = re.compile(r'^(phone (pair|forget)|wifi (mode (auto|van|ap|off)|join [^\n\r]{1,100}|forget [^\t\n\r]{1,32}|scan)|reboot|dlog|bt (on|off)|truma sim (on|off|err ([WE]\d{1,3}|0))|truma|truma set( (heat=(on|off)|room=\d{1,2}|fan=(eco|high)|water=(off|eco|hot|boost)|energy=(gas|electricity|mix)|power=(0|900|1800)|timer=(on|off)|tstart=\d\d:\d\d|tstop=\d\d:\d\d|troom=\d{1,2}|twater=(off|eco|hot|boost))){1,9})$')
 
     def send_sender_command(self, cmd):
         """(ok, error, status) of handing one command to the water driver."""

@@ -1032,6 +1032,31 @@ class VenusFeatureTests(AppTestCase):
         self.assertEqual(self.post('/api/security', {'mode': 'off', 'code': '4711'}).status, 429)
         self.assertIn('wrong alarm codes', alerts[-1])
 
+    def test_iphone_over_bluetooth(self):
+        import io_board
+        path = os.path.join(self.tmp, 'phone_ble.json')
+        self.app.PHONE_BLE_FILE = path
+        self.app.starlink.alert = lambda key, text, cooldown=1800: True
+        self.assertIsNone(body_of(self.get('/api/security'))['ble'])
+        io_board.write_phone({'paired': True, 'pairing': False, 'seen': 12, 'rssi': -61}, path)
+        self.assertEqual(self.post('/api/security', {'mode': 'auto'}).status, 200)
+        self.app.security_scan()                                       # no Wi-Fi address: Bluetooth decides
+        d = body_of(self.get('/api/security'))
+        self.assertEqual((d['phone_ble'], d['phone_here'], d['phone_how'], d['armed']), (True, True, 'bluetooth', False))
+        self.assertEqual(d['ble']['rssi'], -61)
+        io_board.write_phone({'paired': True, 'seen': 400}, path)       # not seen for almost 7 minutes
+        self.app.security_scan()
+        self.assertFalse(body_of(self.get('/api/security'))['phone_here'])
+        io_board.write_phone({'paired': True, 'seen': 5}, path, now=time.time() - 600)   # the board does not answer
+        self.app.security_scan()
+        self.assertFalse(body_of(self.get('/api/security'))['phone_here'])              # no verdict: unchanged
+        sent = []
+        self.app.send_sender_command = lambda c: sent.append(c) or (True, None, 200)
+        self.assertEqual(self.post('/api/security_phone', {'action': 'nonsense'}).status, 400)
+        self.assertEqual(self.post('/api/security_phone', {'action': 'pair'}).status, 200)
+        self.assertEqual(sent, ['phone pair'])
+        self.assertTrue(web_ui.App.SENDER_CMD.match('phone forget'))
+
     def test_alarm_in_venus_os_and_van_moved(self):
         published = []
 

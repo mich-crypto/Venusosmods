@@ -191,6 +191,7 @@ class LinkCmdCallbacks : public BLECharacteristicCallbacks {
 
 void ble_begin() {
   if (!btEnabled) { dlog("Bluetooth off (setting): the Pi talks over Wi-Fi"); return; }
+  if (phone_pairingBegin()) return;              // "phone pair": the board is the iPhone's "Van alarm" for 3 min
   BLEDevice::init(ADV_NAME);
   BLEDevice::setMTU(517);
   linkServer = BLEDevice::createServer();

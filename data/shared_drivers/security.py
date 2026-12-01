@@ -51,6 +51,8 @@ class Security(object):
         self.phone_scanned = None          # when the last search finished
         self.phone_ip = None
         self.phone_present = None          # the result of the last search
+        self.phone_ble = False             # the I/O extension knows the iPhone over Bluetooth (firmware 5.4)
+        self.phone_how = None              # 'bluetooth' / 'wifi': what found it last
         self.last_report = 0               # last photo request / position report of a running alarm
         self.tg_offset = 0                 # Telegram updates already read
         self.live_message = None           # the Telegram live location of the running alarm
@@ -106,10 +108,14 @@ class Security(object):
 
     def phone_away(self):
         """True: the iPhone has not been seen for phone_away_min; None: unknown (no MAC, no search yet)."""
-        if not self.phone_mac or self.phone_scanned is None:
+        if not self.phone_set() or self.phone_scanned is None:
             return None
         seen = self.phone_seen or 0
         return self.clock() - seen >= self.away_s
+
+    def phone_set(self):
+        """Is there a way to find the iPhone: Bluetooth (paired with the I/O extension) or its Wi-Fi address?"""
+        return bool(self.phone_ble or self.phone_mac)
 
     def armed(self):
         if self.mode == 'on':
@@ -118,9 +124,11 @@ class Security(object):
             return self.phone_away() is True
         return False
 
-    def scanned(self, present, ip=None):
-        """A search finished."""
+    def scanned(self, present, ip=None, how=None):
+        """A search finished (Bluetooth and / or Wi-Fi)."""
         now = self.clock()
+        if present:
+            self.phone_how = how
         first = self.phone_scanned is None
         self.phone_scanned = now
         self.phone_present = bool(present)
@@ -193,7 +201,8 @@ class Security(object):
         away = self.phone_away()
         return {'mode': self.mode, 'armed': self.armed(), 'alarm': self.alarm,
                 'reason_text': REASON_TEXT.get((self.alarm or {}).get('reason'), (self.alarm or {}).get('reason')),
-                'phone_mac': self.phone_mac, 'phone_away': away, 'phone_ip': self.phone_ip, 'phone_here': self.phone_present,
+                'phone_mac': self.phone_mac, 'phone_ble': self.phone_ble, 'phone_how': self.phone_how,
+                'phone_set': self.phone_set(), 'phone_away': away, 'phone_ip': self.phone_ip, 'phone_here': self.phone_present,
                 'phone_seen_ago': None if not self.phone_seen else int(self.clock() - self.phone_seen),
                 'away_min': self.away_s // 60, 'fence_m': self.fence_m, 'code_default': self.code == DEFAULT_CODE,
                 'arm_pos': None if not self.arm_pos else {'lat': self.arm_pos[0], 'lon': self.arm_pos[1]}, 'interval_s': self.interval_s, 'triggers': self.triggers}
@@ -208,7 +217,7 @@ class Security(object):
             head = '🔒 Armed%s.' % (' (auto: iPhone away)' if self.mode == 'auto' else '')
         elif self.mode == 'auto':
             head = '🔓 Auto: not armed, %s.' % (
-                'iPhone address not set' if not self.phone_mac else 'iPhone not searched yet' if self.phone_scanned is None
+                'iPhone not set up' if not self.phone_set() else 'iPhone not searched yet' if self.phone_scanned is None
                 else 'your iPhone is in the van' if self.phone_present
                 else 'your iPhone left the Wi-Fi, arms after %d min away' % (self.away_s // 60))
         else:

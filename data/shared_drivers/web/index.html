@@ -3629,10 +3629,11 @@ function securityCard() {
     const state = d.alarm ? h('span', { class: 'chip bad' }, 'Alarm running')
       : d.armed ? h('span', { class: 'chip ok' }, 'Armed') : h('span', { class: 'chip' }, 'Not armed');
     let phone;
-    if (!d.phone_mac) phone = 'iPhone: no Wi-Fi address set (needed for Auto)';
+    const via = d.phone_how === 'bluetooth' ? ' (Bluetooth' + (d.ble && d.ble.rssi ? ', ' + d.ble.rssi + ' dBm' : '') + ')' : d.phone_ip ? ' (Wi-Fi ' + d.phone_ip + ')' : '';
+    if (!d.phone_set) phone = 'iPhone not set up (needed for Auto): pair it below';
     else if (d.phone_away === null) phone = 'iPhone: searching…';
-    else if (d.phone_here) phone = 'iPhone in the van' + (d.phone_ip ? ' (' + d.phone_ip + ')' : '');
-    else if (!d.phone_away) phone = 'iPhone not on the van Wi-Fi (last seen ' + ago(d.phone_seen_ago) + '): Auto arms after ' + d.away_min + ' min away';
+    else if (d.phone_here) phone = 'iPhone in the van' + via;
+    else if (!d.phone_away) phone = 'iPhone not found (last seen ' + ago(d.phone_seen_ago) + '): Auto arms after ' + d.away_min + ' min away';
     else phone = 'iPhone away (last seen ' + ago(d.phone_seen_ago) + ')';
     box.append(h('div', { class: 'fenceline' }, state, h('span', { class: 'muted' }, phone),
       ...(d.telegram ? [] : [h('span', { class: 'chip warn' }, 'Telegram not set up')]),
@@ -3649,6 +3650,12 @@ function securityCard() {
     const tEngine = h('input', { type: 'checkbox', checked: d.triggers.engine });
     const tFence = h('input', { type: 'checkbox', checked: d.triggers.geofence });
     // the code is changed with its own button and prompts: never a password field a browser could fill in by itself
+    const phoneAction = async action => {
+      const form = { action };
+      if (action === 'forget' && !window.confirm('Forget the paired iPhone?')) return;
+      if (d.armed || d.alarm) { const code = window.prompt('The alarm is armed: enter the code:'); if (!code) return; form.code = code; }
+      const x = await api('/api/security_phone', form); toast(x.ok ? x.data.message : x.data.error, !x.ok);
+    };
     const changeCode = async () => {
       const old = window.prompt('The current disarm code:'); if (!old) return;
       const n1 = window.prompt('The new code (4 to 8 digits):'); if (!n1) return;
@@ -3676,9 +3683,20 @@ function securityCard() {
         h('label', { class: 'switch' }, tEngine, h('span', {}, 'The engine is started (the Orion XS starts charging)')), h('br'),
         h('label', { class: 'switch' }, tFence, h('span', {}, 'The van moves: the geofence (further than its distance, below the map, from where the van was when the alarm was armed; needs the GPS)')),
         h('div', { class: 'help' }, 'A running alarm is also an alarm in Venus OS: "Van alarm" (a digital input) shows "Alarm triggered: <reason>".')),
-      h('div', { class: 'field' }, h('div', { class: 'lbl' }, 'Your iPhone\'s Wi-Fi address (for Auto)'), mac,
-        h('div', { class: 'help' }, 'On the iPhone: Settings → Wi-Fi → tap (i) next to the van network → "Wi-Fi address". ' +
-          'Set "Private Wi-Fi address" to "Fixed" (or off), not "Rotating": a rotating address cannot be found. Bluetooth cannot be used: iPhones change their Bluetooth address all the time.')),
+      h('div', { class: 'field' }, h('div', { class: 'lbl' }, 'Your iPhone over Bluetooth (for Auto, recommended)'),
+        h('div', { class: 'row' }, h('span', {}, !d.ble ? 'The I/O extension does not report it (firmware 5.4 or newer needed).'
+            : d.ble.pairing ? 'Pairing mode: ' + (d.ble.msg || 'open Settings → Bluetooth on the iPhone and tap "Van alarm".')
+            : d.ble.paired ? 'Paired' + (d.ble.seen >= 0 ? ': seen ' + ago(d.ble.seen) + (d.ble.rssi ? ', ' + d.ble.rssi + ' dBm' : '') : ': not seen yet') + (d.ble.fresh ? '' : ' (no answer from the I/O extension)')
+            : 'Not paired yet.'),
+          h('button', { type: 'button', class: 'btn small', disabled: !canEdit() || !d.ble, onclick: () => phoneAction('pair') }, d.ble && d.ble.paired ? 'Pair again' : 'Pair the iPhone'),
+          ...(d.ble && d.ble.paired ? [h('button', { type: 'button', class: 'btn small', disabled: !canEdit(), onclick: () => phoneAction('forget') }, 'Forget')] : [])),
+        h('div', { class: 'help' }, 'Works while the iPhone sleeps and costs it no battery: the I/O extension listens for the signals every iPhone sends, and recognises yours with a key it gets once by pairing. ' +
+          '"Pair the iPhone" restarts the I/O extension as "Van alarm" for 3 minutes: on the iPhone open Settings → Bluetooth, tap "Van alarm" under Other devices, then Pair. ' +
+          'Afterwards you may "Forget this device" on the iPhone; it keeps working. Bluetooth must stay on on the iPhone.')),
+      h('details', { class: 'adv' }, h('summary', {}, 'Or: the iPhone\'s Wi-Fi address'),
+        h('div', { class: 'field' }, mac,
+          h('div', { class: 'help' }, 'Also counts: the iPhone is "in the van" when either one finds it. Settings → Wi-Fi → (i) next to the van network → "Wi-Fi address"; ' +
+            '"Private Wi-Fi address" on "Fixed". A sleeping iPhone often drops off the Wi-Fi, so Bluetooth is more reliable.'))),
       h('div', { class: 'field' }, h('div', { class: 'lbl' }, 'Disarm code'),
         h('div', { class: 'row' }, h('span', {}, d.code_default ? 'The first code, 123456, is in use.' : 'Your own code is in use.'),
           h('button', { type: 'button', class: 'btn small', disabled: !canEdit(), onclick: changeCode }, 'Change the code')),

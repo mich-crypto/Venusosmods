@@ -9,12 +9,12 @@ typedef bool (*CmdFn)(const String &, String &);
 static const CmdFn handlers[] = {
   pin_cmd, wifi_cmd, ble_cmd,
   power_cmd, ebl_cmd, fresh_cmd, watertemp_cmd, grey_cmd, outputs_cmd, inputs_cmd, usb_cmd,
-  tilt_cmd, climate_cmd, truma_cmd, expansion_cmd,
+  tilt_cmd, climate_cmd, truma_cmd, expansion_cmd, phone_cmd,
 };
 typedef const char *(*HelpFn)();
 static const HelpFn helps[] = {
   pin_help, power_help, ebl_help, fresh_help, watertemp_help, grey_help, outputs_help, inputs_help, usb_help,
-  tilt_help, climate_help, truma_help, expansion_help,
+  tilt_help, climate_help, truma_help, expansion_help, phone_help,
 };
 
 String ioJson() {
@@ -32,6 +32,7 @@ String ioJson() {
   j += ",\"truma\":" + truma_json();
   j += ",\"lin\":" + truma_linJson();
   j += ",\"exp\":" + expansion_json();
+  j += ",\"phone\":" + phone_json();
   return j + "}";
 }
 
@@ -52,7 +53,7 @@ static void printHelp() {
     "  fwget <url>[\\t<wifi>\\t<password>]  download and install firmware over Wi-Fi\n"
     "  ota begin|status|end|abort   firmware over Bluetooth (used by the Pi)");
   for (HelpFn h : helps) {
-    bool boardOnly = h != pin_help && h != fresh_help && h != watertemp_help && h != grey_help && h != truma_help;
+    bool boardOnly = h != pin_help && h != fresh_help && h != watertemp_help && h != grey_help && h != truma_help && h != phone_help;
     if (HAS_BOARD_IO || !boardOnly) out->print(h());
   }
 }
