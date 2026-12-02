@@ -3,7 +3,11 @@
 The schematic of the board in [io-board-spec.md](io-board-spec.md), **rev 0.5** (the version
 ordered on 2026-12-01). The sheet images below are cut from the KiCad schematic
 ([hardware/io-board/io-board-schematic.pdf](../../hardware/io-board/io-board-schematic.pdf)), one
-image per section; click one to zoom in. The KiCad project is the source of truth:
+image per section; click one to zoom in.
+
+**PDF to print or zoom:** [io-board-schematic.pdf](io-board-schematic.pdf): page 1 is the whole
+sheet, pages 2–8 are the seven sections, one per A3 landscape page at 1:1 scale (each section in
+two halves, left half on top). Vector, so it stays sharp and the text can be searched. The KiCad project is the source of truth:
 [hardware/io-board](../../hardware/io-board/README.md).
 
 ## 3D view
@@ -25,7 +29,7 @@ at the back edge next to the ESP32.
 4. [Tanks](io-board/schematic/sheet4.png): ST2 fresh water (pressure sensor + probe), ST3 grey rods
 5. [Outputs 1 and 2](io-board/schematic/sheet5.png): relays with current sense
 6. [Truma LIN, CP plus 12 V, inputs](io-board/schematic/sheet6.png): TJA1021, RJ12 in/out, fused 12 V for the CP plus, 3 inputs
-7. [USB-C charging port, tilt + humidity](io-board/schematic/sheet7.png): IP6520 20 W USB PD, LIS3DH, SHT40 (the KiCad section title still says "RJ45 expansion"; that part was removed in rev 0.5)
+7. [USB-C charging port, tilt + humidity](io-board/schematic/sheet7.png): IP6520 20 W USB PD with output voltage sense, LIS3DH, SHT40
 
 ![Power](io-board/schematic/sheet1.png)
 ![ESP32-S3](io-board/schematic/sheet2.png)
@@ -34,6 +38,9 @@ at the back edge next to the ESP32.
 ![Outputs](io-board/schematic/sheet5.png)
 ![Truma, CP plus 12 V, inputs](io-board/schematic/sheet6.png)
 ![USB-C charging, sensors](io-board/schematic/sheet7.png)
+
+To make the PDF and the images again after a change in KiCad: `python3 tools/schematic_pdf.py`
+(needs `kicad-cli`, poppler, pypdf and Pillow).
 
 ## Main parts (rev 0.5)
 

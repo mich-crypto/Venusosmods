@@ -16,7 +16,7 @@ To order again: follow [JLCPCB-ORDER.md](JLCPCB-ORDER.md) step by step.
 | `io-board.kicad_pcb` | Board 120 × 140 mm, **4 layers** (top, In1 = GND plane, In2 = a few charger tracks + GND, bottom), **fully routed**: 0 unconnected, 0 DRC errors (see Checked) |
 | `io-board.kicad_dru` | Custom design rule: 0.15 mm clearance inside the two USB-C sockets (their pad pitch) |
 | `io-board.kicad_sch` | Schematic: 187 symbols (182 parts, the JP10 solder jumper, 4 net ties), grouped in 7 sections (power, ESP32, EBL, tanks, outputs, Truma + inputs, USB-C charging + sensors) |
-| `io-board-schematic.pdf` | The schematic as PDF |
+| `io-board-schematic.pdf` | The schematic as PDF (whole sheet). A print version with one section per A3 page is [docs/io-extension/io-board-schematic.pdf](../../docs/io-extension/io-board-schematic.pdf); both and the doc images are made by `python3 tools/schematic_pdf.py` |
 | `JLCPCB-ORDER.md` | **How to order** board + assembly at JLCPCB, option by option |
 | `io_board.kicad_sym`, `sym-lib-table` | Project symbols not in KiCad 10's library: PCA9615, IP6520, Q_PMOS_GDS |
 | `io_board.pretty`, `fp-lib-table` | Project footprints: RJ12 Connfly DS1133-S60 (6P6C), SK6812MINI-HS, WAGO 2604-1104, ESP32-S3-WROOM-1 with 0.3 mm thermal vias |
