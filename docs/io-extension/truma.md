@@ -42,7 +42,7 @@ own safety logic, and the panel shows every change made from Venus OS.
   RJ12 cables (Truma's own). Measured in this van: pin 3 ≈ 10 V, pin 4 11.7 V, others 0 V.
 * **CP plus 12 V** from J5 pin 3 (+, 1 A PTC) and pin 4 (−) for the panel's own red and red/black
   supply wires, so heating and frost guard keep working with the EBL main switch off.
-* Wiring step by step: [installation.md](installation.md#truma-cp-plus-j8--j9-and-the-cp-plus-supply).
+* Wiring step by step: [installation.md](installation.md#step-5--truma-cp-plus-j8-j9).
 
 **On an ESP32-S3 dev board (testing):** a TJA1020 / TJA1021 module ("LIN transceiver breakout"):
 RXD → GPIO17, TXD → GPIO18, SLP/EN → 3V3, LIN → RJ12 pin 3, GND → RJ12 pin 5 and the ESP32's GND,

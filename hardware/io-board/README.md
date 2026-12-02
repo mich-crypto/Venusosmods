@@ -59,7 +59,7 @@ All with KiCad 10.0.8 (`kicad-cli`), 2026-11-29:
 ## Before ordering
 
 1. **Truma RJ12:** confirm pin 3 = LIN, pin 5 = GND with a meter; use a 1:1 cable.
-2. **PCA9615 pinout:** checked against the NXP datasheet (Rev. 2, Table 3) and corrected (see below).
+2. **PCA9615 pinout (rev 0.4; the part is gone in 0.5):** checked against the NXP datasheet (Rev. 2, Table 3) and corrected (see below).
 3. **Connector orientation:** all connectors open towards the edge they sit on (J5, J11, J12
    left; J8, J9, J10 right; J2, J4, J6, J7 front; J1 back). **J8/J9 (RJ12)** use a footprint derived from
    KiCad's RJ14 Connfly DS1133 (6 contacts instead of 4). **Checked** against the Connfly drawing
