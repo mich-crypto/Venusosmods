@@ -18,13 +18,13 @@ To order again: follow [JLCPCB-ORDER.md](JLCPCB-ORDER.md) step by step.
 | `io-board.kicad_sch` | Schematic: 187 symbols (182 parts, the JP10 solder jumper, 4 net ties), grouped in 7 sections (power, ESP32, EBL, tanks, outputs, Truma + inputs, USB-C charging + sensors) |
 | `io-board-schematic.pdf` | The schematic as PDF (whole sheet). A print version with one section per A3 page is [docs/io-extension/io-board-schematic.pdf](../../docs/io-extension/io-board-schematic.pdf); both are made by `python3 tools/schematic_pdf.py`. The easy-to-read drawings on the doc page ([io-board-drawings.pdf](../../docs/io-extension/io-board-drawings.pdf)) come from `python3 tools/io_board_drawings.py`, which checks them against the KiCad netlist |
 | `JLCPCB-ORDER.md` | **How to order** board + assembly at JLCPCB, option by option |
-| `io_board.kicad_sym`, `sym-lib-table` | Project symbols not in KiCad 10's library: PCA9615, IP6520, Q_PMOS_GDS |
+| `io_board.kicad_sym`, `sym-lib-table` | Project symbols not in KiCad 10's library: IP6520, Q_PMOS_GDS (the PCA9615 symbol is left over from rev 0.4 and not used) |
 | `io_board.pretty`, `fp-lib-table` | Project footprints: RJ12 Connfly DS1133-S60 (6P6C), SK6812MINI-HS, WAGO 2604-1104, ESP32-S3-WROOM-1 with 0.3 mm thermal vias |
 | `BENCH-TEST.md` | **After delivery:** bring-up steps 0–13 on a current-limited supply, and the rules the firmware must follow |
 | `ORDER-GUIDE.html` | The order steps as a printable checklist page |
 
 **Order:** **4 layers**, 1.6 mm FR-4, 1 oz outer copper, **1 oz inner copper** (the charger's USB output runs on In2), min. track/gap 0.15 mm, min. drill 0.3 mm,
-any solder mask colour, **ENIG** finish (flat pads for the LGA-16, DFN-4 and 0.5 mm parts),
+any solder mask colour, **lead-free HASL** finish (as in [JLCPCB-ORDER.md](JLCPCB-ORDER.md); ENIG is the safer, dearer choice: flat pads for the LGA-16, DFN-4 and 0.5 mm parts),
 one internal routed slot (1 mm, around the SHT40).
 
 
@@ -88,7 +88,7 @@ All with KiCad 10.0.8 (`kicad-cli`), 2026-11-29:
 ## Ordering at JLCPCB
 
 Step by step, with every option: **[JLCPCB-ORDER.md](JLCPCB-ORDER.md)**. In short: upload
-`fab/io-board-gerbers.zip` (4 layers, 1.6 mm, 1 oz, ENIG), 1 oz inner copper; switch on PCBA (top side, SMD only),
+`fab/io-board-gerbers.zip` (4 layers, 1.6 mm, 1 oz, lead-free HASL), 1 oz inner copper; switch on PCBA (top side, SMD only),
 upload `fab/jlc/io-board-bom-jlc.csv` and `fab/jlc/io-board-cpl-jlc.csv`, check pin 1 / rotation
 of every IC, diode, LED and connector in the placement preview, then pay.
 
@@ -140,15 +140,15 @@ flag there as a second driver), new flag on LED_VDD.
 ## Checked against datasheets
 
 Pinouts read from the manufacturers' datasheets (NXP PCA9615 Rev. 2, Diodes AP7361C, AOS AO3401A,
-TI INA180 SBOS741H, Omron G5LE, SK6812MINI-E Rev. 02) and from KiCad's library symbols.
+TI INA180 SBOS741H, Songle SRD, SK6812MINI-E Rev. 02) and from KiCad's library symbols.
 
 **Fixed:**
 
 | Part | Problem | Fix |
 |---|---|---|
-| U92 PCA9615 | Pins 2–9 were wrong: pin 5 (VSS) was on +3.3 V, SDA/SCL/EN and the differential pins swapped | Pinout per Table 3: 1 VDD(A), 2 SDA, 3 EN, 4 SCL, 5 VSS, 6 DSCLM, 7 DSCLP, 8 DSDAP, 9 DSDAM, 10 VDD(B) |
+| U92 PCA9615 (rev 0.4, removed in 0.5) | Pins 2–9 were wrong: pin 5 (VSS) was on +3.3 V, SDA/SCL/EN and the differential pins swapped | Pinout per Table 3: 1 VDD(A), 2 SDA, 3 EN, 4 SCL, 5 VSS, 6 DSCLM, 7 DSCLP, 8 DSDAP, 9 DSDAM, 10 VDD(B) |
 | U2 AP7361C-33E | "-33E" is the SOT223 package; the board had a SOT-89-3 footprint (the SOT89 version has 5 pins) | Footprint SOT-223-3 (tab = GND) |
-| Q80 AO3401A | Gate rated ±12 V, but Q81 pulled it to GND: VGS = −12…−14.6 V | R83 100 k in series: VGS = −V/2 (≈ −7 V), RDS(on) < 60 mΩ at −4.5 V |
+| Q80 AO3401A | Gate rated ±12 V, but Q81 pulled it to GND: VGS = −12…−14.6 V | R83 150 k in series with R80 100 k: VGS = −0.4 × V (≈ −5.8 V at 14.6 V), RDS(on) < 60 mΩ at −4.5 V |
 | D5 status LED | Value SK6812MINI-E (3.2 × 2.8, pin 1 VDD, 4 DIN) on the SK6812MINI footprint and pinout (3.5 × 3.5, pin 4 VDD) | Value SK6812MINI, to match footprint and pinout |
 | D5 data level | SK6812MINI: VIH 3.4 V at VDD 5 V (datasheet); the ESP32 drives 3.3 V | LED fed through D6 (1N4148W): VDD ≈ 4.3 V, VIH ≈ 2.9 V (scales with VDD) |
 | D4 TVS | SMBJ24CA clamps at 38.9 V, above C1 (35 V) and the TSR-1 input (36 V) | SMBJ18A (stand-off 18 V, clamps 29.2 V), band to V12_SYS |
@@ -156,7 +156,7 @@ TI INA180 SBOS741H, Omron G5LE, SK6812MINI-E Rev. 02) and from KiCad's library s
 | U90 | BOM said LIS2DH12, which does not fit (see 6.) | Value LIS3DH |
 
 **Verified, no change:** INA180A3 (pinout A: 1 OUT, 2 GND, 3 IN+, 4 IN−, 5 VS; common mode up to
-26 V), G5LE-1 (coil 2–5, COM 1, NO 3, NC 4; 8 A at 30 VDC against 5 A used), TJA1021T, USBLC6-2SC6,
+26 V), SRD-12VDC-SL-C (COM 1, coil 2–5, NO 3, NC 4; 10 A at 28 VDC against 5 A used), TJA1021T, USBLC6-2SC6,
 SHT40, LMV331, AO3400A, TSR 1-2450 (KiCad symbols). No mains voltage on the board: the EBL "mains"
 wire is an ≈ 8 V indicator, so no high-voltage clearances are needed.
 
@@ -165,7 +165,7 @@ wire is an ≈ 8 V indicator, so no high-voltage clearances are needed.
 * **Stock:** see Before ordering, 7.
 * **Pressure sensor:** the ADC input has no divider, so it is for the 0–3.3 V sensor (QDY30A). A
   0.5–4.5 V sensor needs a divider at R21/R22.
-* **AO3401A turn-off:** R80/R83 make Q80 switch slowly (100 k); fine for switching the charger on
+* **AO3401A turn-off:** R80/R83 make Q80 switch slowly (100 k / 150 k); fine for switching the charger on
   and off, not for PWM.
 
 ## Open items
@@ -175,18 +175,10 @@ The prototype was **ordered on 2026-12-01**. When it arrives:
 * At bring-up ([BENCH-TEST.md](BENCH-TEST.md)): Truma RJ12 pin 3 = LIN and pin 5 = GND, the ST2 plug
   order, the grey tank rod wire colours (beep test).
 
-The firmware (`firmware/io_board`, 5.1) was written for rev 0.4 and does not yet follow rev 0.5:
-
-1. **RJ45 expansion port:** removed from the board, still in the firmware (`dev_expansion.cpp`,
-   `PIN_EXP_INT`, the `exp` command, `"exp"` in `/api/io`) and in the driver (`/IoBoard/Expansion`).
-   GPIO40 still carries the net `EXP_INT_MCU` on the board.
-2. **Charger output voltage** on GPIO3 (`PD_VBUS_SENSE`, R130/R131) is not read yet.
-3. **Charger safety rules** from [BENCH-TEST.md](BENCH-TEST.md) ("Firmware rules the hardware
-   relies on") are not in `dev_usb.cpp`: off when the board is too hot, off below the low-battery
-   voltage (with hysteresis), the ground check when the charger switches on, VBAT read with the
-   charger paused.
-4. **Battery calibration:** the bench test asks for a 2-point calibration (11.0 V and 14.0 V); the
-   firmware has one factor (`vbat cal <V>`).
+The firmware (`firmware/io_board`, 5.8) follows rev 0.5: no expansion port, the charger's output
+voltage on GPIO3, the charger safety rules below (hot, low battery, ground check), the 2-point
+battery calibration. Still to check on the real board: the rule limits (bench-test steps 9–11) and
+the Truma LIN at the heater.
 
 `tests/test_firmware.py` checks every pin in `pins.h` against the ESP32's nets in the KiCad files.
 

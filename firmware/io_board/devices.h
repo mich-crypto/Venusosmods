@@ -18,11 +18,10 @@ DEVICE(watertemp)  // water temperature (DS18B20); temperature 2 = climate
 DEVICE(grey)       // grey water rods
 DEVICE(outputs)    // Output 1 / 2 relays with load sense
 DEVICE(inputs)     // inputs 1..3
-DEVICE(usb)        // USB-C tablet socket on/off
+DEVICE(usb)        // USB-C tablet charger: on/off, output voltage, safety rules
 DEVICE(tilt)       // LIS3DH: pitch, roll, movement
 DEVICE(climate)    // SHT40: room temperature, humidity
 DEVICE(truma)      // Truma CP plus (LIN)
-DEVICE(expansion)  // RJ45 expansion port
 DEVICE(led)        // status LED
 DEVICE(phone)      // the owner's iPhone over Bluetooth (alarm Auto mode)
 #undef DEVICE
@@ -57,6 +56,8 @@ String trumaJson();                              // "truma {...}"
 String truma_linJson();                          // LIN frames seen on the bus
 // power
 float power_volts();
+// usb
+void usb_pause(bool p);                         // charger off for a clean battery reading (vbat cal)
 // led
 void led_write(uint8_t r, uint8_t g, uint8_t b);
 

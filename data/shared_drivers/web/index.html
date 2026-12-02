@@ -549,7 +549,7 @@ function ioBoardControls() {
         h('span', { class: 'chip ' + (i.alarm === 2 ? 'bad' : i.alarm === 1 ? 'warn' : 'ok') },
           i.alarm === 2 ? 'ALARM' : i.alarm === 1 ? 'warning' : i.state === 3 ? 'on' : i.state === 2 ? 'off' : 'ok')))));
     body.append(h('div', { class: 'muted', style: 'margin-top:8px' }, ['Firmware ' + (io.Firmware || '–'),
-      io.Expansion && io.Expansion !== '[]' ? 'expansion boards ' + io.Expansion : '', io.LastResult ? 'last: ' + io.LastResult : ''].filter(Boolean).join(' · ')));
+      io.UsbCharger ? 'USB charger ' + io.UsbCharger : '', io.LastResult ? 'last: ' + io.LastResult : ''].filter(Boolean).join(' · ')));
     const outs = d.outputs || [];
     const confirmed = Object.entries(wanted).every(([k, v]) => (outs.find(o => o.output === k) || {}).state === v);
     if (Object.keys(wanted).length && confirmed) { status.textContent = 'The board confirmed.'; wanted = {}; }

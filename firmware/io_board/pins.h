@@ -3,7 +3,7 @@
 #pragma once
 
 #if !BOARD_DEVKIT
-#define HAS_BOARD_IO      1    // EBL, outputs, inputs, USB, battery voltage, I2C sensors, expansion
+#define HAS_BOARD_IO      1    // EBL, outputs, inputs, USB charger, battery voltage, I2C sensors
 #define PIN_ONEWIRE2      -1   // temperature 2 is the SHT40
 
 // ST2 fresh water
@@ -32,14 +32,14 @@
 #define PIN_OUT1_SENSE    14   // LMV331 open drain, 10 k pull-up: HIGH = load current > ~30 mA
 #define PIN_OUT2_SENSE    6
 
-// USB-C tablet socket (PD module on J2)
-#define PIN_USB_EN        41   // high = Q81/Q80 on = module powered
+// USB-C tablet charging (IP6520 charger U80 on J2)
+#define PIN_USB_EN        41   // USB_PD_EN: high = Q81/Q80 on = charger powered from 12 V AUX
+#define PIN_USB_VSENSE    3    // PD_VBUS_SENSE: 100 k / 22 k + 100 nF from the charger output (ADC1)
 
-// I2C: LIS3DH 0x18, SHT40 0x44, expansion through PCA9615 (U92, not fitted in rev 0.4)
+// I2C: LIS3DH 0x18, SHT40 0x44
 #define PIN_SDA           15
 #define PIN_SCL           16
 #define PIN_TILT_INT      47   // LIS3DH INT1, push-pull
-#define PIN_EXP_INT       40   // RJ45 pin 7, open drain, 10 k pull-up: LOW = an expansion board asks
 
 // Truma LIN (TJA1021)
 #define PIN_LIN_RX        17   // RXD
@@ -78,8 +78,8 @@
 #define PIN_OUT1_SENSE    -1
 #define PIN_OUT2_SENSE    -1
 #define PIN_USB_EN        -1
+#define PIN_USB_VSENSE    -1
 #define PIN_SDA           -1
 #define PIN_SCL           -1
 #define PIN_TILT_INT      -1
-#define PIN_EXP_INT       -1
 #endif

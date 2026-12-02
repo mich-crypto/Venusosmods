@@ -1,13 +1,13 @@
 # I/O board rev 0.5 – connector pinout
 
 Pin numbers and nets from the KiCad project ([hardware/io-board](../../hardware/io-board/README.md)); wire colours of ST1 and ST2 **measured in the van**
-([io-board.md](io-board.md)). A printable colour version is [pinout.html](io-board/pinout.html).
+([io-board.md](io-board.md)). A printable colour version is [pinout.html](io-board/pinout.html). Step-by-step wiring: [installation.md](installation.md).
 
 Plugs are shown **from the wire side, clip/latch on top**, left to right.
 
-Where on the board: front edge = ST1, ST2, ST3, USB-C charging (J2), buttons, LEDs ·
+Where on the board: front edge = ST1, ST2, ST3, USB-C charging (J2), 12 V toggle button SW3, LEDs ·
 left edge = J5, J11, J12 · right edge = J8, J9 (Truma), J10 (inputs) ·
-back edge = J1 (USB-C programming) next to the ESP32.
+back edge = J1 (USB-C programming), RESET / BOOT buttons, next to the ESP32.
 
 ---
 
@@ -112,42 +112,6 @@ Measured on the CP plus's TIN socket, latch up, **pin 1 on the left** (the CP pl
 
 ---
 
-## J5: power (pluggable terminal, 5.0 mm, 4-way)
-
-| Pin | Function | Wire to |
-|---|---|---|
-| 1 | 12 V AUX + (10 A fuse, reverse-polarity protected) | EBL **Spare 4** + (block 5, pin 4) |
-| 2 | GND | EBL Spare 4 − (block 5, pin 5) |
-| 3 | CP plus 12 V + (1 A PTC) | CP plus red |
-| 4 | GND | CP plus red/black |
-
----
-
-## J11 / J12: Output 1 / Output 2 (pluggable terminal, 5.0 mm, 3-way)
-
-| Pin | Function |
-|---|---|
-| 1 | C (common, fed from 12 V AUX through 5 A fuse; link JP1/JP2 removable for a dry contact) |
-| 2 | NO → wall switch A (or the load's + without a wall switch) |
-| 3 | NC → wall switch B |
-
-Relay GPIOs: Output 1 = 38, Output 2 = 39. "Output on" current sense: 14 / 6.
-
----
-
-## J10: inputs (pluggable terminal, 3.5 mm, 4-way)
-
-9–30 V = on (optocoupler).
-
-| Pin | Function | Used for |
-|---|---|---|
-| 1 | COM (tied to GND by JP10; open it for a floating common) | – |
-| 2 | Input 1 (GPIO11) | Karman 3Gas+ white "Alarm out", 12 V on alarm (measured) |
-| 3 | Input 2 (GPIO12) | free |
-| 4 | Input 3 (GPIO13) | free |
-
----
-
 ## J1 / J2 – USB-C
 
 | Connector | Edge | Function |
@@ -155,14 +119,14 @@ Relay GPIOs: Output 1 = 38, Output 2 = 39. "Output on" current sense: 14 / 6.
 | J1 | back, next to the ESP32 | programming + serial log (ESP32 native USB, GPIO19 D− / GPIO20 D+); VBUS feeds +5 V through SS14 for bench work |
 | J2 | front plate | tablet charging, IP6520 USB PD 20 W, switched by GPIO41; output voltage read on GPIO3 |
 
-## Front edge controls and lights
+## Buttons and lights
 
 | Ref | Part | Function |
 |---|---|---|
 | SW3 | Alps SKHHLQA010, right-angle | **12 V ON/OFF** (toggle) – pulses U5 or U6 depending on the white "12 V on" wire, works without the ESP32; wait ~15 s between presses |
 | D9 | green LED 0603 | "12 V on" – lit straight from the white wire |
 | D5 | SK6812MINI-HS RGB (GPIO48) | status: blue = Venus OS, green = own Wi-Fi, yellow = warning, fast red = gas alarm, red/green = update |
-| SW1 / SW2 | TS-1187A (on the board) | RESET / BOOT (BOOT also = own Wi-Fi on for 30 min) |
+| SW1 / SW2 | TS-1187A, back edge next to J1 (not reachable in the casing) | RESET / BOOT (BOOT also = own Wi-Fi on for 30 min) |
 
 ## ESP32-S3 pin plan (firmware `pins.h`)
 

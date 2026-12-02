@@ -9,12 +9,12 @@ typedef bool (*CmdFn)(const String &, String &);
 static const CmdFn handlers[] = {
   pin_cmd, wifi_cmd, ble_cmd,
   power_cmd, ebl_cmd, fresh_cmd, watertemp_cmd, grey_cmd, outputs_cmd, inputs_cmd, usb_cmd,
-  tilt_cmd, climate_cmd, truma_cmd, expansion_cmd, phone_cmd,
+  tilt_cmd, climate_cmd, truma_cmd, phone_cmd,
 };
 typedef const char *(*HelpFn)();
 static const HelpFn helps[] = {
   pin_help, power_help, ebl_help, fresh_help, watertemp_help, grey_help, outputs_help, inputs_help, usb_help,
-  tilt_help, climate_help, truma_help, expansion_help, phone_help,
+  tilt_help, climate_help, truma_help, phone_help,
 };
 
 String ioJson() {
@@ -31,7 +31,6 @@ String ioJson() {
   j += ",\"climate\":" + climate_json();
   j += ",\"truma\":" + truma_json();
   j += ",\"lin\":" + truma_linJson();
-  j += ",\"exp\":" + expansion_json();
   j += ",\"phone\":" + phone_json();
   return j + "}";
 }

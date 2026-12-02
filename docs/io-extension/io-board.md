@@ -6,30 +6,31 @@
 One printed circuit board that **replaces the LT 100 panel** and the hand-wired I/O extension
 (ESP32-S3 dev board, buck converter, resistors). It switches the EBL 119, reads the fresh and grey
 tanks, talks to the Truma CP plus, charges a tablet, and has 3 inputs, 2 outputs and a tilt
-sensor. Firmware: `firmware/io_board` (5.2).
+sensor. Firmware: `firmware/io_board` ([ready-made files](../../firmware/bin/README.md)).
 
 > **Status: rev 0.5, prototype ordered 2026-12-01** (KiCad project and fab files in [hardware/io-board](../../hardware/io-board/README.md)).
-> These are the design notes written up to rev 0.4. What changed in rev 0.5: the RJ45 expansion
-> port is gone (expansions will be separate boards with their own connection), USB-C charging
-> (IP6520) is on the board, 4 layers, one front button toggles the EBL, WAGO push-in terminals.
-> The current board in tables: [io-board-spec.md](io-board-spec.md); every plug: [pinout.md](pinout.md).
+> These design notes follow rev 0.5: no RJ45 expansion port (expansions will be separate boards
+> with their own connection), USB-C charging (IP6520) on the board, 4 layers, one front button
+> toggles the EBL, WAGO push-in terminals with levers.
+> The board in tables: [io-board-spec.md](io-board-spec.md); every plug: [pinout.md](pinout.md);
+> soldering and wiring it in: [installation.md](installation.md).
 
 ## Overview
 
 | Block | What | Connection |
 |---|---|---|
 | ESP32-S3 | Module **ESP32-S3-WROOM-1-N8** (antenna on the module; plastic casing in the living area) | – |
-| Power | From the EBL cable (ST1 blue + / brown −) for the electronics; **12 V AUX** for the outputs and the USB charging socket (10 A fuse, reverse-polarity MOSFET, TVS); two diodes pick the input with power | ST1 + J5 (pluggable) |
+| Power | From the EBL cable (ST1 blue + / brown −) for the electronics; **12 V AUX** for the outputs and the USB charging socket (10 A fuse, reverse-polarity MOSFET, TVS); two diodes pick the input with power | ST1 + J5 (WAGO push-in) |
 | **LT 100: EBL 119 on/off** | Short pulse to ground on ON (green) or OFF (yellow); reads "12 V on" (white) and mains (pink); battery voltage from the blue wire | **ST1**: Micro-Fit 6-pin, 2 rows |
 | **LT 100: fresh water** | The existing fresh water cable, now connected to the **pressure sensor** (QDY30A 0–3.3 V) and the water temperature probe at the tank | **ST2**: Micro-Fit 6-pin, 1 row |
 | **LT 100: grey water** | Rod sender, common + 4 rods | **ST3**: Micro-Fit 5-pin, 1 row |
 | 12 V on/off button + LED | **One** right-angle push button (SW3) on the board's **front edge** that **toggles** the EBL: each press gives one pulse to ON (green) or OFF (yellow) through the photoMOS relays, chosen by the white "12 V on" wire. Works even with the ESP32 off or being updated; wait about 15 s between presses. Green LED driven straight by the "12 V on" wire | front edge |
 | Truma CP plus | LIN bus (TJA1021), **in and out**: two RJ12 sockets in parallel, so the board sits in the Truma cable chain | 2 × RJ12 |
-| USB-C programming | Flashing and serial log (ESP32 native USB), Boot and Reset buttons | USB-C |
+| USB-C programming | Flashing and serial log (ESP32 native USB), BOOT (SW2) and RESET (SW1) buttons; works from the PC's 5 V without 12 V | J1 (back edge, next to the ESP32) |
 | USB-C tablet | Charging socket J2 on the front plate, **USB PD 20 W** from the IP6520 charger chip on the board, fed from 12 V AUX through F7 and switched by Q80; the board can switch it off | J2 (front edge) |
-| 3 inputs | Optocoupler, **9–30 V = on**; the common (COM) is tied to GND by solder jumper JP10 (open it for a floating common). A dry contact is wired between +12 V (e.g. the CP+ terminal) and the input. What each input means is set later in the settings | J10 (pluggable) |
-| Output 1, Output 2 | Relays with changeover contact, 5 A, C fed from 12 V AUX (5 A fuse each, a removable 2512 link JP1/JP2 for a dry contact); both two-way capable with a wall switch and with an "output on" current sense. Use decided per output (e.g. a light) | J11, J12 (pluggable) |
-| CP plus 12 V | Fused 12 V out (1 A PTC, from 12 V AUX) for the Truma CP plus panel's own supply wires (red, red/black) | J5 (pluggable) |
+| 3 inputs | Optocoupler, **9–30 V = on**; the common (COM) is tied to GND by solder jumper JP10 (open it for a floating common). A dry contact is wired between +12 V (e.g. the CP+ terminal) and the input. What each input means is set later in the settings | J10 (WAGO push-in) |
+| Output 1, Output 2 | Relays with changeover contact, 5 A, C fed from 12 V AUX (5 A fuse each, a removable 2512 link JP1/JP2 for a dry contact); both two-way capable with a wall switch and with an "output on" current sense. Use decided per output (e.g. a light) | J11, J12 (WAGO push-in) |
+| CP plus 12 V | Fused 12 V out (1 A PTC, from 12 V AUX) for the Truma CP plus panel's own supply wires (red, red/black) | J5 (WAGO push-in) |
 | Tilt | Accelerometer LIS3DH: levelling, water tank slope correction, movement | on the board |
 | Humidity + temperature | **SHT40** on the board (I²C), in the front plate area behind a vent slot, cut off from the warm parts by a slot in the board; replaces temperature probe 2 | on the board |
 | Status | RGB status LED SK6812MINI-HS at the front edge, seen through a 3 mm light pipe in the front plate | – |
@@ -59,10 +60,12 @@ on/off toggle button and LED, the USB-C tablet socket and the status LED.
 * Casing: plastic (Wi-Fi and Bluetooth), 3D-printed to fit the board: bottom tray with screw
   posts, a lid, the front plate, openings for the plugs.
 * Fixed with two screws at the back or a flat bracket, so it can't move (the tilt sensor needs it).
-* The LT 100 plugs (ST1, ST2, ST3), the programming USB-C, the 12 V on/off toggle button and the
-  two LEDs are on the front edge, right behind the front plate (the button and the green LED reach
-  through holes in the plate, the status LED through a light pipe). Truma and the push-in terminal blocks are on the side edges: slide the
-  casing out to reach them, so leave about 20 cm of slack in those cables.
+* The LT 100 plugs (ST1, ST2, ST3), the USB-C charging socket J2, the 12 V on/off toggle button
+  and the two LEDs are on the front edge, right behind the front plate (the button through a hole
+  with a short push-rod or cap, the LEDs through light pipes). Truma and the push-in terminal
+  blocks are on the side edges: slide the casing out to reach them, so leave about 20 cm of slack
+  in those cables. The programming USB-C J1 and the RESET / BOOT buttons are at the back edge, next
+  to the ESP32 (only needed on the desk).
 
 ## ST1: EBL 119 cable (was to the LT 100) – measured
 
@@ -196,7 +199,7 @@ transceiver listens and answers like an iNet box (see [truma.md](truma.md)).
 ## Output 1 and Output 2: 2 relays, 5 A
 
 Both relay commons are fed on the board from **12 V AUX**, each through its own 5 A fuse
-(blade or polyfuse), so the NO and NC terminals carry switched +12 V and only the load's wire
+(Nano2 0453005, soldered), so the NO and NC terminals carry switched +12 V and only the load's wire
 goes to the board; the load's minus goes to ground. A removable 2512 link per relay (JP1/JP2, 1 mΩ) separates C from
 the 12 V again, for a dry (potential-free) contact; C is still on a terminal for that.
 
@@ -230,8 +233,8 @@ Without a wall switch: the load's + on NO only.
 | Input | Use | Signal |
 |---|---|---|
 | 1 | Gas/CO alarm Karman 3Gas+ (white wire "Alarm out") | **12 V on alarm** (measured) |
-| 2 | free, general on/off contact | either, by jumper |
-| 3 | free, general on/off contact | either, by jumper |
+| 2 | free, general on/off contact | 9–30 V = on; active high or low set in the firmware |
+| 3 | free, general on/off contact | 9–30 V = on; active high or low set in the firmware |
 
 Inputs 2 and 3 are plain on/off contacts: what they mean (name, alarm or just a status, active
 high or low) is set later on the mods page, without changing the board. Examples: a smoke
@@ -297,5 +300,5 @@ I²C addresses: LIS3DH 0x18, SHT40 0x44.
 
 * ST2 plug order: check once on the unplugged plug (wire side, clip on top); ST1 turned out mirrored
   compared with the first guess, so ST2 may be too.
-* Parts list with order numbers, then one prototype before more (see the bring-up steps in the
-  board's README).
+* The prototype was ordered on 2026-12-01: bring it up with
+  [BENCH-TEST.md](../../hardware/io-board/BENCH-TEST.md), then fit it with [installation.md](installation.md).

@@ -34,7 +34,7 @@ supply.
 * A small dry junction box at the tank (IP54 or better) with 2 cable glands, and one with a
   breathing vent or simply the glands facing down
 * 4 small connectors (WAGO 221 lever connectors are ideal) or solder + heat-shrink
-* 1 resistor 4.7 kΩ (temperature probe pull-up, only needed until the new board exists, see the end)
+  (the probe's 4.7 kΩ pull-up is on the I/O board)
 
 ## Step 1 – Free the cable (12 V not needed)
 
@@ -110,7 +110,7 @@ With the multimeter on **resistance**, at the board end (ST2 plug):
 | yellow and green | not a short | |
 | grey and green | not a short | |
 
-Then, with the **new board** (or the test setup below) powered, measure with the meter on
+Then, with the I/O board plugged in and powered, measure with the meter on
 **DC volts**, black probe on green:
 
 | Wire | Expect |

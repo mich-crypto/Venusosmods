@@ -88,7 +88,7 @@ Most grey tanks have a rod sender: a common rod plus up to 4 level rods (¼, ½,
 
 ## Testing on a dev board
 
-Before the I/O board exists, the same firmware runs on an ESP32-S3 dev board (DevKitC or clone):
+For testing without the I/O board, the same firmware runs on an ESP32-S3 dev board (DevKitC or clone):
 `FLASH-AT-0x0_devboard_full.bin` / `WEBPAGE-UPDATE-ONLY_devboard.bin` in `firmware/bin`, or
 `BOARD_DEVKIT 1` in `firmware/io_board/config.h`. It uses only these pins:
 

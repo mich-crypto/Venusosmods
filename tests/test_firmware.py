@@ -79,11 +79,12 @@ class PinPlanTests(unittest.TestCase):
             'PIN_EBL_12V': 'EBL_12V_SENSE', 'PIN_EBL_MAINS': 'EBL_MAINS_SENSE',
             'PIN_IN1': 'IN1', 'PIN_IN2': 'IN2', 'PIN_IN3': 'IN3',
             'PIN_OUT1_DRV': 'OUT1_DRV', 'PIN_OUT2_DRV': 'OUT2_DRV', 'PIN_OUT1_SENSE': 'OUT1_SENSE', 'PIN_OUT2_SENSE': 'OUT2_SENSE',
-            'PIN_USB_EN': 'USB_PD_EN', 'PIN_SDA': 'SDA', 'PIN_SCL': 'SCL', 'PIN_TILT_INT': 'TILT_INT', 'PIN_EXP_INT': 'EXP_INT_MCU',
+            'PIN_USB_EN': 'USB_PD_EN', 'PIN_SDA': 'SDA', 'PIN_SCL': 'SCL', 'PIN_TILT_INT': 'TILT_INT', 'PIN_USB_VSENSE': 'PD_VBUS_SENSE',
             'PIN_LIN_RX': 'LIN_RXD', 'PIN_LIN_TX': 'LIN_TXD', 'PIN_LIN_SLP': 'LIN_SLP', 'PIN_LED': 'LED_DATA', 'PIN_BOOT_BUTTON': 'BOOT',
         }
         for pin, net in expect.items():
             self.assertEqual(pins[pin], gpio[net], '%s should be GPIO%d (%s)' % (pin, gpio[net], net))
+        self.assertNotIn('PIN_EXP_INT', text)          # the RJ45 expansion port was removed in rev 0.5
         rods = [gpio['GREY_ROD%d' % k] for k in range(1, 5)]
         self.assertIn('{ %s }' % ', '.join(map(str, rods)), board)
 

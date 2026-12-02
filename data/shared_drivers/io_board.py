@@ -8,7 +8,7 @@ protocol-compatible). This driver publishes the rest:
 
   com.victronenergy.switch.io_board          switch pane: 12 V system (EBL), Output 1, Output 2, USB socket
       /SwitchableOutput/<ebl|out1|out2|usb>/State   -> board command "ebl on", "out 1 off", "usb on", ...
-      /IoBoard/BatteryVoltage, BatteryLow, Mains, Pitch, Roll, Moving, RaiseMm, Expansion, Firmware, LastResult
+      /IoBoard/BatteryVoltage, BatteryLow, Mains, Pitch, Roll, Moving, RaiseMm, UsbCharger, Firmware, LastResult
   com.victronenergy.digitalinput.io_board_in1..3    inputs 1-3: alarm, warning or status (config)
   com.victronenergy.digitalinput.io_board_mains     mains present (status)
   com.victronenergy.digitalinput.io_board_move      movement alarm (optional)
@@ -38,6 +38,19 @@ log = logging.getLogger('io_board')
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 INPUT_MODES = ('alarm', 'warning', 'status', 'off')
+def usb_text(u):
+    """The USB-C charger in a few words (firmware 5.8+ reports its state; older ones only on/off)."""
+    st = u.get('state')
+    if not st:
+        return ''
+    if st == 'charging':
+        v = u.get('v')
+        return 'charging' + (' %.1f V' % v if isinstance(v, (int, float)) else '')
+    if st == 'blocked':
+        return 'off: ' + (u.get('block') or 'blocked')
+    return {'idle': 'on, nothing charging', 'off': 'off'}.get(st, st)
+
+
 CHANNELS = (('ebl', '12 V system'), ('out1', 'Output 1'), ('out2', 'Output 2'), ('usb', 'USB socket'))
 STATE_OFF, STATE_ON = 2, 3          # digitalinput /State: "Off" / "On"
 
@@ -149,7 +162,7 @@ class IoBoardDriver(BleDriver):
             self.bus, self.uid, product_name='I/O board', connection=conn, default_instance=inst,
             custom_name=self.name, timeout_s=self.timeout, setup=self._add_controls,
             extra_paths=('/IoBoard/BatteryVoltage', '/IoBoard/BatteryLow', '/IoBoard/Mains', '/IoBoard/Pitch',
-                         '/IoBoard/Roll', '/IoBoard/Moving', '/IoBoard/RaiseMm', '/IoBoard/Expansion',
+                         '/IoBoard/Roll', '/IoBoard/Moving', '/IoBoard/RaiseMm', '/IoBoard/UsbCharger',
                          '/IoBoard/Firmware', '/IoBoard/LastResult'))
         self.devices = [self.switch]
 
@@ -283,7 +296,7 @@ class IoBoardDriver(BleDriver):
         for ch, value in channel_states(d).items():
             s[self.SO % (ch, 'State')] = value if value is not None else 0
             s[self.SO % (ch, 'Status')] = 0x20 if value is None else (0x09 if value else 0x00)
-        pw, tl, ex = d.get('power') or {}, d.get('tilt') or {}, d.get('exp') or {}
+        pw, tl, usb = d.get('power') or {}, d.get('tilt') or {}, d.get('usb') or {}
         ebl = d.get('ebl') or {}
         s['/IoBoard/BatteryVoltage'] = pw.get('v')
         s['/IoBoard/BatteryLow'] = int(bool(pw.get('low')))
@@ -292,7 +305,7 @@ class IoBoardDriver(BleDriver):
         s['/IoBoard/Roll'] = tl.get('roll')
         s['/IoBoard/Moving'] = int(bool(tl.get('moving')))
         s['/IoBoard/RaiseMm'] = tl.get('raise')
-        s['/IoBoard/Expansion'] = json.dumps(ex.get('found') or [])
+        s['/IoBoard/UsbCharger'] = usb_text(usb)
         s['/IoBoard/Firmware'] = d.get('fw')
         s['/IoBoard/LastResult'] = self.last_result or ebl.get('result') or ''
         self.switch.publish()
