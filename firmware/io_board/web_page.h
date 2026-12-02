@@ -59,7 +59,7 @@ pre{white-space:pre-wrap;word-break:break-word;font-size:12px;background:var(--b
 <section id="t-ebl"><div class="card"><h2>12 V system (EBL 119)</h2>
  <div class="big" id="ebl-on">–</div><div id="ebl-st"></div>
  <div class="row"><button class="p" onclick="cmd('ebl on')">12 V on</button><button onclick="cmd('ebl off')">12 V off</button></div>
- <p class="mut">Sends a short pulse on the green (on) or yellow (off) wire, like the LT 100's buttons; the white wire confirms. The two buttons on the front plate work the same way, also when the board's software is off.</p></div></section>
+ <p class="mut">Sends a short pulse on the green (on) or yellow (off) wire, like the LT 100's buttons; the white wire confirms. The button on the front plate toggles the same way (wait about 15 s between presses), also when the board's software is off.</p></div></section>
 
 <section id="t-fresh"><div class="card"><h2>Fresh water</h2>
  <div class="big" id="fr-pct">–</div><div class="bar"><i id="fr-bar" style="width:0"></i></div>

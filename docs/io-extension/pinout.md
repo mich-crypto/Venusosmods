@@ -148,16 +148,6 @@ Relay GPIOs: Output 1 = 38, Output 2 = 39. "Output on" current sense: 14 / 6.
 
 ---
 
-## J3: expansion (RJ45) – not Ethernet
-
-| Pin | Function |
-|---|---|
-| 1, 2 | +12 V (12 V AUX, 1 A PTC) |
-| 3 / 6 | I²C data + / − (PCA9615, differential) |
-| 4 / 5 | I²C clock + / − |
-| 7 | interrupt (open drain, 10 kΩ pull-up, GPIO40) |
-| 8 | GND |
-
 ## J1 / J2 – USB-C
 
 | Connector | Edge | Function |

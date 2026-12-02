@@ -2,7 +2,7 @@
 //   ON  = pulse the green wire to GND (photoMOS U5, GPIO35 high)
 //   OFF = pulse the yellow wire to GND (photoMOS U6, GPIO36 high)
 //   "12 V on" (white wire, PC817 U7 -> GPIO37 LOW) and mains (pink wire, U8 -> GPIO42 LOW).
-// The front-plate buttons SW3/SW4 do the same pulses in hardware, also with the ESP32 off.
+// The front-plate toggle button SW3 does the same pulses in hardware, also with the ESP32 off.
 #include "devices.h"
 
 static Debounce on12, mains;
