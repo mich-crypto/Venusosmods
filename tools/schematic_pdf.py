@@ -7,9 +7,10 @@ Writes
   hardware/io-board/io-board-schematic.pdf        the whole sheet (one page, vector)
   docs/io-extension/io-board-schematic.pdf        print version: the whole sheet, then each of the
                                                   7 sections on an A3 landscape page at 1:1 scale
-  docs/io-extension/io-board/schematic/sheetN.png one image per section for the Markdown pages
 
-Needs kicad-cli (KiCad 7 or newer), pdftocairo/pdftoppm (poppler), pypdf and Pillow. The project is
+The easy-to-read drawings on the doc pages (sheet1-7.svg/.png) come from tools/io_board_drawings.py.
+
+Needs kicad-cli (KiCad 7 or newer), pdftocairo (poppler) and pypdf. The project is
 saved by KiCad 10; when only KiCad 7/8 is installed, a temporary copy is converted to the older
 syntax first (only how flags like hide/bold are written changes, not the drawing).
 """
@@ -19,7 +20,6 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCH = os.path.join(ROOT, 'hardware/io-board/io-board.kicad_sch')
 OUT_FULL = os.path.join(ROOT, 'hardware/io-board/io-board-schematic.pdf')
 OUT_PRINT = os.path.join(ROOT, 'docs/io-extension/io-board-schematic.pdf')
-OUT_PNG = os.path.join(ROOT, 'docs/io-extension/io-board/schematic')
 TITLE = 'Venus OS mods I/O board rev 0.5 - schematic'
 
 # Section bands (top, bottom) measured on a 1228 px wide render of the sheet; sections 1-7.
@@ -128,20 +128,6 @@ def print_version(full, dst, tmp):
     w.write(dst)
 
 
-def pngs(full, tmp):
-    from PIL import Image, ImageChops
-    subprocess.run(['pdftoppm', '-r', '150', '-png', '-singlefile', full, os.path.join(tmp, 'hi')], check=True)
-    im = Image.open(os.path.join(tmp, 'hi.png')).convert('RGB')
-    f = im.size[0] / 1228.0
-    for i, (a, b) in enumerate(BANDS, 1):
-        c = im.crop((int(LEFT * f), int(a * f), int((RIGHT - 5) * f), int(b * f)))
-        bg = Image.new('RGB', c.size, c.getpixel((c.size[0] - 2, c.size[1] // 2)))
-        box = ImageChops.difference(c, bg).getbbox()
-        if box:
-            c = c.crop((0, 0, min(c.size[0], box[2] + 30), c.size[1]))
-        c.save(os.path.join(OUT_PNG, f'sheet{i}.png'), optimize=True)
-
-
 def main():
     tmp = tempfile.mkdtemp()
     full = export_pdf(tmp)
@@ -150,10 +136,8 @@ def main():
     w.add_metadata({'/Title': TITLE})
     w.write(OUT_FULL)
     print_version(full, OUT_PRINT, tmp)
-    pngs(full, tmp)
     shutil.rmtree(tmp)
-    print('written:', os.path.relpath(OUT_FULL, ROOT), os.path.relpath(OUT_PRINT, ROOT),
-          os.path.relpath(OUT_PNG, ROOT) + '/sheet1-7.png')
+    print('written:', os.path.relpath(OUT_FULL, ROOT), os.path.relpath(OUT_PRINT, ROOT))
 
 
 if __name__ == '__main__':

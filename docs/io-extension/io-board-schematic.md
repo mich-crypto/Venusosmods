@@ -1,11 +1,15 @@
 # I/O board: schematic, parts and design review
 
 The schematic of the board in [io-board-spec.md](io-board-spec.md), **rev 0.5** (the version
-ordered on 2026-12-01). The sheet images below are cut from the KiCad schematic
-([hardware/io-board/io-board-schematic.pdf](../../hardware/io-board/io-board-schematic.pdf)), one
-image per section; click one to zoom in.
+ordered on 2026-12-01). The seven sheets below are easy-to-read drawings of the circuit, grouped
+by function, with real wires and the ESP32 GPIO named at every signal. They are drawn by
+`tools/io_board_drawings.py` and checked against the KiCad netlist: every wire, ground and supply
+names its net, and the script stops if KiCad disagrees or if any pin of any part is missing. Click
+a sheet to zoom in, or open the SVG (`io-board/schematic/sheetN.svg`) to zoom without limit.
 
-**PDF to print or zoom:** [io-board-schematic.pdf](io-board-schematic.pdf): page 1 is the whole
+**PDFs to print or zoom:**
+- [io-board-drawings.pdf](io-board-drawings.pdf): these seven drawings, one page per sheet.
+- [io-board-schematic.pdf](io-board-schematic.pdf), the KiCad schematic itself: page 1 is the whole
 sheet, pages 2–8 are the seven sections, one per A3 landscape page at 1:1 scale (each section in
 two halves, left half on top). Vector, so it stays sharp and the text can be searched. The KiCad project is the source of truth:
 [hardware/io-board](../../hardware/io-board/README.md).
@@ -39,8 +43,11 @@ at the back edge next to the ESP32.
 ![Truma, CP plus 12 V, inputs](io-board/schematic/sheet6.png)
 ![USB-C charging, sensors](io-board/schematic/sheet7.png)
 
-To make the PDF and the images again after a change in KiCad: `python3 tools/schematic_pdf.py`
-(needs `kicad-cli`, poppler, pypdf and Pillow).
+After a change in KiCad:
+- `python3 tools/io_board_drawings.py` redraws the sheets and the drawings PDF, and fails if a
+  drawing no longer matches the netlist (needs `kicad-cli`; node + Playwright for PNG and PDF).
+- `python3 tools/schematic_pdf.py` exports the KiCad schematic PDFs (needs `kicad-cli`, poppler,
+  pypdf).
 
 ## Main parts (rev 0.5)
 
