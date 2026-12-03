@@ -50,7 +50,7 @@ import starlink_hub  # noqa: E402
 
 log = logging.getLogger('web_ui')
 
-VERSION = '2.18.3'   # Venus OS mods version, shown at the top of the page
+VERSION = '2.19.0'   # Venus OS mods version, shown at the top of the page
 VAN_ALARM = 'van_alarm'        # com.victronenergy.digitalinput.van_alarm: the alarm in Venus OS
 OUR_PROCESSES = ('mopeka_venus.py', 'esp32_hydro_tank.py', 'fridge_venus.py', 'io_board.py')
 BUS_ITEM = 'com.victronenergy.BusItem'
@@ -706,6 +706,8 @@ class App(object):
             return self.api_state(req)
         if req.method == 'GET' and req.path.startswith('/fw/'):
             return self.serve_sensor_fw(req.path)     # the sensor has no password: a one-time address
+        if req.method in ('GET', 'POST') and req.path == '/api/presence':
+            return self.api_presence(req, ip)          # the iPhone's Shortcuts: its own token, no PIN
         if req.method not in ('GET', 'POST'):
             return jsonr({'ok': False, 'error': 'method not allowed'}, 405)
         if not req.path.startswith('/api/'):
@@ -1424,7 +1426,41 @@ class App(object):
         return v
 
     def api_security(self, req):
-        return jsonr(dict(self.security_view(), ok=True))
+        v = self.security_view()
+        if self.security.hook_token and (self.authed(req) or not self.login):
+            v['webhook_token'] = self.security.hook_token  # for the Shortcuts set-up; only with the PIN
+        return jsonr(dict(v, ok=True))
+
+    def api_presence(self, req, ip):
+        """The iPhone's Shortcuts automation: GET or POST /api/presence with token=... and event=arrive|leave
+        (query or form). Its own secret token instead of the PIN, so a Shortcut needs no login. Wrong tokens count
+        like wrong passwords (5 per 5 minutes per address)."""
+        sec = self.security
+        args = dict(req.query or {})
+        args.update(req.form or {})
+        if self.throttled(ip):
+            return jsonr({'ok': False, 'error': 'too many wrong tries, wait 5 minutes'}, 429)
+        if not sec.hook_token:
+            return jsonr({'ok': False, 'error': 'the Shortcuts link is switched off (mods page → Alarm)'}, 403)
+        token = str(args.get('token') or '')
+        ok = len(token) == len(sec.hook_token)
+        for x, y in zip(token.ljust(len(sec.hook_token)), sec.hook_token):
+            ok = ok and x == y                         # no early exit on the first wrong character
+        if not ok:
+            self.note_failure(ip, 'presence:' + token[:64])
+            log.warning('alarm: wrong Shortcuts token from %s', ip)
+            return jsonr({'ok': False, 'error': 'wrong token'}, 403)
+        event = str(args.get('event') or '').strip().lower()
+        try:
+            back = sec.webhook(event)
+        except ValueError as e:
+            return jsonr({'ok': False, 'error': str(e)}, 400)
+        log.info('alarm: Shortcuts says the iPhone %s', 'arrived' if event == 'arrive' else 'left')
+        if back == 'back':
+            self.starlink.alert('security-back', '✅ Your iPhone is back in the van: the alarm stopped (auto).', cooldown=0)
+            self._notify_record('Alarm stopped: iPhone back (auto, Shortcuts)')
+        self.security_sync()
+        return jsonr({'ok': True, 'event': event, 'armed': sec.armed(), 'mode': sec.mode})
 
     def set_security_mode(self, mode, by):
         sec = self.security
@@ -1487,6 +1523,16 @@ class App(object):
             if not (f['disarm_code'].isdigit() and 4 <= len(f['disarm_code']) <= 8):
                 return jsonr({'ok': False, 'error': 'the new code has to be 4 to 8 digits'}, 400)
             values['disarm_code'] = f['disarm_code']
+        if f.get('webhook') in ('new', 'off'):           # the Shortcuts link: a new token, or none (switched off)
+            values['webhook_token'] = os.urandom(12).hex() if f['webhook'] == 'new' else None
+        if f.get('webhook_hold_h', '') != '':
+            try:
+                n = int(f['webhook_hold_h'])
+            except ValueError:
+                return jsonr({'ok': False, 'error': 'webhook_hold_h has to be a number'}, 400)
+            if not 0 <= n <= 48:
+                return jsonr({'ok': False, 'error': 'webhook_hold_h has to be between 0 and 48'}, 400)
+            values['webhook_hold_h'] = str(n)
         if 'phone_mac' in f:
             mac = security.norm_mac(f['phone_mac'])
             if f['phone_mac'].strip() and not mac:
@@ -1514,6 +1560,10 @@ class App(object):
             return jsonr({'ok': False, 'error': 'file would be invalid: ' + problem}, 400)
         ct.write_file(self.driver_config, new)
         self.reload_security()
+        if 'webhook_token' in values:
+            self.security.hook_until = None                # a new or no link: an old "arrive" no longer counts
+            self.security.save()
+            self.security_sync()
         if self.security.phone_mac != old_mac:
             self.security.phone_scanned = self.security.phone_seen = None   # a new phone: start again
             self.security_scan()

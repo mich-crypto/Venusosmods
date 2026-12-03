@@ -3629,7 +3629,8 @@ function securityCard() {
     const state = d.alarm ? h('span', { class: 'chip bad' }, 'Alarm running')
       : d.armed ? h('span', { class: 'chip ok' }, 'Armed') : h('span', { class: 'chip' }, 'Not armed');
     let phone;
-    const via = d.phone_how === 'bluetooth' ? ' (Bluetooth' + (d.ble && d.ble.rssi ? ', ' + d.ble.rssi + ' dBm' : '') + ')' : d.phone_ip ? ' (Wi-Fi ' + d.phone_ip + ')' : '';
+    const via = d.phone_how === 'shortcut' || d.webhook_until_in != null ? ' (Shortcuts: joined the Wi-Fi ' + ago(d.webhook_last ? d.webhook_last.ago : null) + ')'
+      : d.phone_how === 'bluetooth' ? ' (Bluetooth' + (d.ble && d.ble.rssi ? ', ' + d.ble.rssi + ' dBm' : '') + ')' : d.phone_ip ? ' (Wi-Fi ' + d.phone_ip + ')' : '';
     if (!d.phone_set) phone = 'iPhone not set up (needed for Auto): pair it below';
     else if (d.phone_away === null) phone = 'iPhone: searching…';
     else if (d.phone_here) phone = 'iPhone in the van' + via;
@@ -3646,6 +3647,7 @@ function securityCard() {
     const mac = h('input', { type: 'text', value: d.phone_mac || '', placeholder: 'aa:bb:cc:dd:ee:ff', autocomplete: 'off', spellcheck: 'false', style: 'max-width:220px' });
     const away = h('input', { type: 'number', value: d.away_min, min: 2, max: 120, style: 'max-width:90px' });
     const every = h('input', { type: 'number', value: d.interval_s, min: 15, max: 600, style: 'max-width:90px' });
+    const hold = h('input', { type: 'number', value: d.webhook_hold_h, min: 0, max: 48, style: 'max-width:90px' });
     const tMove = h('input', { type: 'checkbox', checked: d.triggers.movement });
     const tEngine = h('input', { type: 'checkbox', checked: d.triggers.engine });
     const tFence = h('input', { type: 'checkbox', checked: d.triggers.geofence });
@@ -3656,6 +3658,20 @@ function securityCard() {
       if (d.armed || d.alarm) { const code = window.prompt('The alarm is armed: enter the code:'); if (!code) return; form.code = code; }
       const x = await api('/api/security_phone', form); toast(x.ok ? x.data.message : x.data.error, !x.ok);
     };
+    const webhookAction = async what => {
+      if (what === 'off' && !window.confirm('Switch the Shortcuts link off? The automations on the iPhone then stop working.')) return;
+      if (what === 'new' && d.webhook && !window.confirm('Make a new link? The old one stops working: change it in both automations on the iPhone.')) return;
+      const form = { webhook: what };
+      if (d.armed || d.alarm) { const code = window.prompt('The alarm is armed: enter the code:'); if (!code) return; form.code = code; }
+      const x = await api('/api/security_settings', form);
+      toast(x.ok ? (what === 'new' ? 'New link made' : 'Shortcuts link off') : x.data.error, !x.ok);
+      if (x.ok) { const r = await api('/api/security'); if (r.ok) { d = r.data; advOpen = true; paint(); } }
+    };
+    const hookUrl = ev => location.origin + '/api/presence?token=' + encodeURIComponent(d.webhook_token) + '&event=' + ev;
+    const hookLine = (label, ev) => h('div', { class: 'row' }, h('span', { style: 'min-width:150px' }, label),
+      h('input', { type: 'text', readonly: true, value: hookUrl(ev), style: 'flex:1;min-width:200px;font-family:monospace;font-size:.8rem',
+        onfocus: e => e.target.select() }),
+      h('button', { type: 'button', class: 'btn small', onclick: () => copyText(hookUrl(ev)) }, 'Copy'));
     const changeCode = async () => {
       const old = window.prompt('The current disarm code:'); if (!old) return;
       const n1 = window.prompt('The new code (4 to 8 digits):'); if (!n1) return;
@@ -3665,7 +3681,7 @@ function securityCard() {
       toast(x.ok ? 'The disarm code is changed' : x.data.error, !x.ok); if (x.ok) { d = x.data; paint(); }
     };
     const save = async () => {
-      const form = { phone_mac: mac.value.trim(), phone_away_min: away.value, interval_s: every.value,
+      const form = { phone_mac: mac.value.trim(), phone_away_min: away.value, interval_s: every.value, webhook_hold_h: hold.value,
         trigger_movement: tMove.checked ? '1' : '0', trigger_engine: tEngine.checked ? '1' : '0', trigger_geofence: tFence.checked ? '1' : '0' };
       if (d.armed || d.alarm) {
         const code = window.prompt('The alarm is armed: enter the code to change its settings:');
@@ -3697,6 +3713,20 @@ function securityCard() {
         h('div', { class: 'field' }, mac,
           h('div', { class: 'help' }, 'Also counts: the iPhone is "in the van" when either one finds it. Settings → Wi-Fi → (i) next to the van network → "Wi-Fi address"; ' +
             '"Private Wi-Fi address" on "Fixed". A sleeping iPhone often drops off the Wi-Fi, so Bluetooth is more reliable.'))),
+      h('details', { class: 'adv', open: !!d.webhook_token && advOpen === true }, h('summary', {}, 'Or: the iPhone tells the Pi (Shortcuts)'),
+        h('div', { class: 'field' },
+          h('div', { class: 'row' }, h('span', {}, !d.webhook ? 'Off.' : !d.webhook_last ? 'On, no call from the iPhone yet.'
+              : 'On. Last call: ' + (d.webhook_last.event === 'arrive' ? 'joined' : 'left') + ' the Wi-Fi ' + ago(d.webhook_last.ago) +
+                (d.webhook_until_in != null ? '; counts as in the van for ' + Math.ceil(d.webhook_until_in / 3600) + ' h more or until it leaves' : '') + '.'),
+            h('button', { type: 'button', class: 'btn small', disabled: !canEdit(), onclick: () => webhookAction('new') }, d.webhook ? 'New link' : 'Make the link'),
+            ...(d.webhook ? [h('button', { type: 'button', class: 'btn small', disabled: !canEdit(), onclick: () => webhookAction('off') }, 'Switch off')] : [])),
+          ...(d.webhook_token ? [hookLine('Joins the Wi-Fi:', 'arrive'), hookLine('Leaves the Wi-Fi:', 'leave')] : []),
+          h('div', { class: 'help' }, 'Also counts: the iPhone says itself when it joins or leaves the van Wi-Fi, so a sleeping or switched-off iPhone in the van still counts. ' +
+            'On the iPhone: Shortcuts → Automation → + → Wi-Fi → the van network, "When joining", "Run immediately" → New blank automation → ' +
+            '"Get contents of URL" with the first link. A second automation "When leaving" with the second link. ' +
+            'Open this page at the Pi\'s address in the van Wi-Fi before copying, so the links point there. Anyone with the link can say you are here: keep it to yourself; "New link" makes the old one useless.')),
+        h('div', { class: 'field' }, h('div', { class: 'lbl' }, '"Joined" counts as in the van for'), h('div', { class: 'with-unit' }, hold, h('span', { class: 'unit' }, 'h')),
+          h('div', { class: 'help' }, 'Or until "leaves". After that the normal away time runs. 0 = only the moment it joins.'))),
       h('div', { class: 'field' }, h('div', { class: 'lbl' }, 'Disarm code'),
         h('div', { class: 'row' }, h('span', {}, d.code_default ? 'The first code, 123456, is in use.' : 'Your own code is in use.'),
           h('button', { type: 'button', class: 'btn small', disabled: !canEdit(), onclick: changeCode }, 'Change the code')),

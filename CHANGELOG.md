@@ -4,6 +4,19 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.19.0 – 2026-12-03
+- **The iPhone tells the Pi itself (Shortcuts)** for the alarm's *Auto*: a third way to know you are in the van,
+  beside Bluetooth and the Wi-Fi search. *Geofence & security → Settings and test → Or: the iPhone tells the Pi
+  (Shortcuts) → Make the link* shows two links; on the iPhone two Shortcuts automations (*Wi-Fi → the van network*,
+  *When joining* / *When leaving*, *Run immediately*, *Get contents of URL*) call them. "Joined" counts as in the van
+  for 12 h (setting, 0–48 h; 0 = only that moment) or until "left", so a sleeping or switched-off iPhone in the van
+  no longer arms the alarm; after "left" the normal away time runs. "Joined" while an Auto alarm runs stops it,
+  like the iPhone coming back.
+- `GET|POST /api/presence` (`token`, `event=arrive|leave`): its own secret token instead of the PIN, no CSRF
+  header, so a Shortcut needs no login; wrong tokens are throttled like wrong passwords (5 per 5 min per address).
+  *New link* makes the old one useless, *Switch off* removes it. New settings `[security] webhook_token`,
+  `webhook_hold_h`. The hold survives a restart of the page.
+
 ## I/O extension firmware 5.7 – 2026-12-02
 - iPhone pairing: the iPhone connected to "Van alarm" but no pairing was asked for (the library only starts pairing
   when its own security settings are switched on). Now it asks at once ("Pair?" on the iPhone), takes the iPhone's

@@ -751,7 +751,13 @@ if you forget it (older installs have `password = …` instead, which still work
   (firmware 5.4): *Settings and test → Pair the iPhone*, then on the iPhone
   *Settings → Bluetooth*, tap *Van alarm*, *Pair* (once; it works while the iPhone
   sleeps and costs it no battery). Optionally also its Wi-Fi address (*Settings →
-  Wi-Fi → (i)* → *Wi-Fi address*, *Private Wi-Fi address* on *Fixed*). While
+  Wi-Fi → (i)* → *Wi-Fi address*, *Private Wi-Fi address* on *Fixed*), and/or
+  **Shortcuts**: *Settings and test → Or: the iPhone tells the Pi (Shortcuts) →
+  Make the link*, then on the iPhone *Shortcuts → Automation → + → Wi-Fi*, the van
+  network, *When joining*, *Run immediately*, action *Get contents of URL* with the
+  first link; a second automation *When leaving* with the second link. "Joined"
+  counts as in the van for 12 h or until "left", also when the iPhone sleeps or is
+  switched off. Any one of the three finding the iPhone is enough. While
   armed, movement in front of the dashboard phone, starting the engine (the Orion
   XS starts charging) or the van moving further than the geofence distance from
   where it was armed raises the alarm. Venus OS then shows the notification

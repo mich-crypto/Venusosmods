@@ -193,6 +193,8 @@ chat_id =
 #[security]
 #phone_mac =               ; the iPhone's Wi-Fi address, for Auto
 #phone_away_min = 10
+#webhook_token =           ; the iPhone's Shortcuts: /api/presence?token=..&event=arrive|leave (made on the page)
+#webhook_hold_h = 12       ; "arrive" counts as "in the van" this long, or until "leave"; 0 = only that moment
 #interval_s = 30           ; a photo and the position to Telegram this often while the alarm runs
 #trigger_movement = yes    ; the dashboard phone's camera
 #trigger_engine = yes      ; the Orion XS starts charging
