@@ -1839,6 +1839,23 @@ class DashboardDataTests(unittest.TestCase):
                                                                        '/Dc/0/Voltage': 13.6})])
         self.assertEqual([(s['kind'], s['a'], s['active']) for s in d['sources']], [('shore', 25.0, True)])
 
+    def test_inputs_and_van_level(self):
+        services = [
+            ('com.victronenergy.switch.io_board', {'/Mgmt/ProcessName': 'io_board.py', '/IoBoard/Pitch': 0.8, '/IoBoard/Roll': -1.2,
+                                                   '/IoBoard/RaiseMm': 38, '/IoBoard/Moving': 0}),
+            ('com.victronenergy.digitalinput.io_board_mains', {'/Mgmt/ProcessName': 'io_board.py', '/CustomName': 'Mains', '/State': 3}),
+            ('com.victronenergy.digitalinput.io_board_in1', {'/Mgmt/ProcessName': 'io_board.py', '/CustomName': 'Gas alarm', '/State': 2, '/Alarm': 0}),
+            ('com.victronenergy.digitalinput.input02', {'/Mgmt/ProcessName': 'dbus-digitalinputs', '/CustomName': 'Shore cable', '/State': 7}),
+            ('com.victronenergy.digitalinput.van_alarm', {'/State': 9}),                      # the alarm: shown by itself
+            ('com.victronenergy.digitalinput.truma', {'/Mgmt/ProcessName': 'esp32_hydro_tank.py', '/State': 3}),
+        ]
+        d = web_ui.dashboard_data(services)
+        self.assertEqual([(x['group'], x['name'], x['state'], x['on']) for x in d['inputs']],
+                         [('I/O board', 'Mains', 'on', True), ('I/O board', 'Gas alarm', 'off', False),
+                          ('Venus OS', 'Shore cable', 'closed', True)])
+        self.assertEqual(d['level'], {'pitch': 0.8, 'roll': -1.2, 'raise_mm': 38, 'moving': False})
+        self.assertIsNone(web_ui.dashboard_data([])['level'])
+
 
 if __name__ == '__main__':
     unittest.main()

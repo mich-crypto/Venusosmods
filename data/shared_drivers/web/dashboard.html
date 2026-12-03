@@ -116,11 +116,38 @@ button:disabled { opacity:.35; cursor:default; }
 .qb.on { background:var(--orange-dim); color:var(--ink); box-shadow:inset 0 0 0 1.5px var(--orange); }
 .qb:active, .tog:active { transform:scale(.97); }
 
-/* home */
-.home { display:grid; grid-template-columns:1.15fr 1fr; grid-template-rows:auto auto 1fr; gap:8px; height:100%; }
-.home .tog { min-height:52px; padding:6px 12px; }
-.home .tog.homealarm { margin-top:auto; background:var(--panel-2); }
-.home .tog.homealarm .t span { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+/* home: tanks, switches with the alarm, Truma, fridge */
+.home { display:grid; grid-template-columns:1fr 1fr 1.1fr; grid-template-rows:auto 1fr 1fr; gap:8px; height:100%; }
+.home > .ph { grid-column:1 / -1; margin-bottom:0; }
+.home .lv { grid-column:1 / 3; display:flex; flex-direction:column; min-height:0; }
+.home .sws { grid-row:2 / 4; grid-column:3; display:flex; flex-direction:column; gap:6px; min-height:0; }
+.home .tog { min-height:42px; padding:4px 10px; background:var(--panel-2); border-radius:11px; }
+.home .tog .t span { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.home .tog svg.i { width:20px; height:20px; }
+.home .tog.homealarm { margin-top:auto; }
+.home .tog.homealarm.armed { background:var(--red-dim); }
+.vbars { flex:1; min-height:0; display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-top:6px; }
+.vbar { display:flex; gap:8px; align-items:flex-end; min-height:0; min-width:0; }
+.vbar > div:last-child { min-width:0; overflow:hidden; }
+.vbar .bar { position:relative; width:34px; height:100%; border-radius:9px; background:var(--panel-2); overflow:hidden; flex:none; }
+.vbar .bar i { position:absolute; left:0; right:0; bottom:0; transition:height .6s; }
+.vbar.alarm .bar { box-shadow:inset 0 0 0 2px var(--red); }
+.vbar .n { font-size:.62rem; color:var(--ink-3); letter-spacing:.06em; text-transform:uppercase; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.vbar .p { font-size:1.5rem; font-weight:300; }
+.vbar .p small { font-size:.75rem; color:var(--ink-2); }
+.vbar .l { font-size:.7rem; color:var(--ink-3); }
+.tru { display:flex; flex-direction:column; gap:6px; min-height:0; }
+.tru .step button { width:36px; height:36px; font-size:1.2rem; }
+.tru .step .v { font-size:1.6rem; font-weight:300; }
+.tru .tog { min-height:38px; }
+.frs { display:flex; flex-direction:column; }
+.frs .now { font-size:1.9rem; font-weight:300; margin-top:4px; }
+.frs .now small { font-size:.8rem; color:var(--ink-2); }
+.vos { display:flex; align-items:center; gap:6px; color:var(--ink-2); font-size:.78rem; letter-spacing:0; text-transform:none; }
+.vos i { width:9px; height:9px; border-radius:50%; background:var(--blue); box-shadow:0 0 6px var(--blue); }
+.vos.bad { color:var(--red); } .vos.bad i { background:var(--red); box-shadow:0 0 6px var(--red); }
+.hal { color:var(--orange); font-size:.78rem; display:flex; align-items:center; gap:5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.hal.e { color:var(--red); } .hal svg { width:14px; height:14px; flex:none; }
 .trow { display:grid; grid-template-columns:1fr auto auto; gap:2px 8px; margin:8px 0 4px; font-size:.85rem; align-items:baseline; }
 .trow .nm { color:var(--ink-2); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .trow .bar { grid-column:1 / -1; order:3; height:12px; border-radius:6px; background:var(--panel-2); overflow:hidden; }
@@ -133,6 +160,15 @@ button:disabled { opacity:.35; cursor:default; }
 .al.e { background:var(--red-dim); color:#ffd7d6; } .al.w { background:var(--orange-dim); color:#ffe3c2; } .al.i { background:var(--panel-2); color:var(--ink-2); }
 
 /* energy */
+.energy { display:grid; grid-template-columns:1.1fr 1fr 1fr; grid-template-rows:1fr 1fr; gap:8px; height:calc(100% - 42px); }
+.energy .panel { display:flex; flex-direction:column; gap:4px; min-height:0; }
+.energy .bms { grid-row:1 / 3; grid-column:2; }
+.energy .tog { margin-top:auto; min-height:42px; padding:4px 10px; background:var(--panel-2); border-radius:11px; }
+.socbar { height:7px; border-radius:4px; background:var(--panel-2); overflow:hidden; margin:2px 0 4px; }
+.socbar i { display:block; height:100%; border-radius:4px; }
+.rows { display:flex; flex-direction:column; gap:4px; }
+.rows > div { display:flex; justify-content:space-between; gap:8px; background:var(--panel-2); border-radius:9px; padding:6px 10px; font-size:.82rem; }
+.rows > div span:first-child { color:var(--ink-2); }
 .kv { display:grid; grid-template-columns:auto 1fr; gap:3px 10px; font-size:.8rem; margin-top:6px; }
 .kv span:nth-child(odd) { color:var(--ink-3); } .kv span:nth-child(even) { text-align:right; }
 .cells { display:flex; gap:3px; align-items:flex-end; height:44px; margin-top:8px; }
@@ -170,7 +206,22 @@ button:disabled { opacity:.35; cursor:default; }
 .fz .now small { font-size:1rem; color:var(--ink-2); }
 
 /* levels */
-.levels { display:grid; grid-template-columns:1.25fr 1fr; gap:8px; height:calc(100% - 42px); }
+.levels { display:grid; grid-template-columns:1.6fr 1fr; gap:8px; height:calc(100% - 42px); }
+.clim { display:flex; flex-direction:column; gap:8px; min-height:0; }
+.clim .panel { display:flex; flex-direction:column; gap:5px; }
+.clim .in { flex:1; }
+.clim .t { font-size:2.4rem; font-weight:300; line-height:1.05; }
+.clim .t small { font-size:.9rem; color:var(--ink-2); }
+/* van level */
+.tilt { display:grid; grid-template-columns:1.2fr 1fr; gap:8px; height:calc(100% - 42px); }
+.tilt .panel { display:flex; flex-direction:column; gap:6px; min-height:0; }
+.tilt svg.van { flex:1; min-height:0; width:100%; }
+.tilt .deg { font-size:2rem; font-weight:300; }
+.tilt .deg small { font-size:.8rem; color:var(--ink-2); }
+/* switches: inputs */
+.ins { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+.ins > div { display:flex; justify-content:space-between; align-items:center; background:var(--panel); border-radius:11px; padding:8px 12px; font-size:.85rem; }
+.ins .st { font-size:.75rem; color:var(--ink-3); } .ins .st.on { color:var(--green); } .ins .st.al { color:var(--red); font-weight:600; }
 .tanks { display:flex; gap:8px; height:100%; }
 .tank { flex:1; background:var(--panel); border-radius:14px; padding:8px; display:flex; flex-direction:column; align-items:center; gap:5px; min-width:0; }
 .tank .n { font-size:.74rem; color:var(--ink-2); text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%; }
@@ -284,6 +335,7 @@ const I = {
   lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
   ext: '<path d="M14 4h6v6"/><path d="M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
   camera: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
+  tilt: '<circle cx="12" cy="12" r="9"/><path d="M12 3v4M12 17v4M3 12h4M17 12h4"/><circle cx="13.5" cy="10.5" r="2.2"/>',
   inverter: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 14c1.5-4 3-4 4.5 0s3 4 4.5 0"/>',
 };
 const icon = (n, col, cls) => '<svg ' + (cls ? 'class="' + cls + '" ' : '') + 'viewBox="0 0 24 24" fill="none" stroke="' + (col || 'currentColor') +
@@ -377,9 +429,9 @@ async function reportPhone() {
 if (APP) { setInterval(reportPhone, 60000); setTimeout(reportPhone, 5000); }
 
 // ------------------------------------------------------------------ render
-const PAGES = [['home', 'Home', 'home'], ['energy', 'Energy', 'energy'], ['levels', 'Levels', 'levels'], ['heater', 'Heater', 'flame'],
+const PAGES = [['home', 'Home', 'home'], ['energy', 'Energy', 'energy'], ['levels', 'Levels', 'levels'], ['tilt', 'Level', 'tilt'], ['heater', 'Heater', 'flame'],
   ['fridge', 'Fridge', 'fridge'], ['switches', 'Switches', 'switches'], ['venus', 'Venus OS', 'venus']];
-const WIDE = ['energy', 'bms', 'levels', 'heater', 'fridge', 'switches', 'venus'];   // without the left column (only Home has it)
+const WIDE = ['energy', 'bms', 'levels', 'tilt', 'heater', 'fridge', 'switches', 'venus'];   // without the left column (only Home has it)
 const PARENT = { bms: 'energy' };                                         // the rail item a sub-page belongs to
 
 function render() {
@@ -390,7 +442,7 @@ function render() {
     '<span class="gap"></span><button data-act="goodnight">' + icon('moon') + 'Night</button>';
   if (!d) { $('side').innerHTML = ''; $('page').innerHTML = '<div class="panel sub">' + (S.link ? 'Loading…' : 'Waiting for the Pi…') + '</div>'; return; }
   renderSide(d);
-  ({ home: pHome, energy: pEnergy, bms: pBms, levels: pLevels, heater: pHeater, fridge: pFridge, switches: pSwitches, venus: pVenus })[S.page](d);
+  ({ home: pHome, energy: pEnergy, bms: pBms, levels: pLevels, tilt: pTilt, heater: pHeater, fridge: pFridge, switches: pSwitches, venus: pVenus })[S.page](d);
 }
 
 function renderSide(d) {
@@ -407,7 +459,7 @@ function renderSide(d) {
   $('side').innerHTML =
     // the time on the right; a red dot only when the Pi does not answer
     '<div class="status">' + (DEMO ? '<span class="sub" style="color:var(--orange);font-size:.6rem;letter-spacing:.1em">DEMO</span>' : '') +
-      '<span class="sp"></span>' + (S.link ? '' : '<span class="dot bad"></span>') + '<span class="clock" id="clock">' + clock() + '</span></div>' +
+      '<span class="sp"></span><span class="clock" id="clock">' + clock() + '</span></div>' +
     '<div class="batt"><div class="ring">' + gauge(112, 10, b.soc / 100, socColor(b.soc)) + '<div class="c"><div class="soc">' + (ok(b.soc) ? Math.round(b.soc) : '–') +
       '<small>%</small></div><div class="st" style="color:' + (chg ? css('--green') : css('--ink-3')) + '">' + st + '</div></div></div>' +
       '<div class="nums"><span><b>' + f(b.v, 2) + '</b> V</span><span><b>' + signed(a) + '</b> A</span><span><b>' + (ok(b.w) ? Math.round(b.w) : '–') + '</b> W</span>' +
@@ -415,7 +467,7 @@ function renderSide(d) {
     '<div class="srcs">' + ['solar', 'alternator', 'shore'].map(srcRow).join('') + '</div>' +
     '<div class="env"><div><div class="k">' + icon('home', css('--orange')) + 'Inside</div><div class="v">' + (d.inside ? f(d.inside.c) : '–') + '<small>°C</small></div></div>' +
       '<div><div class="k">' + icon('tree', css('--cyan')) + 'Outside</div><div class="v">' + (d.outside ? f(d.outside.c) : '–') + '<small>°C</small></div></div>' +
-      '<div data-page="fridge" class="tap"><div class="k">' + icon('fridge', css('--blue')) + 'Fridge</div><div class="v">' + (ok(fridgeTemp(d)) ? f(fridgeTemp(d)) : '–') + '<small>°C</small></div></div></div>' +
+      '<div><div class="k">' + icon('tap', css('--cyan')) + 'Humidity</div><div class="v">' + (d.inside && ok(d.inside.rh) ? Math.round(d.inside.rh) : '–') + '<small>%</small></div></div></div>' +
     (sl ? '<div class="sl">' + icon('sat', slCol) + '<span><b style="color:' + slCol + '">Starlink ' + sl.state + '</b></span><span style="margin-left:auto">' +
       (sl.state === 'online' ? Math.round(sl.latency_ms) + ' ms · ' + Math.round(sl.down_mbps) + ' Mb/s' : sl.state === 'asleep' ? 'until ' + esc(sl.wake || '') : '') + '</span></div>' : '');
 }
@@ -446,26 +498,35 @@ function acLine(m) {
   if (acOn(m)) return (m.ac_in ? 'From shore' : 'Inverter on') + (ok(m.ac_out_w) ? ' · ' + Math.round(m.ac_out_w) + ' W' : '');
   return m.mode === 1 ? 'Off (charger only)' : 'MultiPlus off';
 }
+// the link to Venus OS (the Pi): blue while it answers, red when not
+const vosDot = () => '<span class="vos' + (S.link ? '' : ' bad') + '"><i></i>' + (S.link ? 'Venus OS' : 'Venus OS not connected') + '</span>';
 function pHome(d) {
-  const t = d.truma, live = t && t.live, heat = live && t.heat;
-  const al = alarms(d), m = d.multi;
+  const t = d.truma, live = t && t.live, m = d.multi, fr = d.fridge, al = alarms(d).filter(a => a.lvl !== 'i');
+  const target = live ? (S.pendingSet != null ? S.pendingSet : t.set) : null;
+  const ft = fridgeTemp(d);
   $('page').innerHTML = '<div class="home">' +
-    // the set point is in the line below: the heading only says when something is wrong or on its way
-    '<div class="panel"><div class="label">' + icon('flame', css('--orange')) + 'Truma<span class="r">' + (!t ? 'not set up' : !t.live ? 'no data' : t.pend ? 'sending…' : '') + '</span></div>' +
-      '<div style="display:flex;align-items:baseline;gap:10px;margin:4px 0 8px"><span class="big">' + (live ? f(t.room) : '–') + '<small> °C room</small></span>' +
-      '<span class="sub">set ' + (live ? f(t.set, 0) + ' °C' : '–') + (live && t.water !== 'off' ? ' · water ' + t.water : '') + '</span></div>' +
-      '<div class="g3" style="grid-template-columns:repeat(4,1fr)">' +
-        qb('heat', 'Heating', 'power', heat, live) + qb('comfort', 'Comfort', 'home', heat && t.set === 21, live) +
-        qb('night', 'Night', 'moon', heat && t.set === 17, live) + qb('dishes', 'Dishes', 'tap', live && t.water === 'eco', live) + '</div></div>' +
-    '<div class="panel" style="grid-row:span 3;display:flex;flex-direction:column"><div class="label">' + icon('levels') + 'Tanks</div>' +
-      mainTanks(d).map(tk => '<div class="trow"><span class="nm">' + esc(tk.name) + '</span><span class="pc">' + (ok(tk.level) ? Math.round(tk.level) + '%' : '–') +
-        '</span><span class="l">' + (ok(tk.litres) ? tk.litres + ' L' : '') + '</span><span class="bar"><i style="width:' + (ok(tk.level) ? tk.level : 0) +
-        '%;background:' + (tankAlarm(tk) ? css('--red') : fluidColor(tk)) + '"></i></span></div>').join('') +
+    '<div class="ph"><h2>Home</h2>' + (al.length ? '<span class="hal' + (al.some(a => a.lvl === 'e') ? ' e' : '') + '">' + icon('alert') + esc(al[0].text) +
+      (al.length > 1 ? ' (+' + (al.length - 1) + ')' : '') + '</span>' : '') + '<span class="r">' + vosDot() + '</span></div>' +
+    // the three tanks side by side
+    '<div class="panel lv"><div class="label">' + icon('levels') + 'Levels</div><div class="vbars">' + mainTanks(d).map(tk =>
+      '<div class="vbar' + (tankAlarm(tk) ? ' alarm' : '') + '"><div class="bar"><i style="height:' + (ok(tk.level) ? tk.level : 0) + '%;background:' +
+      (tankAlarm(tk) ? css('--red') : fluidColor(tk)) + '"></i></div><div><div class="n">' + esc(String(tk.name).replace(/ water$/i, '')) + '</div><div class="p">' + (ok(tk.level) ? Math.round(tk.level) : '–') +
+      '<small>%</small></div><div class="l">' + (ok(tk.litres) ? tk.litres + ' L' : '') + '</div></div></div>').join('') + '</div></div>' +
+    // switches and the alarm
+    '<div class="panel sws"><div class="label">' + icon('switches') + 'Switches</div>' +
+      (m ? tog('ac', '230 V sockets', acLine(m), acOn(m), 'plug', '', !m.mode_ok) : '') +
+      (d.switches || []).map(x => tog('switch', x.output === 'usb' ? 'USB-C' : x.name, x.available ? '' : 'no answer', x.state, SW_ICON[x.output] || 'switches',
+        ' data-o="' + esc(x.output) + '"', !x.available)).join('') +
       homeAlarm(d) + '</div>' +
-    tog('ac', '230 V sockets', acLine(m), acOn(m), 'plug', '', !m || !m.mode_ok) +
-    '<div class="panel"><div class="label">' + icon('alert') + 'Health</div><div class="alarms" style="margin-top:6px">' +
-      (al.length ? al.map(a => '<div class="al ' + a.lvl + '">' + icon(a.lvl === 'i' ? 'info' : 'alert') + esc(a.text) + '</div>').join('')
-        : '<div class="al i">' + icon('info') + 'All good</div>') + '</div></div>' +
+    // the Truma: set point, heating, hot water
+    '<div class="panel tru"><div class="label">' + icon('flame', css('--orange')) + 'Truma<span class="r">' + (!t ? 'not set up' : !live ? 'no data' : t.pend ? 'sending…' : t.heat ? 'heating' : 'off') + '</span></div>' +
+      '<div class="step"><button data-act="minus"' + (live ? '' : ' disabled') + '>−</button><span class="v">' + (ok(target) ? f(target, 0) : '–') + '<small style="font-size:.8rem;color:var(--ink-2)"> °C</small></span>' +
+        '<button data-act="plus"' + (live ? '' : ' disabled') + '>+</button></div>' +
+      tog('heat', 'Heating', live ? 'room ' + f(t.room) + ' °C' : '', live && t.heat, 'power', '', !live) +
+      tog('dishes', 'Hot water', live ? (t.water === 'off' ? 'off' : t.water) : '', live && t.water !== 'off', 'tap', '', !live) + '</div>' +
+    // the fridge: tap for its page
+    '<div class="panel frs tap" data-page="fridge"><div class="label">' + icon('fridge', css('--blue')) + 'Fridge<span class="more">›</span></div>' +
+      '<div class="now">' + (ok(ft) ? f(ft) : '–') + '<small> °C</small></div><div class="sub">' + (!fr ? 'not set up' : !fr.connected ? 'no connection' : !fr.power ? 'off' : fr.eco ? 'eco' : 'cooling') + '</div></div>' +
     '</div>';
 }
 // the alarm on the home screen: arm and disarm, always with the code (the keypad)
@@ -474,7 +535,7 @@ function homeAlarm(d) {
   if (!sec) return tog('homealarm', 'Alarm', 'needs the mods 2.13 or newer', false, 'lock', '', true).replace('class="tog', 'class="tog homealarm');
   const sub = sec.alarm ? 'ALARM: ' + (sec.reason_text || '') : sec.mode === 'on' ? 'Armed' : sec.mode === 'auto' ? (sec.armed ? 'Armed (iPhone away)' : 'Auto: iPhone here') : 'Off';
   return tog('homealarm', 'Alarm', sub, sec.alarm || sec.mode === 'on' ? true : sec.mode === 'auto' ? 'auto' : false, 'lock',
-    sec.alarm ? ' style="box-shadow:inset 0 0 0 2px var(--red)"' : '').replace('class="tog', 'class="tog homealarm');
+    sec.alarm ? ' style="box-shadow:inset 0 0 0 2px var(--red)"' : '').replace('class="tog', 'class="tog homealarm' + (sec.armed || sec.alarm ? ' armed' : ''));
 }
 const qb = (act, label, ic, on, en) => '<button class="qb' + (on ? ' on' : '') + '" data-act="' + act + '"' + (en ? '' : ' disabled') + '>' + icon(ic) + label + '</button>';
 function trumaLine(t) {
@@ -487,41 +548,96 @@ function trumaLine(t) {
 // ---- Energy: MultiPlus, solar, Orion, battery cells
 const MULTI_MODES = [[3, 'On'], [1, 'Charger only'], [2, 'Inverter only'], [4, 'Off']];
 function pEnergy(d) {
-  const m = d.multi, sol = d.sources.find(s => s.kind === 'solar'), ori = d.sources.find(s => s.kind === 'alternator'), bms = d.bms;
-  $('page').innerHTML = pageHead('Energy', batteryLine(d)) + '<div class="g2">' +
+  const m = d.multi, sol = d.sources.find(s => s.kind === 'solar'), ori = d.sources.find(s => s.kind === 'alternator'), bms = d.bms, b = d.battery || {};
+  const enable = (act, src) => src && src.can_switch ? tog(act, 'Enable', src.mode === 1 ? 'on' : 'off', src.mode === 1, 'power', ' data-v="' + (src.mode === 1 ? 4 : 1) + '"')
+    : '<div class="sub" style="margin-top:auto">Venus OS cannot switch this charger.</div>';
+  const heater = (d.vswitches || []).find(x => /heat/i.test(x.name)), bh = bmsValue(bms, '/Io/Heater');
+  $('page').innerHTML = pageHead('Energy', batteryLine(d)) + '<div class="energy">' +
+    // MultiPlus
     '<div class="panel"><div class="label">' + icon('inverter', css('--orange')) + esc(m ? m.name : 'MultiPlus') + '<span class="r">' + (m ? esc(m.state) : 'not found') + '</span></div>' +
-      (m ? '<div style="display:flex;gap:14px;margin:4px 0 8px"><span class="big">' + (m.ac_in ? f(m.ac_in_w, 0) : '–') + '<small> W in</small></span><span class="big">' + f(m.ac_out_w, 0) +
+      (m ? '<div style="display:flex;gap:12px"><span class="big">' + (m.ac_in ? f(m.ac_in_w, 0) : '–') + '<small> W in</small></span><span class="big">' + f(m.ac_out_w, 0) +
         '<small> W out</small></span></div>' + seg('multimode', MULTI_MODES, m.mode, '', !m.mode_ok) +
-        '<div class="step" style="margin-top:8px"><span class="sub" style="width:70px">Shore limit</span><button data-act="limit" data-v="-1"' + (m.limit_ok ? '' : ' disabled') + '>−</button><span class="v">' +
+        '<div class="step" style="margin-top:auto"><span class="sub" style="width:70px">Shore limit</span><button data-act="limit" data-v="-1"' + (m.limit_ok ? '' : ' disabled') + '>−</button><span class="v" style="font-size:1.1rem">' +
         f(S.pendingLimit != null ? S.pendingLimit : m.limit_a, 1) + ' A</span><button data-act="limit" data-v="1"' + (m.limit_ok ? '' : ' disabled') + '>+</button></div>' : '<div class="sub">No MultiPlus in Venus OS.</div>') + '</div>' +
-    '<div class="panel' + (bms ? ' tap" data-page="bms' : '') + '"><div class="label">' + icon('battery', css('--blue')) + esc(bms ? bms.name : 'Battery') + (bms ? '<span class="more">All data ›</span>' : '') + '</div>' +
-      (bms ? '<div class="cells">' + (bms.cells || []).map(v => '<i class="' + (v === bms.cell_max ? 'hi' : v === bms.cell_min ? 'lo' : '') + '" style="height:' +
-        Math.max(10, Math.min(100, 30 + (v - bms.cell_min) / Math.max(.005, bms.cell_max - bms.cell_min) * 70)) + '%"></i>').join('') + '</div>' +
-        '<div class="kv"><span>Cells</span><span>' + f(bms.cell_min, 3) + ' – ' + f(bms.cell_max, 3) + ' V</span><span>Difference</span><span>' + f(bms.diff_mv, 0) + ' mV</span>' +
-        '<span>Temperature</span><span>' + f(bms.temp) + ' °C</span><span>Charge / discharge</span><span>' + (bms.allow_charge ? 'allowed' : '<b class="bad-text">blocked</b>') +
-        ' / ' + (bms.allow_discharge ? 'allowed' : '<b class="bad-text">blocked</b>') + '</span><span>Cycles</span><span>' + (bms.cycles == null ? '–' : esc(bms.cycles)) + '</span></div>' : '<div class="sub">No BMS data.</div>') + '</div>' +
+    // the battery (BMS): the essentials, everything on its own page
+    '<div class="panel bms' + (bms ? ' tap" data-page="bms' : '') + '"><div class="label">' + icon('battery', css('--green')) + esc(bms ? bms.name : b.name || 'Battery') +
+      (bms ? '<span class="more">More info ›</span>' : '') + '</div>' +
+      '<div style="display:flex;align-items:baseline;gap:8px"><span class="big" style="font-size:2.3rem;font-weight:300">' + (ok(b.soc) ? Math.round(b.soc) : '–') +
+        '<small>%</small></span><span class="sub" style="color:' + (ok(b.a) && b.a > .3 ? css('--green') : css('--ink-3')) + '">' + (ok(b.a) ? b.a > .3 ? 'charging' : b.a < -.3 ? 'discharging' : 'idle' : '') + '</span></div>' +
+      '<div class="socbar"><i style="width:' + (ok(b.soc) ? b.soc : 0) + '%;background:' + socColor(b.soc) + '"></i></div>' +
+      '<div class="rows">' + [['Current', signed(b.a) + ' A' + (ok(b.w) ? ' · ' + Math.round(b.w) + ' W' : '')], ['Voltage', f(b.v, 2) + ' V'],
+        ['Temperature', (ok(bms && bms.temp) ? f(bms.temp) : f(b.c)) + ' °C' + (ok(bmsValue(bms, '/System/MOSTemperature')) ? ' · MOS ' + f(bmsValue(bms, '/System/MOSTemperature'), 0) + ' °C' : '')],
+        fullIn(d), bms ? ['Cells', f(bms.cell_min, 3) + ' – ' + f(bms.cell_max, 3) + ' V · Δ ' + f(bms.diff_mv, 0) + ' mV'] : null]
+        .filter(Boolean).map(([k, v]) => '<div><span>' + k + '</span><span>' + v + '</span></div>').join('') + '</div></div>' +
+    // solar
     '<div class="panel"><div class="label">' + icon('sun', css('--green')) + esc(sol ? sol.name : 'Solar') + '<span class="r">' + (sol ? esc(sol.state) : '') + '</span></div>' +
-      (sol ? '<div style="display:flex;gap:14px;margin:4px 0 6px"><span class="big">' + f(sol.w, 0) + '<small> W</small></span><span class="big">' + f(sol.a) +
-        '<small> A</small></span><span class="big">' + f(sol.today_kwh, 2) + '<small> kWh</small></span></div>' + (sol.can_switch ? seg('solarmode', [[1, 'On'], [4, 'Off']], sol.mode) : '<div class="sub">Venus OS cannot switch this charger.</div>') : '<div class="sub">No solar charger.</div>') + '</div>' +
+      (sol ? '<span class="big">' + f(sol.w, 0) + '<small> W</small></span><div class="sub">' + f(sol.a) + ' A · ' + f(sol.today_kwh, 2) + ' kWh today</div>' + enable('solarmode', sol)
+        : '<div class="sub">No solar charger.</div>') + '</div>' +
+    // Orion (DC-DC)
     '<div class="panel"><div class="label">' + icon('car', css('--blue')) + esc(ori ? ori.name : 'Orion XS') + '<span class="r">' + (ori ? esc(ori.state) : '') + '</span></div>' +
-      (ori ? '<div style="display:flex;gap:14px;margin:4px 0 6px"><span class="big">' + f(ori.a) + '<small> A</small></span><span class="big">' + f(ori.in_v) +
-        '<small> V in</small></span></div>' + (ori.can_switch ? seg('orionmode', [[1, 'On'], [4, 'Off']], ori.mode) : '<div class="sub">Venus OS cannot switch this charger.</div>') : '<div class="sub">No DC-DC charger.</div>') + '</div>' +
+      (ori ? '<span class="big">' + f(ori.a) + '<small> A</small></span><div class="sub">' + f(ori.in_v) + ' V in</div>' + enable('orionmode', ori)
+        : '<div class="sub">No DC-DC charger.</div>') + '</div>' +
+    // battery heater: a heater switch of Venus OS (relay, smart switch) and what the BMS reports
+    '<div class="panel"><div class="label">' + icon('flame', css('--orange')) + 'Battery heater</div>' +
+      '<span class="big">' + (ok(bms && bms.temp) ? f(bms.temp) : f(b.c)) + '<small> °C battery</small></span>' +
+      '<div class="sub">' + (bh == null ? '' : 'BMS heater ' + (bh ? 'on' : 'off') + ' · ') + 'no charging below 0 °C</div>' +
+      (heater ? tog('vswitch', heater.name, heater.available ? heater.group : 'not available', heater.state, 'flame',
+        ' data-s="' + esc(heater.service) + '" data-o="' + esc(heater.output) + '"', !heater.available)
+        : '<div class="sub" style="margin-top:auto">No heater switch in Venus OS (a relay or smart switch named “heater” shows here).</div>') + '</div>' +
     '</div>';
+}
+// a value the BMS reports (dbus-serialbattery), from its detail groups
+function bmsValue(bms, path) {
+  for (const [, rows] of (bms && bms.details) || []) for (const [p, v] of rows) if (p === path) return v;
+  return null;
+}
+// time to full while charging (from the remaining and installed capacity), time to go while discharging
+function fullIn(d) {
+  const b = d.battery || {}, cap = bmsValue(d.bms, '/Capacity'), inst = bmsValue(d.bms, '/InstalledCapacity');
+  if (ok(b.a) && b.a > .3 && ok(cap) && ok(inst) && inst > cap) return ['Full in', ttg((inst - cap) / b.a * 3600) || '–'];
+  if (ok(b.a) && b.a > .3 && ok(b.soc) && b.soc >= 99.5) return ['Full in', 'full'];
+  if (ok(b.a) && b.a < -.3 && ttg(b.ttg)) return ['Empty in', ttg(b.ttg)];
+  return null;
 }
 
 // ---- Levels: the van's three tanks and the temperatures
 function pLevels(d) {
-  const temps = d.temps.filter(t => ok(t.c)).sort((a, b) => order(a) - order(b)).slice(0, 6);
+  const i = d.inside, o = d.outside;
   $('page').innerHTML = pageHead('Levels', '') + '<div class="levels">' +
     '<div class="tanks">' + mainTanks(d).map(t => '<div class="tank' + (tankAlarm(t) ? ' alarm' : '') + '"><div class="n">' + esc(t.name) + '</div><div class="bar" style="width:72px"><i style="height:' +
       (ok(t.level) ? t.level : 0) + '%;background:' + (tankAlarm(t) ? css('--red') : fluidColor(t)) + '"></i><b style="font-size:1.2rem">' + (ok(t.level) ? Math.round(t.level) + '%' : '–') + '</b></div>' +
       '<div class="l">' + (ok(t.litres) ? t.litres + (ok(t.capacity) ? ' / ' + t.capacity : '') + ' L' : '') + '</div></div>').join('') + '</div>' +
-    '<div class="temps" style="grid-template-columns:repeat(' + (temps.length > 4 ? 3 : 2) + ',1fr)">' + temps.map(t => {
-      const lo = t.kind === 'freezer' ? -30 : -20, hi = t.kind === 'freezer' ? 0 : 40;
-      const col = t.kind === 'outdoor' ? css('--cyan') : ['fridge', 'freezer'].includes(t.kind) ? css('--blue') : css('--orange');
-      return '<div class="tg"><div class="gw">' + gauge(74, 6, (t.c - lo) / (hi - lo), col) + '<b>' + f(t.c) + '°</b></div><div class="n">' +
-        esc(t.name) + (ok(t.rh) ? ' <span class="h">' + Math.round(t.rh) + '%</span>' : '') + '</div></div>';
-    }).join('') + '</div></div>';
+    '<div class="clim"><div class="panel in"><div class="label">' + icon('home', css('--orange')) + 'Inside</div><div class="t">' + (i ? f(i.c) : '–') + '<small> °C</small></div>' +
+      '<div class="rows"><div><span>Humidity</span><span>' + (i && ok(i.rh) ? Math.round(i.rh) + ' %' : '–') + '</span></div>' +
+      '<div><span>Dew point</span><span>' + (i && ok(dewPoint(i.c, i.rh)) ? f(dewPoint(i.c, i.rh)) + ' °C' : '–') + '</span></div></div></div>' +
+    '<div class="panel"><div class="label">' + icon('tree', css('--cyan')) + 'Outside<span class="r">' + (o && o.bottle ? 'Mopeka' : '') + '</span></div><div class="t" style="font-size:1.9rem">' +
+      (o ? f(o.c) : '–') + '<small> °C</small></div></div></div></div>';
+}
+// dew point (Magnus formula)
+function dewPoint(c, rh) {
+  if (!ok(c) || !ok(rh) || rh <= 0) return null;
+  const g = Math.log(rh / 100) + 17.62 * c / (243.12 + c);
+  return 243.12 * g / (17.62 - g);
+}
+
+// ---- Level: the van's tilt from the I/O board (pitch, roll, how much to raise)
+function pTilt(d) {
+  const l = d.level;
+  if (!l) { $('page').innerHTML = pageHead('Van level', '') + '<div class="panel sub">No tilt data. The I/O board reports the van level (firmware 5.x and newer).</div>'; return; }
+  const side = (v, pos, neg) => Math.abs(v) < .3 ? 'level' : (v > 0 ? pos : neg);
+  const bx = 120 + Math.max(-5, Math.min(5, l.roll)) * 14, by = 115 - Math.max(-5, Math.min(5, l.pitch)) * 14;
+  const good = Math.max(Math.abs(l.pitch), Math.abs(l.roll)) < 1;
+  $('page').innerHTML = pageHead('Van level', l.moving ? 'moving' : 'parked') + '<div class="tilt">' +
+    '<div class="panel"><div class="label">' + icon('tilt', css('--blue')) + 'From above<span class="r" style="color:' + (good ? css('--green') : css('--orange')) + '">' + (good ? 'level' : 'not level') + '</span></div>' +
+      '<svg class="van" viewBox="0 0 240 230"><rect x="80" y="20" width="80" height="190" rx="16" fill="' + css('--panel-2') + '" stroke="' + css('--ink-2') + '"/>' +
+      '<text x="120" y="38" fill="' + css('--ink-3') + '" font-size="11" text-anchor="middle">front</text>' +
+      '<circle cx="120" cy="115" r="34" fill="none" stroke="' + css('--line') + '"/><line x1="120" y1="70" x2="120" y2="160" stroke="' + css('--line') + '"/><line x1="78" y1="115" x2="162" y2="115" stroke="' + css('--line') + '"/>' +
+      '<circle cx="' + bx.toFixed(1) + '" cy="' + by.toFixed(1) + '" r="9" fill="' + (good ? css('--green') : css('--blue')) + '"/></svg></div>' +
+    '<div class="panel"><div class="label">Tilt</div>' +
+      '<div class="rows"><div><span>Pitch</span><span>' + signed(l.pitch) + '° · ' + side(l.pitch, 'front high', 'front low') + '</span></div>' +
+      '<div><span>Roll</span><span>' + signed(l.roll) + '° · ' + side(l.roll, 'right low', 'left low') + '</span></div>' +
+      '<div><span>Raise a wheel by</span><span>' + (ok(l.raise_mm) ? Math.round(l.raise_mm) + ' mm' : '–') + '</span></div></div>' +
+      '<div class="sub" style="margin-top:auto">Set as level on the I/O board page (Level).</div></div></div>';
 }
 const order = t => ({ room: 0, outdoor: 1, fridge: 2, freezer: 3, generic: 4, battery: 5 }[t.kind] ?? 9) - (t.io_board ? 1 : 0);
 
@@ -637,7 +753,9 @@ function phoneLine(ph) {
 }
 function pSwitches(d) {
   const sw = d.switches || [], vs = d.vswitches || [];
+  const m = d.multi, ins = d.inputs || [];
   $('page').innerHTML = pageHead('Switches', batteryLine(d)) + '<div class="g2">' +
+    (m ? tog('ac', 'MultiPlus 230 V', acLine(m), acOn(m), 'plug', '', !m.mode_ok) : '') +
     sw.map(x => tog('switch', x.output === 'usb' ? 'Phone charging' : x.name,
       !x.available ? 'no answer from the board' : x.output === 'usb' ? phoneLine(d.phone) : x.output === 'ebl' ? '12 V main switch (EBL)' : '',
       x.state, SW_ICON[x.output] || 'switches', ' data-o="' + esc(x.output) + '"', !x.available)).join('') +
@@ -646,6 +764,9 @@ function pSwitches(d) {
     (vs.length ? '<div class="g2">' + vs.map(x => tog('vswitch', x.name, x.available ? x.group : 'not available', x.state, /starlink/i.test(x.name) ? 'sat' : 'switches',
       ' data-s="' + esc(x.service) + '" data-o="' + esc(x.output) + '"', !x.available)).join('') + '</div>'
       : '<div class="panel sub">No other switches in Venus OS. Switches of the Venus OS switch pane (relays, GX IO, smart switches) appear here by themselves.</div>') +
+    (ins.length ? '<div class="label" style="margin:12px 2px 6px">' + icon('info') + 'Inputs</div><div class="ins">' + ins.map(x =>
+      '<div><span>' + esc(x.name) + '<span class="sub"> · ' + esc(x.group) + '</span></span><span class="st' + (x.alarm ? ' al' : x.on ? ' on' : '') + '">' +
+      (x.alarm ? 'ALARM' : esc(x.state)) + '</span></div>').join('') + '</div>' : '') +
     alarmPanel(d);
   showPhoto();
 }
@@ -840,11 +961,11 @@ function trumaCmd(t, c) {
   return c.water ? cmd + ' water=' + c.water : cmd;
 }
 async function post(path, form, label, optimistic) {
+  if (optimistic) { optimistic(); render(); }          // react at once; the Pi's answer confirms it
   const r = await api(path, form);
-  if (r.status === 401) { askPassword(); return false; }
-  if (!r.ok) { toast(r.data.error || 'Not accepted', true); return false; }
-  if (optimistic) optimistic();
-  toast(label + ' ✓'); render();
+  if (r.status === 401) { askPassword(); refresh(); return false; }
+  if (!r.ok) { toast(r.data.error || 'Not accepted', true); refresh(); return false; }
+  toast(label + ' ✓');
   setTimeout(refresh, 1500);
   return true;
 }
@@ -936,7 +1057,7 @@ const DEMO_STATE = {
       ['Alarms', [['/Alarms/LowVoltage', 0], ['/Alarms/HighVoltage', 0], ['/Alarms/LowTemperature', 0]]],
       ['Device', [['/ProductName', 'JK BMS'], ['/FirmwareVersion', '10.XW'], ['/Connected', 1]]]] },
   dc_load_w: 46,
-  inside: { name: 'Living area', c: 19.6, rh: 54 }, outside: { name: 'Outside', c: 4.3 },
+  inside: { name: 'Living area', c: 19.6, rh: 54 }, outside: { name: 'Outside', c: 4.3, bottle: true },
   temps: [
     { name: 'Living area', c: 19.6, rh: 54, kind: 'room', io_board: true }, { name: 'Outside', c: 4.3, kind: 'outdoor' },
     { name: 'Fridge', c: 4.8, kind: 'fridge' }, { name: 'Freezer', c: -17.5, kind: 'freezer' },
@@ -961,6 +1082,9 @@ const DEMO_STATE = {
   camera: { armed: false, request: null, latest: null },
   security: { mode: 'auto', armed: false, alarm: null, phone_mac: 'aa:bb:cc:dd:ee:ff', phone_away: false, triggers: { movement: true, engine: true } },
   alarms: [],
+  inputs: [{ name: 'Mains', state: 'on', on: true, alarm: 0, group: 'I/O board' }, { name: 'Gas alarm', state: 'off', on: false, alarm: 0, group: 'I/O board' },
+    { name: 'Door', state: 'closed', on: true, alarm: 0, group: 'I/O board' }, { name: 'Bilge alarm', state: 'ok', on: false, alarm: 0, group: 'Venus OS' }],
+  level: { pitch: 0.8, roll: -1.2, raise_mm: 38, moving: false },
   authed: true,
 };
 if (P.get('starlink')) DEMO_STATE.starlink.state = P.get('starlink');

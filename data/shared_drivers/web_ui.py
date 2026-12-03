@@ -51,6 +51,10 @@ import starlink_hub  # noqa: E402
 log = logging.getLogger('web_ui')
 
 VERSION = '2.18.3'   # Venus OS mods version, shown at the top of the page
+# digitalinput /State as Venus OS shows it; DI_ACTIVE: the states that mean "on" / "active"
+DI_STATES = {0: 'low', 1: 'high', 2: 'off', 3: 'on', 4: 'no', 5: 'yes', 6: 'open', 7: 'closed',
+             8: 'ok', 9: 'alarm', 10: 'running', 11: 'stopped'}
+DI_ACTIVE = (1, 3, 5, 7, 9, 10)
 VAN_ALARM = 'van_alarm'        # com.victronenergy.digitalinput.van_alarm: the alarm in Venus OS
 OUR_PROCESSES = ('mopeka_venus.py', 'esp32_hydro_tank.py', 'fridge_venus.py', 'io_board.py')
 BUS_ITEM = 'com.victronenergy.BusItem'
@@ -385,6 +389,25 @@ def dashboard_data(services, relays=None):
             vswitches.append({'service': 'relay', 'output': str(n), 'name': r.get('name') or 'Relay %d' % (n + 1),
                               'group': 'GX relays', 'state': sysv.get('/Relay/%d/State' % n), 'available': True})
 
+    # inputs: the I/O board's (mains, inputs 1-3...) and the GX device's digital inputs, for the Switches page
+    inputs = []
+    for name, v in by_kind.get('digitalinput', []):
+        if v.get('/Mgmt/ProcessName') == 'esp32_hydro_tank.py' or name.endswith('.' + VAN_ALARM):
+            continue
+        state = v.get('/State')
+        if not isinstance(state, int) or isinstance(state, bool):
+            continue
+        inputs.append({'name': _name(v, 'Input'), 'state': DI_STATES.get(state, str(state)), 'on': state in DI_ACTIVE,
+                       'alarm': v.get('/Alarm') if isinstance(v.get('/Alarm'), int) else 0,
+                       'group': 'I/O board' if v.get('/Mgmt/ProcessName') == 'io_board.py' else 'Venus OS'})
+    inputs.sort(key=lambda x: (x['group'] != 'I/O board', x['name'] != 'Mains', x['name']))
+
+    # van level from the I/O board's tilt sensor
+    van_level = None
+    if _num(io.get('/IoBoard/Pitch')) is not None and _num(io.get('/IoBoard/Roll')) is not None:
+        van_level = {'pitch': _num(io.get('/IoBoard/Pitch')), 'roll': _num(io.get('/IoBoard/Roll')),
+                 'raise_mm': _num(io.get('/IoBoard/RaiseMm')), 'moving': bool(io.get('/IoBoard/Moving'))}
+
     # alarms: digital inputs (gas alarm...) and the /Alarms/* of every device
     alarms = []
     for name, v in by_kind.get('digitalinput', []):
@@ -452,7 +475,8 @@ def dashboard_data(services, relays=None):
     return {'battery': battery, 'sources': sources, 'charge_a': round(charge_a, 1) if sources else None,
             'dc_load_w': _num(sysv.get('/Dc/System/Power')),
             'inside': inside, 'outside': outside, 'temps': temps, 'tanks': tanks, 'truma': truma,
-            'multi': multi, 'bms': bms, 'switches': switches, 'vswitches': vswitches, 'fridge': fridge, 'alarms': alarms}
+            'multi': multi, 'bms': bms, 'switches': switches, 'vswitches': vswitches, 'fridge': fridge, 'alarms': alarms,
+            'inputs': inputs, 'level': van_level}
 
 
 def sun_times(lat, lon, when):

@@ -10,19 +10,23 @@ shown full screen on a phone that hangs in the van, by the **Van Display** app. 
 
 `http://<pi>:8088/dashboard` (or `/d`), in any browser too; the mods page has a **Dashboard** link at the top. Made for
 a phone in landscape (Redmi Note 10 Pro: 873 x 393), styled like the Venus OS display. Home has a left column with the
-battery, charging current per source (solar, alternator, shore), inside, outside and fridge temperature and Starlink;
-the other pages use the full width.
+battery, charging current per source (solar, alternator, shore), inside and outside temperature, humidity and Starlink;
+the other pages use the full width. Switches react at once; if the Pi refuses, the screen goes back.
 
-* **Home**: Truma (Heating, Comfort, Night, Dishes = hot water eco), 230 V sockets on/off, *Health* (warnings and
-  alarms of Victron devices and the mods), the three tanks
-* **Energy**: MultiPlus mode (On / Charger only / Inverter only / Off) and shore current limit, SmartSolar and Orion XS
-  on/off (when Venus OS can switch them), JK BMS; tap it for every cell and value the BMS reports
-* **Levels**: fresh, grey and LPG, and the temperatures
+* **Home**: the first alarm in the header and a blue (connected) or red dot for Venus OS; the three tanks as bars;
+  switches (230 V sockets, the I/O board outputs, USB-C, alarm arm/disarm); a small Truma controller (set point,
+  heating, hot water); the fridge
+* **Energy**: MultiPlus mode (On / Charger only / Inverter only / Off) and shore current limit; JK BMS with SOC,
+  current, voltage, temperature, time to full and cells (*More info* shows every value the BMS reports); SmartSolar
+  and Orion XS with an *Enable* switch; battery heater
+* **Levels**: fresh, grey and LPG; inside (temperature, humidity, dew point); outside (from the Mopeka sensor)
+* **Level**: the van seen from above with a bubble, pitch, roll and how far to raise a wheel (I/O board)
 * **Heater**: a dial you turn with a finger, heating, hot water, fan, shortcuts (Comfort, Night, Warm up, Frost,
   Dishes, All off)
 * **Fridge**: both zones with set points, power and eco
-* **Switches**: I/O board outputs (12 V system, Output 1/2, USB = phone charging), every on/off switch of the Venus OS
-  switch pane (relays, GX IO, smart switches), and the **alarm camera**
+* **Switches**: MultiPlus 230 V, I/O board outputs (12 V system, Output 1/2, USB = phone charging), every on/off switch
+  of the Venus OS switch pane (relays, GX IO, smart switches), the inputs (I/O board and Venus OS digital inputs) and
+  the **alarm camera**
 * **Venus OS**: opens the full Venus OS screen; **Night**: black screen, a tap wakes it (nothing is switched)
 
 No PIN is needed while the login is off (`[web] login = no`, the default for now); with `login = yes` the controls
@@ -75,7 +79,7 @@ page PIN, also to look at them.
 * Testing: the *Phone camera:* line on Switches shows the live movement level ("movement 2 % (alarm from 4 %)").
   Walk in front of the phone: it should jump above 4 %.
 * In the dark the photos are dark: switching the light on is itself "movement".
-* A photo upside down: app settings → *Alarm photos upside down*.
+* A photo upside down: app settings → *Turn alarm photos 180°*.
 * As a dedicated device the app has the camera permission by itself; a phone set up otherwise asks once.
 * Android shows a small green camera dot while the camera is on.
 
@@ -114,10 +118,18 @@ On Xiaomi phones (MIUI/HyperOS): if the 6 taps do nothing, the build does not su
 
 ## Settings and the way out
 
-Hold the **top left corner** of the dashboard (above the clock) for **5 seconds** (then the app PIN, if you set one). There:
-Pi address, camera side, night sleep and its light level (the current reading is shown), PIN,
-**Reload dashboard** (after a Pi update; Save does the same), **Check for update**, **Android settings** (e.g. Wi-Fi; the home button brings the dashboard back),
-and **Make a normal phone again** (ends the dedicated mode; then the app can be uninstalled).
+Hold the **top left corner** of the dashboard (above the clock) for **5 seconds** (then the app PIN, if you set one).
+The settings use the dashboard's dark style, in cards:
+
+* **Venus OS**: the Pi address with **Search** (finds the Pi on the network), **Test** and **Demo**. The dot shows
+  *Connected · Venus OS at …* in blue, or *Not connected* in red.
+* **Wi-Fi**: the current network, signal and IP. **Choose network** lists the networks nearby; tap one, type the
+  password, and the phone connects (as a dedicated phone; otherwise it opens the Android Wi-Fi panel).
+* **Screen**: camera side, black screen at night and its light level (the current reading is shown).
+* **Alarm camera & PIN**: turn alarm photos 180°, app PIN.
+* **Phone**: **Check for update**, **Reload dashboard** (after a Pi update; Save does the same), **Android settings**
+  (the home button brings the dashboard back) and **Factory phone**: ends the dedicated mode, so the home screen,
+  status bar and lock screen come back (nothing is erased; then the app can be uninstalled).
 
 ## Releasing a new version (maintainer)
 

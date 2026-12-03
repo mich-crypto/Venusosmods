@@ -46,6 +46,23 @@ final class Kiosk {
         }
     }
 
+    /**
+     * Before the settings list Wi-Fi networks: Android only shows them (and the network name) to an app with
+     * location access while location is on. The dedicated phone grants itself that, without asking.
+     */
+    static void prepareWifi(Context c) {
+        if (!isOwner(c)) return;
+        DevicePolicyManager d = dpm(c);
+        ComponentName a = admin(c);
+        try {
+            d.setPermissionGrantState(a, c.getPackageName(), Manifest.permission.ACCESS_FINE_LOCATION,
+                DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED);
+            if (Build.VERSION.SDK_INT >= 30) d.setLocationEnabled(a, true);
+        } catch (SecurityException | IllegalArgumentException e) {
+            Log.w(TAG, "wifi", e);
+        }
+    }
+
     /** Back to a normal phone (the app can then be uninstalled). */
     static void release(Context c) {
         if (!isOwner(c)) return;
