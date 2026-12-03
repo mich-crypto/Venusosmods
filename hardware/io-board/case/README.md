@@ -34,16 +34,30 @@ so the case fits the board as ordered; the board itself is not changed.
 
 PETG or ASA (it sits in a van wall: PLA softens in summer heat). 0.2 mm layers, 3 walls, 20 % infill.
 
-## Openings
+## Openings – every plug on the board
 
-| Where | For |
-|---|---|
-| Left wall | J11 OUT1, J12 OUT2, J5 power (WAGO wire entries; J5 sits flush with the outside wall) |
-| Right wall | J10 inputs (WAGO), J8 / J9 Truma RJ12 |
-| Back wall | J1 programming USB-C (13 × 8 mm, room for the plug's moulding) |
-| Lid | 2 pin holes over RESET (SW1) and BOOT (SW2); 6 vent slots over the USB charger (U80/L80) |
-| Front plate | panel USB-C socket, SW3 push-rod, light pipes for D9 (green "12 V on") and D5 (status), vent slots in front of the SHT40 |
-| Cable chamber | slot in the floor under ST1–ST3 and a notch in the left wall: the EBL and tank cables leave there |
+Checked against the rev 0.5 board: all 12 connectors (J1, J2, J4–J12; J3 was removed in rev 0.5),
+the 3 buttons and the 2 front LEDs. Positions from the KiCad footprints, heights above the board from
+the datasheets.
+
+| Plug | Part | Where on the board | In the case | Height / fit |
+|---|---|---|---|---|
+| J1 programming | USB-C GCT USB4105 | back edge, x 120 | back wall, 13 × 8 mm window | shell 3.3 mm; sticks out 0.5 mm, inside the window |
+| J2 tablet | USB-C GCT USB4105 | front edge, x 113.8 | chamber → panel USB-C extension in the plate | sticks out 0.5 mm into the chamber |
+| J4 ST1 EBL | Micro-Fit 43045, 2 × 3 | front, x 120–134 | cable chamber, cable out through floor slot / left notch | face 2.2 mm inside the board edge |
+| J6 ST2 fresh | Micro-Fit 43650, 1 × 6 | front, x 135–158 | cable chamber | face 3.6 mm inside the edge |
+| J7 ST3 grey | Micro-Fit 43650, 1 × 5 | front, x 159–179 | cable chamber | face 3.6 mm inside the edge |
+| J5 power | WAGO 2604-1104 | left, y 188–212 | left wall window | 16.7 mm above the board (window 22 mm); wire face flush with the outside wall |
+| J11 OUT1 | WAGO 2601-1103 | left, y 146–159 | left wall window | 12.75 mm |
+| J12 OUT2 | WAGO 2601-1103 | left, y 170–183 | left wall window | 12.75 mm |
+| J10 inputs | WAGO 2601-1104 | right, y 129–145 | right wall window | 12.75 mm |
+| J8 Truma | RJ12 Connfly DS1133-S60 | right, y 148–161 | right wall window, 14.4 mm wide | about 13–16 mm |
+| J9 Truma | RJ12 Connfly DS1133-S60 | right, y 165–178 | right wall window, 14.4 mm wide | about 13–16 mm |
+| SW3 12 V on/off | Alps SKHHLQA010 | front, x 187.4 | push-rod through the plate | plunger at the board edge, rod tip 0.3 mm before it |
+| SW1 RESET, SW2 BOOT | XKB TS-1187A | back, x 192 / 203 | 3 mm pin holes in the lid | – |
+| D9 "12 V on", D5 status | 0603 LED, SK6812MINI-HS | front, x 203.8 / 209.6 | 3 mm light pipes | rod 1.7 mm above the board |
+
+Other openings: lid vent slots over the USB charger (U80/L80), plate vent slots in front of the SHT40 (U91).
 
 The side windows are open to the top of the tray wall, so the board drops in from above with the
 WAGO terminals and RJ12 sockets in their windows; the lid closes them.

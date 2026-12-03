@@ -11,7 +11,7 @@
 // Y = 240 − board y (front edge 0 … back edge 140), Z up, 0 = under the tray.
 //
 // Render one part:   openscad -D 'part="tray"' -o tray.stl io-board-case.scad
-// parts: "assembly" (preview), "tray", "lid", "plate", "pushrod"
+// parts: "assembly", "open", "board" (previews), "tray", "lid", "plate", "pushrod"
 // ------------------------------------------------------------------
 
 part = "assembly";
@@ -201,19 +201,34 @@ module pushrod() {
 
 // ---------------- board dummy for the preview ---------------------
 module board_dummy() {
-  color("darkgreen") translate([0,0,pcb_bot]) cube([120,140,pcb_t]);
-  parts = [ // [x0,y0,x1,y1 (board), height, colour]
-    [136,100,184,125.5, 3.2, "silver"],                     // U3 ESP32
-    [113.95,144.05,134.05,159.95,15.5,"royalblue"],[113.95,168.05,134.05,183.95,15.5,"royalblue"], // K1 K2
-    [96.6,188.3,116.8,211.7,18,"limegreen"],[98.3,145.56,113.8,158.56,14,"limegreen"],
-    [98.3,169.56,113.8,182.56,14,"limegreen"],[205,128.63,220.5,145.13,14,"limegreen"],           // WAGO
-    [204.8,147.8,219.2,161.2,13,"dimgray"],[204.8,164.8,219.2,178.2,13,"dimgray"],                 // RJ12
-    [120.21,224.16,134.38,238.5,11,"black"],[135.47,225.54,158.13,238.5,8,"black"],[159.17,225.54,178.83,238.5,8,"black"], // ST1-3
-    [109,232,118.6,240.3,3.3,"silver"],[115,99.7,125,108,3.3,"silver"],                           // J2 J1
-    [124.02,192.83,136.22,200.93,10.2,"darkslategray"],[189.1,211.15,199.9,223.85,4,"gray"],     // U1 L80
-    [180.3,229.85,190,240,3.5,"beige"],[200,218.5,205,223.5,10,"black"] ];                        // SW3 C82
+  // every plug, button and LED of rev 0.5 at its KiCad position (courtyard);
+  // heights above the board from the datasheets (WAGO 2604 16.7, 2601 12.75 mm)
+  color("darkgreen") difference() {
+    translate([0,0,pcb_bot]) cube([120,140,pcb_t]);
+    for (h = holes) translate([h[0], h[1], 0]) cylinder(d=3.2, h=20);
+  }
+  parts = [ // [x0,y0,x1,y1 (board coords), height, colour]
+    [142,100,178,125.5, 3.2, "silver"],                                   // U3 ESP32-S3
+    [113.95,144.05,134.05,159.95,15.5,"royalblue"],                       // K1
+    [113.95,168.05,134.05,183.95,15.5,"royalblue"],                       // K2
+    [96.6,188.3,116.8,211.7,16.7,"limegreen"],                            // J5  power (WAGO 2604-1104)
+    [98.3,145.56,113.8,158.56,12.75,"limegreen"],                         // J11 OUT1  (WAGO 2601-1103)
+    [98.3,169.56,113.8,182.56,12.75,"limegreen"],                         // J12 OUT2  (WAGO 2601-1103)
+    [205,128.63,220.5,145.13,12.75,"limegreen"],                          // J10 inputs (WAGO 2601-1104)
+    [204.8,147.8,219.2,161.2,13.5,"dimgray"],                             // J8 Truma RJ12
+    [204.8,164.8,219.2,178.2,13.5,"dimgray"],                             // J9 Truma RJ12
+    [120.21,224.16,134.38,237.83,9.5,"black"],                            // J4 ST1 EBL (Micro-Fit 2x3)
+    [135.47,225.54,158.13,236.45,7.5,"black"],                            // J6 ST2 fresh (Micro-Fit 1x6)
+    [159.17,225.54,178.83,236.45,7.5,"black"],                            // J7 ST3 grey (Micro-Fit 1x5)
+    [109.5,233,118.1,240.46,3.3,"silver"],                                // J2 USB-C tablet
+    [115.68,99.54,124.32,107,3.3,"silver"],                               // J1 USB-C programming
+    [188.25,104.2,195.75,109.8,2.5,"beige"],[199.25,104.2,206.75,109.8,2.5,"beige"], // SW1 RESET, SW2 BOOT
+    [180.3,229.85,190,240.2,3.5,"beige"],                                 // SW3 12 V toggle
+    [124.02,192.83,136.22,200.93,10.2,"darkslategray"],                   // U1 TSR-1
+    [189.1,211.15,199.9,223.85,4,"gray"],[200,218.5,205,223.5,10,"black"],// L80, C82
+    [208.96,217,211.36,219,0.6,"white"] ];                                // U91 SHT40
   for (p = parts) color(p[5]) box([cx(p[0]), cy(p[3]), pcb_top], [cx(p[2]), cy(p[1]), pcb_top+p[4]]);
-  for (l = leds) color(l == leds[0] ? "lime" : "deepskyblue") translate([l[0]-0.8, l[1]-0.4, pcb_top]) cube([1.6,0.8,0.8]);
+  for (l = leds) color(l == leds[0] ? "lime" : "deepskyblue") translate([l[0]-0.8, l[1]-0.4, pcb_top]) cube([1.6,0.8,1.2]);
 }
 
 // ---------------- output ------------------------------------------
@@ -221,6 +236,7 @@ if (part == "tray")         tray();
 else if (part == "lid")     translate([0,0,height]) rotate([180,0,0]) lid();   // print top down
 else if (part == "plate")   translate([0,0,plate_t]) rotate([90,0,0]) translate([0,-yf,0]) plate(); // face down
 else if (part == "pushrod") pushrod();
+else if (part == "board")   board_dummy();
 else if (part == "open") {
   color("lightgray") tray(); board_dummy(); color("dimgray", 0.95) plate();
   color("lightskyblue") for (l = leds) ycyl(l[0], led_z, yf-plate_t, l[1], pipe_d);

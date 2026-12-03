@@ -20,10 +20,12 @@ two halves, left half on top). Vector, so it stays sharp and the text can be sea
 |---|---|---|
 | ![board](io-board/3d-board.png) | ![open](io-board/3d-case-open.png) | ![closed](io-board/3d-case-closed.png) |
 
-These renders are from rev 0.4 (two front buttons, RJ45 at the side). In rev 0.5 the front plate
-carries **one 12 V on/off toggle button (SW3)**, the "12 V on" and status LEDs, the USB-C charging
-socket and the vent slots for the humidity sensor; the RJ45 is gone. The programming USB-C sits
-at the back edge next to the ESP32.
+Rev 0.5, rendered from the case model [hardware/io-board/case](../../hardware/io-board/case/README.md)
+(board parts as blocks at their KiCad positions). Front: ST1 / ST2 / ST3 Micro-Fit plugs in the cable
+chamber, USB-C J2 (carried to the plate by a panel extension), the 12 V on/off toggle button SW3 (push-rod),
+light pipes for the "12 V on" and status LEDs, vent slots for the humidity sensor. Left side: J11 OUT1,
+J12 OUT2, J5 power (WAGO). Right side: J10 inputs (WAGO), J8 / J9 Truma (RJ12). Back: programming USB-C J1,
+RESET / BOOT through the lid. No RJ45 (removed in rev 0.5).
 
 ## Schematic sheets (rev 0.5)
 
