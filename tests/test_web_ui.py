@@ -943,6 +943,26 @@ class VenusFeatureTests(AppTestCase):
         self.assertEqual(self.post('/api/dashboard_set', {'what': 'relay', 'output': '0', 'value': '1'}, auth=False).status, 401)
 
     # --- the alarm camera
+    def test_tilt_trigger(self):
+        alerts = []
+        self.app.starlink.alert = lambda key, text, cooldown=1800: alerts.append(text) or True
+        d = body_of(self.post('/api/security_settings', {'tilt_deg': '3', 'tilt_shake': '1', 'trigger_tilt': '1'}))
+        self.assertEqual((d['tilt_deg'], d['tilt_shake'], d['triggers']['tilt']), (3.0, True, True))
+        self.assertIn('tilt_deg = 3', self.config_text())
+        self.assertEqual(self.post('/api/security_settings', {'tilt_deg': '50'}).status, 400)
+        self.post('/api/security', {'mode': 'on'})
+        tilts = iter([{'pitch': 1.0, 'roll': 0.0, 'moving': False}, {'pitch': 2.0, 'roll': 0.0, 'moving': False},
+                      {'pitch': 4.5, 'roll': 0.0, 'moving': False}])
+        self.app.notify_snapshot = lambda: {'dcdc': [], 'batteries': [], 'alarms': [], 'gps': None, 'tilt': next(tilts)}
+        self.app.notify_check()
+        self.app.notify_check()
+        self.assertIsNone(self.app.security.alarm)
+        d = body_of(self.get('/api/security'))
+        self.assertEqual((d['arm_tilt'], d['tilt_now']['pitch']), ({'pitch': 1.0, 'roll': 0.0}, 2.0))
+        self.app.notify_check()
+        self.assertEqual(self.app.security.alarm['reason'], 'tilt')
+        self.assertIn('movement (level sensor)', alerts[-1])
+
     def test_presence_webhook(self):
         self.app.security_scan = lambda: True
         alerts = []

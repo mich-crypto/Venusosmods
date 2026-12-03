@@ -50,7 +50,7 @@ import starlink_hub  # noqa: E402
 
 log = logging.getLogger('web_ui')
 
-VERSION = '2.19.0'   # Venus OS mods version, shown at the top of the page
+VERSION = '2.20.0'   # Venus OS mods version, shown at the top of the page
 VAN_ALARM = 'van_alarm'        # com.victronenergy.digitalinput.van_alarm: the alarm in Venus OS
 OUR_PROCESSES = ('mopeka_venus.py', 'esp32_hydro_tank.py', 'fridge_venus.py', 'io_board.py')
 BUS_ITEM = 'com.victronenergy.BusItem'
@@ -611,6 +611,7 @@ class App(object):
         self.security = security.Security(os.path.join(self.state_dir, 'security.json'), opts.get('security') or {})
         self.started = time.time()
         self._orion_states = {}           # for the engine trigger
+        self._tilt = None                 # the I/O extension's level sensor at the last check (the tilt trigger)
         self._scan_busy = self._tg_busy = False
         self._tg_polled = 0
         self._sec_armed = None            # armed at the last tick: Telegram says when auto arms and disarms
@@ -1420,6 +1421,10 @@ class App(object):
         v = self.security.view()
         ble = self.phone_ble_state()
         v.update(ble=None if not ble else {k: ble.get(k) for k in ('paired', 'pairing', 'msg', 'seen', 'rssi', 'fresh')})
+        t = self._tilt
+        v.update(tilt_now=None if not t or not isinstance(t.get('pitch'), (int, float)) else
+                 {'pitch': round(t['pitch'], 1), 'roll': round(t['roll'], 1) if isinstance(t.get('roll'), (int, float)) else None,
+                  'moving': t.get('moving')})
         v.update(telegram=self.starlink.tg_ready(), gps=bool(self.notifier.last.get('gps')),
                  camera_age=None if not self.phone else int(time.time() - self.phone['time']),
                  since_text=time.strftime('%H:%M', time.localtime(v['alarm']['since'])) if v['alarm'] else None)
@@ -1547,6 +1552,16 @@ class App(object):
                 if not lo <= n <= hi:
                     return jsonr({'ok': False, 'error': '%s has to be between %d and %d' % (key, lo, hi)}, 400)
                 values[key] = str(n)
+        if f.get('tilt_deg', '') != '':
+            try:
+                deg = float(f['tilt_deg'])
+            except ValueError:
+                return jsonr({'ok': False, 'error': 'tilt_deg has to be a number'}, 400)
+            if not 0.5 <= deg <= 20:
+                return jsonr({'ok': False, 'error': 'tilt_deg has to be between 0.5 and 20'}, 400)
+            values['tilt_deg'] = ('%g' % deg)
+        if f.get('tilt_shake') in ('0', '1'):
+            values['tilt_shake'] = 'yes' if f['tilt_shake'] == '1' else 'no'
         for t in security.TRIGGERS:
             if f.get('trigger_' + t) in ('0', '1'):
                 values['trigger_' + t] = 'yes' if f['trigger_' + t] == '1' else 'no'
@@ -2075,7 +2090,7 @@ class App(object):
 
     def notify_snapshot(self):
         """What the notifier needs, read from the Victron devices on D-Bus."""
-        snap = {'batteries': [], 'alarms': [], 'gps': None, 'dcdc': [], 'outdoor': None, 'forecast': self.forecast()}
+        snap = {'batteries': [], 'alarms': [], 'gps': None, 'dcdc': [], 'outdoor': None, 'forecast': self.forecast(), 'tilt': None}
         self.gps_info = None
         try:
             names = sorted(str(n) for n in self.bus.list_names() if str(n).startswith('com.victronenergy.'))
@@ -2103,6 +2118,9 @@ class App(object):
             elif kind == 'temperature' and snap['outdoor'] is None and v.get('/TemperatureType') == 4 \
                     and isinstance(v.get('/Temperature'), (int, float)) and v.get('/Connected', 1):
                 snap['outdoor'] = float(v['/Temperature'])
+            elif kind == 'switch' and v.get('/Mgmt/ProcessName') == 'io_board.py' and v.get('/Connected', 1):
+                snap['tilt'] = {'pitch': v.get('/IoBoard/Pitch'), 'roll': v.get('/IoBoard/Roll'),
+                                'moving': bool(v.get('/IoBoard/Moving'))}      # the level sensor (the alarm)
             elif kind == 'dcdc':
                 snap['dcdc'].append({'name': label, 'state': v.get('/State'), 'mode': v.get('/Mode'),
                                      'volts': v.get('/Dc/0/Voltage'), 'amps': v.get('/Dc/0/Current')})
@@ -2118,6 +2136,9 @@ class App(object):
             if started and self.security.trigger('engine'):
                 self.alarm_started()
             if self.security.moved(snap.get('gps')) and self.security.trigger('geofence'):
+                self.alarm_started()
+            self._tilt = snap.get('tilt')
+            if self.security.tilted(self._tilt) and self.security.trigger('tilt'):
                 self.alarm_started()
         except Exception:                                      # a bad reading must never stop the timer
             log.exception('notification check failed')

@@ -427,6 +427,13 @@ SCHEMA = {
               'the alarm was armed. Needs the GPS.', options=YES_NO, default='yes'),
             F('fence_m', 'int', 'Geofence distance', 'While armed: the van further than this from where it was when '
               'the alarm was armed raises the alarm.', unit='m', min=20, max=100000, default='200'),
+            F('trigger_tilt', 'bool', 'Van tilted (level sensor)', 'The I/O extension\'s level sensor: the van tilts more '
+              'than the angle below from where it stood when the alarm was armed (towed, lifted, jacked up).',
+              options=YES_NO, default='yes'),
+            F('tilt_deg', 'float', 'Tilt alarm at', 'Change of pitch or roll since the alarm was armed.', unit='°',
+              min=0.5, max=20, step=0.5, default='2'),
+            F('tilt_shake', 'bool', 'Shaking counts too', 'Also any shaking the level sensor feels (someone inside, '
+              'a wheel being taken off). Strong wind can rock a parked van: off by default.', options=YES_NO, default='no'),
             F('disarm_code', 'secret', 'Disarm code', 'Asked on the dashboard and the mods page to switch the alarm off. '
               '4 to 8 digits; empty = 123456.'),
             F('trigger_engine', 'bool', 'Engine started', 'The Orion XS starts charging from the alternator.',

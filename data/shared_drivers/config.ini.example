@@ -199,5 +199,8 @@ chat_id =
 #trigger_movement = yes    ; the dashboard phone's camera
 #trigger_engine = yes      ; the Orion XS starts charging
 #trigger_geofence = yes    ; the van moves further than fence_m from where it was armed
+#trigger_tilt = yes        ; the I/O extension's level sensor: the van tilts (towed, lifted, jacked up)
+#tilt_deg = 2              ; pitch or roll change since arming that raises the alarm
+#tilt_shake = no           ; also any shaking (wind can rock a parked van)
 #fence_m = 200
 #disarm_code =             ; empty = 123456

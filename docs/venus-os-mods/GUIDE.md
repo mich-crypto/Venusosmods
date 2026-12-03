@@ -759,8 +759,9 @@ if you forget it (older installs have `password = …` instead, which still work
   counts as in the van for 12 h or until "left", also when the iPhone sleeps or is
   switched off. Any one of the three finding the iPhone is enough. While
   armed, movement in front of the dashboard phone, starting the engine (the Orion
-  XS starts charging) or the van moving further than the geofence distance from
-  where it was armed raises the alarm. Venus OS then shows the notification
+  XS starts charging), the van moving further than the geofence distance from
+  where it was armed, or the van **tilting** more than 2° (the I/O extension's
+  level sensor: towed, lifted onto a truck, jacked up) raises the alarm. Venus OS then shows the notification
   *"Alarm triggered: movement (camera)"* (or *movement (geofence)*, *Orion XS
   (engine started)*) from the device *Van alarm*, and every 30 s a photo and the position go to
   Telegram until you disarm it here or send **disarm** to the Telegram bot. Switching

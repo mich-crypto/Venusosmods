@@ -658,7 +658,7 @@ function alarmPanel(d) {
       '</div><div><button class="btn2" data-act="disarm">Disarm (code)</button></div>'
     : seg('secmode', [['off', 'Off'], ['auto', 'Auto'], ['on', 'On']], sec.mode, sec.mode === 'off' ? '' : 'red') +
       '<div class="sub">' + (sec.mode === 'auto' ? (sec.armed ? 'Armed: your iPhone is away' : !(sec.phone_set || sec.phone_mac) ? 'Pair the iPhone on the mods page' : sec.phone_here === false ? 'iPhone gone: arms after ' + sec.away_min + ' min away' : 'Not armed: your iPhone is here')
-        : sec.armed ? 'Armed: movement or engine start raises the alarm' : 'The alarm is off') + '</div>';
+        : sec.armed ? 'Armed: movement, tilt or engine start raises the alarm' : 'The alarm is off') + '</div>';
   return '<div class="label" style="margin:12px 2px 6px">' + icon('camera') + 'Alarm</div><div class="panel cam">' +
     '<div class="photo" id="photo">' + (last ? 'Loading…' : 'No photo yet') + '</div><div class="stack" style="display:grid;gap:8px">' + head +
     '<div class="sub" id="camstate">' + esc(cameraState(d)) + '</div>' +

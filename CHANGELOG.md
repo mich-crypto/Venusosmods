@@ -4,6 +4,15 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.20.0 – 2026-12-03
+- **The level sensor in the alarm**: a new trigger *The van tilts*. While armed, the I/O extension's level sensor
+  (LIS3DH) is compared with where the van stood when the alarm was armed; more than 2° of pitch or roll (setting,
+  0.5–20°) raises the alarm "movement (level sensor)": towed, lifted onto a truck, jacked up for the wheels. The
+  reference is taken at the first still reading after arming (a closing door does not count) and kept over a
+  restart. Optional *Shaking counts too* (off by default: strong wind can rock a parked van). The card shows the
+  current pitch and roll and the armed reference. New settings `[security] trigger_tilt`, `tilt_deg`, `tilt_shake`.
+  Checked every 15 s (the board holds "moving" for 60 s).
+
 ## 2.19.0 – 2026-12-03
 - **The iPhone tells the Pi itself (Shortcuts)** for the alarm's *Auto*: a third way to know you are in the van,
   beside Bluetooth and the Wi-Fi search. *Geofence & security → Settings and test → Or: the iPhone tells the Pi

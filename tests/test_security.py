@@ -188,6 +188,35 @@ class CodeAndFenceTests(unittest.TestCase):
         self.assertIsNone(s.arm_pos)
 
 
+    def test_van_tilted(self):
+        path = os.path.join(tempfile.mkdtemp(), 's.json')
+        self.make = lambda **cfg: security.Security(path, cfg, clock=Clock())
+        s = self.make(tilt_deg='2')
+        still = lambda p, r, moving=False: {'pitch': p, 'roll': r, 'moving': moving}
+        self.assertFalse(s.tilted(still(10, 10)))                       # not armed
+        s.set_mode('on')
+        self.assertFalse(s.tilted(None))
+        self.assertFalse(s.tilted({'pitch': None, 'roll': None}))       # no level sensor on the board
+        self.assertFalse(s.tilted(still(0.5, -1.0, moving=True)))       # the door still rocks it: no reference yet
+        self.assertIsNone(s.arm_tilt)
+        self.assertFalse(s.tilted(still(0.5, -1.0)))                    # the reference is taken
+        self.assertEqual(s.view()['arm_tilt'], {'pitch': 0.5, 'roll': -1.0})
+        self.assertEqual(self.make().arm_tilt, [0.5, -1.0])            # survives a restart
+        self.assertFalse(s.tilted(still(2.0, 0.5, moving=True)))        # 1.5°: someone inside; shaking is off
+        self.assertTrue(s.tilted(still(3.0, -1.0)))                     # 2.5°: lifted at the front
+        self.assertTrue(s.tilted(still(0.5, -3.5)))                     # 2.5° roll
+        self.assertTrue(s.trigger('tilt'))
+        self.assertEqual(s.view()['reason_text'], 'movement (level sensor)')
+        s.disarm()
+        self.assertIsNone(s.arm_tilt)
+        s = self.make(tilt_shake='yes', trigger_tilt='no')
+        s.set_mode('on')
+        s.tilted(still(0, 0))
+        self.assertTrue(s.tilted(still(0, 0, moving=True)))             # shaking counts
+        self.assertFalse(s.trigger('tilt'))                             # the trigger is switched off
+        self.assertEqual((self.make(tilt_deg='x').tilt_deg, self.make(tilt_deg='99').tilt_deg), (2.0, 20.0))
+
+
 class TelegramCommandTests(unittest.TestCase):
     def update(self, uid, text, chat=42, date=2000):
         return {'update_id': uid, 'message': {'chat': {'id': chat}, 'text': text, 'date': date}}

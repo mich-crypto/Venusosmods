@@ -18,6 +18,8 @@ Triggers while armed (each can be switched off in [security])
   movement  the dashboard phone's front camera sees movement (camera_store / CameraWatch)
   engine    the Orion XS starts charging from the alternator: the engine was started
   geofence  the van moved: further than the geofence distance from where it was when the alarm was armed
+  tilt      the I/O extension's level sensor: pitch or roll more than `tilt_deg` away from where the van stood when
+            the alarm was armed (towed, lifted, jacked up); with `tilt_shake` also any shaking (its "moving")
 
 The alarm runs until it is disarmed (the mods page, the dashboard, or "disarm" to the Telegram bot):
 every `interval_s` seconds a photo is asked from the dashboard phone and the position goes to Telegram.
@@ -35,9 +37,9 @@ import sys
 import time
 
 MODES = ('off', 'on', 'auto')
-TRIGGERS = ('movement', 'engine', 'geofence')
+TRIGGERS = ('movement', 'engine', 'geofence', 'tilt')
 REASON_TEXT = {'movement': 'movement (camera)', 'engine': 'Orion XS (engine started)', 'geofence': 'movement (geofence)',
-               'test': 'test'}
+               'tilt': 'movement (level sensor)', 'test': 'test'}
 DEFAULT_CODE = '123456'
 MAC_RE = re.compile(r'^([0-9a-f]{2}:){5}[0-9a-f]{2}$')
 
@@ -64,6 +66,7 @@ class Security(object):
         self.tg_offset = 0                 # Telegram updates already read
         self.live_message = None           # the Telegram live location of the running alarm
         self.arm_pos = None                # where the van was when the alarm was armed (the geofence trigger)
+        self.arm_tilt = None               # [pitch, roll] when the alarm was armed (the tilt trigger)
         self.hook_until = None             # a Shortcuts "arrive": the iPhone counts as in the van until then
         self.hook_last = None              # the last Shortcuts call: {'event', 'time'}
         self.configure(cfg or {})
@@ -75,6 +78,7 @@ class Security(object):
             self.tg_offset = int(st.get('tg_offset') or 0)
             self.live_message = st.get('live_message')
             self.arm_pos = st.get('arm_pos') if isinstance(st.get('arm_pos'), list) else None
+            self.arm_tilt = st.get('arm_tilt') if isinstance(st.get('arm_tilt'), list) else None
             self.hook_until = st.get('hook_until') if isinstance(st.get('hook_until'), (int, float)) else None
             self.hook_last = st.get('hook_last') if isinstance(st.get('hook_last'), dict) else None
         except (OSError, ValueError, TypeError):
@@ -89,6 +93,11 @@ class Security(object):
         self.triggers = {t: yes('trigger_' + t, 'yes') for t in TRIGGERS}
         self.code = str(cfg.get('disarm_code') or DEFAULT_CODE).strip()
         self.fence_m = num('fence_m', 200, 20, 100000)  # the geofence: how far the van may move while armed
+        try:
+            self.tilt_deg = max(0.5, min(20.0, float(cfg.get('tilt_deg') or 2)))
+        except (TypeError, ValueError):
+            self.tilt_deg = 2.0
+        self.tilt_shake = yes('tilt_shake', 'no')
         self.hook_token = str(cfg.get('webhook_token') or '').strip()
         self.hook_hold_s = num('webhook_hold_h', 12, 0, 48) * 3600
 
@@ -105,7 +114,7 @@ class Security(object):
         tmp = self.state_file + '.tmp'
         with open(tmp, 'w') as f:
             json.dump({'mode': self.mode, 'alarm': self.alarm, 'tg_offset': self.tg_offset,
-                       'live_message': self.live_message, 'arm_pos': self.arm_pos,
+                       'live_message': self.live_message, 'arm_pos': self.arm_pos, 'arm_tilt': self.arm_tilt,
                        'hook_until': self.hook_until, 'hook_last': self.hook_last}, f)
         os.replace(tmp, self.state_file)
 
@@ -118,6 +127,7 @@ class Security(object):
             self.alarm = None
             self.live_message = None
             self.arm_pos = None
+            self.arm_tilt = None
         self.save()
 
     def phone_held(self):
@@ -204,6 +214,27 @@ class Security(object):
         from notifier import distance_m
         return distance_m(self.arm_pos[0], self.arm_pos[1], gps['lat'], gps['lon']) > (limit_m or self.fence_m)
 
+    def tilted(self, tilt):
+        """The level-sensor trigger: True when pitch or roll is more than tilt_deg away from where the van stood when
+        the alarm was armed, or (tilt_shake) the sensor feels shaking. tilt = {'pitch', 'roll', 'moving'} or None.
+        The reference is taken at the first still reading while armed (not while a closed door still rocks the van)
+        and forgotten when the alarm is not armed; shaking only counts after that."""
+        if not self.armed():
+            if self.arm_tilt is not None and not self.alarm:
+                self.arm_tilt = None
+                self.save()
+            return False
+        if not tilt or not isinstance(tilt.get('pitch'), (int, float)) or not isinstance(tilt.get('roll'), (int, float)):
+            return False
+        if self.arm_tilt is None:
+            if not tilt.get('moving'):
+                self.arm_tilt = [round(tilt['pitch'], 2), round(tilt['roll'], 2)]
+                self.save()
+            return False
+        if abs(tilt['pitch'] - self.arm_tilt[0]) > self.tilt_deg or abs(tilt['roll'] - self.arm_tilt[1]) > self.tilt_deg:
+            return True
+        return bool(self.tilt_shake and tilt.get('moving'))
+
     # ---------------------------------------------------------- the alarm
     def trigger(self, reason):
         """A trigger happened. True when it starts the alarm (armed, trigger switched on, not running yet)."""
@@ -253,6 +284,8 @@ class Security(object):
                                                                  'ago': int(self.clock() - (self.hook_last.get('time') or 0))},
                 'phone_seen_ago': None if not self.phone_seen else int(self.clock() - self.phone_seen),
                 'away_min': self.away_s // 60, 'fence_m': self.fence_m, 'code_default': self.code == DEFAULT_CODE,
+                'tilt_deg': self.tilt_deg, 'tilt_shake': self.tilt_shake,
+                'arm_tilt': None if not self.arm_tilt else {'pitch': self.arm_tilt[0], 'roll': self.arm_tilt[1]},
                 'arm_pos': None if not self.arm_pos else {'lat': self.arm_pos[0], 'lon': self.arm_pos[1]}, 'interval_s': self.interval_s, 'triggers': self.triggers}
 
 
