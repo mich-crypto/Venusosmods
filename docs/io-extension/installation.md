@@ -29,7 +29,8 @@ Printable version: [io-board-installation.pdf](io-board-installation.pdf). Every
     * For the fresh water sensors: see [fresh-water-wiring.md](fresh-water-wiring.md).
     * For the first switch-on: an inline 5 A fuse.
 * The casing, with a front plate, two light pipes and a short push-rod or cap for the button
-  (3D-printed, see [io-board.md](io-board.md#size-and-casing)).
+  (3D-printed: [hardware/io-board/case](../../hardware/io-board/case/README.md), with the screws,
+  light-pipe rod and USB-C panel extension it needs).
 
 **Tools:** soldering iron with a medium chisel tip (2–3 mm), 0.7–1 mm solder, flux, a multimeter
 with a beep (continuity) setting, wire strippers, a ferrule crimper, and a small flat screwdriver

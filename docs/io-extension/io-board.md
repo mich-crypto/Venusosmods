@@ -52,13 +52,14 @@ on/off toggle button and LED, the USB-C tablet socket and the status LED.
 |---|---|
 | LT 100 opening in the panel (measured from photos) | about 135 × 60 mm |
 | Depth behind the panel (measured) | at least 150 mm |
-| Casing outside | about **130 × 55 × 145 mm** |
+| Casing outside | **126 × 55 × 167 mm** behind a 150 × 75 mm front plate (24 mm cable chamber for the ST plugs; [model and STLs](../../hardware/io-board/case/README.md)) |
 | Board | **120 × 140 mm**, parts up to about 40 mm high |
 
 ![Placement plan](io-board/placement.png)
 
 * Casing: plastic (Wi-Fi and Bluetooth), 3D-printed to fit the board: bottom tray with screw
-  posts, a lid, the front plate, openings for the plugs.
+  posts, a lid, the front plate, openings for the plugs. Model, STLs and assembly:
+  [hardware/io-board/case](../../hardware/io-board/case/README.md).
 * Fixed with two screws at the back or a flat bracket, so it can't move (the tilt sensor needs it).
 * The LT 100 plugs (ST1, ST2, ST3), the USB-C charging socket J2, the 12 V on/off toggle button
   and the two LEDs are on the front edge, right behind the front plate (the button through a hole

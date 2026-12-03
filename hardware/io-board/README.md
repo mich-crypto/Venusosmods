@@ -22,6 +22,7 @@ To order again: follow [JLCPCB-ORDER.md](JLCPCB-ORDER.md) step by step.
 | `io_board.pretty`, `fp-lib-table` | Project footprints: RJ12 Connfly DS1133-S60 (6P6C), SK6812MINI-HS, WAGO 2604-1104, ESP32-S3-WROOM-1 with 0.3 mm thermal vias |
 | `BENCH-TEST.md` | **After delivery:** bring-up steps 0–13 on a current-limited supply, and the rules the firmware must follow |
 | `ORDER-GUIDE.html` | The order steps as a printable checklist page |
+| `case/` | **3D-printed case** (OpenSCAD + STLs): tray, lid, front plate, SW3 push-rod; see [case/README.md](case/README.md) |
 
 **Order:** **4 layers**, 1.6 mm FR-4, 1 oz outer copper, **1 oz inner copper** (the charger's USB output runs on In2), min. track/gap 0.15 mm, min. drill 0.3 mm,
 any solder mask colour, **lead-free HASL** finish (as in [JLCPCB-ORDER.md](JLCPCB-ORDER.md); ENIG is the safer, dearer choice: flat pads for the LGA-16, DFN-4 and 0.5 mm parts),

@@ -12,7 +12,7 @@ open is listed under Open items in the board's README. Soldering and wiring it i
 | PCB | 120 × 140 mm, 4 layers (inner: GND plane; charger output + GND), 1.6 mm FR-4, 1 oz copper, lead-free HASL (ENIG is the safer choice for the tiny sensors), one routed slot (SHT40 island) |
 | Parts | 182 (168 SMD fitted by JLCPCB, 14 through-hole soldered by hand) |
 | Parts height | up to about 40 mm |
-| Casing (planned) | about 130 × 55 × 145 mm, 3D-printed plastic (Wi-Fi/Bluetooth), slides into the LT 100 opening (≈ 135 × 60 mm) |
+| Casing | 126 × 55 × 167 mm + 150 × 75 mm front plate, 3D-printed plastic (Wi-Fi/Bluetooth), slides into the LT 100 opening (≈ 135 × 60 mm); [hardware/io-board/case](../../hardware/io-board/case/README.md) |
 | Front plate | 12 V on/off toggle button (SW3, flush with the edge: the plate needs a short push-rod or cap), green "12 V on" LED, RGB status LED (light pipe), USB-C charging socket |
 | Mains voltage on the board | none (the EBL "mains" wire is an ≈ 8 V indicator) |
 
