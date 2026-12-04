@@ -3984,6 +3984,7 @@ async function msSettings(n) {
     let el;
     if (f.t === 'b') el = h('input', { type: 'checkbox', checked: !!f.v });
     else if (f.t === 'g') el = h('input', { type: 'text', value: f.v.join(','), spellcheck: 'false' });
+    else if (f.t === 'e') el = h('select', {}, (f.o || '').split('|').map(o => o.split(':')).map(([v, l]) => h('option', { value: v, selected: f.v === v }, l)));
     else el = h('input', { type: f.t === 's' ? 'text' : 'number', value: f.v, min: f.min, max: f.max, step: f.step });
     inputs[f.k] = [f, el];
     return f.t === 'b' ? h('div', { class: 'field' }, h('label', { class: 'switch' }, el, h('span', {}, f.l)), h('div', { class: 'help' }, f.h))
