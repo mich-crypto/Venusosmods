@@ -58,6 +58,8 @@ class Node(object):
         self.last_ok = 0
         self.error = ''
         self.was_intrusion = False
+        self.hist = ms.read_json(ms.hist_path(self.state_dir, self.id), []) or []
+        self.hist_saved = time.time()
         self.devices = []
         inst = c.getint('device_instance', 60)
         conn = 'Micro sensor (Wi-Fi)'
@@ -92,9 +94,11 @@ class Node(object):
         n = seen.get(self.id) or {}
         return n.get('ip') or ''
 
+    def pi_info(self):
+        return ms.read_json(os.path.join(self.state_dir, ms.ARM_FILE), {}) or {}
+
     def armed(self):
-        d = ms.read_json(os.path.join(self.state_dir, ms.ARM_FILE), {}) or {}
-        return bool(d.get('armed'))
+        return bool(self.pi_info().get('armed'))
 
     # ------------------------------------------------------------ polling
     def poll(self):
@@ -109,6 +113,9 @@ class Node(object):
         url = 'http://%s/api/status?pi=1' % addr
         if self.type == 'presence':
             url += '&armed=%d' % int(self.armed())
+        alt = self.pi_info().get('alt')
+        if self.type == 'air' and isinstance(alt, (int, float)):
+            url += '&alt=%d' % int(round(alt))          # GPS altitude: the SCD40's pressure compensation
         run_async(ms.request_argv(url, token=self.token, timeout=4), self._answer, timeout=6)
 
     def _answer(self, rc, out):
@@ -136,6 +143,7 @@ class Node(object):
         self.last, self.last_ok = d, time.time()
         self.publish(d)
         self.save()
+        self.record(d)
 
     def publish(self, d):
         if self.temp is not None:
@@ -160,6 +168,14 @@ class Node(object):
         url = 'http://127.0.0.1:%d/api/microsensor' % self.web_port
         body = ms.form({'id': self.id, 'token': self.token, 'type': self.type, 'event': event, 'via': 'driver'})
         run_async(ms.request_argv(url, method='POST', data=body, timeout=4), lambda rc, out: None, timeout=6)
+
+    def record(self, d, now=None):
+        """7-day history for the mods page's chart; written every 5 min."""
+        now = time.time() if now is None else now
+        ms.hist_add(self.hist, now, ms.hist_sample(d), self.type)
+        if now - self.hist_saved >= 300:
+            self.hist_saved = now
+            ms.write_json(ms.hist_path(self.state_dir, self.id), self.hist)
 
     def save(self):
         ms.write_json(ms.state_path(self.state_dir, self.id),

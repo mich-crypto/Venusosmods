@@ -3939,34 +3939,74 @@ function msAirView(s) {
   const a = s.air || {};
   const col = { good: 'var(--ok)', warn: 'var(--warn)', bad: 'var(--bad)' }[a.level] || 'var(--faint)';
   return [h('div', { class: 'big', style: 'color:' + col }, a.ok ? a.co2 : '–', h('small', {}, ' ppm CO₂')),
-    h('div', { class: 'muted' }, a.ok ? num(a.t) + ' °C · ' + a.rh + ' % · ' + ({ good: 'fresh air', warn: 'getting stuffy', bad: 'open a window' }[a.level] || '') : 'waiting for the sensor')];
+    h('div', { class: 'muted' }, a.ok ? num(a.t) + ' °C · ' + a.rh + ' %' : 'waiting …')];
 }
 
 function msPresenceView(s) {
   const r = s.radar || {}, al = s.alarm || {};
   const st = { disarmed: ['Disarmed', 'var(--muted)'], exit_delay: ['Arming … ' + (al.exit_left_s || 0) + ' s', 'var(--warn)'], armed: ['Armed', 'var(--bad)'], intrusion: ['INTRUSION', 'var(--bad)'] }[al.state] || ['–', 'var(--muted)'];
+  const dist = r.present ? ((r.moving ? r.mv_cm : r.st_cm) / 100).toFixed(1) : null;
   return [h('div', { class: 'big', style: 'color:' + st[1] }, st[0]),
-    h('div', { class: 'muted' }, !r.ok ? 'radar not answering' : r.present ? 'someone there · ' + ((r.moving ? r.mv_cm : r.st_cm) / 100).toFixed(1) + ' m' : 'nobody')];
+    h('div', { class: 'muted' }, !r.ok ? 'radar not answering' : r.present ? 'someone there · ' + dist + ' m' : 'nobody there')];
+}
+
+// 7-day chart: CO2 line with the orange / red levels, or presence as bars (blue someone seen, red intrusion)
+S.msHist = S.msHist || {};
+function msHistory(n) {
+  const c = S.msHist[n.id];
+  if (!c || Date.now() - c.at > 300000) {
+    S.msHist[n.id] = Object.assign(c || { points: [] }, { at: Date.now() });
+    api('/api/microsensor_history?id=' + n.id).then(r => { if (r.ok) S.msHist[n.id] = { at: Date.now(), points: r.data.points }; });
+  }
+  return (S.msHist[n.id] || {}).points || [];
+}
+function msChart(n) {
+  const pts = msHistory(n), W = 600, H = 120, now = Date.now() / 1000, t0 = now - 7 * 86400;
+  const x = t => ((t - t0) / (7 * 86400) * W).toFixed(1);
+  const kids = [];
+  for (let d = 1; d < 7; d++) kids.push(svg('line', { x1: d * W / 7, x2: d * W / 7, y1: 0, y2: H, stroke: 'var(--line)', 'stroke-width': 1 }));
+  if (n.type === 'air') {
+    const vals = pts.map(p => p[1]).filter(v => v != null), top = Math.max(1600, ...vals), y = v => (H - (v - 400) / (top - 400) * H).toFixed(1);
+    const conf = (n.status && n.status.air) || {};
+    for (const [lvl, col] of [[800, 'var(--warn)'], [1200, 'var(--bad)']]) kids.push(svg('line', { x1: 0, x2: W, y1: y(lvl), y2: y(lvl), stroke: col, 'stroke-dasharray': '4 4', 'stroke-width': 1 }));
+    let d = '', prev = null;
+    for (const p of pts) { if (p[1] == null) continue; d += (prev != null && p[0] - prev <= 1800 ? ' L' : ' M') + x(p[0]) + ' ' + y(p[1]); prev = p[0]; }
+    if (d) kids.push(svg('path', { d, fill: 'none', stroke: '#4d94ff', 'stroke-width': 2 }));
+    const max = vals.length ? Math.max(...vals) : null, avg = vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
+    return h('div', { style: 'margin-top:10px' }, h('div', { class: 'muted' }, '7 days' + (vals.length ? ' · avg ' + Math.round(avg) + ' · max ' + Math.round(max) : '')),
+      svg('svg', { viewBox: '0 0 ' + W + ' ' + H, preserveAspectRatio: 'none', style: 'width:100%;height:110px;display:block;border:1px solid var(--line);border-radius:6px' }, kids),
+      null);
+  }
+  const bw = Math.max(1, W / (7 * 96));
+  for (const p of pts) if (p[1] || p[2]) kids.push(svg('rect', { x: x(p[0]), y: p[2] ? 0 : H * 0.35, width: bw.toFixed(2), height: p[2] ? H : H * 0.65, fill: p[2] ? 'var(--bad)' : '#4d94ff' }));
+  return h('div', { style: 'margin-top:10px' }, h('div', { class: 'muted' }, '7 days'),
+    svg('svg', { viewBox: '0 0 ' + W + ' ' + H, preserveAspectRatio: 'none', style: 'width:100%;height:60px;display:block;border:1px solid var(--line);border-radius:6px' }, kids),
+    null);
 }
 
 function msCard(n, d) {
   const s = n.status || {};
-  const chip = n.online ? h('span', { class: 'chip ok' }, 'connected') : h('span', { class: 'chip bad' }, n.age == null ? 'no contact yet' : 'no contact ' + ago(n.age));
+  const dot = col => h('span', { style: 'display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;background:' + col });
+  const chip = n.online ? h('span', { class: 'chip', style: 'color:var(--ink)' }, dot('#4d94ff'), 'connected')
+    : h('span', { class: 'chip bad' }, dot('var(--bad)'), n.age == null ? 'no contact yet' : 'no contact ' + ago(n.age));
   const body = n.type === 'air' ? msAirView(s) : msPresenceView(s);
   const busy = !canEdit();
   const actions = n.type === 'air'
-    ? [plain('Calibrate (outside air)', () => confirmThen('Has the sensor been in fresh outside air for 3 minutes?', () => msCmd(n.id, { c: 'frc 420' }, 'Calibrating'))),
+    ? [plain('Calibrate', () => confirmThen('Has the sensor been in fresh outside air for 3 minutes?', () => msCmd(n.id, { c: 'frc 420' }, 'Calibrating'))),
        plain(s.led_on === false ? 'LED on' : 'LED off', () => msCmd(n.id, { c: s.led_on === false ? 'led on' : 'led off' }).then(() => setTimeout(renderTab, 1500)))]
-    : [plain('Calibrate empty van', () => confirmThen('Leave the van now and keep it empty for 60 s. Start?', () => msCmd(n.id, { c: 'calibrate 60' }, 'Calibrating')))];
+    : [plain('Calibrate', () => confirmThen('Leave the van now and keep it empty for 60 s. Start?', () => msCmd(n.id, { c: 'calibrate 60' }, 'Calibrating')))];
   return h('div', { class: 'card' },
-    h('h3', {}, n.name, chip, n.fw && d.fw_latest && n.fw !== d.fw_latest ? h('span', { class: 'chip warn' }, 'update ' + d.fw_latest) : null),
-    h('div', { class: 'muted', style: 'margin-bottom:6px' }, (MS_LABEL[n.type] || n.type) + ' · ' + n.id + (n.address ? ' · ' + n.address : '') + (n.fw ? ' · fw ' + n.fw : '')),
+    h('h3', {}, n.name, chip),
+    h('div', { class: 'muted', style: 'margin-bottom:6px' }, (n.type === 'air' ? 'CO₂' : 'Radar') + (n.fw ? ' · ' + n.fw : '')),
     body,
+    msChart(n),
     n.error ? h('div', { class: 'banner warn', style: 'margin:8px 0 0' }, n.error) : null,
     h('div', { class: 'row', style: 'margin-top:10px' },
+      n.update ? h('button', { type: 'button', class: 'btn primary small', disabled: busy || !n.online || !!(d.fw_job && ['downloading', 'offered'].includes(d.fw_job.state)),
+        onclick: () => confirmThen('Update ' + n.name + ' to ' + d.fw_latest + '?', async () => { await post('/api/microsensor_update', { id: n.id }); setTimeout(renderTab, 4000); }) }, 'Update ' + d.fw_latest) : null,
       actions.map(b => { b.disabled = busy || !n.online; b.classList.add('small'); return b; }),
       h('button', { type: 'button', class: 'btn small', disabled: busy, onclick: () => msSettings(n) }, 'Settings'),
-      n.address ? h('a', { class: 'btn small', href: 'http://' + n.address + '/', target: '_blank', rel: 'noopener', style: 'text-decoration:none;display:inline-flex;align-items:center' }, 'Sensor page') : null));
+      n.address ? h('a', { class: 'btn small', href: 'http://' + n.address + '/', target: '_blank', rel: 'noopener', style: 'text-decoration:none;display:inline-flex;align-items:center' }, 'Open') : null));
 }
 
 // The sensor's own settings (asked from the sensor) and ours (config.ini)

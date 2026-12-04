@@ -110,6 +110,23 @@ class HelperTests(unittest.TestCase):
         self.assertEqual(ct.remove_section(text, 'nothing'), text)
         self.assertEqual(ct.parse_ini(ct.remove_section(text, 'b')), {'a': {'x': '1'}, 'microsensor_a1b2c3': {'type': 'air', 'token': '00'}})
 
+    def test_history(self):
+        pts = []
+        t = 1_000_000 * ms.HIST_STEP_S
+        ms.hist_add(pts, t + 10, ms.hist_sample({'air': {'ok': True, 'co2': 800, 't': 20.0, 'rh': 50}}), 'air')
+        ms.hist_add(pts, t + 20, ms.hist_sample({'air': {'ok': True, 'co2': 1000, 't': 22.0, 'rh': None}}), 'air')
+        self.assertEqual(pts, [[t, 900.0, 21.0, 50.0, 2]])               # averaged within 15 min
+        ms.hist_add(pts, t + 10, ms.hist_sample({'air': {'ok': False}}), 'air')
+        self.assertEqual(pts[0][-1], 2)                                  # no reading: nothing added
+        ms.hist_add(pts, t + ms.HIST_STEP_S, ms.hist_sample({'air': {'ok': True, 'co2': 500, 't': 19, 'rh': 40}}), 'air')
+        self.assertEqual(len(pts), 2)
+        ms.hist_add(pts, t + 8 * 86400, ms.hist_sample({'air': {'ok': True, 'co2': 450, 't': 19, 'rh': 40}}), 'air')
+        self.assertEqual(len(pts), 1)                                    # older than 7 days: dropped
+        pp = []
+        ms.hist_add(pp, t, ms.hist_sample({'radar': {'ok': True, 'present': True}, 'alarm': {}}), 'presence')
+        ms.hist_add(pp, t + 5, ms.hist_sample({'radar': {'ok': True, 'present': False}, 'alarm': {'intrusion': True}}), 'presence')
+        self.assertEqual(pp, [[t, 1.0, 1.0, 2]])                         # presence: anything in the 15 min
+
     def test_presence_trigger(self):
         self.assertIn('presence', security.TRIGGERS)
         self.assertIn('presence', security.REASON_TEXT)
@@ -221,6 +238,9 @@ class RouteTests(AppTestCase):
         self.app.ms_sync_arm()
         self.assertEqual(self.requests[-1][0][5], 'c=arm')
         self.assertTrue(load(os.path.join(self.tmp, 'state', ms.ARM_FILE))['armed'])
+        self.app.notifier.last['gps'] = {'lat': 46.5, 'lon': 8.0, 'alt': 1420.0}
+        self.app.ms_sync_arm()
+        self.assertEqual(load(os.path.join(self.tmp, 'state', ms.ARM_FILE))['alt'], 1420.0)
 
     def test_co2_event(self):
         self.hello(type='air', id='aaaaaa')
@@ -233,6 +253,20 @@ class RouteTests(AppTestCase):
         self.event({'id': 'aaaaaa', 'token': token, 'event': 'co2', 'value': 'bad', 'co2': '1500'})
         self.assertEqual(len(sent), 1)                                 # at most once an hour
         self.assertIn('1400 ppm', sent[0])
+
+    def test_history_and_update_flag(self):
+        self.paired()
+        pts = [[900, 1.0, 0.0, 3]]
+        ms.write_json(ms.hist_path(os.path.join(self.tmp, 'state'), 'd4e5f6'), pts)
+        d = body_of(self.get('/api/microsensor_history', query='id=d4e5f6'))
+        self.assertEqual((d['type'], d['points'], d['step']), ('presence', pts, ms.HIST_STEP_S))
+        self.assertEqual(self.get('/api/microsensor_history', query='id=ffffff').status, 404)
+        ms.write_json(ms.state_path(os.path.join(self.tmp, 'state'), 'd4e5f6'), {'ok_time': time.time(), 'status': {'fw': '1.0.0'}})
+        self.app.ms_fw_info = {'latest': '1.0.1', 'checked': time.time()}
+        node = body_of(self.get('/api/microsensors'))['nodes'][0]
+        self.assertTrue(node['update'])
+        self.app.ms_fw_info = {'latest': '1.0.0', 'checked': time.time()}
+        self.assertFalse(body_of(self.get('/api/microsensors'))['nodes'][0]['update'])
 
     def test_commands_settings_remove(self):
         self.paired()
@@ -308,6 +342,12 @@ class DriverTests(unittest.TestCase):
         saved = load(ms.state_path(self.state, 'a1b2c3'))
         self.assertEqual(saved['status']['air']['co2'], 1400)
         self.assertEqual(saved['error'], '')
+        self.assertEqual(n.hist[-1][1], 1400.0)
+        n.record(status, now=time.time() + 400)                          # written every 5 min
+        self.assertEqual(load(ms.hist_path(self.state, 'a1b2c3'))[-1][1:3], [1400.0, 22.5])
+        ms.write_json(os.path.join(self.state, ms.ARM_FILE), {'armed': False, 'alt': 1234.4})
+        n.poll()
+        self.assertEqual(self.sent[-1][0][4], 'http://192.168.1.50/api/status?pi=1&alt=1234')
 
     def test_presence_and_intrusion(self):
         n = self.node('[microsensor_d4e5f6]\ntype = presence\ntoken = abc\nhost = 10.0.0.9\n')

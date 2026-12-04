@@ -213,7 +213,56 @@ def read_json(path, default=None):
         return default
 
 
-ARM_FILE = 'microsensor_arm.json'          # web_ui writes {'armed': bool}: the alarm state the driver sends along
+ARM_FILE = 'microsensor_arm.json'          # web_ui writes {'armed': bool, 'alt': m|None}: sent along with every poll
+
+# ------------------------------------------------------------------ 7-day history (the cards' charts)
+HIST_STEP_S = 900                           # one point per 15 min
+HIST_KEEP_S = 7 * 24 * 3600
+
+
+def hist_path(state_dir, nid):
+    return os.path.join(state_dir, 'microsensor_%s_hist.json' % nid)
+
+
+def hist_sample(status):
+    """The values one poll adds: air [co2, t, rh], presence [someone seen, intrusion]; None = nothing usable."""
+    a = status.get('air')
+    if a is not None:
+        if not a.get('ok') or not isinstance(a.get('co2'), (int, float)):
+            return None
+        return [float(a['co2']), a.get('t'), a.get('rh')]
+    r, al = status.get('radar'), status.get('alarm') or {}
+    if r is not None:
+        if not r.get('ok'):
+            return None
+        return [1.0 if r.get('present') else 0.0, 1.0 if al.get('intrusion') else 0.0]
+    return None
+
+
+def hist_add(points, now, sample, kind):
+    """Add one poll to the 15-min points [[t, values..., n], ...] (air: averages; presence: max),
+    drop points older than 7 days. Returns the list (changed in place)."""
+    if sample is None:
+        return points
+    t = int(now // HIST_STEP_S * HIST_STEP_S)
+    if points and points[-1][0] == t:
+        p = points[-1]
+        n = p[-1]
+        for i, v in enumerate(sample):
+            if v is None:
+                continue
+            old = p[1 + i]
+            if kind == 'air':
+                p[1 + i] = v if old is None else round((old * n + v) / (n + 1), 1)
+            else:
+                p[1 + i] = max(old or 0.0, v)
+        p[-1] = n + 1
+    else:
+        points.append([t] + [None if v is None else round(float(v), 1) for v in sample] + [1])
+    cut = now - HIST_KEEP_S
+    while points and points[0][0] < cut:
+        points.pop(0)
+    return points
 
 
 # ------------------------------------------------------------------ requests that keep the answer on errors

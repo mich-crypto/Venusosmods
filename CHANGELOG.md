@@ -18,6 +18,10 @@ The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van
   (`[security] trigger_presence`) starts the alarm on an intrusion ("someone in the van (presence sensor)").
   Intrusions are pushed by the sensor (`POST /api/microsensor`, checked against its key) and also seen by polling.
 - CO₂ above the red level sends a Telegram message, at most once an hour.
+- Micro sensor cards: a 7-day chart (CO₂ with the orange and red lines; presence per 15 min), a blue dot while
+  the sensor is connected, and an **Update** button when GitHub has newer sensor firmware. History is kept per
+  sensor for 7 days (`GET /api/microsensor_history`).
+- Air sensors get the van's altitude from the GPS (`/Altitude`) for the CO₂ pressure compensation; no setting.
 
 ## 2.19.0 – 2026-12-03
 - **The iPhone tells the Pi itself (Shortcuts)** for the alarm's *Auto*: a third way to know you are in the van,

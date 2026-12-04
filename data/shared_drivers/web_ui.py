@@ -766,6 +766,7 @@ class App(object):
             'POST /api/ioboard_set': self.api_ioboard_set,
             'POST /api/ioboard_add': self.api_ioboard_add,
             'GET /api/microsensors': self.api_microsensors,
+            'GET /api/microsensor_history': self.api_microsensor_history,
             'POST /api/microsensor_add': self.api_microsensor_add,
             'POST /api/microsensor_remove': self.api_microsensor_remove,
             'POST /api/microsensor_cmd': self.api_microsensor_cmd,
@@ -901,7 +902,7 @@ class App(object):
         return dict(values)
 
     # What to ask for, one value at a time, from a service that cannot give its whole tree at once
-    PROBE = {'gps': ('/ProductName', '/Fix', '/Position/Latitude', '/Position/Longitude'),
+    PROBE = {'gps': ('/ProductName', '/Fix', '/Position/Latitude', '/Position/Longitude', '/Altitude'),
              'dcdc': ('/ProductName', '/CustomName', '/State', '/Mode', '/Dc/0/Voltage', '/Dc/0/Current'),
              'battery': ('/ProductName', '/CustomName', '/Soc', '/Dc/0/Voltage', '/Dc/0/Current', '/Dc/0/Power', '/Connected'),
              'temperature': ('/ProductName', '/CustomName', '/Temperature', '/TemperatureType', '/Connected'),
@@ -2119,6 +2120,8 @@ class App(object):
                 lat, lon = v.get('/Position/Latitude'), v.get('/Position/Longitude')
                 if isinstance(lat, (int, float)) and isinstance(lon, (int, float)) and v.get('/Fix', 1):
                     snap['gps'] = {'lat': float(lat), 'lon': float(lon)}
+                    if isinstance(v.get('/Altitude'), (int, float)):
+                        snap['gps']['alt'] = float(v['/Altitude'])      # for the micro sensors' CO2 pressure compensation
             elif kind == 'temperature' and snap['outdoor'] is None and v.get('/TemperatureType') == 4 \
                     and isinstance(v.get('/Temperature'), (int, float)) and v.get('/Connected', 1):
                 snap['outdoor'] = float(v['/Temperature'])
@@ -2832,12 +2835,22 @@ class App(object):
                           'address': self.ms_address(nid, v), 'status': status, 'summary': ms.node_summary(status),
                           'age': age, 'online': age is not None and age < 30, 'error': st.get('error') or '',
                           'fw': status.get('fw'), 'co2_notify': v.get('co2_notify') or 'warning',
+                          'update': bool(status.get('fw') and ms.newer((self.ms_fw_info or {}).get('latest'), status.get('fw'))),
                           'intrusion_alarm': v.get('intrusion_alarm') or 'no'})
         info = self.ms_fw_info or {}
         return jsonr({'ok': True, 'nodes': nodes, 'found': self.ms_new(), 'listening': self.ms_listening,
                       'armed': self.security.armed(), 'trigger': bool(self.security.triggers.get('presence')),
                       'service': next((s for s in self.service_states() if s['name'] == self.MS_SERVICE), None),
                       'fw_latest': info.get('latest'), 'fw_error': info.get('error'), 'fw_job': self.ms_fw_view()})
+
+    def api_microsensor_history(self, req):
+        """The last 7 days in 15-min points: air [t, co2, temp, rh, n], presence [t, seen, intrusion, n]."""
+        nid = (req.query.get('id') or '').strip().lower()
+        v = self.ms_configured().get(nid)
+        if not v:
+            return jsonr({'ok': False, 'error': 'unknown sensor'}, 404)
+        return jsonr({'ok': True, 'id': nid, 'type': v.get('type'), 'step': ms.HIST_STEP_S,
+                      'points': ms.read_json(ms.hist_path(self.state_dir, nid), []) or []})
 
     def api_microsensor_add(self, req):
         nid = (req.form.get('id') or '').strip().lower()
@@ -2996,7 +3009,8 @@ class App(object):
     def ms_sync_arm(self):
         """The van alarm's arm state to the presence nodes: the file the driver sends with every poll, and at once."""
         armed = bool(self.security.armed())
-        ms.write_json(os.path.join(self.state_dir, ms.ARM_FILE), {'armed': armed, 'time': time.time()})
+        gps = self.notifier.last.get('gps') or {}
+        ms.write_json(os.path.join(self.state_dir, ms.ARM_FILE), {'armed': armed, 'time': time.time(), 'alt': gps.get('alt')})
         if armed == self._ms_armed:
             return
         self._ms_armed = armed
