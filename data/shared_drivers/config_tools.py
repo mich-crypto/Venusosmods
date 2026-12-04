@@ -99,6 +99,23 @@ def set_values(text, section, values):
     return '\n'.join(lines) + '\n'
 
 
+def remove_section(text, section):
+    """The text without [section] and its lines (comments directly above it stay)."""
+    lines = text.split('\n')
+    if lines and lines[-1] == '':
+        lines.pop()
+    bounds = _section_bounds(lines, section)
+    if bounds is None:
+        return text
+    start, end = bounds
+    del lines[start - 1:end]
+    while start - 1 < len(lines) and start - 2 >= 0 and not lines[start - 2].strip() and \
+            (start - 1 == len(lines) or not lines[start - 1].strip()):
+        del lines[start - 2]                             # no double blank line where it was
+        start -= 1
+    return '\n'.join(lines) + '\n'
+
+
 def check_syntax(text):
     """Error text if configparser (what the drivers use) cannot read it, else ''."""
     cp = configparser.ConfigParser()
@@ -409,6 +426,28 @@ SCHEMA = {
         ],
         'presets': [],
     },
+    'microsensor': {
+        'title': 'Micro sensor',
+        'fields': [
+            F('custom_name', 'text', 'Name', 'Shown in Venus OS and VRM.', default='Micro sensor'),
+            F('type', 'select', 'Sensor', 'What the sensor reported when it was added.',
+              options=[['air', 'Air quality (CO₂)'], ['presence', 'Presence (radar)']], readonly=True),
+            F('host', 'text', 'Address', 'Optional: a fixed IP address. Empty: the one the sensor announces.'),
+            F('co2_notify', 'select', 'CO₂ notification', 'Air quality: a Venus OS notification (and a Telegram '
+              'message) while the LED is red.', options=[['warning', 'Warning'], ['alarm', 'Alarm'], ['off', 'Off']],
+              default='warning'),
+            F('intrusion_alarm', 'bool', 'Own alarm input', 'Presence: also show an intrusion as an alarm on this '
+              'sensor in Venus OS (the "Van alarm" device reports it anyway).', options=YES_NO, default='no'),
+            F('temperature_type', 'select', 'Temperature type', '', options=TEMP_TYPES, default='room', advanced=True),
+            F('interval', 'int', 'Poll interval', 'Seconds between readings.', unit='s', min=2, max=60, default='5',
+              advanced=True),
+            F('timeout', 'int', 'Disconnected after', 'Seconds without an answer.', unit='s', min=10, max=3600,
+              default='60', advanced=True),
+            F('token', 'secret', 'Key', 'Made when the sensor was added; the sensor only obeys this Pi.', readonly=True,
+              advanced=True),
+        ] + COMMON,
+        'presets': [],
+    },
     'security': {
         'title': 'Alarm (security)',
         'fields': [
@@ -430,6 +469,8 @@ SCHEMA = {
             F('disarm_code', 'secret', 'Disarm code', 'Asked on the dashboard and the mods page to switch the alarm off. '
               '4 to 8 digits; empty = 123456.'),
             F('trigger_engine', 'bool', 'Engine started', 'The Orion XS starts charging from the alternator.',
+              options=YES_NO, default='yes'),
+            F('trigger_presence', 'bool', 'Presence sensor', 'A micro sensor\'s radar sees someone in the van.',
               options=YES_NO, default='yes'),
         ],
         'presets': [],
@@ -461,7 +502,7 @@ SCHEMA = {
 def kind_of(section, values=None):
     """Which driver a config section belongs to, by its `driver =` key or its name."""
     name = ((values or {}).get('driver') or section).lower()
-    for prefix in ('mopeka', 'esp32', 'io_board', 'fridge', 'starlink', 'telegram', 'security', 'web'):
+    for prefix in ('mopeka', 'esp32', 'io_board', 'microsensor', 'fridge', 'starlink', 'telegram', 'security', 'web'):
         if name.startswith(prefix):
             return prefix
     return None

@@ -4,6 +4,21 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.20.0 – 2026-12-04
+- **Micro sensors** (the small Wi-Fi cubes from the `microsensor` repository: CO₂ / air quality with an SCD40,
+  presence with an LD2410C radar). A sensor on the van Wi-Fi announces itself (UDP port 41900, opened in the
+  firewall); the page shows **New micro sensor found** with type, firmware and address. *Add* pairs it (a key only
+  Venus Mods knows), writes `[microsensor_<id>]` into `config.ini` and starts the new `microsensor` service;
+  *Ignore* hides it on this phone.
+- New tab **Micro sensors**: live values (CO₂ with the LED colour, temperature, humidity; presence, distance,
+  alarm state), the sensor's own settings, update from GitHub, restart, factory reset, remove.
+- Venus OS: an air sensor is a temperature device with `/Humidity` and `/CO2` (plus an optional CO₂ alarm input),
+  a presence sensor a digital input with `/State` and `/Microsensor/*` paths.
+- Alarm: presence sensors are armed and disarmed with the van alarm. A new trigger **Presence sensor**
+  (`[security] trigger_presence`) starts the alarm on an intrusion ("someone in the van (presence sensor)").
+  Intrusions are pushed by the sensor (`POST /api/microsensor`, checked against its key) and also seen by polling.
+- CO₂ above the red level sends a Telegram message, at most once an hour.
+
 ## 2.19.0 – 2026-12-03
 - **The iPhone tells the Pi itself (Shortcuts)** for the alarm's *Auto*: a third way to know you are in the van,
   beside Bluetooth and the Wi-Fi search. *Geofence & security → Settings and test → Or: the iPhone tells the Pi

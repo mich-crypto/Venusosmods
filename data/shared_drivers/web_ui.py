@@ -41,6 +41,7 @@ import battery_debug  # noqa: E402
 import camera_store  # noqa: E402
 import config_tools as ct  # noqa: E402
 import devices  # noqa: E402
+import microsensor_link as ms  # noqa: E402
 import rawlog  # noqa: E402
 import security  # noqa: E402
 import netmon  # noqa: E402
@@ -50,9 +51,9 @@ import starlink_hub  # noqa: E402
 
 log = logging.getLogger('web_ui')
 
-VERSION = '2.19.0'   # Venus OS mods version, shown at the top of the page
+VERSION = '2.20.0'   # Venus OS mods version, shown at the top of the page
 VAN_ALARM = 'van_alarm'        # com.victronenergy.digitalinput.van_alarm: the alarm in Venus OS
-OUR_PROCESSES = ('mopeka_venus.py', 'esp32_hydro_tank.py', 'fridge_venus.py', 'io_board.py')
+OUR_PROCESSES = ('mopeka_venus.py', 'esp32_hydro_tank.py', 'fridge_venus.py', 'io_board.py', 'microsensor.py')
 BUS_ITEM = 'com.victronenergy.BusItem'
 LAN_RANGES = ('192.168.0.0/16', '10.0.0.0/8', '172.16.0.0/12', '100.64.0.0/10')   # incl. Tailscale
 MAX_BODY = 1024 * 1024
@@ -618,6 +619,14 @@ class App(object):
         self._code_fails = {}             # ip -> times of wrong disarm codes
         self.alarm_dev = None             # the alarm as a Venus OS device (a digital input); False = not possible
         self._alarm_dev_state = 'new'      # what Venus OS was last told (a fresh device is told once)
+        self.ms_seen = ms.Seen()          # micro sensors heard on UDP 41900 (on_microsensor_hello)
+        self.ms_listening = None          # None = not started, True, or the error text
+        self.ms_jobs = {}                 # requests to micro sensors, read by the page
+        self.ms_fw = None                 # the running micro sensor firmware update
+        self.ms_fw_info = None
+        self._ms_seen_saved = 0
+        self._ms_armed = None             # the arm state the presence nodes were last told
+        self._ms_co2_alert = {}           # id -> last "CO2 high" Telegram message
 
     # ---------------------------------------------------------- plumbing
 
@@ -705,9 +714,11 @@ class App(object):
         if req.method == 'GET' and req.path == '/api/state':
             return self.api_state(req)
         if req.method == 'GET' and req.path.startswith('/fw/'):
-            return self.serve_sensor_fw(req.path)     # the sensor has no password: a one-time address
+            return self.serve_microsensor_fw(req.path) or self.serve_sensor_fw(req.path)   # one-time addresses
         if req.method in ('GET', 'POST') and req.path == '/api/presence':
             return self.api_presence(req, ip)          # the iPhone's Shortcuts: its own token, no PIN
+        if req.method == 'POST' and req.path == '/api/microsensor':
+            return self.api_microsensor_event(req, ip)  # a micro sensor: its own key, no PIN
         if req.method not in ('GET', 'POST'):
             return jsonr({'ok': False, 'error': 'method not allowed'}, 405)
         if not req.path.startswith('/api/'):
@@ -754,6 +765,13 @@ class App(object):
             'GET /api/ioboard': self.api_ioboard,
             'POST /api/ioboard_set': self.api_ioboard_set,
             'POST /api/ioboard_add': self.api_ioboard_add,
+            'GET /api/microsensors': self.api_microsensors,
+            'POST /api/microsensor_add': self.api_microsensor_add,
+            'POST /api/microsensor_remove': self.api_microsensor_remove,
+            'POST /api/microsensor_cmd': self.api_microsensor_cmd,
+            'GET /api/microsensor_job': self.api_microsensor_job,
+            'GET /api/microsensor_fw': self.api_microsensor_fw,
+            'POST /api/microsensor_update': self.api_microsensor_update,
             'GET /api/mopeka_battery': self.api_mopeka_battery,
             'GET /api/gas_history': self.api_gas_history,
             'GET /api/starlink_dashboard': self.api_starlink_dashboard,
@@ -1640,6 +1658,7 @@ class App(object):
                 self._notify_record('Alarm %s (auto)' % ('armed' if armed else 'disarmed'))
             self._sec_armed = armed
             self.security_sync()
+            self.ms_sync_arm()
             if sec.report_due():
                 self.security_report()
             if time.time() - self._tg_polled >= (self.TG_POLL_ALARM_S if sec.alarm else self.TG_POLL_S):
@@ -2741,6 +2760,322 @@ class App(object):
         except OSError:
             return ''
 
+    # ------------------------------------------------------------ micro sensors (microsensor_link.py)
+    # Found by their UDP hello, added with a key (token) of their own, driven by microsensor.py.
+    MS_SERVICE = 'microsensor'
+    MS_JOB_KEEP_S = 600
+
+    def on_microsensor_hello(self, hello):
+        old = self.ms_seen.get(hello['id'])
+        new = self.ms_seen.add(hello)
+        if new:
+            log.info('micro sensor %s (%s) heard at %s%s', hello['id'], hello['type'], hello['ip'],
+                     '' if hello['id'] in self.ms_configured() else ': new')
+        if new or (old and old.get('ip') != hello['ip']) or time.time() - self._ms_seen_saved > 30:
+            self._ms_seen_saved = time.time()
+            ms.write_json(os.path.join(self.state_dir, 'microsensors_seen.json'),
+                          dict((n['id'], n) for n in self.ms_seen.fresh()))
+
+    def ms_configured(self):
+        """{id: section values} of the [microsensor_<id>] sections."""
+        out = {}
+        try:
+            parsed = ct.parse_ini(self.read_text(self.driver_config) or '')
+        except Exception:                                  # noqa: BLE001 - a broken file shows elsewhere
+            return out
+        for section, values in parsed.items():
+            nid = ms.id_of_section(section)
+            if nid:
+                out[nid] = dict(values, section=section)
+        return out
+
+    def ms_new(self):
+        return self.ms_seen.new_ones(self.ms_configured())
+
+    def ms_address(self, nid, values=None):
+        values = values if values is not None else self.ms_configured().get(nid, {})
+        seen = self.ms_seen.get(nid)
+        return (values.get('host') or '').strip() or (seen or {}).get('ip') or \
+            (ms.read_json(ms.state_path(self.state_dir, nid), {}) or {}).get('address') or ''
+
+    def ms_job(self, nid, method, path, data=None, token=None, then=None, label=''):
+        """One request to a node in the background; the page reads the answer at /api/microsensor_job."""
+        addr = self.ms_address(nid)
+        job_id = os.urandom(6).hex()
+        now = time.time()
+        self.ms_jobs = dict((k, v) for k, v in self.ms_jobs.items() if now - v['started'] < self.MS_JOB_KEEP_S)
+        job = self.ms_jobs[job_id] = {'done': False, 'ok': False, 'text': '', 'started': now, 'label': label}
+        if not addr:
+            job.update(done=True, text='The sensor\'s address is unknown: is it on the van Wi-Fi?')
+            return job_id
+
+        def finished(rc, out):
+            code, text = ms.parse_answer(rc, out)
+            job.update(done=True, ok=code == 200, code=code, text=text.strip() if code else text)
+            if then:
+                try:
+                    then(job)
+                except Exception:                          # noqa: BLE001
+                    log.exception('micro sensor job follow-up failed')
+        starlink_hub.run_async(ms.request_argv('http://%s%s' % (addr, path), method=method, data=data, token=token, timeout=8),
+                     finished, timeout=10)
+        return job_id
+
+    def api_microsensors(self, req):
+        conf = self.ms_configured()
+        nodes = []
+        for nid, v in sorted(conf.items()):
+            st = ms.read_json(ms.state_path(self.state_dir, nid), {}) or {}
+            status = st.get('status') or {}
+            age = int(time.time() - st['ok_time']) if st.get('ok_time') else None
+            nodes.append({'id': nid, 'section': v['section'], 'type': v.get('type'), 'name': v.get('custom_name') or nid,
+                          'address': self.ms_address(nid, v), 'status': status, 'summary': ms.node_summary(status),
+                          'age': age, 'online': age is not None and age < 30, 'error': st.get('error') or '',
+                          'fw': status.get('fw'), 'co2_notify': v.get('co2_notify') or 'warning',
+                          'intrusion_alarm': v.get('intrusion_alarm') or 'no'})
+        info = self.ms_fw_info or {}
+        return jsonr({'ok': True, 'nodes': nodes, 'found': self.ms_new(), 'listening': self.ms_listening,
+                      'armed': self.security.armed(), 'trigger': bool(self.security.triggers.get('presence')),
+                      'service': next((s for s in self.service_states() if s['name'] == self.MS_SERVICE), None),
+                      'fw_latest': info.get('latest'), 'fw_error': info.get('error'), 'fw_job': self.ms_fw_view()})
+
+    def api_microsensor_add(self, req):
+        nid = (req.form.get('id') or '').strip().lower()
+        seen = self.ms_seen.get(nid)
+        if not ms.ID_RE.match(nid):
+            return jsonr({'ok': False, 'error': 'unknown sensor'}, 400)
+        if not seen:
+            return jsonr({'ok': False, 'error': 'The sensor is not on the network right now (no hello for 2 minutes).'}, 409)
+        if seen['type'] not in ms.TYPES:
+            return jsonr({'ok': False, 'error': 'The sensor found no radar or SCD40 on its header: check the soldering.'}, 409)
+        if self.MS_SERVICE not in self.init_services():
+            return jsonr({'ok': False, 'error': 'the microsensor service is missing: update the Venus OS mods first'}, 409)
+        name = (req.form.get('name') or '').strip()[:32] or seen['name']
+        if any(c in name for c in '"\\%\n\r'):
+            return jsonr({'ok': False, 'error': 'the name can\'t contain quotes, backslashes or %'}, 400)
+        old = self.ms_configured().get(nid, {})
+        token = old.get('token') or ms.new_token()
+
+        def paired(job):
+            if not job['ok']:
+                job['text'] = ('The sensor refused: ' + job['text']) if job.get('code') else job['text']
+                return
+            text = self.read_text(self.driver_config) or ''
+            taken = set()
+            for v in self.ms_configured().values():
+                try:
+                    taken.add(int(v.get('device_instance') or 0))
+                except ValueError:
+                    pass
+            inst = next(i for i in range(60, 200, 2) if i not in taken)
+            values = {'type': seen['type'], 'token': token, 'custom_name': name,
+                      'device_instance': old.get('device_instance') or str(inst)}
+            if seen['type'] == 'air':
+                values['co2_notify'] = old.get('co2_notify') or 'warning'
+            new = ct.set_values(text, ms.section_for(nid), values)
+            problem = ct.check_syntax(new)
+            if problem:
+                job.update(ok=False, text='config.ini would be invalid: ' + problem)
+                return
+            ct.write_file(self.driver_config, new)
+            if self.set_service(self.MS_SERVICE, 'enable'):
+                self.restart_service(self.MS_SERVICE)
+            self._notify_record('Micro sensor added: %s (%s)' % (name, seen['type']))
+            job['text'] = '%s added. Its values show up in Venus OS within a minute.' % name
+        job_id = self.ms_job(nid, 'POST', '/api/pair', ms.form({'token': token, 'port': self.http_port}), token=token,
+                             then=paired, label='add')
+        return jsonr({'ok': True, 'job': job_id})
+
+    def api_microsensor_remove(self, req):
+        nid = (req.form.get('id') or '').strip().lower()
+        v = self.ms_configured().get(nid)
+        if not v:
+            return jsonr({'ok': False, 'error': 'not added'}, 404)
+        self.ms_job(nid, 'POST', '/api/cmd', ms.form({'c': 'unpair'}), token=v.get('token'), label='unpair')  # best effort
+        text = self.read_text(self.driver_config) or ''
+        new = ct.remove_section(text, v['section'])
+        ct.write_file(self.driver_config, new)
+        if any(True for _ in self.ms_configured()):
+            self.restart_service(self.MS_SERVICE)
+        else:
+            self.set_service(self.MS_SERVICE, 'disable')
+        try:
+            os.remove(ms.state_path(self.state_dir, nid))
+        except OSError:
+            pass
+        self._notify_record('Micro sensor removed: %s' % (v.get('custom_name') or nid))
+        return jsonr({'ok': True, 'message': 'Removed. The sensor announces itself again as new.'})
+
+    MS_COMMANDS = ('calibrate', 'frc', 'led', 'reboot', 'factory-reset', 'github-check')
+
+    def api_microsensor_cmd(self, req):
+        f = req.form
+        nid = (f.get('id') or '').strip().lower()
+        v = self.ms_configured().get(nid)
+        if not v:
+            return jsonr({'ok': False, 'error': 'not added'}, 404)
+        what = f.get('what', 'cmd')
+        if what == 'config_get':
+            return jsonr({'ok': True, 'job': self.ms_job(nid, 'GET', '/api/config', token=v.get('token'), label='config')})
+        if what == 'config_set':
+            values = dict((k, val) for k, val in f.items() if k not in ('id', 'what'))
+            if not values:
+                return jsonr({'ok': False, 'error': 'nothing to save'}, 400)
+            return jsonr({'ok': True, 'job': self.ms_job(nid, 'POST', '/api/config', ms.form(values), token=v.get('token'),
+                                                         label='settings')})
+        if what == 'local':                              # our own settings for the node, in config.ini
+            values = {}
+            if f.get('co2_notify') in ('off', 'warning', 'alarm'):
+                values['co2_notify'] = f['co2_notify']
+            if f.get('intrusion_alarm') in ('yes', 'no'):
+                values['intrusion_alarm'] = f['intrusion_alarm']
+            name = (f.get('custom_name') or '').strip()
+            if name:
+                if len(name) > 32 or any(c in name for c in '"\\%\n\r'):
+                    return jsonr({'ok': False, 'error': 'name: up to 32 characters, no quotes, backslashes or %'}, 400)
+                values['custom_name'] = name
+            if not values:
+                return jsonr({'ok': False, 'error': 'nothing to save'}, 400)
+            new = ct.set_values(self.read_text(self.driver_config) or '', v['section'], values)
+            problem = ct.check_syntax(new)
+            if problem:
+                return jsonr({'ok': False, 'error': 'file would be invalid: ' + problem}, 400)
+            ct.write_file(self.driver_config, new)
+            self.restart_service(self.MS_SERVICE)
+            return jsonr({'ok': True, 'message': 'Saved.'})
+        c = (f.get('c') or '').strip()
+        if c.split(' ')[0] not in self.MS_COMMANDS:
+            return jsonr({'ok': False, 'error': 'unknown command'}, 400)
+        return jsonr({'ok': True, 'job': self.ms_job(nid, 'POST', '/api/cmd', ms.form({'c': c}), token=v.get('token'), label=c)})
+
+    def api_microsensor_job(self, req):
+        job = self.ms_jobs.get(req.query.get('job', ''))
+        if job is None:
+            return jsonr({'ok': False, 'error': 'unknown job'}, 404)
+        return jsonr({'ok': True, 'done': job['done'], 'success': job['ok'], 'text': job['text']})
+
+    MS_CO2_ALERT_S = 3600
+
+    def api_microsensor_event(self, req, ip):
+        """POST /api/microsensor from a node (or microsensor.py): id, token, event = intrusion | clear | co2, value.
+        The node's own key instead of the PIN; wrong keys count like wrong passwords."""
+        f = dict(req.query or {})
+        f.update(req.form or {})
+        if self.throttled(ip):
+            return jsonr({'ok': False, 'error': 'too many wrong tries, wait 5 minutes'}, 429)
+        nid = str(f.get('id') or '').lower()
+        v = self.ms_configured().get(nid) if ms.ID_RE.match(nid) else None
+        want = (v or {}).get('token') or ''
+        given = str(f.get('token') or '')
+        ok = bool(want) and len(given) == len(want)
+        for a, b in zip(given.ljust(len(want)), want):
+            ok = ok and a == b
+        if not ok:
+            self.note_failure(ip, 'microsensor:' + given[:64])
+            return jsonr({'ok': False, 'error': 'unknown sensor or wrong key'}, 403)
+        event = str(f.get('event') or '')
+        name = v.get('custom_name') or nid
+        if event == 'intrusion' and v.get('type') == 'presence':
+            if self.security.trigger('presence'):
+                log.warning('micro sensor %s (%s): intrusion', nid, name)
+                self.alarm_started()
+        elif event == 'co2' and v.get('type') == 'air':
+            level = str(f.get('value') or '')
+            if level == 'bad' and (v.get('co2_notify') or 'warning') != 'off':
+                last = self._ms_co2_alert.get(nid, 0)
+                if time.time() - last > self.MS_CO2_ALERT_S:
+                    self._ms_co2_alert[nid] = time.time()
+                    self.starlink.alert('co2-' + nid, '\U0001FA9F CO\u2082 high in the van (%s: %s ppm): open a window.'
+                                        % (name, f.get('co2') or '?'), cooldown=0)
+            self._notify_record('%s: CO\u2082 %s' % (name, {'good': 'fresh again', 'warn': 'getting stuffy',
+                                                              'bad': 'HIGH, open a window'}.get(level, level)))
+        elif event not in ('clear', 'co2', 'intrusion'):
+            return jsonr({'ok': False, 'error': 'unknown event'}, 400)
+        return jsonr({'ok': True})
+
+    def ms_sync_arm(self):
+        """The van alarm's arm state to the presence nodes: the file the driver sends with every poll, and at once."""
+        armed = bool(self.security.armed())
+        ms.write_json(os.path.join(self.state_dir, ms.ARM_FILE), {'armed': armed, 'time': time.time()})
+        if armed == self._ms_armed:
+            return
+        self._ms_armed = armed
+        for nid, v in self.ms_configured().items():
+            if v.get('type') == 'presence':
+                self.ms_job(nid, 'POST', '/api/cmd', ms.form({'c': 'arm' if armed else 'disarm'}), token=v.get('token'),
+                            label='arm')
+
+    # ---- firmware: the Pi downloads microsensor.bin from GitHub, offers it at /fw/<key>.bin, sends "fwget"
+    def api_microsensor_fw(self, req):
+        info = self.ms_fw_info or {}
+        stale = time.time() - info.get('checked', 0) > 6 * 3600
+        if (req.query.get('refresh') == '1' or stale) and not info.get('checking'):
+            self.ms_fw_info = info = dict(info, checking=True)
+
+            def got(rc, out):
+                raw = out.decode('utf-8', 'replace')
+                text = raw.strip() if rc == 0 else ''
+                good = bool(re.match(r'^\d+(\.\d+)+$', text))
+                self.ms_fw_info = {'checked': time.time(), 'checking': False, 'latest': text if good else info.get('latest'),
+                                   'error': None if good else self.fetch_error(rc, raw)}
+            starlink_hub.run_async(self.fetch_argv(ms.FW_VERSION_URL), got, timeout=25, with_errors=True)
+        info = self.ms_fw_info or {}
+        return jsonr({'ok': True, 'latest': info.get('latest'), 'error': info.get('error'),
+                      'checking': bool(info.get('checking')), 'job': self.ms_fw_view()})
+
+    def ms_fw_view(self):
+        j = self.ms_fw
+        return None if not j else {'state': j['state'], 'log': j['log'][-12:], 'targets': j['targets']}
+
+    def api_microsensor_update(self, req):
+        nid = (req.form.get('id') or 'all').strip().lower()
+        conf = self.ms_configured()
+        targets = sorted(conf) if nid == 'all' else [nid] if nid in conf else []
+        if not targets:
+            return jsonr({'ok': False, 'error': 'no sensor to update'}, 400)
+        if self.ms_fw and self.ms_fw['state'] in ('downloading', 'offered') and time.time() - self.ms_fw['started'] < 600:
+            return jsonr({'ok': False, 'error': 'an update is already running'}, 409)
+        ip = self.own_ip()
+        if not ip:
+            return jsonr({'ok': False, 'error': 'the Pi has no network address the sensors could download from'}, 409)
+        job = self.ms_fw = {'state': 'downloading', 'log': [], 'started': time.time(), 'targets': targets,
+                            'token': os.urandom(8).hex(), 'data': None}
+        say = lambda t: job['log'].append('%s  %s' % (time.strftime('%H:%M:%S'), t))
+        say('Downloading microsensor.bin from GitHub ...')
+        path = '/tmp/venusosmods-microsensor-fw.bin'
+        script = 'curl -fsSL -m 120 -o "$2" "$1" 2>&1 && exit 0; wget -q -T 120 -O "$2" "$1" 2>&1 && exit 0; exit 1'
+
+        def downloaded(rc, out):
+            try:
+                with open(path, 'rb') as fh:
+                    data = fh.read()
+            except OSError:
+                data = b''
+            problem = self.fetch_error(rc, out.decode('utf-8', 'replace')) if rc != 0 else ms.check_image(data)
+            if problem:
+                job['state'] = 'failed'
+                say('Download failed: %s' % problem)
+                return
+            job['data'], job['state'], job['offered'] = data, 'offered', time.time()
+            url = 'http://%s:%d/fw/%s.bin' % (ip, self.http_port, job['token'])
+            say('Got %d kB. Asking %d sensor(s) to download it ...' % (len(data) // 1024, len(targets)))
+            for t in targets:
+                v = conf[t]
+
+                def answered(j, t=t, name=v.get('custom_name') or t):
+                    say('%s: %s' % (name, j['text'] if j['ok'] else 'did not take it: ' + j['text']))
+                self.ms_job(t, 'POST', '/api/cmd', ms.form({'c': 'fwget ' + url}), token=v.get('token'), then=answered,
+                            label='update')
+        starlink_hub.run_async(['sh', '-c', script, 'fetch', ms.FW_IMAGE_URL, path], downloaded, timeout=150, with_errors=True)
+        return jsonr({'ok': True, 'message': 'Update started for %d sensor(s).' % len(targets)})
+
+    def serve_microsensor_fw(self, path):
+        j = self.ms_fw
+        if not (j and j.get('data') and path == '/fw/%s.bin' % j['token'] and time.time() - j.get('offered', 0) < 600):
+            return None
+        j['log'].append('%s  a sensor is downloading the firmware' % time.strftime('%H:%M:%S'))
+        return Response(200, j['data'], 'application/octet-stream')
+
     def api_state(self, req):
         ours, batteries = self.devices()
         sb = self.serialbattery_path()
@@ -2753,6 +3088,7 @@ class App(object):
             'sender_update': self.sender_update_running(),
             'bluetooth': self.bluetooth_state(),
             'power': self.pi_power(),
+            'microsensors_new': self.ms_new(),
         })
 
     # ------------------------------------------------ the Pi's own power supply
@@ -3323,10 +3659,10 @@ def login_options(get):
             'login': (get('login', 'no') or 'no').strip().lower() in ct.TRUE}
 
 
-def open_firewall(port):
+def open_firewall(port, proto='tcp'):
     """Allow the port from local-network addresses only (idempotent)."""
     for source in LAN_RANGES:
-        rule = ['INPUT', '-p', 'tcp', '--dport', str(port), '-s', source, '-j', 'ACCEPT']
+        rule = ['INPUT', '-p', proto, '--dport', str(port), '-s', source, '-j', 'ACCEPT']
         try:
             if subprocess.run(['iptables', '-C'] + rule, stdout=subprocess.DEVNULL,
                               stderr=subprocess.DEVNULL, timeout=5).returncode != 0:
@@ -3392,6 +3728,11 @@ def main():
     log.info('Settings page on http://%s:%d/', host, server.port)
     if not args.no_firewall and get('open_firewall', 'yes').lower() in ct.TRUE:
         open_firewall(server.port)
+        open_firewall(ms.HELLO_PORT, 'udp')                     # the micro sensors' hellos
+    err = ms.Listener(app.on_microsensor_hello).start(GLib)
+    app.ms_listening = err or True
+    if err:
+        log.warning('micro sensors can\'t be found: %s', err)
 
     app.sample_batteries()
     hub = app.starlink

@@ -14,6 +14,7 @@ How it fits with the I/O extension and the Android dashboard: [overview](../OVER
 | **I/O extension** ([its own page](../io-extension/README.md)): fresh water, grey water, water temperature, Truma heater, 12 V system (EBL 119), outputs, USB socket, inputs, room climate, tilt | tanks, temperatures, switch pane, digital inputs, alarms | `com.victronenergy.tank.esp32_hydro`, `.tank.esp32_hydro_grey`, `.temperature.esp32_hydro_temp`, `.switch.io_board`, `.digitalinput.io_board_*`, `.temperature.io_board_climate` (+ Truma) |
 | 12 V compressor **fridge** with the Alpicool Bluetooth controller (confirmed: Hyckes dual-zone) | fridge / freezer temperature, controls on the switch pane | `com.victronenergy.temperature.fridge_zone1` / `_zone2`, a `com.victronenergy.switch` service for the controls |
 | **Starlink** dish (optional) | connection level | `com.victronenergy.tank.starlink` |
+| **Micro sensors** over Wi-Fi ([microsensor](https://github.com/mich-crypto/microsensor)): CO₂ / air quality (SCD40), presence (LD2410C radar) | temperature + humidity + CO₂, a presence input that can start the van alarm | `com.victronenergy.temperature.microsensor_<id>`, `.digitalinput.microsensor_<id>` |
 | The van's **alarm** (mods page → Geofence & security) | an alarm input: "Alarm triggered: <reason>" | `com.victronenergy.digitalinput.van_alarm` |
 
 ## Install (one command)
@@ -32,7 +33,7 @@ update (or use the Update tab); your settings are kept.
 ## The mods page (`http://<pi>:8088`)
 
 Overview of every device and driver; one tab per device (Fridge, Gas, Water, Heater, I/O board) with calibration
-popups; Battery (dbus-serialbattery: cells, curves, all settings); Starlink (quality, outages, speed tests, data
+popups; Battery (dbus-serialbattery: cells, curves, all settings); Micro sensors (found on the Wi-Fi with a popup, live values, settings, updates); Starlink (quality, outages, speed tests, data
 use); Geofence & security (the alarm: Off / Auto / On, Telegram `disarm`); Notifications (Telegram: battery, alarms, frost, geofence, alarm photos); Debug (raw sensor data,
 ping, logs); Update.
 
