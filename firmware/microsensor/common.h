@@ -26,7 +26,9 @@ struct Settings {
   int bright = LED_DEFAULT_BRIGHT; // LED %, 0..100
   String pagePass;                 // optional password for changes on the page
   String apPass;                   // optional WPA2 password for the own Wi-Fi (empty = open)
-  String piHost;                   // fixed Venus Mods address, empty = learned when pairing
+  String piHost;                   // fixed Venus OS address, empty = learned when pairing
+  String wifiMode = "auto";        // own Wi-Fi: auto | on | off
+  int apNoVenusMin = 10;           // auto: own Wi-Fi on after this long without Venus OS (0 = never)
   // air
   int co2Warn = 800, co2Bad = 1200;
   float tOffset = 4.0f;            // °C, the SCD40's self-heating plus the ESP's
@@ -101,6 +103,7 @@ void link_begin();
 void link_poll();
 bool link_paired();
 bool link_connected();             // Venus Mods polled recently
+uint32_t link_silentMs();          // ms since Venus OS last polled (0 when not paired)
 bool link_tokenOk(const String &t);
 void link_seen(const String &ip);  // a poll from the Pi
 String link_pair(const String &token, const String &ip, int port, const String &oldToken);

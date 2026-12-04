@@ -10,11 +10,15 @@ header{padding:18px 16px 10px;border-bottom:1px solid var(--line)}
 .lbl{font-size:11px;letter-spacing:.17em;text-transform:uppercase;color:var(--muted)}
 h1{margin:2px 0 8px;font-size:24px;font-weight:600;letter-spacing:.01em}
 .chips{display:flex;gap:6px;flex-wrap:wrap}
-.chip{border:1px solid var(--line);border-radius:999px;padding:2px 9px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
-.chip.ok{color:var(--ok);border-color:#1d5e2e}.chip.warn{color:var(--warn);border-color:#6b4a12}.chip.bad{color:var(--bad);border-color:#6b1d19}.chip.blue{color:#7fb0ff;border-color:#24406b}
-nav{display:flex;overflow-x:auto;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:2}
-nav button{flex:1 0 auto;background:none;border:0;color:var(--faint);padding:12px 14px;font:inherit;font-size:12px;letter-spacing:.14em;text-transform:uppercase;border-bottom:2px solid transparent}
-nav button.on{color:var(--ink);border-bottom-color:var(--ink)}
+/* the same status pills, tabs and choice buttons as the I/O extension's page */
+.pill{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line);border-radius:999px;padding:3px 9px;font-size:13px;white-space:nowrap}
+.pdot{width:9px;height:9px;border-radius:50%;background:var(--faint)}.pdot.ok{background:var(--ok)}.pdot.bad{background:var(--bad)}.pdot.warn{background:var(--warn)}.pdot.bt{background:#4d94ff}
+nav{display:flex;gap:6px;overflow-x:auto;padding:8px 14px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:2}
+nav button{flex:none;background:none;border:1px solid var(--line);border-radius:999px;color:var(--ink);padding:6px 11px;font:inherit;font-size:14px}
+nav button.on{background:var(--ink);color:#000;border-color:var(--ink);font-weight:600}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{background:none;color:var(--ink);border:0;border-right:1px solid var(--line);padding:7px 11px;font:inherit}.seg button:last-child{border-right:0}
+.seg button.on{background:var(--ink);color:#000;font-weight:600}
 main{padding:14px 14px 60px;max-width:560px;margin:0 auto}
 .card{background:var(--card);border:1px solid var(--line);border-radius:4px;padding:14px;margin-bottom:12px}
 .row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:7px 0;border-top:1px solid #151515}
@@ -123,15 +127,24 @@ pre{white-space:pre-wrap;font:11px/1.4 ui-monospace,Menlo,monospace;color:var(--
       <div class="row"><span class="k">Network</span><span class="v" id="w-ssid">–</span></div>
       <div class="row"><span class="k">Address</span><span class="v" id="w-ip">–</span></div>
       <div class="row"><span class="k">Signal</span><span class="v" id="w-rssi">–</span></div>
-      <div class="row"><span class="k">Setup Wi-Fi</span><span class="v" id="w-ap">–</span></div>
+      <div class="row"><span class="k">Own Wi-Fi</span><span class="v" id="w-ap">–</span></div>
+    </div>
+    <div class="card">
+      <div class="lbl">Own Wi-Fi</div>
+      <p class="msg" style="margin-top:4px">The sensor's own network <b id="w-apname"></b> with this page at 192.168.4.1. Automatic: it comes on by itself when the sensor can't reach its network or Venus OS.</p>
+      <div id="cfg-wifi"></div>
+      <div class="btns"><button class="btn primary" onclick="save('Wi-Fi','m-ap')">Save</button></div>
+      <div class="msg" id="m-ap"></div>
     </div>
     <div class="card">
       <div class="lbl">Join a network</div>
-      <p class="msg">Pick the van's Wi-Fi: the same network as Venus OS.</p>
+      <p class="msg">Tap the van's Wi-Fi: the same network as Venus OS.</p>
       <div id="nets"><div class="msg">Scanning …</div></div>
-      <div class="f"><label>Network<input class="in" id="j-ssid" style="max-width:220px"></label></div>
-      <div class="f"><label>Password<input class="in" id="j-pass" type="password" style="max-width:220px"></label></div>
-      <div class="btns"><button class="btn primary" onclick="join()">Join</button><button class="btn" onclick="scan()">Scan again</button></div>
+      <div id="joinForm" class="hide">
+        <div class="f"><label>Network<input class="in" id="j-ssid" style="max-width:220px"></label></div>
+        <div class="f" id="passRow"><label>Password<input class="in" id="j-pass" type="password" style="max-width:220px"></label></div>
+      </div>
+      <div class="btns"><button class="btn primary hide" id="joinBtn" onclick="join()">Join</button><button class="btn" onclick="scan()">Scan again</button><button class="btn" onclick="pickNet('',false)">Other network</button></div>
       <div class="msg" id="m-wifi"></div>
     </div>
     <div class="card" id="knownCard">
@@ -140,11 +153,11 @@ pre{white-space:pre-wrap;font:11px/1.4 ui-monospace,Menlo,monospace;color:var(--
     </div>
   </section>
 
-  <section data-tab="Venus Mods" class="hide">
+  <section data-tab="Venus OS" class="hide">
     <div class="card">
-      <div class="lbl">Venus Mods</div>
+      <div class="lbl">Venus OS</div>
       <div class="state" id="vm-state" style="font-size:22px">–</div>
-      <div class="row"><span class="k">Venus Mods address</span><span class="v" id="vm-pi">–</span></div>
+      <div class="row"><span class="k">Venus OS address</span><span class="v" id="vm-pi">–</span></div>
       <div class="row"><span class="k">Last contact</span><span class="v" id="vm-ago">–</span></div>
       <div class="row"><span class="k">Sensor ID</span><span class="v" id="vm-id">–</span></div>
       <div class="msg" id="vm-help"></div>
@@ -169,14 +182,14 @@ pre{white-space:pre-wrap;font:11px/1.4 ui-monospace,Menlo,monospace;color:var(--
       <div class="row"><span class="k">On GitHub</span><span class="v" id="s-gh">not checked</span></div>
       <div class="btns"><button class="btn" onclick="cmd('github-check')">Check GitHub</button>
         <button class="btn primary hide" id="ghInstall" onclick="if(confirm('Install the new firmware? The sensor restarts.'))cmd('github-install')">Install</button></div>
-      <p class="msg">Venus Mods also updates all sensors from its Update tab. Or upload <b>microsensor.bin</b>:</p>
+      <p class="msg">Venus OS also updates all sensors (mods page, Update tab). Or upload <b>microsensor.bin</b>:</p>
       <input type="file" id="file" accept=".bin">
       <div class="btns"><button class="btn" onclick="upload()">Upload</button></div>
       <div class="msg" id="m-sys"></div>
     </div>
     <div class="card">
       <div class="lbl">Restart and reset</div>
-      <p class="msg">Factory reset wipes Wi-Fi, Venus Mods pairing and all settings. Without the page: power the sensor on 5 times in a row, unplugging within 5 s each time (it blinks yellow 2, 3, 4 times, then white).</p>
+      <p class="msg">Factory reset wipes Wi-Fi, the Venus OS pairing and all settings. Without the page: power the sensor on 5 times in a row, unplugging within 5 s each time (it blinks yellow 2, 3, 4 times, then white).</p>
       <div class="btns"><button class="btn" onclick="cmd('reboot')">Restart</button>
       <button class="btn danger" onclick="if(confirm('Factory reset: wipe everything?'))cmd('factory-reset')">Factory reset</button></div>
     </div>
@@ -186,12 +199,12 @@ pre{white-space:pre-wrap;font:11px/1.4 ui-monospace,Menlo,monospace;color:var(--
 <script>
 const $=id=>document.getElementById(id);
 let S=null,C=null,tab='Status',pass=sessionStorage.getItem('pass')||'';
-const TABS=['Status','Wi-Fi','Venus Mods','Settings','System'];
+const TABS=['Status','Wi-Fi','Venus OS','Settings','System'];
 $('tabs').innerHTML=TABS.map(t=>`<button data-t="${t}">${t}</button>`).join('');
 $('tabs').onclick=e=>{const t=e.target.dataset.t;if(t)show(t)};
 function show(t){tab=t;document.querySelectorAll('section').forEach(s=>s.classList.toggle('hide',s.dataset.tab!==t));
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
-  if(t==='Wi-Fi')scan();if(t==='Settings')loadCfg();}
+  if(t==='Wi-Fi'){scan();loadCfg()}if(t==='Settings')loadCfg();}
 function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
 async function post(url,body){
   for(let i=0;i<2;i++){
@@ -206,12 +219,14 @@ async function cmd(c){const r=await post('/api/cmd',{c});const id={arm:'m-arm',d
 const ago=s=>s<0?'never':s<60?s+' s ago':s<3600?Math.round(s/60)+' min ago':Math.round(s/3600)+' h ago';
 const rgb=l=>`rgb(${l.map(v=>Math.min(255,v*2.5|0)).join(',')})`;
 function ledDot(l){const on=l.some(v=>v>0);return on?`<span class="dot" style="color:${rgb(l)};background:${rgb(l)}"></span>`:'<span class="dot" style="color:#222;background:#222;box-shadow:none"></span>off'}
-function chips(){const c=[];
-  c.push(S.type==='presence'?'<span class="chip">Presence · LD2410C</span>':S.type==='air'?'<span class="chip">Air quality · SCD40</span>':'<span class="chip bad">No sensor</span>');
-  c.push(S.link.connected?'<span class="chip blue">Venus Mods</span>':S.link.paired?'<span class="chip warn">Venus Mods: no contact</span>':'<span class="chip">Not in Venus Mods</span>');
-  c.push(S.net.up?`<span class="chip ok">Wi-Fi ${esc(S.net.ssid)}</span>`:S.net.ssid?'<span class="chip warn">Wi-Fi: connecting</span>':'<span class="chip warn">Wi-Fi not set up</span>');
-  if(S.ota.newer)c.push('<span class="chip warn">Update available</span>');
-  $('chips').innerHTML=c.join('');}
+const pill=(dot,text)=>`<span class="pill">${dot!==null?`<span class="pdot ${dot}"></span>`:''}${text}</span>`;
+function chips(){const c=[],l=S.link,n=S.net;
+  c.push(pill(l.connected?'bt':l.paired?'warn':'',l.paired&&!l.connected?'Venus OS: no contact':'Venus OS'));
+  c.push(pill(n.up||n.ap?'ok':n.ssid?'warn':'',n.up?esc(n.ssid):n.ap?'own Wi-Fi':n.ssid?'Wi-Fi: connecting':'Wi-Fi not set up'));
+  if(n.up&&n.ap)c.push(pill('ok','own Wi-Fi'));
+  c.push(pill(S.type==='air'||S.type==='presence'?null:'bad',S.type==='presence'?'Presence · LD2410C':S.type==='air'?'Air quality · SCD40':'No sensor'));
+  c.push(pill(S.ota.newer?'warn':null,esc(S.fw)+(S.ota.newer?' · update':'')));
+  $('chips').innerHTML=c.join(' ');}
 function air(){const a=S.air;$('st-air').classList.remove('hide');
   const lvl={good:'var(--ok)',warn:'var(--warn)',bad:'var(--bad)'}[a.level]||'var(--faint)';
   $('co2').textContent=a.co2??'–';$('co2').style.color=lvl;
@@ -224,9 +239,9 @@ function setScale(w,b){$('scale').style.setProperty('--w1',(w-400)/16+'%');$('sc
 const ALARM={disarmed:['Disarmed','var(--muted)'],exit_delay:['Leaving …','var(--warn)'],armed:['Armed','var(--bad)'],intrusion:['Intrusion!','var(--bad)']};
 function pres(){const r=S.radar,a=S.alarm;$('st-pres').classList.remove('hide');
   const [t,col]=ALARM[a.state];$('alarm').textContent=t;$('alarm').style.color=col;
-  $('alarmtxt').textContent=a.state==='exit_delay'?`Armed in ${a.exit_left_s} s: leave the van now.`:a.state==='intrusion'?'Someone was detected while armed. Venus Mods raised the alarm.':a.armed?(S.link.connected?'LED: red flash, then blue (Venus Mods connected).':'LED: red flash (no contact with Venus Mods!).'):'LED off.';
+  $('alarmtxt').textContent=a.state==='exit_delay'?`Armed in ${a.exit_left_s} s: leave the van now.`:a.state==='intrusion'?'Someone was detected while armed. Venus OS raised the alarm.':a.armed?(S.link.connected?'LED: red flash, then blue (Venus OS connected).':'LED: red flash (no contact with Venus OS!).'):'LED off.';
   const paired=S.link.paired;$('armBtn').textContent=a.armed?'Disarm':'Arm';$('armBtn').disabled=paired;
-  if(paired)$('m-arm').textContent='Armed and disarmed from Venus Mods (Alarm card, dashboard, Telegram).';
+  if(paired)$('m-arm').textContent='Armed and disarmed from Venus OS (Alarm card, dashboard, Telegram).';
   $('target').textContent=!r.ok?'radar not answering':r.target?(['','moving','still','moving + still'][r.target]+(r.present?'':' (ignored)')):'nobody';
   $('mv').textContent=r.moving?`${r.mv_cm} cm · energy ${r.mv_e}`:'–';$('stl').textContent=r.still?`${r.st_cm} cm · energy ${r.st_e}`:'–';
   $('ledP').innerHTML=ledDot(S.led);
@@ -238,13 +253,13 @@ function render(){if(!S)return;$('name').textContent=S.name;$('kind').textConten
   ['st-air','st-pres','st-unknown'].forEach(i=>$(i).classList.add('hide'));
   if(S.type==='air'&&S.air)air();else if(S.type==='presence'&&S.radar)pres();else{$('st-unknown').classList.remove('hide');$('detect').textContent=S.detect}
   const n=S.net;$('w-ssid').textContent=n.ssid||'not set up';$('w-ip').textContent=n.up?n.ip+' · '+n.host:'–';$('w-rssi').textContent=n.up?n.rssi+' dBm':'–';
-  $('w-ap').textContent=n.ap?n.ap_name+(n.ap_open?' (open)':''):'off';
+  $('w-ap').textContent=(n.ap?'on: '+n.ap_name+(n.ap_open?' (open)':''):'off')+(n.ap_why?' · '+n.ap_why:'');$('w-apname').textContent=n.ap_name;
   $('known').innerHTML=n.known.length?n.known.map(k=>`<div class="row"><span>${esc(k)}</span><button class="btn" onclick="forget('${esc(k).replace(/'/g,"\\'")}')">Forget</button></div>`).join(''):'<div class="msg">None yet.</div>';
   const l=S.link;$('vm-state').textContent=l.connected?'Connected':l.paired?'Added, no contact':'Not added yet';
   $('vm-state').style.color=l.connected?'#7fb0ff':l.paired?'var(--warn)':'var(--muted)';
   $('vm-pi').textContent=l.pi?l.pi+':'+l.port:'–';$('vm-ago').textContent=ago(l.ago_s);$('vm-id').textContent=S.id;
-  $('vm-help').innerHTML=l.paired?(l.connected?'Values go to Venus OS through Venus Mods. Remove the sensor there to release it.':'Is the Pi on? Is the sensor on the same Wi-Fi as Venus OS?'+(l.push_err?' Last push: '+esc(l.push_err):'')):
-    n.up?'Open the Venus Mods page on your phone: a popup <b>“New micro sensor found”</b> appears within a minute. Check the ID <b>'+S.id+'</b> and press <b>Add</b>.':'First join the van Wi-Fi (Wi-Fi tab). Then Venus Mods finds the sensor by itself.';
+  $('vm-help').innerHTML=l.paired?(l.connected?'Values go to Venus OS. Remove the sensor on the mods page to release it.':'Is the Pi on? Is the sensor on the same Wi-Fi as Venus OS?'+(l.push_err?' Last push: '+esc(l.push_err):'')):
+    n.up?'Open the Venus OS mods page on your phone: a popup <b>“New micro sensor found”</b> appears within a minute. Check the ID <b>'+S.id+'</b> and press <b>Add</b>.':'First join the van Wi-Fi (Wi-Fi tab). Then Venus OS finds the sensor by itself.';
   $('s-fw').textContent=S.fw;$('s-det').textContent=S.detect;$('s-up').textContent=Math.floor(S.up/3600)+' h '+Math.floor(S.up/60%60)+' min';
   $('s-rfw').textContent=S.radar?S.radar.fw||'–':'–';
   const o=S.ota;$('s-gh').textContent=o.err?o.err:o.latest?(o.newer?o.latest+' (newer)':o.latest+' (up to date)'):'not checked';$('ghInstall').classList.toggle('hide',!o.newer);
@@ -253,22 +268,29 @@ async function poll(){try{const r=await fetch('/api/status');S=await r.json();if
 async function loadCfg(quiet){const r=await fetch('/api/config');C=await r.json();if(!quiet||tab==='Settings')renderCfg();render()}
 function renderCfg(){const groups={};C.fields.forEach(f=>(groups[f.g]=groups[f.g]||[]).push(f));
   const order=['LED','Sensor','Radar','Alarm','General'];
-  $('cfg').innerHTML=order.filter(g=>groups[g]).map(g=>`<div class="card"><div class="lbl">${g}</div>${groups[g].map(field).join('')}</div>`).join('');}
+  $('cfg').innerHTML=order.filter(g=>groups[g]).map(g=>`<div class="card"><div class="lbl">${g}</div>${groups[g].map(field).join('')}</div>`).join('');
+  $('cfg-wifi').innerHTML=(groups['Wi-Fi']||[]).map(field).join('');}
+function segPick(b){b.parentNode.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));b.parentNode.dataset.v=b.dataset.v}
 function field(f){const id='c-'+f.k,u=f.u?` <span style="color:var(--faint)">${esc(f.u)}</span>`:'';let inp;
   if(f.t==='b')inp=`<input type="checkbox" id="${id}" ${f.v?'checked':''}>`;
+  else if(f.t==='e')return `<div class="f"><div style="margin-bottom:6px">${esc(f.l)}</div><span class="seg" id="${id}" data-v="${esc(f.v)}">${f.o.split('|').map(o=>{const[k,n]=o.split(':');return `<button type="button" data-v="${esc(k)}" class="${k===f.v?'on':''}" onclick="segPick(this)">${esc(n)}</button>`}).join('')}</span><small>${esc(f.h)}</small></div>`;
   else if(f.t==='g')return `<div class="f"><div class="lbl" style="margin-bottom:6px">${esc(f.l)}</div><div class="gates">${f.v.map((v,i)=>`<input id="${id}-${i}" type="number" min="0" max="100" value="${v}" title="gate ${i}">`).join('')}</div><small>${esc(f.h)}</small></div>`;
   else if(f.t==='p')inp=`<input class="in" id="${id}" type="password" placeholder="${f.set?'set (unchanged)':'not set'}" data-p="1">`;
   else if(f.t==='s')inp=`<input class="in" id="${id}" value="${esc(f.v)}">`;
   else inp=`<input class="in" id="${id}" type="number" min="${f.min}" max="${f.max}" step="${f.step}" value="${f.v}">`;
   return `<div class="f"><label><span>${esc(f.l)}${u}</span>${inp}</label><small>${esc(f.h)}</small></div>`;}
-async function save(){const body={};C.fields.forEach(f=>{const id='c-'+f.k;
+async function save(group,out){const body={};C.fields.forEach(f=>{const id='c-'+f.k;
+  if(group?f.g!==group:f.g==='Wi-Fi')return;
   if(f.t==='b')body[f.k]=$(id).checked?'1':'0';
+  else if(f.t==='e')body[f.k]=$(id).dataset.v;
   else if(f.t==='g')body[f.k]=f.v.map((_,i)=>$(id+'-'+i).value).join(',');
   else if(f.t==='p'){if($(id).value!=='')body[f.k]=$(id).value}
   else body[f.k]=$(id).value});
-  const r=await post('/api/config',body);msg('m-cfg',r);if(r.ok){C=null;await loadCfg()}}
+  const r=await post('/api/config',body);msg(out||'m-cfg',r);if(r.ok){C=null;await loadCfg(true);renderCfg();poll()}}
 async function scan(){$('nets').innerHTML='<div class="msg">Scanning …</div>';try{const l=await (await fetch('/api/wifiscan')).json();
-  $('nets').innerHTML=l.length?l.map(n=>`<div class="net" onclick="$('j-ssid').value=this.dataset.s;$('j-pass').focus()" data-s="${esc(n.s)}"><span>${esc(n.s)}${n.o?' <span style=color:var(--faint)>(open)</span>':''}</span><span style="color:var(--muted)">${n.r} dBm</span></div>`).join(''):'<div class="msg">No networks found.</div>'}catch(e){$('nets').innerHTML='<div class="msg err">Scan failed.</div>'}}
+  $('nets').innerHTML=l.length?l.map(n=>`<div class="net" onclick="pickNet(this.dataset.s,${n.o?'true':'false'})" data-s="${esc(n.s)}"><span>${esc(n.s)}${n.o?' <span style=color:var(--faint)>(open)</span>':''}</span><span style="color:var(--muted)">${n.r} dBm</span></div>`).join(''):'<div class="msg">No networks found.</div>'}catch(e){$('nets').innerHTML='<div class="msg err">Scan failed.</div>'}}
+function pickNet(s,open){$('joinForm').classList.remove('hide');$('joinBtn').classList.remove('hide');$('j-ssid').value=s;$('j-pass').value='';
+  $('passRow').classList.toggle('hide',open);(s?(open?$('joinBtn'):$('j-pass')):$('j-ssid')).focus()}
 async function join(){const s=$('j-ssid').value.trim();if(!s)return;const b={ssid:s};if($('j-pass').value)b.pass=$('j-pass').value;msg('m-wifi',await post('/api/wifi',b))}
 async function forget(s){msg('m-wifi',await post('/api/wifi/forget',{ssid:s}));poll()}
 async function upload(){const f=$('file').files[0];if(!f)return;$('m-sys').textContent='Uploading …';const fd=new FormData();fd.append('f',f);

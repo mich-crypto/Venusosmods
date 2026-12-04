@@ -7,7 +7,8 @@ Settings cfg;
 enum : uint8_t { ALL = 3, PRES = 1, AIR = 2 };
 struct Field {
   const char *key, *label, *group;
-  char type;                 // i int, f float, b bool, s text, p password (never sent back), g 9 gate values
+  char type;                 // i int, f float, b bool, s text, p password (never sent back), g 9 gate values,
+                             // e choice (unit = "key:Label|key:Label")
   void *p;
   float mn, mx, step;
   const char *unit;
@@ -17,9 +18,9 @@ struct Field {
 };
 
 static const Field FIELDS[] = {
-  {"name", "Name", "General", 's', &cfg.name, 0, 32, 0, "", ALL, false, false, "Shown in Venus Mods and Venus OS."},
+  {"name", "Name", "General", 's', &cfg.name, 0, 32, 0, "", ALL, false, false, "Shown in Venus OS."},
   {"bright", "LED brightness", "LED", 'i', &cfg.bright, 0, 100, 5, "%", ALL, false, false, "0 = LED off."},
-  {"led_on", "CO\xE2\x82\x82 LED", "LED", 'b', &cfg.ledOn, 0, 1, 1, "", AIR, false, false, "Off: the LED stays dark (e.g. at night). Venus Mods can switch it too."},
+  {"led_on", "CO\xE2\x82\x82 LED", "LED", 'b', &cfg.ledOn, 0, 1, 1, "", AIR, false, false, "Off: the LED stays dark (e.g. at night). Venus OS can switch it too."},
   {"co2_warn", "Orange from", "LED", 'i', &cfg.co2Warn, 400, 5000, 50, "ppm", AIR, false, false, "Below this the LED is green."},
   {"co2_bad", "Red from", "LED", 'i', &cfg.co2Bad, 400, 5000, 50, "ppm", AIR, false, false, "Red = open a window."},
   // air sensor
@@ -43,9 +44,11 @@ static const Field FIELDS[] = {
   {"min_cm", "Ignore closer than", "Alarm", 'i', &cfg.minCm, 0, 600, 10, "cm", PRES, false, false, "Ignore targets nearer than this (e.g. a cupboard door next to the sensor)."},
   {"max_cm", "Ignore farther than", "Alarm", 'i', &cfg.maxCm, 50, 600, 10, "cm", PRES, false, false, "Ignore targets beyond this (e.g. through the window or the door)."},
   // general (last on the page)
-  {"page_pass", "Page password", "General", 'p', &cfg.pagePass, 0, 32, 0, "", ALL, false, false, "Optional. Changes on this page then need it. Venus Mods uses its own key."},
-  {"ap_pass", "Setup Wi-Fi password", "General", 'p', &cfg.apPass, 0, 63, 0, "", ALL, false, false, "Optional, 8-63 characters. Empty = open setup Wi-Fi."},
-  {"pi_host", "Venus Mods address", "General", 's', &cfg.piHost, 0, 64, 0, "", ALL, false, false, "Empty = automatic (learned when Venus Mods adds the sensor)."},
+  {"page_pass", "Page password", "General", 'p', &cfg.pagePass, 0, 32, 0, "", ALL, false, false, "Optional. Changes on this page then need it. Venus OS uses its own key."},
+  {"ap_pass", "Own Wi-Fi password", "Wi-Fi", 'p', &cfg.apPass, 0, 63, 0, "", ALL, false, false, "Optional, 8-63 characters. Empty = open own Wi-Fi."},
+  {"wifi_mode", "Own Wi-Fi", "Wi-Fi", 'e', &cfg.wifiMode, 0, 0, 0, "auto:Automatic|on:Always on|off:Off", ALL, false, false, "Automatic: on while no network is set up, when the network is gone for 5 min, or when Venus OS has not been heard for the time below. Off: only until a network is set up (a factory reset brings it back)."},
+  {"ap_no_venus_min", "Own Wi-Fi without Venus OS after", "Wi-Fi", 'i', &cfg.apNoVenusMin, 0, 240, 5, "min", ALL, false, false, "Automatic mode: the own Wi-Fi comes on when the sensor is in Venus OS but Venus OS has not asked for this long (Pi off, other network). 0 = never."},
+  {"pi_host", "Venus OS address", "General", 's', &cfg.piHost, 0, 64, 0, "", ALL, false, false, "Empty = automatic (learned when Venus OS adds the sensor)."},
 };
 static const size_t NFIELDS = sizeof(FIELDS) / sizeof(FIELDS[0]);
 
@@ -124,8 +127,9 @@ String settings_schemaJson() {
     j += "{\"k\":\"" + String(f.key) + "\",\"l\":\"" + jsonEsc(f.label) + "\",\"g\":\"" + f.group + "\",\"t\":\"" + String(f.type) + "\"";
     j += ",\"v\":" + valueJson(f);
     if (f.type == 'p') j += String(",\"set\":") + jb(((String *)f.p)->length() > 0);
+    if (f.type == 'e') j += ",\"o\":\"" + jsonEsc(f.unit) + "\"";
     if (f.type == 'i' || f.type == 'f' || f.type == 'g') j += ",\"min\":" + String(f.mn, 0) + ",\"max\":" + String(f.mx, 0) + ",\"step\":" + String(f.step, f.type == 'f' ? 1 : 0);
-    j += ",\"u\":\"" + jsonEsc(f.unit) + "\",\"h\":\"" + jsonEsc(f.help) + "\"}";
+    j += ",\"u\":\"" + jsonEsc(f.type == 'e' ? "" : f.unit) + "\",\"h\":\"" + jsonEsc(f.help) + "\"}";
   }
   return j + "]}";
 }
@@ -155,6 +159,11 @@ String settings_apply(bool (*has)(const char *), String (*get)(const char *), bo
       }
       case 'b': if (v != "0" && v != "1" && v != "true" && v != "false") return what + "on or off"; break;
       case 'g': { uint8_t g[LD_GATES]; if (!parseGates(v, g)) return what + "9 values 0-100, comma separated"; break; }
+      case 'e': {
+        String opts = String("|") + f.unit;
+        if (!v.length() || opts.indexOf("|" + v + ":") < 0) return what + "not one of the choices";
+        break;
+      }
       case 'p':
         if (!strcmp(f.key, "ap_pass") && v.length() && (v.length() < 8 || v.length() > 63)) return what + "8 to 63 characters (or empty)";
         if (v.length() > (size_t)f.mx) return what + "too long";

@@ -66,7 +66,7 @@ static bool secureClient(NetworkClientSecure &c) {
   return true;
 #else
   (void)c;
-  lastError = "GitHub needs a build with esp32 core 4 (update through Venus Mods instead)";
+  lastError = "GitHub needs a build with esp32 core 4 (update through Venus OS instead)";
   return false;
 #endif
 }

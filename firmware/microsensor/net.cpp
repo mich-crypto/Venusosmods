@@ -63,6 +63,8 @@ static void remember(const String &s, const String &p) {
 }
 
 // ------------------------------------------------------------------ Wi-Fi state, every second
+static const char *apWhy = "";
+
 static void startAp() {
   bool ok = cfg.apPass.length() >= 8 ? WiFi.softAP(apName().c_str(), cfg.apPass.c_str(), AP_CHANNEL)
                                      : WiFi.softAP(apName().c_str(), nullptr, AP_CHANNEL);
@@ -80,9 +82,18 @@ static void updateWifi() {
   if (up) staLostSince = 0; else if (!staLostSince) staLostSince = now ? now : 1;
   bool lost = configured && !up && now - staLostSince > STA_FAIL_AP_MS;
   bool phone = WiFi.softAPgetStationNum() > 0 && lastWebUse && now - lastWebUse < WEB_IDLE_MS;
-  // own Wi-Fi: not set up, or the network gone for 5 min; it stays while the network is down
-  // or a phone is still using the page (to see the new address after joining)
-  bool wantAp = !configured || lost || (apOn && (!up || phone));
+  // own Wi-Fi, mode "auto": not set up, the network gone for 5 min, or (in Venus OS) no poll from
+  // Venus OS for ap_no_venus_min; it stays while the reason lasts or a phone is still using the page
+  // (to see the new address after joining). "on": always. "off": only while no network is set up.
+  bool noVenus = up && cfg.apNoVenusMin > 0 && link_paired() && link_silentMs() > (uint32_t)cfg.apNoVenusMin * 60000UL;
+  bool wantAp;
+  if (!configured) { wantAp = true; apWhy = "no network set up"; }
+  else if (cfg.wifiMode == "on") { wantAp = true; apWhy = "set to always on"; }
+  else if (cfg.wifiMode == "off") { wantAp = apOn && phone; apWhy = wantAp ? "a phone is using the page" : "switched off"; }
+  else if (lost) { wantAp = true; apWhy = "the network is gone"; }
+  else if (noVenus) { wantAp = true; apWhy = "no contact with Venus OS"; }
+  else if (apOn && (!up || phone)) { wantAp = true; apWhy = "a phone is using the page"; }
+  else { wantAp = false; apWhy = "not needed"; }
   bool wantSta = configured;
   if (wantAp != apOn || wantSta != staOn || staDirty) {
     wifi_mode_t m = wantAp && wantSta ? WIFI_AP_STA : wantAp ? WIFI_AP : wantSta ? WIFI_STA : WIFI_OFF;
@@ -118,6 +129,7 @@ String net_json() {
   String j = "\"net\":{\"ssid\":\"" + jsonEsc(ssid) + "\",\"up\":" + jb(net_staUp());
   j += ",\"ip\":\"" + net_ip() + "\",\"rssi\":" + String(net_staUp() ? WiFi.RSSI() : 0);
   j += ",\"ap\":" + String(jb(apOn)) + ",\"ap_name\":\"" + jsonEsc(apName()) + "\",\"ap_open\":" + jb(cfg.apPass.length() < 8);
+  j += ",\"ap_mode\":\"" + jsonEsc(cfg.wifiMode) + "\",\"ap_why\":\"" + String(apWhy) + "\"";
   j += ",\"host\":\"microsensor-" + nodeId + ".local\",\"known\":[";
   for (int i = 0, k = 0; i < MAX_KNOWN; i++) if (knownSsid[i].length()) { if (k++) j += ','; j += "\"" + jsonEsc(knownSsid[i]) + "\""; }
   return j + "]}";
@@ -184,7 +196,7 @@ static void handleWifi() {
   remember(s, p);
   saveWifi();
   staDirty = true;
-  server.send(200, "text/plain", "Joining '" + s + "'. If it works, the sensor shows up in Venus Mods within a minute; "
+  server.send(200, "text/plain", "Joining '" + s + "'. If it works, the sensor shows up in Venus OS within a minute; "
               "the setup Wi-Fi switches off a minute later.");
 }
 
@@ -234,7 +246,7 @@ static void handleCmd() {
   int code = 200;
   if (word == "arm" || word == "disarm") {
     if (nodeType != NODE_PRESENCE) { r = "only the presence sensor has an alarm"; code = 400; }
-    else if (link_paired() && !fromPi) { r = "This sensor belongs to Venus Mods: arm and disarm there (Alarm card, Telegram)."; code = 409; }
+    else if (link_paired() && !fromPi) { r = "This sensor belongs to Venus OS: arm and disarm there (Alarm card, Telegram)."; code = 409; }
     else alarm_setArmed(word == "arm", fromPi ? "Venus Mods" : "the page");
   } else if (word == "reboot") {
     rebootAt = millis() + 800; r = "Restarting.";
@@ -258,7 +270,7 @@ static void handleCmd() {
   } else if (word == "github-install") {
     r = ota_github(true);
   } else if (word == "unpair") {
-    link_unpair(); r = "Removed from Venus Mods.";
+    link_unpair(); r = "Removed from Venus OS.";
   } else {
     r = "unknown command"; code = 400;
   }

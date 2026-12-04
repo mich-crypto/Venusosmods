@@ -21,6 +21,7 @@ static String lastPushErr;
 
 bool link_paired() { return token.length() > 0; }
 bool link_connected() { return link_paired() && lastPi && millis() - lastPi < PI_SILENT_MS; }
+uint32_t link_silentMs() { return link_paired() ? millis() - lastPi : 0; }   // lastPi 0 = since power-on
 bool link_tokenOk(const String &t) { return token.length() && t.length() == token.length() && t == token; }
 static String piAddress() { return cfg.piHost.length() ? cfg.piHost : piIp; }
 
@@ -46,7 +47,7 @@ String link_pair(const String &t, const String &ip, int port, const String &oldT
   if (t.length() < 16 || t.length() > 64) return "token: 16-64 characters";
   for (size_t i = 0; i < t.length(); i++) if (!isHexadecimalDigit(t[i])) return "token: hex digits only";
   if (link_paired() && !link_tokenOk(oldToken) && !link_tokenOk(t))
-    return "This sensor already belongs to another Venus Mods. Remove it there, or factory reset the sensor.";
+    return "This sensor already belongs to another Venus OS. Remove it there, or factory reset the sensor.";
   token = t; piIp = ip; piPort = port > 0 && port < 65536 ? port : PI_PORT_DEFAULT;
   prefs.begin("link", false);
   prefs.putString("token", token); prefs.putString("pi", piIp); prefs.putInt("port", piPort);

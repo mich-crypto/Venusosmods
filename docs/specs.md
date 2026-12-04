@@ -15,7 +15,7 @@ One firmware (`firmware/microsensor/`) runs on both nodes. At boot it finds out 
 | Power | 5 V over USB-C (a 12 → 5 V buck from the house battery). Peaks at about 300 mA (Wi-Fi) + the sensor |
 | Firmware | Arduino (esp32 core 3.3 or newer; core 4 is needed for "Install from GitHub"), version in `firmware/bin/VERSION` |
 | Network | Wi-Fi 2.4 GHz, up to 3 remembered networks. mDNS `microsensor-<id>.local`, service `_microsensor._tcp` |
-| Setup Wi-Fi | `microsensor-<ID>` (open, or WPA2 with the setup password), page at `http://192.168.4.1` (captive portal). Up on first boot, when Wi-Fi is not set, or after 5 min without the own network |
+| Own Wi-Fi | `microsensor-<ID>` (open, or WPA2 with the own Wi-Fi password), page at `http://192.168.4.1` (captive portal). Automatic: up on first boot, when Wi-Fi is not set, after 5 min without the van network, or when Venus OS has not polled for 10 min. Can be set to always on or off (Wi-Fi tab) |
 | Venus Mods link | UDP "hello" broadcast on port 41900 (every 10 s unpaired, every 60 s paired). Pairing hands over a key; after that, changes need `X-Token`. The Pi polls `/api/status`; the node pushes events to `POST http://<pi>:8088/api/microsensor` |
 | Updates | From Venus Mods (the Pi downloads from GitHub and hands the file over), "Check GitHub" on the sensor's page (HTTPS, direct), upload of `microsensor.bin` on the page, or a cable flash of `FLASH-AT-0x0_microsensor_full.bin` |
 | Factory reset | Plug in 5 times, each time unplugging within 5 s (the LED flashes yellow for counts 2–4; 3 white flashes = reset); or hold BOOT 10 s (cap off); or the button on the page / in Venus Mods. Wipes Wi-Fi, pairing and settings |
@@ -28,8 +28,10 @@ One firmware (`firmware/microsensor/`) runs on both nodes. At boot it finds out 
 | Name | "" (uses the type + id) | 32 characters | shown in Venus Mods and Venus OS |
 | LED brightness | 40 % | 0–100 % in 5 % steps | 0 = LED off |
 | Page password | empty | 32 characters | changes on the page then need it; Venus Mods uses its own key |
-| Setup Wi-Fi password | empty (open) | 8–63 characters | |
-| Venus Mods address | empty = learned when paired | host or IP | |
+| Own Wi-Fi | Automatic | Automatic / Always on / Off | Automatic: on while no network is set up, when the network is gone for 5 min, or when Venus OS has not been heard for the time below. Off: only until a network is set up (a factory reset brings it back) |
+| Own Wi-Fi without Venus OS after | 10 min | 0–240 min (0 = never) | only once the sensor is added to Venus OS |
+| Own Wi-Fi password | empty (open) | 8–63 characters | |
+| Venus OS address | empty = learned when paired | host or IP | |
 
 ---
 

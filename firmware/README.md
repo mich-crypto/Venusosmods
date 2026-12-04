@@ -44,6 +44,8 @@ Or with esptool: `esptool.py --chip esp32c3 write_flash 0x0 bin/FLASH-AT-0x0_mic
 2. Join it with a phone. The setup page opens by itself (otherwise open http://192.168.4.1).
 3. **Wi-Fi** tab: choose the van's network, enter the password. The node joins it and shows its new address; the setup Wi-Fi goes off
    once the phone has not used the page for 3 min.
+   The Wi-Fi tab also sets the own Wi-Fi: **Automatic** (comes back by itself when the van network is gone for
+   5 min or Venus OS has not been heard for 10 min), **Always on** or **Off**.
 4. Within about 10 s Venus Mods shows **New micro sensor found**. Press **Add**. The sensor is paired and
    appears in Venus Mods under **Micro sensors** and on the Venus OS D-Bus.
 
