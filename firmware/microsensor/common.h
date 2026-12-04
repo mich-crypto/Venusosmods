@@ -32,14 +32,12 @@ struct Settings {
   // air
   int co2Warn = 800, co2Bad = 1200;
   float tOffset = 4.0f;            // °C, the SCD40's self-heating plus the ESP's
-  int altitude = 0;                // m above sea level
   bool asc = true;                 // automatic self-calibration (needs fresh air once a week)
-  bool lowPower = false;           // measure every 30 s instead of 5 s
   bool ledOn = true;
   // presence: radar
-  int maxMoveGate = 6, maxStillGate = 6;
+  String range = "6";              // farthest gate (0.75 m each), for moving and still targets
+  String sens = "normal";          // low | normal | high: added to the thresholds (+15 / 0 / -10)
   int noOneS = 5;                  // radar: "nobody" only after this many seconds
-  bool fineRes = false;            // 0.2 m gates instead of 0.75 m
   String moveSens = "50,50,40,30,20,15,15,15,15";
   String stillSens = "0,0,40,40,30,30,20,20,20";
   bool radarBt = false;            // the radar's own Bluetooth (HLKRadarTool app)
@@ -79,6 +77,7 @@ void scd_poll();
 void scd_applyConfig();
 String scd_frc(int ppm);           // forced recalibration, returns "" or error
 bool scd_fault();
+void scd_setAltitude(int metres);   // from Venus OS (GPS): pressure compensation
 String scd_json();
 Co2Level scd_level();
 int scd_co2();

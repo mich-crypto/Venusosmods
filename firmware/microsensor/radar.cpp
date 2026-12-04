@@ -54,14 +54,26 @@ static void readBack() {
   configMode(false);
 }
 
+// Range and sensitivity as the page shows them -> the radar's gates and thresholds
+static uint8_t rangeGate() { int g = cfg.range.toInt(); return g < 1 ? 6 : g > 8 ? 8 : g; }
+static bool effectiveGates(uint8_t mv[LD_GATES], uint8_t st[LD_GATES]) {
+  if (!parseGates(cfg.moveSens, mv) || !parseGates(cfg.stillSens, st)) return false;
+  int off = cfg.sens == "low" ? 15 : cfg.sens == "high" ? -10 : 0;
+  for (int g = 0; g < LD_GATES; g++) {
+    mv[g] = (uint8_t)constrain((int)mv[g] + off, 0, 100);
+    st[g] = g < 2 ? 0 : (uint8_t)constrain((int)st[g] + off, 0, 100);
+  }
+  return true;
+}
+
 void radar_applyConfig() {
   uint8_t f[32], mv[LD_GATES], st[LD_GATES];
-  if (!parseGates(cfg.moveSens, mv) || !parseGates(cfg.stillSens, st)) return;
+  if (!effectiveGates(mv, st)) return;
   if (!configMode(true)) { dlog("radar: can't enter config mode"); return; }
-  bool ok = command(f, ldSetMaxGates(f, cfg.maxMoveGate, cfg.maxStillGate, cfg.noOneS), 0x0060);
+  bool ok = command(f, ldSetMaxGates(f, rangeGate(), rangeGate(), cfg.noOneS), 0x0060);
   for (uint8_t g = 0; g < LD_GATES; g++) ok &= command(f, ldSetGateSensitivity(f, g, mv[g], st[g]), 0x0064);
   ok &= command(f, ldSetBluetooth(f, cfg.radarBt), 0x00A4);
-  ok &= command(f, ldSetResolution(f, cfg.fineRes), 0x00AA);
+  ok &= command(f, ldSetResolution(f, false), 0x00AA);
   command(f, ldRestart(f), 0x00A3);           // resolution and Bluetooth need a radar restart
   dlog("radar: settings written%s", ok ? "" : " (some were refused)");
   delay(1500);
@@ -74,8 +86,8 @@ void radar_begin() {
   pinMode(PRES_PIN_OUT, INPUT);
   readBack();
   // first start (or after a factory reset): put our defaults on the radar
-  uint8_t mv[LD_GATES];
-  if (params.ok && parseGates(cfg.moveSens, mv) && (params.maxMovingGate != cfg.maxMoveGate || params.moving[2] != mv[2]))
+  uint8_t mv[LD_GATES], st[LD_GATES];
+  if (params.ok && effectiveGates(mv, st) && (params.maxMovingGate != rangeGate() || params.moving[2] != mv[2]))
     radar_applyConfig();
   prefs.begin("ms", true);
   armedStored = prefs.getBool("armed", false);
@@ -161,7 +173,7 @@ String radar_json() {
   j += ",\"st_cm\":" + String(last.stillCm) + ",\"st_e\":" + String(last.stillEnergy);
   j += ",\"det_cm\":" + String(last.detectCm) + ",\"out\":" + String(jb(digitalRead(PRES_PIN_OUT)));
   j += ",\"light\":" + String(last.light) + ",\"fw\":\"" + radarFw + "\"";
-  j += ",\"gate_cm\":" + String(cfg.fineRes ? 20 : 75);
+  j += ",\"gate_cm\":75,\"range_cm\":" + String(rangeGate() * 75);
   j += ",\"gm\":[";
   for (int g = 0; g < LD_GATES; g++) { if (g) j += ','; j += String(last.engineering ? last.gateMoving[g] : 0); }
   j += "],\"gs\":[";

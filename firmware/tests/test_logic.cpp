@@ -188,8 +188,16 @@ static void testNames() {
   CHECK(nodeTypeFrom("x") == NODE_UNKNOWN);
 }
 
+static void testPressure() {
+  CHECK(pressureHpaAt(0) == 1013);
+  CHECK(pressureHpaAt(1000) == 899);
+  CHECK(pressureHpaAt(2500) == 747);
+  CHECK(pressureHpaAt(9000) == 700);
+  CHECK(pressureHpaAt(-500) == 1075);
+}
+
 int main() {
-  testCo2(); testLed(); testReset(); testAlarm(); testLdParser(); testVersion(); testNames();
+  testCo2(); testLed(); testReset(); testAlarm(); testLdParser(); testVersion(); testNames(); testPressure();
   std::printf("%d checks, %d failed\n", checks, fails);
   return fails ? 1 : 0;
 }

@@ -163,7 +163,8 @@ static String statusJson() {
 static void handleStatus() {
   if (server.hasArg("pi") && link_tokenOk(server.header("X-Token"))) {
     link_seen(server.client().remoteIP().toString());
-    if (nodeType == NODE_PRESENCE && server.hasArg("armed")) alarm_setArmed(server.arg("armed") == "1", "Venus Mods");
+    if (nodeType == NODE_PRESENCE && server.hasArg("armed")) alarm_setArmed(server.arg("armed") == "1", "Venus OS");
+    if (nodeType == NODE_AIR && server.hasArg("alt")) scd_setAltitude(server.arg("alt").toInt());
   } else {
     used();
   }

@@ -71,3 +71,7 @@ class PresenceAlarm {
 // ------------------------------------------------------------------ versions
 // "1.2.10" vs "1.2.9": <0, 0, >0. Missing parts count as 0; anything after a non-digit is ignored.
 int versionCmp(const char *a, const char *b);
+
+// Standard-atmosphere air pressure in hPa at an altitude in metres (for the SCD40's pressure
+// compensation), clamped to the sensor's 700-1200 hPa.
+int pressureHpaAt(int altitudeM);

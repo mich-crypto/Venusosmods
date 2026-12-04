@@ -18,6 +18,8 @@ static uint8_t crc8(const uint8_t *d, int n) {
   return c;
 }
 
+static int pressureHpa = 0, altitudeM = -9999;   // from Venus OS; 0 = not known (the sensor assumes 1013 hPa)
+
 static bool cmd(uint16_t c) {
   Wire.beginTransmission(SCD40_ADDR);
   Wire.write(c >> 8); Wire.write(c & 0xFF);
@@ -46,7 +48,7 @@ static bool readWords(uint16_t *w, int n) {
 static void stop() { cmd(0x3F86); delay(500); measuring = false; }
 
 static void start() {
-  measuring = cmd(cfg.lowPower ? 0x21AC : 0x21B1);
+  measuring = cmd(0x21AC);             // low-power periodic: a value every 30 s, little self-heating
   startedAt = millis();
   if (!measuring) lastErr = "start measurement failed";
 }
@@ -54,10 +56,10 @@ static void start() {
 void scd_applyConfig() {
   stop();
   cmdArg(0x241D, (uint16_t)(cfg.tOffset * 65535.0f / 175.0f + 0.5f)); delay(2);   // temperature offset
-  cmdArg(0x2427, (uint16_t)cfg.altitude); delay(2);                               // altitude
   cmdArg(0x2416, cfg.asc ? 1 : 0); delay(2);                                      // self-calibration
   start();
-  dlog("SCD40: offset %.1f C, altitude %d m, ASC %s, %s", cfg.tOffset, cfg.altitude, cfg.asc ? "on" : "off", cfg.lowPower ? "every 30 s" : "every 5 s");
+  if (pressureHpa) cmdArg(0xE000, (uint16_t)pressureHpa);                   // pressure survives the restart only if sent again
+  dlog("SCD40: offset %.1f C, ASC %s, every 30 s", cfg.tOffset, cfg.asc ? "on" : "off");
 }
 
 void scd_begin() {
@@ -106,7 +108,19 @@ String scd_frc(int ppm) {
   return "";
 }
 
-bool scd_fault() { return !lastRead ? millis() > 60000 : millis() - lastRead > (cfg.lowPower ? 120000UL : 60000UL); }
+bool scd_fault() { return !lastRead ? millis() > 90000 : millis() - lastRead > 120000UL; }
+
+// The van's altitude from Venus OS (GPS), sent with every poll: the SCD40 gets the matching air pressure.
+// set_ambient_pressure (0xE000) may be sent while it measures. Only when it changes by 2 hPa or more (~15 m).
+void scd_setAltitude(int m) {
+  if (m < -500 || m > 9000) return;
+  int p = pressureHpaAt(m);
+  if (pressureHpa && abs(p - pressureHpa) < 2) return;
+  if (!measuring || !cmdArg(0xE000, (uint16_t)p)) return;
+  if (!pressureHpa || abs(p - pressureHpa) >= 20) dlog("SCD40: altitude %d m from Venus OS, pressure %d hPa", m, p);
+  pressureHpa = p;
+  altitudeM = m;
+}
 Co2Level scd_level() { return scd_fault() ? CO2_NONE : level; }
 int scd_co2() { return scd_fault() || isnan(co2) ? 0 : (int)co2; }
 
@@ -118,6 +132,7 @@ String scd_json() {
   j += ",\"rh\":" + (ok ? jsonF(rh, 0) : String("null"));
   j += ",\"level\":\"" + String(co2LevelName(scd_level())) + "\"";
   j += ",\"age_s\":" + String(lastRead ? (long)((millis() - lastRead) / 1000) : -1L);
+  j += ",\"alt\":" + (pressureHpa ? String(altitudeM) : String("null")) + ",\"hpa\":" + (pressureHpa ? String(pressureHpa) : String("null"));
   j += ",\"serial\":\"" + serial + "\",\"err\":\"" + jsonEsc(lastErr) + "\"}";
   return j;
 }

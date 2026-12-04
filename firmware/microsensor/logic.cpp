@@ -1,3 +1,4 @@
+#include <math.h>
 #include "logic.h"
 #include <string.h>
 
@@ -126,4 +127,11 @@ int versionCmp(const char *a, const char *b) {
     if (*b == '.') b++; else if (*b) break;
   }
   return 0;
+}
+
+int pressureHpaAt(int altitudeM) {
+  double p = 1013.25 * pow(1.0 - 2.25577e-5 * altitudeM, 5.25588);
+  if (!(p >= 700.0)) p = 700.0;
+  if (p > 1200.0) p = 1200.0;
+  return (int)(p + 0.5);
 }

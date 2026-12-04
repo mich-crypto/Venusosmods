@@ -15,7 +15,7 @@ One firmware (`firmware/microsensor/`) runs on both nodes. At boot it finds out 
 | Power | 5 V over USB-C (a 12 → 5 V buck from the house battery). Peaks at about 300 mA (Wi-Fi) + the sensor |
 | Firmware | Arduino (esp32 core 3.3 or newer; core 4 is needed for "Install from GitHub"), version in `firmware/bin/VERSION` |
 | Network | Wi-Fi 2.4 GHz, up to 3 remembered networks. mDNS `microsensor-<id>.local`, service `_microsensor._tcp` |
-| Own Wi-Fi | `microsensor-<ID>` (open, or WPA2 with the own Wi-Fi password), page at `http://192.168.4.1` (captive portal). Automatic: up on first boot, when Wi-Fi is not set, after 5 min without the van network, or when Venus OS has not polled for 10 min. Can be set to always on or off (Wi-Fi tab) |
+| AP | `microsensor-<ID>` (open, or WPA2 with the AP password), page at `http://192.168.4.1` (captive portal). Automatic: up on first boot, when Wi-Fi is not set, after 5 min without the van network, or when Venus OS has not polled for 10 min. Can be set to always on or off (Wi-Fi tab) |
 | Venus Mods link | UDP "hello" broadcast on port 41900 (every 10 s unpaired, every 60 s paired). Pairing hands over a key; after that, changes need `X-Token`. The Pi polls `/api/status`; the node pushes events to `POST http://<pi>:8088/api/microsensor` |
 | Updates | From Venus Mods (the Pi downloads from GitHub and hands the file over), "Check GitHub" on the sensor's page (HTTPS, direct), upload of `microsensor.bin` on the page, or a cable flash of `FLASH-AT-0x0_microsensor_full.bin` |
 | Factory reset | Plug in 5 times, each time unplugging within 5 s (the LED flashes yellow for counts 2–4; 3 white flashes = reset); or hold BOOT 10 s (cap off); or the button on the page / in Venus Mods. Wipes Wi-Fi, pairing and settings |
@@ -28,9 +28,9 @@ One firmware (`firmware/microsensor/`) runs on both nodes. At boot it finds out 
 | Name | "" (uses the type + id) | 32 characters | shown in Venus Mods and Venus OS |
 | LED brightness | 40 % | 0–100 % in 5 % steps | 0 = LED off |
 | Page password | empty | 32 characters | changes on the page then need it; Venus Mods uses its own key |
-| Own Wi-Fi | Automatic | Automatic / Always on / Off | Automatic: on while no network is set up, when the network is gone for 5 min, or when Venus OS has not been heard for the time below. Off: only until a network is set up (a factory reset brings it back) |
-| Own Wi-Fi without Venus OS after | 10 min | 0–240 min (0 = never) | only once the sensor is added to Venus OS |
-| Own Wi-Fi password | empty (open) | 8–63 characters | |
+| AP | Automatic | Automatic / Always on / Off | Automatic: on while no network is set up, when the network is gone for 5 min, or when Venus OS has not been heard for the time below. Off: only until a network is set up (a factory reset brings it back) |
+| AP without Venus OS after | 10 min | 0–240 min (0 = never) | only once the sensor is added to Venus OS |
+| AP password | empty (open) | 8–63 characters | |
 | Venus OS address | empty = learned when paired | host or IP | |
 
 ---
@@ -47,8 +47,8 @@ One firmware (`firmware/microsensor/`) runs on both nodes. At boot it finds out 
 | CO₂ accuracy | ±(50 ppm + 5 % of the reading), 400–2000 ppm |
 | Temperature | −10 to 60 °C, ±0.8 °C (15–35 °C). Corrected by the temperature offset, because the module and the ESP warm the cube |
 | Humidity | 0–100 % RH, ±6 % RH |
-| Interval | 5 s (normal), 30 s (low power) |
-| Current | about 15 mA average while measuring (normal), 3.2 mA (low power); peaks to about 200 mA |
+| Interval | 30 s (low-power periodic mode: less self-heating) |
+| Current | about 3.2 mA average; peaks to about 200 mA |
 | Warm-up | first reading after about 5 s; forced recalibration needs 3 min of running |
 
 ### Values
@@ -76,15 +76,15 @@ The page and Venus Mods can switch the LED off (e.g. at night); the values keep 
 
 ### Settings
 
+Altitude needs no setting: Venus OS sends the GPS altitude and the node sets the SCD40's pressure compensation from it.
+
 | Setting | Default | Range | Notes |
 |---|---|---|---|
 | CO₂ LED on | yes | | |
 | Orange from | 800 ppm | 400–5000, steps of 50 | |
 | Red from | 1200 ppm | 400–5000, steps of 50 | |
 | Temperature offset | 4.0 °C | 0–20 °C, 0.1 | subtracted inside the SCD40; compare with a thermometer |
-| Altitude | 0 m | 0–3000 m | pressure compensation for CO₂ |
-| Automatic self-calibration (ASC) | on | | takes the lowest value of each week as 400 ppm; needs fresh air once a week |
-| Low-power measuring | off | | every 30 s instead of 5 s, less self-heating |
+| Self-calibration (ASC) | on | | takes the lowest value of each week as outside air. A parked, empty van fills with outside air through its vents, so no airing is needed. Switch off only if the van is lived in day and night without ventilation, then calibrate outside now and then |
 | **Calibrate in outside air** (button) | | | forced recalibration to 420 ppm; put the sensor outside for 3 min first |
 
 ---
@@ -98,7 +98,7 @@ The page and Venus Mods can switch the LED off (e.g. at night); the values keep 
 | Sensor | HLK-LD2410C, 24 GHz FMCW radar, detects moving and still people (breathing) |
 | Pins | ESP RX GPIO1 ← radar TX, ESP TX GPIO2 → radar RX (256000 baud, 8N1), radar OUT → GPIO3; WS2812B DIN on GPIO7 |
 | Power | 5 V, about 80 mA average |
-| Range | 9 gates (0–8). 0.75 m per gate = up to 6 m, or 0.2 m per gate = up to 1.8 m (fine resolution) |
+| Range | 9 gates (0–8) of 0.75 m = up to 6 m |
 | Field of view | about ±60° |
 | Report rate | about 10 frames per second (engineering mode: with the energy per gate) |
 | Radar firmware | read at boot, shown on the page |
@@ -109,7 +109,8 @@ The page and Venus Mods can switch the LED off (e.g. at night); the values keep 
 |---|---|---|
 | Presence (someone there) | yes | `/State` 3 = on, 2 = off (generic input) |
 | Moving / still target, distance and energy | yes | `/Microsensor/Distance` (m) |
-| Energy per gate (moving and still) | bars with the thresholds | |
+| Where someone is | top-down view: range fan, ignored zones grey, an arc at the distance (blue moving, purple still) | |
+| Energy per gate (moving and still) | bars with the thresholds (folded away) | |
 | Light level, OUT pin | yes | |
 | Alarm armed | yes | `/Microsensor/Armed` |
 | Alarm state (disarmed / exit delay / armed / intrusion) | yes | `/Microsensor/AlarmState` |
@@ -140,13 +141,12 @@ The page and Venus Mods can switch the LED off (e.g. at night); the values keep 
 
 | Setting | Default | Range | Notes |
 |---|---|---|---|
-| Range (moving) | gate 6 (4.5 m) | gates 1–8 | radar command 0x0060 |
-| Range (still) | gate 6 | gates 1–8 | radar command 0x0060 |
-| Fine resolution | off (0.75 m gates) | 0.75 / 0.2 m | radar command 0x00AA; for a small space |
-| Nobody after | 5 s | 0–600 s (the radar takes up to 65535) | radar's no-one timeout |
-| Movement thresholds | 50,50,40,30,20,15,15,15,15 | 0–100 per gate | higher = less sensitive; command 0x0064 |
-| Still thresholds | 0,0,40,40,30,30,20,20,20 | 0–100 per gate | gates 0 and 1 cannot see still targets |
-| Radar Bluetooth | off | | the radar's own Bluetooth for HLKRadarTool; leave off, anyone nearby could change it |
+| Range | 4.5 m | 1.5 / 2.25 / 3 / 3.75 / 4.5 / 6 m | sets the farthest gate for moving and still targets (radar command 0x0060) |
+| Sensitivity | Normal | Low / Normal / High | adds +15 / 0 / −10 to every threshold before it goes to the radar |
+| *Advanced:* Moving thresholds | 50,50,40,30,20,15,15,15,15 | 0–100 per 0.75 m | higher = less sensitive; set by **Calibrate empty van**; command 0x0064 |
+| *Advanced:* Still thresholds | 0,0,40,40,30,30,20,20,20 | 0–100 per 0.75 m | gates 0 and 1 cannot see still targets |
+| *Advanced:* Nobody after | 5 s | 0–600 s | radar's no-one timeout |
+| *Advanced:* Radar Bluetooth | off | | the radar's own Bluetooth for HLKRadarTool; leave off, anyone nearby could change it |
 | Exit delay | 30 s | 0–600 s | |
 | Trigger after | 1000 ms | 100–10 000 ms | higher = fewer false alarms |
 | Alarm hold | 60 s | 5–3600 s | |

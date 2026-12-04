@@ -18,37 +18,34 @@ struct Field {
 };
 
 static const Field FIELDS[] = {
-  {"name", "Name", "General", 's', &cfg.name, 0, 32, 0, "", ALL, false, false, "Shown in Venus OS."},
-  {"bright", "LED brightness", "LED", 'i', &cfg.bright, 0, 100, 5, "%", ALL, false, false, "0 = LED off."},
-  {"led_on", "CO\xE2\x82\x82 LED", "LED", 'b', &cfg.ledOn, 0, 1, 1, "", AIR, false, false, "Off: the LED stays dark (e.g. at night). Venus OS can switch it too."},
-  {"co2_warn", "Orange from", "LED", 'i', &cfg.co2Warn, 400, 5000, 50, "ppm", AIR, false, false, "Below this the LED is green."},
-  {"co2_bad", "Red from", "LED", 'i', &cfg.co2Bad, 400, 5000, 50, "ppm", AIR, false, false, "Red = open a window."},
+  {"name", "Name", "General", 's', &cfg.name, 0, 32, 0, "", ALL, false, false, ""},
+  {"bright", "LED brightness", "LED", 'i', &cfg.bright, 0, 100, 5, "%", ALL, false, false, "0 = off"},
+  {"led_on", "CO\xE2\x82\x82 LED", "LED", 'b', &cfg.ledOn, 0, 1, 1, "", AIR, false, false, ""},
+  {"co2_warn", "Orange from", "LED", 'i', &cfg.co2Warn, 400, 5000, 50, "ppm", AIR, false, false, ""},
+  {"co2_bad", "Red from", "LED", 'i', &cfg.co2Bad, 400, 5000, 50, "ppm", AIR, false, false, ""},
   // air sensor
-  {"t_offset", "Temperature offset", "Sensor", 'f', &cfg.tOffset, 0, 20, 0.1f, "\xC2\xB0""C", AIR, false, true, "Subtracted from the reading: the sensor and the ESP warm the cube. Compare with a thermometer."},
-  {"altitude", "Altitude", "Sensor", 'i', &cfg.altitude, 0, 3000, 10, "m", AIR, false, true, "Corrects CO\xE2\x82\x82 for the air pressure. Set it when you stay high in the mountains."},
-  {"asc", "Automatic self-calibration", "Sensor", 'b', &cfg.asc, 0, 1, 1, "", AIR, false, true, "The sensor takes the lowest value of each week as 400 ppm. Needs fresh air at least once a week; switch off if the van stays closed."},
-  {"low_power", "Low-power measuring", "Sensor", 'b', &cfg.lowPower, 0, 1, 1, "", AIR, false, true, "Every 30 s instead of every 5 s. Less self-heating."},
-  // presence: radar
-  {"max_move_gate", "Range (moving)", "Radar", 'i', &cfg.maxMoveGate, 1, 8, 1, "gate", PRES, true, false, "Farthest gate that detects movement. One gate is 0.75 m (0.2 m with fine resolution)."},
-  {"max_still_gate", "Range (still)", "Radar", 'i', &cfg.maxStillGate, 1, 8, 1, "gate", PRES, true, false, "Farthest gate that detects someone standing still."},
-  {"fine_res", "Fine resolution (0.2 m gates)", "Radar", 'b', &cfg.fineRes, 0, 1, 1, "", PRES, true, false, "Range 1.8 m instead of 6 m, more precise. For a small space."},
-  {"no_one_s", "Nobody after", "Radar", 'i', &cfg.noOneS, 0, 600, 1, "s", PRES, true, false, "The radar reports 'nobody' only after this long without a target."},
-  {"move_sens", "Movement thresholds", "Radar", 'g', &cfg.moveSens, 0, 100, 1, "", PRES, true, false, "Per gate, 0-100. Higher = less sensitive. 'Calibrate empty van' sets them for you."},
-  {"still_sens", "Still thresholds", "Radar", 'g', &cfg.stillSens, 0, 100, 1, "", PRES, true, false, "Per gate, 0-100. Gates 0 and 1 can't detect still targets."},
-  {"radar_bt", "Radar Bluetooth", "Radar", 'b', &cfg.radarBt, 0, 1, 1, "", PRES, true, false, "The radar's own Bluetooth for the HLKRadarTool app. Leave off: anyone nearby could change it."},
+  {"t_offset", "Temperature offset", "Sensor", 'f', &cfg.tOffset, 0, 20, 0.1f, "\xC2\xB0""C", AIR, false, true, "Compare with a thermometer"},
+  {"asc", "Self-calibration", "Sensor", 'b', &cfg.asc, 0, 1, 1, "", AIR, false, true, "Lowest value of the week = outside air"},
+  // presence: radar (range and sensitivity; the raw radar values under Advanced)
+  {"range", "Range", "Radar", 'e', &cfg.range, 0, 0, 0, "2:1.5 m|3:2.25 m|4:3 m|5:3.75 m|6:4.5 m|8:6 m", PRES, true, false, ""},
+  {"sens", "Sensitivity", "Radar", 'e', &cfg.sens, 0, 0, 0, "low:Low|normal:Normal|high:High", PRES, true, false, "Low = fewer false alarms"},
+  {"move_sens", "Moving thresholds", "Advanced", 'g', &cfg.moveSens, 0, 100, 1, "", PRES, true, false, "Per 0.75 m. Set by Calibrate."},
+  {"still_sens", "Still thresholds", "Advanced", 'g', &cfg.stillSens, 0, 100, 1, "", PRES, true, false, "Per 0.75 m. Set by Calibrate."},
+  {"no_one_s", "Nobody after", "Advanced", 'i', &cfg.noOneS, 0, 600, 1, "s", PRES, true, false, ""},
+  {"radar_bt", "Radar Bluetooth", "Advanced", 'b', &cfg.radarBt, 0, 1, 1, "", PRES, true, false, "Leave off"},
   // presence: alarm
-  {"exit_delay", "Exit delay", "Alarm", 'i', &cfg.exitDelayS, 0, 600, 5, "s", PRES, false, false, "After arming: time to leave the van (LED blinks orange)."},
-  {"trigger_ms", "Trigger after", "Alarm", 'i', &cfg.triggerMs, 100, 10000, 100, "ms", PRES, false, false, "Someone must be seen this long before the alarm goes off. Higher = fewer false alarms."},
-  {"hold_s", "Alarm hold", "Alarm", 'i', &cfg.holdS, 5, 3600, 5, "s", PRES, false, false, "The intrusion stays on this long after the last movement (or until disarmed)."},
-  {"still_counts", "Still targets trigger", "Alarm", 'b', &cfg.stillCounts, 0, 1, 1, "", PRES, false, false, "Also someone standing still. Off: only movement (fewer false alarms from curtains, fans)."},
-  {"min_cm", "Ignore closer than", "Alarm", 'i', &cfg.minCm, 0, 600, 10, "cm", PRES, false, false, "Ignore targets nearer than this (e.g. a cupboard door next to the sensor)."},
-  {"max_cm", "Ignore farther than", "Alarm", 'i', &cfg.maxCm, 50, 600, 10, "cm", PRES, false, false, "Ignore targets beyond this (e.g. through the window or the door)."},
-  // general (last on the page)
-  {"page_pass", "Page password", "General", 'p', &cfg.pagePass, 0, 32, 0, "", ALL, false, false, "Optional. Changes on this page then need it. Venus OS uses its own key."},
-  {"ap_pass", "Own Wi-Fi password", "Wi-Fi", 'p', &cfg.apPass, 0, 63, 0, "", ALL, false, false, "Optional, 8-63 characters. Empty = open own Wi-Fi."},
-  {"wifi_mode", "Own Wi-Fi", "Wi-Fi", 'e', &cfg.wifiMode, 0, 0, 0, "auto:Automatic|on:Always on|off:Off", ALL, false, false, "Automatic: on while no network is set up, when the network is gone for 5 min, or when Venus OS has not been heard for the time below. Off: only until a network is set up (a factory reset brings it back)."},
-  {"ap_no_venus_min", "Own Wi-Fi without Venus OS after", "Wi-Fi", 'i', &cfg.apNoVenusMin, 0, 240, 5, "min", ALL, false, false, "Automatic mode: the own Wi-Fi comes on when the sensor is in Venus OS but Venus OS has not asked for this long (Pi off, other network). 0 = never."},
-  {"pi_host", "Venus OS address", "General", 's', &cfg.piHost, 0, 64, 0, "", ALL, false, false, "Empty = automatic (learned when Venus OS adds the sensor)."},
+  {"exit_delay", "Exit delay", "Alarm", 'i', &cfg.exitDelayS, 0, 600, 5, "s", PRES, false, false, ""},
+  {"trigger_ms", "Trigger after", "Alarm", 'i', &cfg.triggerMs, 100, 10000, 100, "ms", PRES, false, false, ""},
+  {"hold_s", "Alarm hold", "Alarm", 'i', &cfg.holdS, 5, 3600, 5, "s", PRES, false, false, ""},
+  {"still_counts", "Still people trigger", "Alarm", 'b', &cfg.stillCounts, 0, 1, 1, "", PRES, false, false, "Off = only movement"},
+  {"min_cm", "Ignore closer than", "Alarm", 'i', &cfg.minCm, 0, 600, 10, "cm", PRES, false, false, ""},
+  {"max_cm", "Ignore farther than", "Alarm", 'i', &cfg.maxCm, 50, 600, 10, "cm", PRES, false, false, ""},
+  // AP and general
+  {"wifi_mode", "AP", "Wi-Fi", 'e', &cfg.wifiMode, 0, 0, 0, "auto:Automatic|on:Always on|off:Off", ALL, false, false, "Automatic: on without network or Venus OS"},
+  {"ap_no_venus_min", "AP without Venus OS after", "Wi-Fi", 'i', &cfg.apNoVenusMin, 0, 240, 5, "min", ALL, false, false, "0 = never"},
+  {"ap_pass", "AP password", "Wi-Fi", 'p', &cfg.apPass, 0, 63, 0, "", ALL, false, false, "Empty = open"},
+  {"page_pass", "Page password", "General", 'p', &cfg.pagePass, 0, 32, 0, "", ALL, false, false, "Optional"},
+  {"pi_host", "Venus OS address", "General", 's', &cfg.piHost, 0, 64, 0, "", ALL, false, false, "Empty = automatic"},
 };
 static const size_t NFIELDS = sizeof(FIELDS) / sizeof(FIELDS[0]);
 
@@ -71,7 +68,7 @@ void settings_load() {
     }
   }
   prefs.end();
-  if (!cfg.name.length()) cfg.name = nodeType == NODE_AIR ? "Air quality" : nodeType == NODE_PRESENCE ? "Presence" : "Micro sensor";
+  if (!cfg.name.length()) cfg.name = nodeType == NODE_AIR ? "Air quality" : nodeType == NODE_PRESENCE ? "Presence sensor" : "Micro sensor";
 }
 
 void settings_save() {
