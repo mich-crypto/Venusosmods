@@ -1,0 +1,116 @@
+// Shared declarations of the microsensor firmware.
+#pragma once
+#include <Arduino.h>
+#include <Preferences.h>
+#include "config.h"
+#include "logic.h"
+#include "ld2410_proto.h"
+
+// ------------------------------------------------------------------ util.cpp
+extern Preferences prefs;
+extern NodeType nodeType;          // what detection found (or the stored type, see detect.cpp)
+extern String nodeId;              // last 6 hex digits of the MAC, lower case
+extern String detectNote;          // how the sensor was found, for the page
+extern uint32_t rebootAt;          // restart at this millis() (0 = no)
+void dlog(const char *fmt, ...);
+String dlogText();
+String jsonEsc(const String &v);
+String jsonF(float v, int decimals = 1);
+const char *jb(bool b);
+String hex32(uint32_t v);
+
+// ------------------------------------------------------------------ settings.cpp
+struct Settings {
+  // general
+  String name;                     // shown in Venus Mods / Venus OS
+  int bright = LED_DEFAULT_BRIGHT; // LED %, 0..100
+  String pagePass;                 // optional password for changes on the page
+  String apPass;                   // optional WPA2 password for the own Wi-Fi (empty = open)
+  String piHost;                   // fixed Venus Mods address, empty = learned when pairing
+  // air
+  int co2Warn = 800, co2Bad = 1200;
+  float tOffset = 4.0f;            // °C, the SCD40's self-heating plus the ESP's
+  int altitude = 0;                // m above sea level
+  bool asc = true;                 // automatic self-calibration (needs fresh air once a week)
+  bool lowPower = false;           // measure every 30 s instead of 5 s
+  bool ledOn = true;
+  // presence: radar
+  int maxMoveGate = 6, maxStillGate = 6;
+  int noOneS = 5;                  // radar: "nobody" only after this many seconds
+  bool fineRes = false;            // 0.2 m gates instead of 0.75 m
+  String moveSens = "50,50,40,30,20,15,15,15,15";
+  String stillSens = "0,0,40,40,30,30,20,20,20";
+  bool radarBt = false;            // the radar's own Bluetooth (HLKRadarTool app)
+  // presence: alarm
+  int exitDelayS = 30, triggerMs = 1000, holdS = 60;
+  bool stillCounts = true;
+  int minCm = 0, maxCm = 600;
+};
+extern Settings cfg;
+void settings_load();
+void settings_save();
+String settings_schemaJson();       // fields for the page, with values, ranges and help
+// Apply a POSTed form (key=value pairs given by `get`). Returns "" or an error text.
+String settings_apply(bool (*has)(const char *), String (*get)(const char *), bool &radarChanged, bool &scdChanged);
+bool parseGates(const String &s, uint8_t out[LD_GATES]);
+AlarmSettings alarmSettings();
+void factoryReset();               // wipes everything and restarts
+
+// ------------------------------------------------------------------ detect.cpp
+NodeType detectSensor();
+
+// ------------------------------------------------------------------ radar.cpp (presence)
+void radar_begin();
+void radar_poll();
+void radar_applyConfig();          // writes the settings to the radar
+void radar_calibrate(uint16_t seconds);
+bool radar_fault();
+String radar_json();
+RadarView radar_view();
+extern PresenceAlarm alarmSm;
+void alarm_setArmed(bool on, const char *by);
+bool alarm_poll();                 // true when the alarm state changed
+
+// ------------------------------------------------------------------ scd40.cpp (air)
+void scd_begin();
+void scd_poll();
+void scd_applyConfig();
+String scd_frc(int ppm);           // forced recalibration, returns "" or error
+bool scd_fault();
+String scd_json();
+Co2Level scd_level();
+int scd_co2();
+
+// ------------------------------------------------------------------ led.cpp
+void led_begin(int pin);
+void led_poll();
+void led_flash(uint8_t r, uint8_t g, uint8_t b, uint8_t times, uint16_t ms);   // blocking
+Rgb led_now();
+
+// ------------------------------------------------------------------ net.cpp
+void net_begin();
+void net_poll();
+bool net_setupMode();              // no network set up yet (white breathing)
+bool net_apOn();
+bool net_staUp();
+String net_ip();
+String net_json();
+
+// ------------------------------------------------------------------ link.cpp (Venus Mods)
+void link_begin();
+void link_poll();
+bool link_paired();
+bool link_connected();             // Venus Mods polled recently
+bool link_tokenOk(const String &t);
+void link_seen(const String &ip);  // a poll from the Pi
+String link_pair(const String &token, const String &ip, int port, const String &oldToken);
+void link_unpair();
+void link_event(const char *event, const String &value);   // pushed to Venus Mods at once
+String link_json();
+
+// ------------------------------------------------------------------ ota.cpp
+void ota_poll();
+bool ota_busy();
+String ota_fwget(const String &url);            // download from an http:// address (the Pi)
+String ota_github(bool install);                // check (or install) the latest GitHub release
+String ota_json();

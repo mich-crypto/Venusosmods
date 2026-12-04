@@ -43,3 +43,9 @@ The key trick: **5V · GND · 3V3 · IO4 · IO3** sit next to each other in row 
   - SCD40 during a measurement: about 200 mA.
   - LED at low brightness: under 20 mA.
 - A 1 A USB supply is plenty.
+
+## Factory reset
+
+The cube has no reset button reachable from outside. Plug the node in 5 times in a row, each time unplugging it
+within 5 s; the LED flashes yellow from the second time and 3 times white when the reset is done. With the cap
+off, holding BOOT (GPIO9) for 10 s does the same. See [../firmware/README.md](../firmware/README.md#factory-reset).

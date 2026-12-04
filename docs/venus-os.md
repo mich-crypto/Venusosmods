@@ -1,49 +1,54 @@
-# Venus OS integration (MQTT)
+# Venus OS integration (Venus Mods)
 
-Both nodes publish plain MQTT to the broker running on Venus OS. Nothing goes to the cloud.
+The micro sensors talk to **Venus Mods** on the Raspberry Pi / GX over the van's Wi-Fi. Nothing goes to the
+cloud. (The older ESPHome + MQTT configs are kept in `legacy/esphome/` but are no longer maintained.)
 
-## 1. Enable the broker
+## Adding a sensor
 
-On the GX / Raspberry Pi, turn on plaintext MQTT on LAN in Venus OS **Settings → Services**. The nodes then connect to `<venus-ip>:1883`; put that IP in `esphome/secrets.yaml` as `mqtt_broker`.
+1. Set the sensor up on the van's Wi-Fi (see [../firmware/README.md](../firmware/README.md#setup)).
+2. The sensor announces itself with a UDP broadcast on port 41900. Venus Mods opens that port in the firewall.
+3. On the Venus Mods page a popup appears: **New micro sensor found**: type, firmware, IP. Give it a name and
+   press **Add** (or **Ignore**). You can also add it later from the **Micro sensors** tab.
+4. Venus Mods sends the sensor a pairing key, writes a `[microsensor_<id>]` section into `config.ini` and starts
+   the `microsensor` service.
 
-## 2. Topics
+The Micro sensors tab shows live values, the LED colour, and buttons for settings, update, restart, factory
+reset and remove. The sensor's own settings (thresholds, radar gates, …) can be changed from there.
 
-ESPHome publishes `<topic_prefix>/<component>/<object_id>/state`. The object id is the entity name in lowercase with spaces as `_`. Confirm the exact topics in the ESPHome logs, or with `mosquitto_sub -h <venus-ip> -t 'van/#' -v`.
+## On the D-Bus
 
-**Air quality** (`van/van-air/…`)
+| Node | Service | Paths |
+|---|---|---|
+| Air | `com.victronenergy.temperature.microsensor_<id>` | `/Temperature`, `/Humidity`, `/CO2`, `/Microsensor/Level`, `/Microsensor/Firmware` |
+| Air (optional) | `com.victronenergy.digitalinput.microsensor_<id>_co2` | type CO₂ alarm, `/Alarm` while the LED is red (`co2_notify = warning`, the default, or `alarm`) |
+| Presence | `com.victronenergy.digitalinput.microsensor_<id>` | `/State` (presence), `/Microsensor/Distance`, `/Armed`, `/Intrusion`, `/AlarmState`, `/Firmware`; `/Alarm` on intrusion when `intrusion_alarm = yes` |
 
-| Topic | Payload |
-|---|---|
-| `sensor/co2/state` | ppm |
-| `sensor/temperature/state` | °C |
-| `sensor/humidity/state` | % |
-| `light/glow/state` | JSON |
-| `number/led_brightness/command` | 0–100 |
+So the values show in the Venus OS device list, in VRM (temperature/humidity), and can be used in Node-RED
+or for relay rules.
 
-**Presence** (`van/van-presence/…`)
+## Alarm
 
-| Topic | Payload |
-|---|---|
-| `binary_sensor/presence/state` | ON / OFF |
-| `binary_sensor/intrusion/state` | ON / OFF |
-| `sensor/detection_distance/state` | cm |
-| `switch/alarm_armed/command` | send `ON` / `OFF` to arm / disarm |
+- The presence sensor follows the Venus Mods van alarm: armed and disarmed together, automatically.
+- An intrusion is pushed to Venus Mods at once. With **Presence sensor** ticked under alarm triggers, the van
+  alarm goes off (siren, Telegram message: "someone in the van (presence sensor)").
+- Venus Mods also polls the sensor every few seconds, so an intrusion is caught even when the push is lost.
+- CO₂ above "Red from" can send a Telegram message (at most once an hour).
 
-## 3. Getting the values into the Venus OS GUI
+## `config.ini` section
 
-Venus OS only shows devices that exist on its D-Bus, so the plain MQTT topics need mapping. Two ways:
+Written by the Add button; you rarely need to edit it.
 
-- **Node-RED (Venus OS Large):**
-  - Subscribe to the topics.
-  - Create virtual devices with the Victron nodes, e.g. a temperature sensor carrying temperature and humidity.
-  - Use the presence/intrusion state to drive a notification, or a relay for a siren or light.
-  - The Venus OS Large dashboard can show CO₂ and the alarm switch.
-- **dbus-mqtt-devices** (community add-on): lets MQTT clients register themselves as D-Bus devices, e.g. temperature sensors. That route needs a small change in the ESPHome config to publish its registration message; follow the add-on's README.
-
-Both routes depend on the Venus OS version: check the current docs for Node-RED's virtual devices and for the add-on before relying on either.
-
-## Alarm logic
-
-- **Arming:** "Alarm armed" is a switch on the node itself. It's remembered across reboots and can be set over MQTT.
-- **Intrusion:** turns on when the node is armed and the radar sees someone. The LED turns red.
-- **Response:** anything beyond that (notify, siren, lights) belongs in Node-RED.
+```ini
+[microsensor_a1b2c3]
+type = air                 ; air | presence
+custom_name = Living area
+enabled = yes
+token = …                  ; pairing key, set by Venus Mods
+host =                     ; empty = the address the sensor announces
+interval = 5               ; s between polls
+timeout = 60               ; s without an answer before the D-Bus values go invalid
+device_instance = 60
+temperature_type = room    ; air only
+co2_notify = warning       ; air only: no | warning | alarm
+intrusion_alarm = no       ; presence only
+```

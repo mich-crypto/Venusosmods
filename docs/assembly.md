@@ -37,7 +37,7 @@ Steps:
    - DIN: to **IO7** (row B, pin 3).
    - DOUT: leave empty.
 
-ESPHome: `uart: tx_pin: GPIO2, rx_pin: GPIO1`; the OUT pin is on GPIO3.
+Firmware: radar TX → GPIO1 (ESP RX), radar RX ← GPIO2 (ESP TX); the OUT pin is on GPIO3.
 
 ## 2. Air-quality node: ESP32-C3 + SCD40
 
@@ -62,7 +62,7 @@ Steps:
    - DOUT: leave empty.
    - Glue the LED board into the pocket on the white LED bridge, LED facing up.
 
-ESPHome: `i2c: sda: GPIO3, scl: GPIO4`. The SCD40 sits next to the warm ESP, so set `temperature_offset` against a reference thermometer. It's 3.0 °C to start with.
+Firmware: SDA GPIO3, SCL GPIO4. The SCD40 sits next to the warm ESP, so set "Temperature offset" on the setup page against a reference thermometer (default 4.0 °C).
 
 ## 3. Into the case
 
