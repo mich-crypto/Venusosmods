@@ -701,6 +701,23 @@ class StarlinkApiTests(AppTestCase):
         self.assertIn('over the Wi-Fi network', text)
         self.assertNotIn('Bluetooth', text)
 
+    def test_system_status_route(self):
+        self.app._run = lambda argv: ''
+        self.app._power = None
+        d = body_of(self.get('/api/system'))
+        self.assertTrue(d['ok'])
+        for k in ('cpu', 'load', 'temp', 'mem', 'disk', 'uptime_s', 'model', 'power', 'ip', 'venus', 'messages'):
+            self.assertIn(k, d)
+        self.assertIsInstance(d['messages'], list)
+
+    def test_routes_from_route_modules_are_served(self):
+        import routes_system
+        for name in routes_system.ROUTES:
+            method, path = name.split(' ', 1)
+            resp = self.get(path) if method == 'GET' else None
+            if resp is not None:
+                self.assertNotEqual(resp.status, 404, name)
+
     def test_pi_power_from_firmware_flags_and_kernel_lines(self):
         tmp = os.path.join(self.tmp, 'throttled')
         with open(tmp, 'w') as f:

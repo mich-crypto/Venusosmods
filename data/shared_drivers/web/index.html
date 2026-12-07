@@ -251,6 +251,12 @@ dialog#wiz { max-width:min(680px,96vw); max-height:92vh; padding:0; overflow:hid
   .ctl .sp { grid-template-columns:42px minmax(80px,1fr) 42px 4.6ch; gap:8px; } .ctl .sp .val { font-size:1.5rem; }
   .tile .v, .stat .v { font-size:1.3rem; } .two { grid-template-columns:1fr; } .big { font-size:1.8rem; } main { padding:12px; }
 }
+.sysgrid{display:grid;grid-template-columns:1fr 1fr;gap:4px 18px;margin-bottom:8px}
+.sysg{margin:2px 0 8px}.sysg .bar-level{margin-top:4px;height:6px}.bar-level.warn i{background:var(--warn)}
+.sysl{padding:5px 0;border-top:1px solid var(--line-soft)}
+.sysm{display:flex;gap:8px;align-items:flex-start;padding:5px 0;border-top:1px solid var(--line-soft)}
+.sysm i{flex:none;width:8px;height:8px;border-radius:50%;margin-top:7px;background:var(--warn)}.sysm i.bad{background:var(--bad)}
+@media(max-width:560px){.sysgrid{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -701,9 +707,36 @@ async function tabOverview(main) {
   }
   if (!canEdit()) main.append(lockedNotice());
   main.append(h('h2', {}, 'System'));
-  main.append(h('div', { class: 'card row' }, h('div', {}, h('b', {}, 'Restart Venus OS'), h('div', { class: 'muted' }, 'Reboots the Raspberry Pi. Needed after changing Bluetooth settings of dbus-serialbattery.')),
-    h('span', { class: 'spacer' }),
-    h('button', { class: 'btn danger', disabled: !canEdit() || senderBusy(), onclick: () => confirmThen('Reboot the Pi now? The page will be unavailable for about a minute.', () => post('/api/reboot', {})) }, 'Reboot')));
+  main.append(await systemCard(st));
+}
+
+// Overview › System: the Pi itself (load, temperature, memory, storage, power) and what is wrong right now
+async function systemCard(st) {
+  const r = await api('/api/system'), d = r.ok ? r.data : {};
+  const gauge = (label, text, pct, warn) => h('div', { class: 'sysg' },
+    h('div', { class: 'row' }, h('span', { class: 'muted' }, label), h('span', { class: 'spacer' }), h('b', {}, text)),
+    pct == null ? null : h('div', { class: 'bar-level' + (warn ? ' warn' : '') }, h('i', { style: 'width:' + Math.max(0, Math.min(100, pct)) + '%' })));
+  const line = (k, v) => h('div', { class: 'row sysl' }, h('span', { class: 'muted' }, k), h('span', { class: 'spacer' }), h('span', {}, v));
+  const mb = m => m == null ? '–' : m >= 1024 ? (m / 1024).toFixed(1) + ' GB' : m + ' MB';
+  const pw = d.power || st.power || {};
+  const up = d.uptime_s == null ? '–' : new Date(Date.now() - d.uptime_s * 1000).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + ' · ' + ago(d.uptime_s);
+  const msgs = d.messages || [];
+  return h('div', { class: 'card' },
+    r.ok ? h('div', { class: 'sysgrid' },
+      gauge('Processor', (d.cpu == null ? '–' : d.cpu + ' %') + (d.load == null ? '' : ' · load ' + d.load.toFixed(2)), d.cpu, d.cpu > 85),
+      gauge('Temperature', d.temp == null ? '–' : d.temp.toFixed(0) + ' °C', d.temp == null ? null : d.temp, d.temp > 75),
+      gauge('Memory', d.mem ? mb(d.mem.used_mb) + ' of ' + mb(d.mem.total_mb) : '–', d.mem ? 100 * d.mem.used_mb / d.mem.total_mb : null, d.mem && d.mem.used_mb > 0.9 * d.mem.total_mb),
+      gauge('Storage /data', d.disk ? mb(d.disk.used_mb) + ' of ' + mb(d.disk.total_mb) : '–', d.disk ? 100 * d.disk.used_mb / d.disk.total_mb : null, d.disk && d.disk.used_mb > 0.9 * d.disk.total_mb)) : null,
+    line('Pi power', !pw.known ? 'not known' : (pw.volts ? pw.volts.toFixed(2) + ' V · ' : '') + (powerBad(pw) ? 'undervoltage' + (pw.count ? ' (' + pw.count + '×)' : '') : 'no undervoltage')),
+    r.ok ? line('Up since', up) : null,
+    line('Venus OS', (st.venus || d.venus || '–') + (d.model ? ' · ' + d.model.replace(/ Model /, ' ').replace(/ Rev [\d.]+$/, '') : '')),
+    line('Mods', st.version || '–'),
+    r.ok && d.ip ? line('Network', d.ip) : null,
+    h('h4', { class: 'group' }, 'Status messages'),
+    msgs.length ? msgs.map(m => h('div', { class: 'sysm' }, h('i', { class: m.lvl === 'e' ? 'bad' : 'warn' }), h('span', {}, m.text)))
+      : h('div', { class: 'muted', style: 'margin:4px 0' }, r.ok ? 'Nothing to report' : 'Unlock the page to see the Pi\'s status'),
+    h('div', { class: 'row', style: 'margin-top:12px' }, h('span', { class: 'muted' }, 'Reboot the Raspberry Pi (needed after changing Bluetooth settings of dbus-serialbattery).'), h('span', { class: 'spacer' }),
+      h('button', { class: 'btn danger', disabled: !canEdit() || senderBusy(), onclick: () => confirmThen('Reboot the Pi now? The page will be unavailable for about a minute.', () => post('/api/reboot', {})) }, 'Reboot')));
 }
 
 async function post(path, form, quiet) {

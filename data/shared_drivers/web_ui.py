@@ -48,6 +48,9 @@ import netmon  # noqa: E402
 import notifier  # noqa: E402
 import starlink  # noqa: E402
 import starlink_hub  # noqa: E402
+import routes_system  # noqa: E402
+from web_core import (  # noqa: E402,F401  re-exported: other modules and the tests use web_ui.<name>
+    TAI64_OFFSET, json_str, to_json, _B64, b64decode, urldecode, parse_form, tai64n_to_epoch, decode_log, SVSTAT_RE, parse_svstat, Response, jsonr, Request, STATUS, build_response, BUS_ITEM)
 
 log = logging.getLogger('web_ui')
 
@@ -58,141 +61,10 @@ DI_STATES = {0: 'low', 1: 'high', 2: 'off', 3: 'on', 4: 'no', 5: 'yes', 6: 'open
 DI_ACTIVE = (1, 3, 5, 7, 9, 10)
 VAN_ALARM = 'van_alarm'        # com.victronenergy.digitalinput.van_alarm: the alarm in Venus OS
 OUR_PROCESSES = ('mopeka_venus.py', 'esp32_hydro_tank.py', 'fridge_venus.py', 'io_board.py', 'microsensor.py')
-BUS_ITEM = 'com.victronenergy.BusItem'
 LAN_RANGES = ('192.168.0.0/16', '10.0.0.0/8', '172.16.0.0/12', '100.64.0.0/10')   # incl. Tailscale
 MAX_BODY = 1024 * 1024
 CSRF_HEADER = 'x-requested-with'
 CSRF_VALUE = 'venussettings'
-TAI64_OFFSET = 4611686018427387914          # 2**62 + 10, what tai64nlocal subtracts
-
-
-# ------------------------------------------------------------ small helpers
-# (written out here because json/base64/urllib may be missing on Venus OS)
-
-def json_str(s):
-    out = ['"']
-    for ch in s:
-        o = ord(ch)
-        if ch == '"':
-            out.append('\\"')
-        elif ch == '\\':
-            out.append('\\\\')
-        elif ch == '\n':
-            out.append('\\n')
-        elif ch == '\r':
-            out.append('\\r')
-        elif ch == '\t':
-            out.append('\\t')
-        elif o < 0x20 or o in (0x2028, 0x2029):
-            out.append('\\u%04x' % o)
-        else:
-            out.append(ch)
-    out.append('"')
-    return ''.join(out)
-
-
-def to_json(obj):
-    if obj is None:
-        return 'null'
-    if obj is True:
-        return 'true'
-    if obj is False:
-        return 'false'
-    if isinstance(obj, int):
-        return str(obj)
-    if isinstance(obj, float):
-        if obj != obj or obj in (float('inf'), float('-inf')):
-            return 'null'
-        return repr(obj)
-    if isinstance(obj, str):
-        return json_str(obj)
-    if isinstance(obj, dict):
-        return '{' + ','.join('%s:%s' % (json_str(str(k)), to_json(v)) for k, v in obj.items()) + '}'
-    if isinstance(obj, (list, tuple)):
-        return '[' + ','.join(to_json(v) for v in obj) + ']'
-    return json_str(str(obj))
-
-
-_B64 = dict((c, i) for i, c in enumerate(
-    'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'))
-
-
-def b64decode(text):
-    text = text.strip().rstrip('=')
-    bits, nbits, out = 0, 0, bytearray()
-    for ch in text:
-        if ch not in _B64:
-            raise ValueError('bad base64')
-        bits = bits << 6 | _B64[ch]
-        nbits += 6
-        if nbits >= 8:
-            nbits -= 8
-            out.append(bits >> nbits & 0xFF)
-    return bytes(out)
-
-
-def urldecode(text):
-    text = text.replace('+', ' ')
-    out = bytearray()
-    i = 0
-    raw = text.encode('utf-8')
-    while i < len(raw):
-        if raw[i:i + 1] == b'%' and re.match(rb'^[0-9A-Fa-f]{2}$', raw[i + 1:i + 3]):
-            out.append(int(raw[i + 1:i + 3], 16))
-            i += 3
-        else:
-            out.append(raw[i])
-            i += 1
-    return out.decode('utf-8', 'replace')
-
-
-def parse_form(data):
-    """application/x-www-form-urlencoded -> {key: value} (last one wins)."""
-    if isinstance(data, bytes):
-        data = data.decode('utf-8', 'replace')
-    result = {}
-    for part in data.split('&'):
-        if not part:
-            continue
-        key, _, value = part.partition('=')
-        result[urldecode(key)] = urldecode(value)
-    return result
-
-
-def tai64n_to_epoch(stamp):
-    """'@4000000067...' (multilog) -> unix time."""
-    return int(stamp[1:17], 16) - TAI64_OFFSET
-
-
-def decode_log(raw, limit=80):
-    """multilog 'current' text -> ['2026-10-29 12:00:01 message', ...] (last `limit`)."""
-    lines = []
-    for line in raw.splitlines()[-limit:]:
-        if line.startswith('@') and len(line) > 25:
-            try:
-                t = time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(tai64n_to_epoch(line[:25])))
-                lines.append('%s %s' % (t, line[26:]))
-                continue
-            except ValueError:
-                pass
-        lines.append(line)
-    return lines
-
-
-SVSTAT_RE = re.compile(r'^(\S+): (up|down)(?: \(pid (\d+)\))? (\d+) seconds')
-
-
-def parse_svstat(text):
-    """{'/service/x': {'state': 'up', 'pid': 12, 'seconds': 5}} from svstat output."""
-    result = {}
-    for line in text.splitlines():
-        m = SVSTAT_RE.match(line.strip())
-        if m:
-            result[m.group(1)] = {'state': m.group(2), 'pid': int(m.group(3)) if m.group(3) else None,
-                                  'seconds': int(m.group(4))}
-    return result
-
-
 def unwrap(v):
     """dbus types -> plain python; Victron's invalid value (empty array) -> None."""
     if isinstance(v, dbus.Boolean):
@@ -596,28 +468,11 @@ def starlink_view(summary, stats):
 
 # ---------------------------------------------------------------- the app
 
-class Response(object):
-    def __init__(self, status=200, body=b'', ctype='application/json', headers=None):
-        self.status = status
-        self.body = body if isinstance(body, bytes) else body.encode('utf-8')
-        self.ctype = ctype
-        self.headers = headers or {}
+# Route groups living in their own modules (one per area); App inherits their methods.
+ROUTE_MODULES = (routes_system,)
 
 
-def jsonr(obj, status=200, headers=None):
-    return Response(status, to_json(obj), 'application/json; charset=utf-8', headers)
-
-
-class Request(object):
-    def __init__(self, method, path, query, headers, body, peer):
-        self.method, self.path, self.query, self.headers, self.body, self.peer = \
-            method, path, query, headers, body, peer
-        # a photo from the alarm camera is the raw JPEG, not a form
-        image = headers.get('content-type', '').startswith('image/')
-        self.form = parse_form(body) if method == 'POST' and not image else {}
-
-
-class App(object):
+class App(routes_system.SystemRoutes):
     def __init__(self, opts):
         self.driver_config = opts['driver_config']
         self.init_dir = opts['init_dir']
@@ -853,12 +708,11 @@ class App(object):
             'POST /api/serialbattery': self.api_serialbattery_save,
             'GET /api/raw': self.api_raw,
             'POST /api/raw': self.api_raw_save,
-            'GET /api/log': self.api_log,
-            'POST /api/restart': self.api_restart,
-            'POST /api/service': self.api_service,
             'POST /api/pair_reset': self.api_pair_reset,
-            'POST /api/reboot': self.api_reboot,
         }.get(name)
+        if handler is None:                                 # the routes split out into routes_*.py
+            method = next((m.ROUTES[name] for m in ROUTE_MODULES if name in m.ROUTES), None)
+            handler = getattr(self, method) if method else None
         if handler is None:
             return jsonr({'ok': False, 'error': 'not found'}, 404)
         return handler(req)
@@ -1404,6 +1258,14 @@ class App(object):
         since = time.time() - 7 * 86400
         rows = self.starlink.store.data.get('series', {}).get('climate', [])
         return jsonr({'ok': True, 'step': CLIMATE_STEP_S, 'rows': [r for r in rows if r[0] >= since]})
+
+    def status_messages(self):
+        """The alarms and warnings Venus OS and the drivers report right now (Overview › System)."""
+        try:
+            return dashboard_data(self.dashboard_services(), self.relay_settings()).get('alarms', [])
+        except Exception:                                   # noqa: BLE001 - the list is a nicety
+            log.debug('status messages', exc_info=True)
+            return []
 
     def api_dashboard(self, req):
         out = dashboard_data(self.dashboard_services(), self.relay_settings())
@@ -3178,82 +3040,6 @@ class App(object):
             'microsensors_new': self.ms_new(),
         })
 
-    # ------------------------------------------------ the Pi's own power supply
-    # A Raspberry Pi can't measure its 5 V input (a Pi 5 can), but its firmware flags when the
-    # supply drops below ~4.63 V, now and since boot, and the kernel logs each time.
-    THROTTLED_FILE = '/sys/devices/platform/soc/soc:firmware/get_throttled'
-    HWMON_DIR = '/sys/class/hwmon'
-
-    def _run(self, argv):
-        try:
-            return subprocess.run(argv, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=3).stdout.decode('utf-8', 'replace')
-        except (OSError, subprocess.SubprocessError):
-            return ''
-
-    def pi_power(self):
-        """{'now', 'since_boot', 'count', 'last_ago', 'volts', 'known'}, asked at most every 15 s."""
-        hit = getattr(self, '_power', None)
-        if hit and time.time() - hit[0] < 15:
-            return hit[1]
-        out = {'now': None, 'since_boot': None, 'count': 0, 'last_ago': None, 'volts': None, 'known': False}
-        bits = None
-        try:
-            with open(self.THROTTLED_FILE) as f:
-                bits = int(f.read().strip() or '0', 16)
-        except (OSError, ValueError):
-            m = re.search(r'throttled=0x([0-9a-fA-F]+)', self._run(['vcgencmd', 'get_throttled']))
-            if m:
-                bits = int(m.group(1), 16)
-        if bits is not None:
-            out.update(now=bool(bits & 0x1), since_boot=bool(bits & 0x10000), known=True)
-        else:
-            # rpi_volt hwmon: in0_lcrit_alarm = under-voltage now
-            try:
-                for d in os.listdir(self.HWMON_DIR):
-                    base = os.path.join(self.HWMON_DIR, d)
-                    with open(os.path.join(base, 'name')) as f:
-                        if f.read().strip() != 'rpi_volt':
-                            continue
-                    with open(os.path.join(base, 'in0_lcrit_alarm')) as f:
-                        out.update(now=f.read().strip() == '1', known=True)
-            except OSError:
-                pass
-        # the kernel's own lines: how often, and how long ago the last one was
-        stamps = [float(m) for m in re.findall(r'\[\s*(\d+\.\d+)\]\s*Under-voltage detected', self._run(['dmesg']))]
-        if stamps:
-            out['count'] = len(stamps)
-            out['known'] = True
-            out['since_boot'] = True
-            try:
-                with open('/proc/uptime') as f:
-                    out['last_ago'] = max(0, int(float(f.read().split()[0]) - stamps[-1]))
-            except (OSError, ValueError, IndexError):
-                pass
-        m = re.search(r'EXT5V_V\s+volt\(\d+\)=([\d.]+)V', self._run(['vcgencmd', 'pmic_read_adc', 'EXT5V_V']))   # Pi 5 only
-        if m:
-            out['volts'] = round(float(m.group(1)), 2)
-            out['known'] = True
-        self._power = (time.time(), out)
-        return out
-
-    def bluetooth_state(self):
-        """'on', 'off' (adapter not powered: no sensor can be heard) or None (no BlueZ / not known).
-        Asked at most every 10 s."""
-        hit = getattr(self, '_bt', None)
-        if hit and time.time() - hit[0] < 10:
-            return hit[1]
-        state = None
-        try:
-            obj = self.bus.get_object('org.bluez', '/org/bluez/hci0', introspect=False)
-            powered = obj.Get('org.bluez.Adapter1', 'Powered', dbus_interface='org.freedesktop.DBus.Properties', timeout=2)
-            state = 'on' if powered else 'off'
-        except dbus.exceptions.DBusException as e:
-            state = 'missing' if 'UnknownObject' in str(e) or 'ServiceUnknown' in str(e) else None
-        except Exception:
-            state = None
-        self._bt = (time.time(), state)
-        return state
-
     # ------------------------------------------------------ driver config
 
     def read_text(self, path):
@@ -3481,77 +3267,6 @@ class App(object):
             return os.path.join(self.log_dir, name, 'current')
         return None
 
-    def api_log(self, req):
-        path = self.log_file(req.query.get('service', ''))
-        if not path:
-            return jsonr({'ok': False, 'error': 'unknown service'}, 400)
-        try:
-            with open(path, 'rb') as f:
-                f.seek(0, os.SEEK_END)
-                size = f.tell()
-                f.seek(max(0, size - 24000))
-                raw = f.read().decode('utf-8', 'replace')
-        except OSError:
-            raw = ''
-        return jsonr({'ok': True, 'lines': decode_log(raw)})
-
-    # ----------------------------------------------------------- services
-
-    def api_restart(self, req):
-        target = req.form.get('target', '')
-        if target == 'serialbattery':
-            path = self.serialbattery_path()
-            if path and self.run_restart_script(path):
-                return jsonr({'ok': True, 'message': 'dbus-serialbattery is restarting'})
-            return jsonr({'ok': False, 'error': 'restart.sh not found'}, 400)
-        if target not in self.init_services():
-            return jsonr({'ok': False, 'error': 'unknown service'}, 400)
-        if target == 'web_ui':
-            GLib.timeout_add(800, self._restart_self)
-            return jsonr({'ok': True, 'message': 'This page restarts in a moment'})
-        if not self.restart_service(target):
-            return jsonr({'ok': False, 'error': '%s is not enabled' % target}, 400)
-        return jsonr({'ok': True, 'message': '%s restarted' % target})
-
-    def rc_line(self, name):
-        return '[ -e %s ] || ln -s %s %s' % (self.link(name), os.path.join(self.init_dir, name),
-                                             self.link(name))
-
-    def set_service(self, name, action):
-        """Link a service into /service (and /data/rc.local, so it survives reboots) or take it out again."""
-        self._states = None
-        line = self.rc_line(name)
-        rc = self.read_text(self.rc_local) or '#!/bin/sh\n'
-        lines = [l for l in rc.split('\n') if l.strip() != line]
-        was_linked = os.path.lexists(self.link(name))
-        if action == 'enable':
-            if not was_linked:
-                os.symlink(os.path.join(self.init_dir, name), self.link(name))
-            # A supervise process left over from "Turn off" still remembers "down" and would keep
-            # the driver stopped: tell it to run. (If none runs, svscan starts one within 5 s, up.)
-            subprocess.run(['svc', '-u', self.link(name), self.link(name) + '/log'], timeout=5,
-                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            lines = [l for l in lines if l != ''] + [line]
-        else:
-            if was_linked:
-                # -d stop, -x let its supervise exit too, so a later "Turn on" starts fresh
-                subprocess.run(['svc', '-dx', self.link(name), self.link(name) + '/log'], timeout=5)
-                os.remove(self.link(name))
-        with open(self.rc_local, 'w') as f:
-            f.write('\n'.join(lines).rstrip('\n') + '\n')
-        os.chmod(self.rc_local, 0o755)
-        return was_linked
-
-    def api_service(self, req):
-        name, action = req.form.get('name', ''), req.form.get('action', '')
-        if name not in self.init_services() or action not in ('enable', 'disable'):
-            return jsonr({'ok': False, 'error': 'unknown service or action'}, 400)
-        if name == 'web_ui' and action == 'disable':
-            return jsonr({'ok': False, 'error': 'Disable this page over SSH, it cannot be '
-                          'switched back on from here'}, 400)
-        self.set_service(name, action)
-        return jsonr({'ok': True, 'message': '%s %sd' % (name, action)})
-
     def settings_set(self, path, value):
         self.bus.call_blocking('com.victronenergy.settings', path, BUS_ITEM, 'SetValue', 'v',
                                [dbus.String(value, variant_level=1)], timeout=5)
@@ -3570,32 +3285,9 @@ class App(object):
         self.restart_service(match)
         return jsonr({'ok': True, 'message': 'Pairing cleared: press the sync button on the new sensor'})
 
-    def api_reboot(self, req):
-        try:
-            self.bus.call_blocking('com.victronenergy.platform', '/Device/Reboot', BUS_ITEM, 'SetValue',
-                                   'v', [dbus.Int32(1, variant_level=1)], timeout=5)
-        except dbus.exceptions.DBusException as e:
-            return jsonr({'ok': False, 'error': 'reboot failed: %s' % e}, 500)
-        return jsonr({'ok': True, 'message': 'Rebooting...'})
 
 
 # ------------------------------------------------------- HTTP on GLib
-
-STATUS = {200: 'OK', 302: 'Found', 400: 'Bad Request', 401: 'Unauthorized', 403: 'Forbidden',
-          404: 'Not Found', 405: 'Method Not Allowed', 413: 'Payload Too Large',
-          429: 'Too Many Requests', 500: 'Internal Server Error'}
-
-
-def build_response(resp):
-    head = ['HTTP/1.1 %d %s' % (resp.status, STATUS.get(resp.status, 'OK')),
-            'Content-Type: ' + resp.ctype, 'Content-Length: %d' % len(resp.body),
-            'Cache-Control: no-store', 'X-Content-Type-Options: nosniff',
-            'Content-Security-Policy: default-src \'self\'; style-src \'self\' \'unsafe-inline\'; '
-            'script-src \'self\' \'unsafe-inline\'; img-src \'self\' data: blob: https://tile.openstreetmap.org; frame-ancestors \'none\'',
-            'Connection: close']
-    head += ['%s: %s' % kv for kv in resp.headers.items()]
-    return ('\r\n'.join(head) + '\r\n\r\n').encode('latin-1') + resp.body
-
 
 class Client(object):
     """One HTTP connection: read the request, answer, close."""

@@ -57,6 +57,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     private WebView web;
     private View black;
     private Button back;
+    private Button offlineSettings;              // shown only while the Pi does not answer
     private boolean asleep, sleptByButton;
     private long darkSince, lastTouch = System.currentTimeMillis();
     private long sunRise, sunSet;                           // epoch ms from the Pi (GPS), 0 = unknown
@@ -87,7 +88,10 @@ public class MainActivity extends Activity implements SensorEventListener {
         web.addJavascriptInterface(new Bridge(), "VanApp");
         web.setWebViewClient(new WebViewClient() {
             @Override
-            public void onPageFinished(WebView v, String url) { showBack(url); }
+            public void onPageFinished(WebView v, String url) {
+                showBack(url);
+                if (url != null && !url.startsWith("data:") && !url.startsWith("about:")) offlineSettings.setVisibility(View.GONE);
+            }
 
             /** Only the Pi (dashboard, Venus OS screen) and the built-in demo: VanApp must not reach other sites. */
             @Override
@@ -113,6 +117,18 @@ public class MainActivity extends Activity implements SensorEventListener {
         FrameLayout.LayoutParams bl = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.START);
         bl.setMargins(dp(12), 0, 0, dp(12));
         root.addView(back, bl);
+
+        // the Pi does not answer: Settings must be reachable without the hidden corner (wrong address, other Wi-Fi)
+        offlineSettings = new Button(this);
+        offlineSettings.setText("Settings");
+        offlineSettings.setAllCaps(false);
+        offlineSettings.setTextColor(Color.WHITE);
+        offlineSettings.setBackgroundColor(0xE0387DC5);
+        offlineSettings.setVisibility(View.GONE);
+        offlineSettings.setOnClickListener(v -> askPin());
+        FrameLayout.LayoutParams ol = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        ol.setMargins(0, 0, 0, dp(28));
+        root.addView(offlineSettings, ol);
 
         // hidden way out: hold the top left corner for 5 seconds, then the PIN
         View corner = new View(this);
@@ -210,9 +226,14 @@ public class MainActivity extends Activity implements SensorEventListener {
     /** The Pi does not answer (yet): a quiet page, and try again every 10 seconds. */
     private void waitForPi() {
         web.loadDataWithBaseURL(null, "<body style='background:#000;color:#777;font:16px sans-serif;display:flex;height:90vh;"
-            + "align-items:center;justify-content:center'>Waiting for the Pi at " + TextUtils.htmlEncode(Prefs.address(this)) + " …</body>", "text/html", "utf-8", null);
-        ui.postDelayed(this::load, 10_000);
+            + "align-items:center;justify-content:center;text-align:center'><div>Waiting for Venus OS at " + TextUtils.htmlEncode(Prefs.address(this)) + " …"
+            + "<br><small style='color:#555'>Wrong address or Wi-Fi? Tap Settings below.</small></div></body>", "text/html", "utf-8", null);
+        offlineSettings.setVisibility(View.VISIBLE);
+        ui.removeCallbacks(retry);                     // one retry pending at a time, however many errors came in
+        ui.postDelayed(retry, 10_000);
     }
+
+    private final Runnable retry = this::load;
 
     // ------------------------------------------------------------------ sleep
     private final Runnable tick = new Runnable() {
