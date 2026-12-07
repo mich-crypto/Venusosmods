@@ -1,0 +1,341 @@
+// Wi-Fi and the sensor's own page.
+//   Not set up yet: own Wi-Fi "microsensor-<id>" (open, or the setup password) with a captive portal,
+//   so a phone shows the page by itself. Set up: joins the van Wi-Fi; the own Wi-Fi comes back
+//   when the network is gone for 5 minutes.
+//
+//   GET  /                 the page (web_page.h)
+//   GET  /api/status       everything the node knows (?pi=1 + X-Token: a poll from Venus Mods, &armed=0|1)
+//   GET  /api/config       settings with ranges and help        POST /api/config  change them
+//   GET  /api/wifiscan     networks nearby                      POST /api/wifi    ssid, pass: join
+//   POST /api/cmd  c=      arm | disarm | reboot | factory-reset | calibrate [s] | frc <ppm> | fwget <url>
+//                          | github-check | github-install | led on|off | unpair
+//   POST /api/pair         token, port: Venus Mods adds the sensor
+//   GET  /api/log          debug log
+//   POST /update           firmware file upload
+// Changes need the page password if one is set (X-Pass), or Venus Mods' key (X-Token).
+#include "common.h"
+#include <WiFi.h>
+#include <WebServer.h>
+#include <DNSServer.h>
+#include <ESPmDNS.h>
+#include <Update.h>
+#include "web_page.h"
+
+static WebServer server(80);
+static DNSServer dns;
+static String ssid, pass, knownSsid[MAX_KNOWN], knownPass[MAX_KNOWN];
+static bool apOn = false, staOn = false, staDirty = false, mdnsUp = false, wasUp = false;
+static uint32_t staLostSince = 0, lastWebUse = 0;
+
+bool net_setupMode() { return apOn && !ssid.length(); }
+bool net_apOn() { return apOn; }
+bool net_staUp() { return staOn && WiFi.status() == WL_CONNECTED; }
+String net_ip() { return net_staUp() ? WiFi.localIP().toString() : String(); }
+static String apName() { String id = nodeId; id.toUpperCase(); return AP_PREFIX + id; }
+
+static void loadWifi() {
+  prefs.begin("wifi", true);
+  ssid = prefs.getString("ssid", "");
+  pass = prefs.getString("pass", "");
+  for (int i = 0; i < MAX_KNOWN; i++) {
+    knownSsid[i] = prefs.getString(("k" + String(i)).c_str(), "");
+    knownPass[i] = prefs.getString(("q" + String(i)).c_str(), "");
+  }
+  prefs.end();
+}
+
+static void saveWifi() {
+  prefs.begin("wifi", false);
+  prefs.putString("ssid", ssid);
+  prefs.putString("pass", pass);
+  for (int i = 0; i < MAX_KNOWN; i++) {
+    prefs.putString(("k" + String(i)).c_str(), knownSsid[i]);
+    prefs.putString(("q" + String(i)).c_str(), knownPass[i]);
+  }
+  prefs.end();
+}
+
+static void remember(const String &s, const String &p) {
+  int at = MAX_KNOWN - 1;
+  for (int i = 0; i < MAX_KNOWN; i++) if (knownSsid[i] == s) { at = i; break; }
+  for (int i = at; i > 0; i--) { knownSsid[i] = knownSsid[i - 1]; knownPass[i] = knownPass[i - 1]; }
+  knownSsid[0] = s; knownPass[0] = p;
+}
+
+// ------------------------------------------------------------------ Wi-Fi state, every second
+static const char *apWhy = "";
+
+static void startAp() {
+  bool ok = cfg.apPass.length() >= 8 ? WiFi.softAP(apName().c_str(), cfg.apPass.c_str(), AP_CHANNEL)
+                                     : WiFi.softAP(apName().c_str(), nullptr, AP_CHANNEL);
+  if (ok) { dns.setErrorReplyCode(DNSReplyCode::NoError); dns.start(53, "*", WiFi.softAPIP()); }
+  dlog("setup Wi-Fi '%s' %s, page http://%s", apName().c_str(), ok ? "on" : "FAILED", WiFi.softAPIP().toString().c_str());
+}
+
+static void updateWifi() {
+  static uint32_t last = 0;
+  uint32_t now = millis();
+  if (now - last < 1000) return;
+  last = now;
+  bool configured = ssid.length() > 0;
+  bool up = configured && WiFi.status() == WL_CONNECTED;
+  if (up) staLostSince = 0; else if (!staLostSince) staLostSince = now ? now : 1;
+  bool lost = configured && !up && now - staLostSince > STA_FAIL_AP_MS;
+  bool phone = WiFi.softAPgetStationNum() > 0 && lastWebUse && now - lastWebUse < WEB_IDLE_MS;
+  // own Wi-Fi, mode "auto": not set up, the network gone for 5 min, or (in Venus OS) no poll from
+  // Venus OS for ap_no_venus_min; it stays while the reason lasts or a phone is still using the page
+  // (to see the new address after joining). "on": always. "off": only while no network is set up.
+  bool noVenus = up && cfg.apNoVenusMin > 0 && link_paired() && link_silentMs() > (uint32_t)cfg.apNoVenusMin * 60000UL;
+  bool wantAp;
+  if (!configured) { wantAp = true; apWhy = "no network set up"; }
+  else if (cfg.wifiMode == "on") { wantAp = true; apWhy = "set to always on"; }
+  else if (cfg.wifiMode == "off") { wantAp = apOn && phone; apWhy = wantAp ? "a phone is using the page" : "switched off"; }
+  else if (lost) { wantAp = true; apWhy = "the network is gone"; }
+  else if (noVenus) { wantAp = true; apWhy = "no contact with Venus OS"; }
+  else if (apOn && (!up || phone)) { wantAp = true; apWhy = "a phone is using the page"; }
+  else { wantAp = false; apWhy = "not needed"; }
+  bool wantSta = configured;
+  if (wantAp != apOn || wantSta != staOn || staDirty) {
+    wifi_mode_t m = wantAp && wantSta ? WIFI_AP_STA : wantAp ? WIFI_AP : wantSta ? WIFI_STA : WIFI_OFF;
+    if (!wantAp && apOn) { dns.stop(); WiFi.softAPdisconnect(true); dlog("setup Wi-Fi off"); }
+    if (staOn && (!wantSta || staDirty)) WiFi.disconnect(false);
+    WiFi.mode(m);
+    WiFi.setHostname(("microsensor-" + nodeId).c_str());
+    if (wantAp && !apOn) startAp();
+    if (wantSta && (!staOn || staDirty)) {
+      WiFi.setAutoReconnect(true);
+      WiFi.begin(ssid.c_str(), pass.c_str());
+      dlog("joining Wi-Fi '%s'", ssid.c_str());
+      staLostSince = now ? now : 1;
+    }
+    apOn = wantAp; staOn = wantSta; staDirty = false;
+  }
+  if (!mdnsUp && (apOn || net_staUp()) && MDNS.begin(("microsensor-" + nodeId).c_str())) {
+    MDNS.addService("http", "tcp", 80);
+    MDNS.addService("microsensor", "tcp", 80);
+    MDNS.addServiceTxt("microsensor", "tcp", "type", nodeTypeName(nodeType));
+    MDNS.addServiceTxt("microsensor", "tcp", "id", nodeId.c_str());
+    MDNS.addServiceTxt("microsensor", "tcp", "fw", FW_VERSION);
+    mdnsUp = true;
+  }
+  if (net_staUp() != wasUp) {
+    wasUp = net_staUp();
+    if (wasUp) dlog("Wi-Fi '%s' connected: %s, %d dBm", ssid.c_str(), WiFi.localIP().toString().c_str(), WiFi.RSSI());
+    else dlog("Wi-Fi lost");
+  }
+}
+
+String net_json() {
+  String j = "\"net\":{\"ssid\":\"" + jsonEsc(ssid) + "\",\"up\":" + jb(net_staUp());
+  j += ",\"ip\":\"" + net_ip() + "\",\"rssi\":" + String(net_staUp() ? WiFi.RSSI() : 0);
+  j += ",\"ap\":" + String(jb(apOn)) + ",\"ap_name\":\"" + jsonEsc(apName()) + "\",\"ap_open\":" + jb(cfg.apPass.length() < 8);
+  j += ",\"ap_mode\":\"" + jsonEsc(cfg.wifiMode) + "\",\"ap_why\":\"" + String(apWhy) + "\"";
+  j += ",\"host\":\"microsensor-" + nodeId + ".local\",\"known\":[";
+  for (int i = 0, k = 0; i < MAX_KNOWN; i++) if (knownSsid[i].length()) { if (k++) j += ','; j += "\"" + jsonEsc(knownSsid[i]) + "\""; }
+  return j + "]}";
+}
+
+// ------------------------------------------------------------------ web
+static bool authed() {
+  if (link_tokenOk(server.header("X-Token"))) return true;
+  if (!cfg.pagePass.length()) return true;
+  return server.header("X-Pass") == cfg.pagePass;
+}
+static bool denied() {
+  if (authed()) return false;
+  server.send(403, "text/plain", "The page password is needed for changes.");
+  return true;
+}
+static void used() { lastWebUse = millis(); }
+
+static String statusJson() {
+  Rgb c = led_now();
+  String j = "{\"fw\":\"" FW_VERSION "\",\"id\":\"" + nodeId + "\",\"type\":\"" + nodeTypeName(nodeType) + "\"";
+  j += ",\"name\":\"" + jsonEsc(cfg.name) + "\",\"up\":" + String(millis() / 1000);
+  j += ",\"detect\":\"" + jsonEsc(detectNote) + "\",\"led\":[" + c.r + "," + c.g + "," + c.b + "]";
+  j += ",\"locked\":" + String(jb(cfg.pagePass.length() > 0)) + ",\"heap\":" + String(ESP.getFreeHeap());
+  j += "," + net_json() + "," + link_json() + "," + ota_json();
+  if (nodeType == NODE_PRESENCE) j += "," + radar_json();
+  if (nodeType == NODE_AIR) j += "," + scd_json() + ",\"led_on\":" + jb(cfg.ledOn);
+  return j + "}";
+}
+
+static void handleStatus() {
+  if (server.hasArg("pi") && link_tokenOk(server.header("X-Token"))) {
+    link_seen(server.client().remoteIP().toString());
+    if (nodeType == NODE_PRESENCE && server.hasArg("armed")) alarm_setArmed(server.arg("armed") == "1", "Venus OS");
+    if (nodeType == NODE_AIR && server.hasArg("alt")) scd_setAltitude(server.arg("alt").toInt());
+  } else {
+    used();
+  }
+  server.sendHeader("Cache-Control", "no-store");
+  server.send(200, "application/json", statusJson());
+}
+
+static bool formHas(const char *k) { return server.hasArg(k); }
+static String formGet(const char *k) { return server.arg(k); }
+
+static void handleConfigPost() {
+  used();
+  if (denied()) return;
+  bool radar = false, scd = false;
+  String err = settings_apply(formHas, formGet, radar, scd);
+  if (err.length()) { server.send(400, "text/plain", err); return; }
+  server.send(200, "text/plain", radar ? "Saved. Writing the settings to the radar ..." : "Saved.");
+  if (radar && nodeType == NODE_PRESENCE) radar_applyConfig();
+  if (scd && nodeType == NODE_AIR) scd_applyConfig();
+}
+
+static void handleWifi() {
+  used();
+  if (denied()) return;
+  String s = server.arg("ssid"), p = server.arg("pass");
+  s.trim();
+  if (!s.length() || s.length() > 32 || p.length() > 63) { server.send(400, "text/plain", "Network name 1-32 characters, password up to 63."); return; }
+  if (!server.hasArg("pass")) for (int i = 0; i < MAX_KNOWN; i++) if (knownSsid[i] == s) p = knownPass[i];
+  ssid = s; pass = p;
+  remember(s, p);
+  saveWifi();
+  staDirty = true;
+  server.send(200, "text/plain", "Joining '" + s + "'. If it works, the sensor shows up in Venus OS within a minute; "
+              "the setup Wi-Fi switches off a minute later.");
+}
+
+static void handleForget() {
+  used();
+  if (denied()) return;
+  String s = server.arg("ssid");
+  for (int i = 0; i < MAX_KNOWN; i++) if (knownSsid[i] == s) {
+    for (int k = i; k < MAX_KNOWN - 1; k++) { knownSsid[k] = knownSsid[k + 1]; knownPass[k] = knownPass[k + 1]; }
+    knownSsid[MAX_KNOWN - 1] = ""; knownPass[MAX_KNOWN - 1] = "";
+  }
+  if (s == ssid) {                                  // next remembered one, or none
+    ssid = knownSsid[0]; pass = knownPass[0]; staDirty = true;
+  }
+  saveWifi();
+  server.send(200, "text/plain", "Forgotten.");
+}
+
+static String wifiScan() {
+  if (!(WiFi.getMode() & WIFI_STA)) WiFi.enableSTA(true);
+  int n = WiFi.scanNetworks();
+  String j = "[";
+  int shown = 0;
+  for (int i = 0; i < n && shown < 20; i++) {
+    String s = WiFi.SSID(i);
+    if (!s.length()) continue;
+    bool dup = false;
+    for (int k = 0; k < i; k++) if (WiFi.SSID(k) == s) { dup = true; break; }
+    if (dup) continue;
+    if (shown++) j += ',';
+    j += "{\"s\":\"" + jsonEsc(s) + "\",\"r\":" + String(WiFi.RSSI(i)) + ",\"o\":" + jb(WiFi.encryptionType(i) == WIFI_AUTH_OPEN) + "}";
+  }
+  WiFi.scanDelete();
+  return j + "]";
+}
+
+static void handleCmd() {
+  used();
+  String c = server.arg("c");
+  c.trim();
+  String word = c, rest;
+  int sp = c.indexOf(' ');
+  if (sp > 0) { word = c.substring(0, sp); rest = c.substring(sp + 1); rest.trim(); }
+  bool fromPi = link_tokenOk(server.header("X-Token"));
+  if (denied()) return;
+  String r = "ok";
+  int code = 200;
+  if (word == "arm" || word == "disarm") {
+    if (nodeType != NODE_PRESENCE) { r = "only the presence sensor has an alarm"; code = 400; }
+    else if (link_paired() && !fromPi) { r = "This sensor belongs to Venus OS: arm and disarm there (Alarm card, Telegram)."; code = 409; }
+    else alarm_setArmed(word == "arm", fromPi ? "Venus Mods" : "the page");
+  } else if (word == "reboot") {
+    rebootAt = millis() + 800; r = "Restarting.";
+  } else if (word == "factory-reset") {
+    server.send(200, "text/plain", "Factory reset: everything is wiped, then the setup Wi-Fi comes back.");
+    delay(300);
+    factoryReset();
+    return;
+  } else if (word == "calibrate") {
+    if (nodeType != NODE_PRESENCE) { r = "only the presence sensor"; code = 400; }
+    else { int s = rest.length() ? rest.toInt() : 60; if (s < 10 || s > 600) s = 60; radar_calibrate(s); r = "Calibrating for " + String(s) + " s: leave the van now and keep it empty."; }
+  } else if (word == "frc") {
+    if (nodeType != NODE_AIR) { r = "only the air sensor"; code = 400; }
+    else { r = scd_frc(rest.length() ? rest.toInt() : 420); if (r.length()) code = 400; else r = "Calibrated."; }
+  } else if (word == "led") {
+    cfg.ledOn = rest != "off"; settings_save(); r = cfg.ledOn ? "LED on" : "LED off";
+  } else if (word == "fwget") {
+    r = ota_fwget(rest); if (r.startsWith("error")) code = 400;
+  } else if (word == "github-check") {
+    r = ota_github(false);
+  } else if (word == "github-install") {
+    r = ota_github(true);
+  } else if (word == "unpair") {
+    link_unpair(); r = "Removed from Venus OS.";
+  } else {
+    r = "unknown command"; code = 400;
+  }
+  server.send(code, "text/plain", r);
+}
+
+static void handlePair() {
+  String err = link_pair(server.arg("token"), server.client().remoteIP().toString(),
+                         server.hasArg("port") ? server.arg("port").toInt() : PI_PORT_DEFAULT, server.header("X-Token"));
+  if (err.length()) { server.send(409, "text/plain", err); return; }
+  server.send(200, "application/json", statusJson());
+}
+
+static bool uploadBad = false;
+static void handleUpdateDone() {
+  if (uploadBad && !authed()) { denied(); return; }
+  bool ok = !uploadBad && !Update.hasError();
+  server.send(ok ? 200 : 400, "text/plain", ok ? "Update OK. The sensor restarts; reload the page in ~10 s."
+              : uploadBad ? "Not a microsensor firmware file (use microsensor.bin, not the FLASH-AT-0x0 file). Nothing was changed."
+                          : String("Update failed: ") + Update.errorString());
+  if (ok) rebootAt = millis() + 500;
+}
+static void handleUpload() {
+  HTTPUpload &u = server.upload();
+  if (u.status == UPLOAD_FILE_START) {
+    uploadBad = !authed();
+    if (!uploadBad && !Update.begin(UPDATE_SIZE_UNKNOWN)) uploadBad = true;
+  } else if (u.status == UPLOAD_FILE_WRITE) {
+    if (uploadBad) return;
+    if (u.totalSize == 0 && (u.currentSize < 1 || u.buf[0] != 0xE9)) { uploadBad = true; Update.abort(); return; }
+    Update.write(u.buf, u.currentSize);
+  } else if (u.status == UPLOAD_FILE_END) {
+    if (!uploadBad) Update.end(true);
+  } else if (u.status == UPLOAD_FILE_ABORTED) {
+    if (!uploadBad) Update.abort();
+  }
+}
+
+void net_begin() {
+  loadWifi();
+  updateWifi();
+  server.on("/", HTTP_GET, []() { used(); server.send_P(200, "text/html", PAGE); });
+  server.on("/api/status", HTTP_GET, handleStatus);
+  server.on("/api/config", HTTP_GET, []() { used(); server.send(200, "application/json", settings_schemaJson()); });
+  server.on("/api/config", HTTP_POST, handleConfigPost);
+  server.on("/api/wifiscan", HTTP_GET, []() { used(); server.send(200, "application/json", wifiScan()); });
+  server.on("/api/wifi", HTTP_POST, handleWifi);
+  server.on("/api/wifi/forget", HTTP_POST, handleForget);
+  server.on("/api/cmd", HTTP_POST, handleCmd);
+  server.on("/api/pair", HTTP_POST, handlePair);
+  server.on("/api/log", HTTP_GET, []() { server.send(200, "text/plain; charset=utf-8", dlogText()); });
+  server.on("/update", HTTP_POST, handleUpdateDone, handleUpload);
+  server.onNotFound([]() {             // phones' "internet check": answer with the page's address
+    String self = net_staUp() && server.hostHeader() == WiFi.localIP().toString() ? WiFi.localIP().toString() : WiFi.softAPIP().toString();
+    server.sendHeader("Location", "http://" + self + "/");
+    server.send(302, "text/plain", "");
+  });
+  static const char *headers[] = {"X-Token", "X-Pass"};
+  server.collectHeaders(headers, 2);
+  server.begin();
+}
+
+void net_poll() {
+  updateWifi();
+  if (apOn) dns.processNextRequest();
+  server.handleClient();
+}

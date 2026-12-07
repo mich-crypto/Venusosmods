@@ -1,0 +1,113 @@
+// Firmware updates over Wi-Fi:
+//   - from Venus Mods: the Pi downloads microsensor.bin from GitHub and sends "fwget http://<pi>/fw/<key>.bin"
+//   - from GitHub directly: "Check GitHub" / "Install" on the page (HTTPS, Mozilla CA bundle; esp32 core 4)
+//   - a file upload on the page (POST /update, net.cpp)
+#include "common.h"
+#include <WiFi.h>
+#include <HTTPClient.h>
+#include <HTTPUpdate.h>
+#include <NetworkClientSecure.h>
+
+static String fwUrl, ghLatest, lastError, state = "idle";
+static bool fwPending = false, ghCheckPending = false, ghInstallPending = false, busy = false;
+static uint32_t ghChecked = 0;
+
+bool ota_busy() { return busy; }
+
+String ota_fwget(const String &url) {
+  if (!url.startsWith("http://")) return "error fwget: needs an http:// address";
+  if (!net_staUp()) return "error fwget: not connected to a Wi-Fi network";
+  fwUrl = url; fwPending = true; lastError = "";
+  return "ok fwget: downloading";
+}
+
+String ota_github(bool install) {
+  if (!net_staUp()) return "Not connected to a Wi-Fi network with internet.";
+  if (install) { ghInstallPending = true; lastError = ""; return "Downloading the latest firmware from GitHub ..."; }
+  ghCheckPending = true;
+  return "Checking GitHub ...";
+}
+
+static void onProgress(int done, int total) {
+  static int lastPct = -1;
+  int pct = total > 0 ? done * 100 / total : 0;
+  if (pct / 10 != lastPct / 10) { lastPct = pct; state = "installing " + String(pct) + " %"; }
+  led_poll();
+}
+
+static String errText() {
+  switch (httpUpdate.getLastError()) {
+    case UPDATE_ERROR_SPACE: case UPDATE_ERROR_SIZE: return "file too big for the update slot";
+    case UPDATE_ERROR_MAGIC_BYTE: return "not a firmware file";
+    case UPDATE_ERROR_MD5: return "file damaged (checksum)";
+    case UPDATE_ERROR_STREAM: return "the download stalled (weak Wi-Fi?)";
+    default: return httpUpdate.getLastErrorString();
+  }
+}
+
+static void install(NetworkClient &client, const String &url) {
+  busy = true;
+  state = "downloading";
+  dlog("update from %s", url.c_str());
+  httpUpdate.rebootOnUpdate(true);
+  httpUpdate.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
+  httpUpdate.onProgress(onProgress);
+  t_httpUpdate_return r = httpUpdate.update(client, url);
+  lastError = r == HTTP_UPDATE_NO_UPDATES ? "no file" : errText();
+  dlog("update failed: %s", lastError.c_str());
+  state = "failed";
+  busy = false;
+}
+
+static bool secureClient(NetworkClientSecure &c) {
+#if defined(ESP_ARDUINO_VERSION_MAJOR) && ESP_ARDUINO_VERSION_MAJOR >= 4
+  c.useBuiltinCACertBundle();
+  c.setTimeout(20);
+  return true;
+#else
+  (void)c;
+  lastError = "GitHub needs a build with esp32 core 4 (update through Venus OS instead)";
+  return false;
+#endif
+}
+
+static void ghCheck() {
+  NetworkClientSecure c;
+  if (!secureClient(c)) return;
+  HTTPClient http;
+  http.setTimeout(15000);
+  if (!http.begin(c, GH_VERSION)) { lastError = "GitHub: bad address"; return; }
+  int code = http.GET();
+  if (code == 200) {
+    String v = http.getString();
+    v.trim();
+    if (v.length() && v.length() < 16 && isDigit(v[0])) { ghLatest = v; ghChecked = millis() ? millis() : 1; lastError = ""; }
+    else lastError = "GitHub: unexpected VERSION file";
+  } else {
+    lastError = "GitHub: " + (code < 0 ? http.errorToString(code) : "HTTP " + String(code));
+  }
+  http.end();
+  dlog("GitHub: latest %s %s", ghLatest.c_str(), lastError.c_str());
+}
+
+void ota_poll() {
+  if (fwPending) {
+    fwPending = false;
+    NetworkClient c;
+    c.setTimeout(20);
+    install(c, fwUrl);
+  }
+  if (ghCheckPending) { ghCheckPending = false; ghCheck(); }
+  if (ghInstallPending) {
+    ghInstallPending = false;
+    NetworkClientSecure c;
+    if (secureClient(c)) install(c, GH_IMAGE);
+  }
+}
+
+String ota_json() {
+  String j = "\"ota\":{\"state\":\"" + state + "\",\"err\":\"" + jsonEsc(lastError) + "\"";
+  j += ",\"latest\":\"" + jsonEsc(ghLatest) + "\",\"newer\":" + jb(ghLatest.length() && versionCmp(ghLatest.c_str(), FW_VERSION) > 0);
+  j += ",\"checked_s\":" + String(ghChecked ? (long)((millis() - ghChecked) / 1000) : -1L) + "}";
+  return j;
+}
