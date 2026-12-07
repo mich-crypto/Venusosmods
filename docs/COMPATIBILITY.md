@@ -19,8 +19,10 @@ The contracts between them are in [protocols/](protocols/README.md).
 | Changes protected by the PIN | 2.x | 5.1 | – | – |
 | USB-C charger state | 2.x | 5.8 | – | – |
 | Micro sensors | 2.20.0 | – | proto 1 | – |
-| Dashboard Climate, weather, starter battery | 2.21 (on branch) | – | – | Dashboard in WebView, any version |
-| Truma schedule on the dashboard ("until 22:30") | 2.21 (on branch) | 6.0 (planned) | – | – |
+| Dashboard Climate, weather, starter battery | 2.21.0 | – | – | Dashboard in WebView, any version |
+| Truma schedules (dashboard Heater page, run by the Pi) | 2.21.0 | 5.1 (`truma set`) | – | – |
+| System card, Devices dropdown | 2.21.0 | – | – | – |
+| Micro sensor updates from this repository | 2.21.0 | – | firmware 1.0.1 | – |
 | Settings page, Wi-Fi picker, factory phone | – | – | – | Next `display-v*` release |
 
 **Rule:** when the Pi sees an older firmware than a feature needs, it says "update the firmware" for that

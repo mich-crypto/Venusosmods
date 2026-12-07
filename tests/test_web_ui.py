@@ -701,6 +701,16 @@ class StarlinkApiTests(AppTestCase):
         self.assertIn('over the Wi-Fi network', text)
         self.assertNotIn('Bluetooth', text)
 
+    def test_truma_schedule_routes(self):
+        import json as _j
+        sch = [{'days': [0, 1], 'start': '06:30', 'end': '08:30', 'room': 21, 'on': True}]
+        self.app.send_sender_command = lambda c: (True, None, 200)
+        r = self.post('/api/truma_schedules', {'schedules': _j.dumps(sch)})
+        self.assertEqual(r.status, 200, r.body)
+        self.assertEqual(body_of(self.get('/api/truma_schedules'))['schedules'][0]['start'], '06:30')
+        self.assertEqual(self.post('/api/truma_schedules', {'schedules': '[{"days":[]}]'}).status, 400)
+        self.assertEqual(self.post('/api/truma_schedules', {'schedules': _j.dumps(sch)}, auth=False).status, 401)
+
     def test_system_status_route(self):
         self.app._run = lambda argv: ''
         self.app._power = None

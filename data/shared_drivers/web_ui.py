@@ -49,12 +49,13 @@ import notifier  # noqa: E402
 import starlink  # noqa: E402
 import starlink_hub  # noqa: E402
 import routes_system  # noqa: E402
+import routes_truma  # noqa: E402
 from web_core import (  # noqa: E402,F401  re-exported: other modules and the tests use web_ui.<name>
     TAI64_OFFSET, json_str, to_json, _B64, b64decode, urldecode, parse_form, tai64n_to_epoch, decode_log, SVSTAT_RE, parse_svstat, Response, jsonr, Request, STATUS, build_response, BUS_ITEM)
 
 log = logging.getLogger('web_ui')
 
-VERSION = '2.20.0'   # Venus OS mods version, shown at the top of the page
+VERSION = '2.21.0'   # Venus OS mods version, shown at the top of the page
 # digitalinput /State as Venus OS shows it; DI_ACTIVE: the states that mean "on" / "active"
 DI_STATES = {0: 'low', 1: 'high', 2: 'off', 3: 'on', 4: 'no', 5: 'yes', 6: 'open', 7: 'closed',
              8: 'ok', 9: 'alarm', 10: 'running', 11: 'stopped'}
@@ -505,10 +506,10 @@ def starlink_view(summary, stats):
 # ---------------------------------------------------------------- the app
 
 # Route groups living in their own modules (one per area); App inherits their methods.
-ROUTE_MODULES = (routes_system,)
+ROUTE_MODULES = (routes_system, routes_truma)
 
 
-class App(routes_system.SystemRoutes):
+class App(routes_system.SystemRoutes, routes_truma.TrumaRoutes):
     def __init__(self, opts):
         self.driver_config = opts['driver_config']
         self.init_dir = opts['init_dir']
@@ -1305,6 +1306,8 @@ class App(routes_system.SystemRoutes):
 
     def api_dashboard(self, req):
         out = dashboard_data(self.dashboard_services(), self.relay_settings())
+        if out.get('truma') is not None and not (out['truma'].get('sch') or {}).get('active'):
+            out['truma']['sch'] = self.truma_sched_view()      # schedules run on the Pi (routes_truma)
         try:
             sl = starlink_view(self.starlink.summary(), netmon.availability(self.starlink.store, 86400))
         except Exception:                                   # noqa: BLE001 - the tile is a nicety
@@ -3594,6 +3597,7 @@ def main():
     GLib.timeout_add_seconds(5, app.publish_starlink)
     GLib.timeout_add_seconds(600, app.record_mopeka)
     GLib.timeout_add_seconds(CLIMATE_STEP_S, app.record_climate)
+    GLib.timeout_add_seconds(routes_truma.TICK_S, app.truma_sched_tick)
     GLib.timeout_add_seconds(30, lambda: (app.record_mopeka(), False)[1])
     loop = GLib.MainLoop()
     for sig in (signal.SIGTERM, signal.SIGINT):

@@ -262,7 +262,19 @@ button:disabled { opacity:.35; cursor:default; }
 .tg .h { font-size:.68rem; color:var(--cyan); }
 
 /* heater */
-.heater { display:grid; grid-template-columns:290px 1fr; gap:8px; height:100%; }
+.heater { display:grid; grid-template-columns:290px 1fr 1fr; gap:8px; height:100%; }
+.sched { display:flex; flex-direction:column; gap:6px; min-height:0; overflow:auto; }
+.sched .tog { min-height:50px; }
+.sched .add { height:40px; border-radius:11px; background:var(--panel-2); color:var(--ink-2); }
+.scpop { background:var(--panel); border-radius:16px; padding:14px 16px; width:min(600px, 96vw); display:grid; grid-template-columns:220px 1fr; gap:16px; }
+.scpop svg { touch-action:none; cursor:pointer; width:220px; height:220px; }
+.scpop .days { display:flex; gap:4px; }
+.scpop .days button { flex:1; height:38px; border-radius:10px; background:var(--panel-2); font-size:.8rem; }
+.scpop .days button.on { background:var(--orange); color:#000; font-weight:600; }
+.scpop .row { display:flex; gap:8px; margin-top:auto; }
+.scpop .row button { flex:1; height:44px; border-radius:12px; background:var(--panel-2); }
+.scpop .row button.go { background:var(--orange); color:#000; font-weight:600; }
+.scpop .row button.del { color:var(--red); }
 .dial { position:relative; width:230px; height:230px; margin:0 auto; touch-action:none; cursor:grab; }
 .dial svg { width:100%; height:100%; }
 .dial .c { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; }
@@ -306,6 +318,7 @@ button:disabled { opacity:.35; cursor:default; }
 
 /* a phone held upright (not the van setup): stack the columns */
 @media (orientation:portrait) {
+  .scpop { grid-template-columns:1fr; justify-items:center; }
   html, body { overflow:auto; }
   .app { grid-template-columns:1fr; height:auto; padding:8px; }
   .rail { flex-direction:row; position:sticky; bottom:0; background:#000; order:3; }
@@ -322,6 +335,7 @@ button:disabled { opacity:.35; cursor:default; }
 </div>
 <div class="sleep" id="sleep"><span class="c" id="sleep-clock"></span></div>
 <div class="confirm-bg" id="confirm"><div class="confirm" id="confirm-body"></div></div>
+<div class="confirm-bg" id="scbg"><div class="scpop" id="scpop"></div></div>
 <div class="confirm-bg" id="unlock"><div class="confirm"><h3>Unlock</h3>
   <div class="sub">The PIN of the mods page (the installer showed it; config.ini, section [web]). Remembered on this phone.</div>
   <input id="pw" type="password" inputmode="numeric" autocomplete="current-password" placeholder="PIN">
@@ -365,6 +379,7 @@ const I = {
   wsnow: '<path d="M7 15h10.5a4 4 0 0 0 .4-8 6 6 0 0 0-11.6 1.5A3.3 3.3 0 0 0 7 15z"/><path d="M8 19h.01M12 21h.01M16 19h.01M10 22h.01M14 22h.01"/>',
   wstorm: '<path d="M7 15h10.5a4 4 0 0 0 .4-8 6 6 0 0 0-11.6 1.5A3.3 3.3 0 0 0 7 15z"/><path d="M12.5 15l-2 3.5h3l-2 3.5"/>',
   wfog: '<path d="M4 9h16M3 13h18M5 17h14M8 21h8"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   tilt: '<circle cx="12" cy="12" r="9"/><path d="M12 3v4M12 17v4M3 12h4M17 12h4"/><circle cx="13.5" cy="10.5" r="2.2"/>',
   inverter: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 14c1.5-4 3-4 4.5 0s3 4 4.5 0"/>',
 };
@@ -779,8 +794,99 @@ function pHeater(d) {
         seg('water', [['off', 'Off'], ['eco', 'Eco'], ['hot', 'Hot'], ['boost', 'Boost']], live ? t.water : '', 'orange', !live) + '</div>' +
       '<div><div class="label" style="margin:0 2px 4px">Fan</div>' + seg('fan', [['eco', 'Eco'], ['high', 'High']], live ? t.fan : '', '', !live) + '</div>' +
       '<div class="presets">' + Object.entries(PRESETS).map(([k, p]) => qb(k, p.label, p.icon, k === 'dishes' && live && t.water === 'eco', live)).join('') + '</div>' +
-    '</div></div>';
+    '</div>' + schedPanel() + '</div>';
 }
+
+// ---------------------------------------------------------------- heater schedules (run on the Pi: routes_truma.py)
+const DN = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const hm = m => String(Math.floor(m / 60) % 24).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+const mins = t => { const [a, b] = String(t).split(':').map(Number); return a * 60 + b; };
+const dayTxt = days => days.length === 7 ? 'every day' : days.join() === '0,1,2,3,4' ? 'Mon–Fri' : days.join() === '5,6' ? 'Sat, Sun' : days.map(i => DN[i]).join(', ');
+function loadSched(force) {
+  if (!force && S.sched && Date.now() - S.sched.at < 60000) return;
+  S.sched = Object.assign(S.sched || { list: [] }, { at: Date.now() });
+  api('/api/truma_schedules').then(r => { if (r.ok) { S.sched = { at: Date.now(), list: r.data.schedules }; if (S.page === 'heater') render(); } });
+}
+function schedPanel() {
+  loadSched();
+  const list = (S.sched && S.sched.list) || [];
+  return '<div class="panel sched"><div class="label">' + icon('clock', css('--orange')) + 'Schedule</div>' +
+    list.map((x, i) => '<div class="tog' + (x.on ? ' on' : '') + '"><span class="t" data-act="scopen" data-v="' + i + '" style="cursor:pointer"><b>' + x.start + ' – ' + x.end +
+      '</b><span>' + dayTxt(x.days) + ' · ' + x.room + ' °C</span></span><span class="sw" data-act="scon" data-v="' + i + '"></span></div>').join('') +
+    (list.length < 8 ? '<button class="add" data-act="scopen" data-v="-1">+ Add</button>' : '') +
+    (list.length ? '' : '<div class="sub">Heat at set times: e.g. 06:30 – 08:30 on weekdays. The Pi switches the heater on and off.</div>') + '</div>';
+}
+const clockPt = (m, r) => { const a = m / 1440 * 2 * Math.PI - Math.PI / 2; return [100 + r * Math.cos(a), 100 + r * Math.sin(a)]; };
+function clockMin(ev) {
+  const r = $('scclock').getBoundingClientRect(), x = ev.clientX - r.left - r.width / 2, y = ev.clientY - r.top - r.height / 2;
+  return (Math.round(((Math.atan2(y, x) + Math.PI / 2 + 2 * Math.PI) % (2 * Math.PI)) / (2 * Math.PI) * 96) % 96) * 15;
+}
+function schedPop() {
+  const p = S.scp;
+  if (!p) { $('scbg').classList.remove('on'); return; }
+  const R = 74, [fx, fy] = clockPt(p.f, R), [tx, ty] = clockPt(p.t, R), span = (p.t - p.f + 1440) % 1440 || 1440, o = css('--orange');
+  const ticks = Array.from({ length: 24 }, (_, h) => { const [a, b] = clockPt(h * 60, R + 14), [c, d] = clockPt(h * 60, R + (h % 6 ? 10 : 7));
+    return h % 6 ? '<line x1="' + a + '" y1="' + b + '" x2="' + c + '" y2="' + d + '" stroke="#3a4048"/>' : '<text x="' + a + '" y="' + (b + 4) + '" text-anchor="middle" font-size="11" fill="#7c8288">' + h + '</text>'; }).join('');
+  $('scpop').innerHTML = '<svg id="scclock" viewBox="0 0 200 200">' + ticks + '<circle cx="100" cy="100" r="' + R + '" fill="none" stroke="' + css('--panel-2') + '" stroke-width="16"/>' +
+    '<path d="M' + fx.toFixed(1) + ' ' + fy.toFixed(1) + 'A' + R + ' ' + R + ' 0 ' + (span > 720 ? 1 : 0) + ' 1 ' + tx.toFixed(1) + ' ' + ty.toFixed(1) + '" fill="none" stroke="' + o + '" stroke-width="16" stroke-linecap="round"/>' +
+    '<circle data-knob="f" cx="' + fx + '" cy="' + fy + '" r="11" fill="#fff" stroke="' + o + '" stroke-width="3"/><circle data-knob="t" cx="' + tx + '" cy="' + ty + '" r="11" fill="' + o + '" stroke="#fff" stroke-width="3"/>' +
+    '<text x="100" y="96" text-anchor="middle" font-size="22" fill="#fff" font-weight="300">' + hm(p.f) + '</text><text x="100" y="120" text-anchor="middle" font-size="13" fill="#b9bdc1">to ' + hm(p.t) + '</text></svg>' +
+    '<div style="display:flex;flex-direction:column;gap:12px"><div class="label">' + (p.i < 0 ? 'New schedule' : 'Schedule') + '</div>' +
+    '<div class="sub">Drag the white dot for the start, the orange dot for the end.</div>' +
+    '<div class="days">' + DN.map((d, i) => '<button class="' + (p.d.includes(i) ? 'on' : '') + '" data-sc="day" data-v="' + i + '">' + d.slice(0, 2) + '</button>').join('') + '</div>' +
+    '<div class="step"><span class="sub" style="flex:1">Room</span><button data-sc="minus">−</button><span class="v">' + p.c + '<small style="font-size:.8rem;color:var(--ink-2)"> °C</small></span><button data-sc="plus">+</button></div>' +
+    '<div class="row"><button class="go" data-sc="save">Save</button>' + (p.i < 0 ? '' : '<button class="del" data-sc="del">Delete</button>') + '<button data-sc="cancel">Cancel</button></div></div>';
+  $('scbg').classList.add('on');
+}
+async function saveSched(list, label) {
+  const r = await api('/api/truma_schedules', { schedules: JSON.stringify(list) });
+  if (r.status === 401) { askPassword(); return false; }
+  if (!r.ok) { toast(r.data.error || 'Not saved', true); return false; }
+  S.sched = { at: Date.now(), list: r.data.schedules };
+  if (S.data && S.data.truma && r.data.active) S.data.truma.sch = r.data.active;
+  toast(label + ' ✓'); render();
+  return true;
+}
+function schedAct(act, v) {
+  const list = ((S.sched && S.sched.list) || []).map(x => Object.assign({}, x));
+  if (act === 'scopen') {
+    const x = list[+v] || { start: '17:00', end: '22:00', days: [0, 1, 2, 3, 4, 5, 6], room: 21 };
+    S.scp = { i: +v, f: mins(x.start), t: mins(x.end), d: x.days.slice(), c: x.room };
+    return schedPop();
+  }
+  if (act === 'scon') { list[+v].on = !list[+v].on; return saveSched(list, 'Schedule ' + (list[+v].on ? 'on' : 'off')); }
+}
+$('scpop').addEventListener('click', ev => {
+  const b = ev.target.closest('[data-sc]'), p = S.scp;
+  if (!b || !p) return;
+  const k = b.dataset.sc;
+  if (k === 'day') { const i = +b.dataset.v; p.d = p.d.includes(i) ? p.d.filter(x => x !== i) : p.d.concat([i]).sort(); }
+  else if (k === 'minus') p.c = Math.max(5, p.c - 1);
+  else if (k === 'plus') p.c = Math.min(30, p.c + 1);
+  else if (k === 'cancel') S.scp = null;
+  else if (k === 'save' || k === 'del') {
+    if (k === 'save' && !p.d.length) { toast('Pick at least one day', true); return; }
+    if (k === 'save' && p.f === p.t) { toast('Start and end are the same', true); return; }
+    const list = ((S.sched && S.sched.list) || []).map(x => Object.assign({}, x));
+    const x = { start: hm(p.f), end: hm(p.t), days: p.d, room: p.c, on: p.i < 0 ? true : list[p.i].on };
+    if (k === 'del') list.splice(p.i, 1); else if (p.i < 0) list.push(x); else list[p.i] = x;
+    S.scp = null; schedPop();
+    saveSched(list, k === 'del' ? 'Schedule deleted' : 'Schedule saved');
+    return;
+  }
+  schedPop();
+});
+$('scbg').addEventListener('click', ev => { if (ev.target === $('scbg')) { S.scp = null; schedPop(); } });
+$('scpop').addEventListener('pointerdown', ev => {
+  const c = ev.target.closest('#scclock');
+  if (!c || !S.scp) return;
+  const kn = ev.target.closest('[data-knob]'), m = clockMin(ev), p = S.scp;
+  const near = x => Math.abs((m - x + 720 + 1440) % 1440 - 720);
+  S.scDrag = kn ? kn.dataset.knob : (near(p.f) < near(p.t) ? 'f' : 't');
+  p[S.scDrag] = m; schedPop(); ev.preventDefault();
+});
+document.addEventListener('pointermove', ev => { if (S.scDrag && S.scp && $('scclock')) { const m = clockMin(ev); if (m !== S.scp[S.scDrag]) { S.scp[S.scDrag] = m; schedPop(); } } });
+document.addEventListener('pointerup', () => { S.scDrag = null; });
 
 // the set-point ring: 5..30 °C over 270°, with a knob to drag
 const DIAL = 230, DIAL_W = 14;
@@ -1047,6 +1153,7 @@ document.addEventListener('click', ev => {
     const go = () => post('/api/fridge_set', { output: key, value: v }, (act === 'fridge' ? 'Fridge' : 'Eco mode') + (v ? ' on' : ' off'), () => { d.fridge[key] = v; });
     return act === 'fridge' && !v ? confirmAsk('Fridge off', 'The fridge stops cooling.', go) : go();
   }
+  if (act === 'scopen' || act === 'scon') return schedAct(act, b.dataset.v);
   if (act === 'openvenus') { if (DEMO) toast('Opens the Venus OS screen on the Pi'); else location.href = 'http://' + location.hostname + '/gui-v2/'; return; }
   if (!t || !t.live) return;
   if (act === 'plus' || act === 'minus') {
@@ -1225,6 +1332,11 @@ function demoApi(path, form) {
         Math.round(600 + (h > 22 || h < 7 ? 500 * Math.sin((h + 2) % 24 / 9 * Math.PI) : 0) + 40 * Math.sin(t / 7e3))]);
     }
     return okr({ rows });
+  }
+  if (path === '/api/truma_schedules') {
+    if (form) demo.schedules = JSON.parse(form.schedules);
+    demo.schedules = demo.schedules || [{ start: '06:30', end: '08:30', days: [0, 1, 2, 3, 4], room: 21, on: true }, { start: '17:30', end: '22:30', days: [0, 1, 2, 3, 4, 5, 6], room: 20, on: true }];
+    return okr({ schedules: demo.schedules, active: { active: 1, until: '22:30', set: 21 } });
   }
   if (path === '/api/dashboard_set') {
     const v = +form.value;

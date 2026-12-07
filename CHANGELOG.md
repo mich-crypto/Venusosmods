@@ -4,6 +4,27 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.21.0 – 2026-12-07
+- **Dashboard, Heater:** heater schedules ("06:30 – 08:30, Mon–Fri, 21 °C"). A Schedule panel lists them with a
+  switch each; *+ Add* or a tap opens a round 24 h clock: drag the start and end dots (15 min steps), pick the days
+  and the room temperature. Up to 8 schedules. They run on the Pi (`routes_truma.py`, `state/truma_schedules.json`),
+  which switches the heater on at the start and off at the end – only a run it started itself, so switching off by
+  hand in between is respected. No firmware update needed. The Truma panel shows "until 22:30" while one runs.
+- **Dashboard:** weather today next to the clock and a 3-day weather page; 7-day climate graph; CO₂ on Home and
+  Levels, presence under Inputs; starter battery voltage on the Orion panel; date and time on the wide pages;
+  Truma shows *water heating* when only hot water is on.
+- **Settings page:** a **System** card (CPU load, temperature, memory, storage, power, uptime, address, Venus OS
+  version, status messages, reboot); a **Devices** dropdown in the header (I/O board, phone, micro sensors, fridge,
+  gas, BMS, each with its state); readable names in the Drivers list; the Micro sensors tab shows found sensors as
+  a bar, values on top and when each sensor was last seen; sensor firmware is also on the Update tab.
+- **Micro sensors now live in this repository** (`firmware/microsensor`, `hardware/microsensor`,
+  `docs/microsensor`). Firmware 1.0.1 checks this repository for updates; sensors with 1.0.0 still look at the old
+  one until updated from the Pi.
+- **Van Display:** *Settings* is reachable on the "Waiting for Venus OS" screen, so a wrong address or Wi-Fi can be
+  fixed there.
+- Internal: `web_ui.py` routes split into `routes_system.py` and `routes_truma.py`; protocol contracts in
+  `docs/protocols/`, `docs/COMPATIBILITY.md`; CI runs the tests on every push.
+
 ## 2.20.0 – 2026-12-04
 - **Micro sensors** (the small Wi-Fi cubes, now in `firmware/microsensor` and `hardware/microsensor`: CO₂ / air quality with an SCD40,
   presence with an LD2410C radar). A sensor on the van Wi-Fi announces itself (UDP port 41900, opened in the
