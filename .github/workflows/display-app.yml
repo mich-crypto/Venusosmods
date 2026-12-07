@@ -1,5 +1,7 @@
 # Builds the Van Display Android app and publishes it as a GitHub release.
-# Start it by pushing a tag:  git tag display-v1.0.0 && git push origin display-v1.0.0
+# Start it in one of two ways:
+#   - change android/VERSION on master (one line, e.g. 1.2.0): the release and its tag display-v1.2.0 are made here;
+#   - or push a tag:  git tag display-v1.0.0 && git push origin display-v1.0.0
 # The phones update themselves from the newest display-v* release (signed with the same key).
 #
 # Repository secrets (Settings > Secrets and variables > Actions):
@@ -10,6 +12,8 @@ name: Van Display app
 on:
   push:
     tags: ['display-v*']
+    branches: [master]
+    paths: ['android/VERSION']
 
 permissions:
   contents: write
@@ -20,6 +24,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Version from the tag or android/VERSION
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then v="${GITHUB_REF_NAME#display-v}"; else v="$(tr -d ' \r\n' < android/VERSION)"; fi
+          echo "$v" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "::error::Bad version '$v'"; exit 1; }
+          echo "DISPLAY_VERSION=$v" >> "$GITHUB_ENV"
+          echo "TAG=display-v$v" >> "$GITHUB_ENV"
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -28,9 +39,6 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.14.3'
-
-      - name: Version from the tag
-        run: echo "DISPLAY_VERSION=${GITHUB_REF_NAME#display-v}" >> "$GITHUB_ENV"
 
       - name: Keystore
         env:
@@ -56,7 +64,7 @@ jobs:
           python3 -m pip install --quiet 'qrcode[pil]==7.4.2'
           keytool -exportcert -alias vandisplay -keystore "$DISPLAY_KEYSTORE" -storepass "$DISPLAY_KEYSTORE_PASSWORD" > "$RUNNER_TEMP/cert.der"
           python3 tools/display_qr.py --cert "$RUNNER_TEMP/cert.der" \
-            --url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/VanDisplay-${DISPLAY_VERSION}.apk" \
+            --url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/VanDisplay-${DISPLAY_VERSION}.apk" \
             --apk "$RUNNER_TEMP/VanDisplay-$DISPLAY_VERSION.apk" \
             --json "$RUNNER_TEMP/provisioning.json" --png "$RUNNER_TEMP/VanDisplay-setup-QR.png"
 
@@ -65,11 +73,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           files="$RUNNER_TEMP/VanDisplay-$DISPLAY_VERSION.apk $RUNNER_TEMP/VanDisplay-setup-QR.png $RUNNER_TEMP/provisioning.json"
-          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+          if gh release view "$TAG" > /dev/null 2>&1; then
             echo "Release exists already (published by hand): files replaced"
-            gh release upload "$GITHUB_REF_NAME" $files --clobber
+            gh release upload "$TAG" $files --clobber
             exit 0
           fi
-          gh release create "$GITHUB_REF_NAME" --title "Van Display $DISPLAY_VERSION" \
+          gh release create "$TAG" --target "$GITHUB_SHA" --title "Van Display $DISPLAY_VERSION" \
             --notes "Android app for the van dashboard. New phones: factory reset, tap the welcome screen 6 times, scan VanDisplay-setup-QR.png (docs/android-dashboard/README.md). Installed phones update themselves." \
             "$RUNNER_TEMP/VanDisplay-$DISPLAY_VERSION.apk" "$RUNNER_TEMP/VanDisplay-setup-QR.png" "$RUNNER_TEMP/provisioning.json"

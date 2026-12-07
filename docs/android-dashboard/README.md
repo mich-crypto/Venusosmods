@@ -142,7 +142,7 @@ The app looks for updates in two places and takes the newest:
 2. **GitHub releases** tagged `display-vX.Y.Z`:
 
 ```sh
-git tag display-v1.0.1 && git push origin display-v1.0.1
+echo 1.0.1 > android/VERSION   # commit and push to master; or: git tag display-v1.0.1 && git push origin display-v1.0.1
 ```
 
 GitHub Actions (`.github/workflows/display-app.yml`) builds the app, signs it and creates the release with the

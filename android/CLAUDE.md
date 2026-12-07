@@ -4,5 +4,5 @@
   for the demo without a Pi). Build dashboard features in that page, not in Java. The app does only what a page
   can't: kiosk/device owner, settings, Wi-Fi, updater, camera.
 - **Debug build:** `cd android && gradle --no-daemon -q assembleDebug`. Never commit `local.properties`.
-- **Releases come only from a `display-v*` tag** (`.github/workflows/display-app.yml`, signed with the
-  repository's keystore secrets). Push a tag only when the user asks.
+- **Releases:** bump `android/VERSION` on `master` (or push a `display-v*` tag); `.github/workflows/display-app.yml`
+  builds, signs with the repository's keystore secrets and makes the release. Release only when the user asks.

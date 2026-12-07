@@ -20,7 +20,7 @@ The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van
 - **Micro sensors now live in this repository** (`firmware/microsensor`, `hardware/microsensor`,
   `docs/microsensor`). Firmware 1.0.1 checks this repository for updates; sensors with 1.0.0 still look at the old
   one until updated from the Pi.
-- **Van Display:** *Settings* is reachable on the "Waiting for Venus OS" screen, so a wrong address or Wi-Fi can be
+- **Van Display 1.2.0:** *Settings* is reachable on the "Waiting for Venus OS" screen, so a wrong address or Wi-Fi can be
   fixed there.
 - Internal: `web_ui.py` routes split into `routes_system.py` and `routes_truma.py`; protocol contracts in
   `docs/protocols/`, `docs/COMPATIBILITY.md`; CI runs the tests on every push.
