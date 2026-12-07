@@ -29,7 +29,7 @@ in [GUIDE.md](venus-os-mods/GUIDE.md); the phone display in [DISPLAY.md](android
 * **I/O extension firmware** (`firmware/io_board`, Arduino on an ESP32): fresh/grey water, water temperature,
   Truma over LIN, 12 V system, outputs, inputs, climate, tilt. Ready-made images in `firmware/bin`.
 * **Van Display app** (`android/`): shows the dashboard full screen on a dedicated phone.
-* **Micro sensors** (separate repository `mich-crypto/microsensor`): small Wi-Fi nodes for CO₂ and presence.
+* **Micro sensors** (firmware `firmware/microsensor`, hardware `hardware/microsensor`): small Wi-Fi nodes for CO₂ and presence.
   How they are found, added, polled and updated: [venus-os-mods/microsensor-handover.md](venus-os-mods/microsensor-handover.md).
 
 ## Layers in the drivers

@@ -1,7 +1,7 @@
 # Micro sensor ↔ Pi: protocol contract
 
-**Protocol 1.** The firmware is in `mich-crypto/microsensor`, which is being rewritten without ESPHome. Any
-firmware that follows this file works with Venus OS mods. Pi side: `microsensor_link.py` (pure helpers),
+**Protocol 1.** The firmware is in `firmware/microsensor` (its own, not ESPHome). Any firmware that follows
+this file works with Venus OS mods. Pi side: `microsensor_link.py` (pure helpers),
 `microsensor.py` (driver), the micro sensor section of `web_ui.py`. Background and flows:
 [../venus-os-mods/microsensor-handover.md](../venus-os-mods/microsensor-handover.md).
 
@@ -88,7 +88,7 @@ No PIN: the request is checked against the sensor's key. Wrong keys count toward
 ## 6. Firmware
 
 - **Published files:**
-  - `firmware/bin/VERSION` and `firmware/bin/microsensor.bin` on the `main` branch of the sensor repo.
+  - `firmware/microsensor/bin/VERSION` and `firmware/microsensor/bin/microsensor.bin` on `master`.
   - The image must be an ESP32-C3 app image (checked by `microsensor_link.check_image`).
 - **Update:**
   - The Pi serves the image once at `http://<pi>:8088/fw/<random>.bin`.

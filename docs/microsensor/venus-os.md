@@ -5,7 +5,7 @@ cloud. (The older ESPHome + MQTT configs are kept in `legacy/esphome/` but are n
 
 ## Adding a sensor
 
-1. Set the sensor up on the van's Wi-Fi (see [../firmware/README.md](../firmware/README.md#setup)).
+1. Set the sensor up on the van's Wi-Fi (see [../firmware/README.md](../../firmware/microsensor/README.md#setup)).
 2. The sensor announces itself with a UDP broadcast on port 41900. Venus Mods opens that port in the firewall.
 3. On the Venus Mods page a popup appears: **New micro sensor found**: type, firmware, IP. Give it a name and
    press **Add** (or **Ignore**). You can also add it later from the **Micro sensors** tab.

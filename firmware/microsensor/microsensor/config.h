@@ -4,7 +4,7 @@
 #define FW_VERSION "1.0.0"
 
 // ---- GitHub: where "Check GitHub" on the sensor's page looks (public repository, raw files)
-#define GH_BASE      "https://raw.githubusercontent.com/mich-crypto/microsensor/main/firmware/bin/"
+#define GH_BASE      "https://raw.githubusercontent.com/mich-crypto/Venusosmods/master/firmware/microsensor/bin/"
 #define GH_VERSION   GH_BASE "VERSION"
 #define GH_IMAGE     GH_BASE "microsensor.bin"
 

@@ -7,7 +7,7 @@ Venus OS mods has four parts with their own version numbers:
 | Venus OS mods (Pi) | `VERSION` in `data/shared_drivers/web_ui.py`, [CHANGELOG.md](../CHANGELOG.md) | `update.sh` installs the `master` branch |
 | Van Display app | The `display-v*` tag | GitHub release (`.github/workflows/display-app.yml`) |
 | I/O board firmware | `FW_VERSION` in `firmware/io_board/config.h`, `firmware/bin/VERSION` | Images in `firmware/bin` |
-| Micro sensor firmware | `mich-crypto/microsensor`, `firmware/bin/VERSION` | Image in that repo |
+| Micro sensor firmware | `FW_VERSION` in `firmware/microsensor/microsensor/config.h`, `firmware/microsensor/bin/VERSION` | Image in `firmware/microsensor/bin` |
 
 The contracts between them are in [protocols/](protocols/README.md).
 

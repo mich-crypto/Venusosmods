@@ -1,9 +1,9 @@
 # Micro sensors: handover for Venus OS mods development
 
 For whoever works on the Venus OS mods software next. It covers how the micro sensors
-([mich-crypto/microsensor](https://github.com/mich-crypto/microsensor)) are built into Venus Mods: where the code
+(firmware in [`firmware/microsensor`](../../firmware/microsensor/README.md), hardware in `hardware/microsensor`) are built into Venus Mods: where the code
 lives, how a sensor is found, added and polled, what goes to D-Bus, and what is still open. How to use them is in
-the [GUIDE](GUIDE.md) and in the sensor repository's `docs/specs.md`.
+the [GUIDE](GUIDE.md) and in [`docs/microsensor/specs.md`](../microsensor/specs.md).
 
 ## What a micro sensor is
 
@@ -69,7 +69,7 @@ which sensor is fitted:
 
 ## Firmware updates
 
-- `ms.FW_VERSION_URL` and `ms.FW_IMAGE_URL` point at `raw.githubusercontent.com/mich-crypto/microsensor/main/firmware/bin/`
+- `ms.FW_VERSION_URL` and `ms.FW_IMAGE_URL` point at `raw.githubusercontent.com/mich-crypto/Venusosmods/master/firmware/microsensor/bin/`
   (`VERSION`, `microsensor.bin`). The sensor's own "Check GitHub" uses the same branch (`GH_BASE` in the firmware's
   `config.h`).
 - **Update** (per card, or all sensors at once):
@@ -128,7 +128,7 @@ For the page without hardware:
   sends a UDP hello to 41900);
 - `tests/ui_smoke.mjs` with Playwright.
 
-The firmware has its own host tests (`firmware/build.sh` in the microsensor repository).
+The firmware has its own host tests (`firmware/microsensor/build.sh`).
 
 ## Open points
 

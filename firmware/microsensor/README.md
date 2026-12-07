@@ -1,7 +1,7 @@
 # microsensor firmware
 
 One Arduino sketch for both nodes. At boot it detects the sensor (LD2410C radar or SCD40) and runs as a
-presence node or an air-quality node. Full spec list: [../docs/specs.md](../docs/specs.md).
+presence node or an air-quality node. Full spec list: [../docs/specs.md](../../docs/microsensor/specs.md).
 
 ```
 microsensor/   the sketch (one .cpp per part: detect, radar, scd40, led, net, link, ota, settings)
@@ -20,13 +20,13 @@ arduino-cli core install esp32:esp32
 ```
 
 ```bash
-./firmware/build.sh
+./firmware/microsensor/build.sh
 ```
 
 Board settings: `esp32:esp32:esp32c3:CDCOnBoot=cdc,FlashSize=4M,PartitionScheme=no_fs` (two 2 MB app slots).
 No extra libraries: the LD2410 and SCD40 drivers are part of the sketch.
 
-To release: raise `FW_VERSION` in `microsensor/config.h`, run `build.sh`, commit `bin/` to `main`.
+To release: raise `FW_VERSION` in `microsensor/config.h`, run `build.sh`, commit `bin/` to `master`.
 Venus Mods and "Check GitHub" read `bin/VERSION` from there.
 
 ## First flash (cable)

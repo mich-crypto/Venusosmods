@@ -5,7 +5,7 @@ The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van
 (`android/release/latest.json`).
 
 ## 2.20.0 – 2026-12-04
-- **Micro sensors** (the small Wi-Fi cubes from the `microsensor` repository: CO₂ / air quality with an SCD40,
+- **Micro sensors** (the small Wi-Fi cubes, now in `firmware/microsensor` and `hardware/microsensor`: CO₂ / air quality with an SCD40,
   presence with an LD2410C radar). A sensor on the van Wi-Fi announces itself (UDP port 41900, opened in the
   firewall); the page shows **New micro sensor found** with type, firmware and address. *Add* pairs it (a key only
   Venus Mods knows), writes `[microsensor_<id>]` into `config.ini` and starts the new `microsensor` service;

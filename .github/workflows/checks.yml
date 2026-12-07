@@ -20,6 +20,11 @@ jobs:
           python-version: '3.12'
       - name: Pi tests (D-Bus and GLib are faked; no packages needed)
         run: python3 -m unittest discover tests
+      - name: Micro sensor firmware host tests
+        run: |
+          g++ -std=c++17 -Wall -Wextra -Ifirmware/microsensor/microsensor firmware/microsensor/tests/test_logic.cpp \
+            firmware/microsensor/microsensor/logic.cpp firmware/microsensor/microsensor/ld2410_proto.cpp -o /tmp/test_logic
+          /tmp/test_logic
 
   android:
     runs-on: ubuntu-latest

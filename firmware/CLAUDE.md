@@ -11,5 +11,7 @@
 - Commands that change something need the PIN (`cmd_public` decides).
 - A release sets `FW_VERSION` (`config.h`), puts the images and `VERSION` in `firmware/bin`, and gets a line
   in `firmware/io_board/README.md`.
-- The micro sensor firmware is **not** here; it is in `mich-crypto/microsensor`. Its contract is
-  `docs/protocols/microsensor.md`.
+- `firmware/microsensor` is the micro sensor firmware (ESP32-C3, one firmware for the air and presence nodes;
+  `build.sh` runs the host tests and builds `bin/`). Its contract with the Pi is `docs/protocols/microsensor.md`.
+  Its hardware (case CAD, drawings, assembly) is in `hardware/microsensor`, its user docs in `docs/microsensor`.
+- Both firmwares fetch updates from this repository's `master` branch (`firmware/bin`, `firmware/microsensor/bin`).

@@ -1,5 +1,5 @@
 """
-Micro sensors (github.com/mich-crypto/microsensor): small ESP32-C3 nodes with one sensor each,
+Micro sensors (firmware/microsensor in this repository): small ESP32-C3 nodes with one sensor each,
 on the van Wi-Fi.
   presence  HLK-LD2410C radar: someone in the van, and the alarm trigger "presence"
   air       Sensirion SCD40: CO2, temperature, humidity
@@ -29,10 +29,11 @@ TYPES = ('presence', 'air')
 TYPE_LABEL = {'presence': 'Presence sensor (radar)', 'air': 'Air quality sensor (CO₂)'}
 SEEN_TTL_S = 120                 # a node not heard for this long drops out of the "found" list
 CHIP_ESP32C3 = 5                 # byte 12 of an ESP32 app image: the chip it is built for
-FW_REPO = 'mich-crypto/microsensor'
-FW_BRANCH = 'main'
-FW_VERSION_URL = 'https://raw.githubusercontent.com/%s/%s/firmware/bin/VERSION' % (FW_REPO, FW_BRANCH)
-FW_IMAGE_URL = 'https://raw.githubusercontent.com/%s/%s/firmware/bin/microsensor.bin' % (FW_REPO, FW_BRANCH)
+FW_REPO = 'mich-crypto/Venusosmods'
+FW_BRANCH = 'master'
+FW_BASE = 'https://raw.githubusercontent.com/%s/%s/firmware/microsensor/bin/' % (FW_REPO, FW_BRANCH)
+FW_VERSION_URL = FW_BASE + 'VERSION'
+FW_IMAGE_URL = FW_BASE + 'microsensor.bin'
 
 
 def section_for(node_id):

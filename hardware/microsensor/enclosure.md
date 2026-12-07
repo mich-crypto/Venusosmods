@@ -10,7 +10,7 @@ Two rounded cubes, styled after the "glowing top" desk sensors (e.g. AirCube): t
 | Vents | base, far end only (ESP heat) | base: long wall beside the SCD40 and far end |
 | LED bridge | spans the ESP half only, so nothing sits above the radar antenna | sits in the middle of the box, clear of the SCD40 |
 
-![Air-quality cube](../renders/air_green.png) ![Presence cube opened](../renders/presence_open.png)
+![Air-quality cube](renders/air_green.png) ![Presence cube opened](renders/presence_open.png)
 
 ## Features
 

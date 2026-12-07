@@ -2,7 +2,7 @@
 
 Each sensor's header is soldered **through the ESP32-C3's row A holes**. There's no carrier board and no jumper wires for the signals. The 2.5 mm plastic strip of the header is the spacer between the two boards. The sensor hangs out past the side of the ESP, clear of the ESP's chip antenna.
 
-Technical drawings of both stacks are in [`drawings/sensor-stacks.html`](../drawings/sensor-stacks.html). Open it in a browser.
+Technical drawings of both stacks are in [`drawings/sensor-stacks.html`](drawings/sensor-stacks.html). Open it in a browser.
 
 ## 0. Orientation check (do this first)
 
