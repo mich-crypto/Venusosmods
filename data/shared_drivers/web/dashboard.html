@@ -549,7 +549,7 @@ function pHome(d) {
         ' data-o="' + esc(x.output) + '"', !x.available)).join('') +
       homeAlarm(d) + '</div>' +
     // the Truma: set point, heating, hot water
-    '<div class="panel tru"><div class="label">' + icon('flame', css('--orange')) + 'Truma<span class="r">' + (!t ? 'not set up' : !live ? 'no data' : t.pend ? 'sending…' : schedText(t) || (t.heat ? 'heating' : 'off')) + '</span></div>' +
+    '<div class="panel tru"><div class="label">' + icon('flame', css('--orange')) + 'Truma<span class="r">' + (!t ? 'not set up' : !live ? 'no data' : t.pend ? 'sending…' : schedText(t) || (t.heat ? 'heating' : t.water && t.water !== 'off' ? 'water heating' : 'off')) + '</span></div>' +
       '<div class="step"><button data-act="minus"' + (live ? '' : ' disabled') + '>−</button><span class="v">' + (ok(target) ? f(target, 0) : '–') + '<small style="font-size:.8rem;color:var(--ink-2)"> °C</small></span>' +
         '<button data-act="plus"' + (live ? '' : ' disabled') + '>+</button></div>' +
       tog('heat', 'Heating', live ? 'room ' + f(t.room) + ' °C' : '', live && t.heat, 'power', '', !live) +
