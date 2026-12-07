@@ -1,0 +1,27 @@
+# What works with what
+
+Venus OS mods has four parts with their own version numbers:
+
+| Part | Version lives in | Released as |
+|---|---|---|
+| Venus OS mods (Pi) | `VERSION` in `data/shared_drivers/web_ui.py`, [CHANGELOG.md](../CHANGELOG.md) | `update.sh` installs the `master` branch |
+| Van Display app | The `display-v*` tag | GitHub release (`.github/workflows/display-app.yml`) |
+| I/O board firmware | `FW_VERSION` in `firmware/io_board/config.h`, `firmware/bin/VERSION` | Images in `firmware/bin` |
+| Micro sensor firmware | `mich-crypto/microsensor`, `firmware/bin/VERSION` | Image in that repo |
+
+The contracts between them are in [protocols/](protocols/README.md).
+
+## Features that need a minimum version
+
+| Feature | Mods | I/O firmware | Micro sensor | App |
+|---|---|---|---|---|
+| Truma, tanks, outputs over Wi-Fi | 2.x | 5.0 | – | – |
+| Changes protected by the PIN | 2.x | 5.1 | – | – |
+| USB-C charger state | 2.x | 5.8 | – | – |
+| Micro sensors | 2.20.0 | – | proto 1 | – |
+| Dashboard Climate, weather, starter battery | 2.21 (on branch) | – | – | Dashboard in WebView, any version |
+| Truma schedule on the dashboard ("until 22:30") | 2.21 (on branch) | 6.0 (planned) | – | – |
+| Settings page, Wi-Fi picker, factory phone | – | – | – | Next `display-v*` release |
+
+**Rule:** when the Pi sees an older firmware than a feature needs, it says "update the firmware" for that
+feature. It does not hide the feature silently or show wrong values.

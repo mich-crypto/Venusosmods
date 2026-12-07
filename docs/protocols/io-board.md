@@ -1,0 +1,80 @@
+# I/O board ↔ Pi: protocol contract
+
+**Protocol 1.** The firmware is in `firmware/io_board` (version in `config.h` `FW_VERSION`, released images in
+`firmware/bin`). On the Pi it is read by these drivers:
+- `esp32_hydro_tank.py`: fresh and grey water, water temperature, the link;
+- `truma_heater.py`: the Truma heater;
+- `io_board.py`: the 12 V system, outputs, inputs, USB-C, tilt, climate and phone.
+
+The board is the hardware in `hardware/io-board`. Rev 0.5 is ordered and frozen.
+
+## Transports
+
+The board offers the same data three ways. The Pi uses Wi-Fi when it can, and Bluetooth when it can't.
+
+| Transport | What | Pi code |
+|---|---|---|
+| BLE advertisement | Tank level, volume, height, temperatures, grey rods; 16–19 bytes, company id `0xFFFF`, magic `VH`, protocol byte = 1 | `esp32_hydro_protocol.py` (format in its docstring), firmware `link_ble.cpp` `buildPayload()` |
+| BLE GATT link | Commands as text: write `b'C' + command` to `5f6d0002-…`; the reply is notified on `5f6d0003-…` in chunks ending with EOT `0x04` | `ble_gatt.py`, UUIDs in `esp32_hydro_protocol.py` |
+| Wi-Fi HTTP | The same commands and readings over the van Wi-Fi | `esp32_wifi_link.py` (same interface as the GATT client) |
+
+## Wi-Fi HTTP API (firmware `link_wifi.cpp`)
+
+| Request | Auth | Answer |
+|---|---|---|
+| `GET /api/status?pi=1` | none | Firmware `version`, `device_id`, `board` (`io` / `devkit`), PIN state, `mac`, `uptime_s`, Wi-Fi and BT state, fresh tank, `temps`, `truma`, `grey`. `pi=1` counts as a check-in by the Pi. |
+| `GET /api/io?pi=1` | none | Same as the `io` command (below) |
+| `POST /api/cmd?pi=1` body `c=<command>` | `X-Pin` header for commands that change something (firmware 5.1+) | The command's text answer |
+| `GET /api/pins` | none | Pin map for the debug page |
+| `GET /api/wifiscan` | none | Networks in range |
+| `GET /api/dlog` | `X-Pin` | Debug log as text |
+| `POST /update` | `X-Pin` | Firmware image, multipart field `fw` |
+
+Without a PIN, a change answers `denied: PIN needed`. After too many wrong tries it answers
+`denied: PIN locked after wrong tries, wait <n> s`.
+
+## The `io` answer
+
+The command `io` (and `GET /api/io`) returns one JSON object: `io <json>` over the link, plain JSON over HTTP.
+
+```json
+{"io":1,"fw":"5.8","board":"io",
+ "power":{…},"ebl":{…},"fresh":{…},"water":{…},"grey":{…},"out":[…],"in":[…],
+ "usb":{…},"tilt":{…},"climate":{…},"truma":{…},"lin":{…},"phone":{…}}
+```
+
+- `"io"` is the protocol number. A breaking change raises it (see [README.md](README.md)).
+- Each section is written by one device file: `power` comes from `dev_power.cpp` `power_json()`, `truma` from
+  `dev_truma.cpp`, and so on. The fields are defined there. A new field is added there and noted in the change
+  log below.
+- `io_board.parse()` reads it; `tests/test_io_board.py` holds samples.
+
+## Commands
+
+`help` on the board lists them all. Each device file answers its own (`<dev>_cmd`, help in `<dev>_help`):
+
+| Group | Examples |
+|---|---|
+| General | `help`, `io`, `info`, `log`, `reboot`, `dlog [clear]` |
+| Links | `wifi …`, `bt on\|off`, `fwget <url>`, `ota begin\|status\|end\|abort` |
+| Devices | `ebl on`, `out 1 on`, `usb on`, `fresh`, `zero`, `sim 50%`, `grey`, `temp`, `vbat cal 12.80`, `tilt`, `truma …` |
+
+## Firmware updates
+
+- The Pi downloads the image from GitHub and checks it.
+- It serves the image once at `http://<pi>:8088/fw/<random>.bin`.
+- It sends `fwget <url>` over the link.
+- The board downloads the image over Wi-Fi (firmware 4.1+).
+- The micro sensors use the same pattern.
+
+## Change log of the contract
+
+| Firmware | Change |
+|---|---|
+| 2.7 | GATT link for check-in, Wi-Fi setting and short commands |
+| 4.1 | `fwget`: firmware over Wi-Fi, started over the link |
+| 5.0 | Board devices (`io` command, `io_board.py`) |
+| 5.1 | PIN for changes (`auth <PIN>` on the link, `X-Pin` over HTTP) |
+| 5.4 / 5.5 | Owner's phone over Bluetooth (`phone`) |
+| 5.8 | `usb.state` (`charging` / `idle` / `blocked` / `off`), `usb.v`, `usb.block` |
+| 6.0 (planned) | Truma schedules and timer: `truma.sch` = `{active, until, set}` plus schedule commands |

@@ -1,0 +1,52 @@
+# Checks on every push and pull request: the Pi tests, and the Android app when it changed.
+# Nothing is released here (the app release is display-app.yml, started by a display-v* tag).
+name: Checks
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Pi tests (D-Bus and GLib are faked; no packages needed)
+        run: python3 -m unittest discover tests
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Did the app or the dashboard change?
+        id: changed
+        run: |
+          if git diff --quiet HEAD~1 HEAD -- android data/shared_drivers/web/dashboard.html 2>/dev/null; then
+            echo "build=no" >> "$GITHUB_OUTPUT"
+          else
+            echo "build=yes" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-java@v4
+        if: steps.changed.outputs.build == 'yes'
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        if: steps.changed.outputs.build == 'yes'
+        with:
+          gradle-version: '8.14.3'
+      - name: Debug build
+        if: steps.changed.outputs.build == 'yes'
+        working-directory: android
+        run: |
+          echo "sdk.dir=$ANDROID_HOME" > local.properties
+          gradle --no-daemon -q assembleDebug
