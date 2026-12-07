@@ -22,6 +22,10 @@ The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van
   the sensor is connected, and an **Update** button when GitHub has newer sensor firmware. History is kept per
   sensor for 7 days (`GET /api/microsensor_history`).
 - Air sensors get the van's altitude from the GPS (`/Altitude`) for the CO₂ pressure compensation; no setting.
+- Overview: each micro sensor has a tile with its live value (CO₂, or the alarm state); a tap opens the
+  Micro sensors tab.
+- Micro sensor cards show only Update and Settings; calibrate, LED, sensor page, restart, factory reset and
+  remove are in a ⋯ menu.
 
 ## 2.19.0 – 2026-12-03
 - **The iPhone tells the Pi itself (Shortcuts)** for the alarm's *Auto*: a third way to know you are in the van,

@@ -103,6 +103,8 @@ details.fold .card { border:0; padding:0; margin:0; background:none; }   /* a ca
 .nitem:last-child { border-bottom:0; } .nitem .nm { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .nitem.pick { cursor:pointer; }
 .chipbtn { cursor:pointer; background:transparent; font-family:inherit; }
+details.msmenu { position:relative; } details.msmenu > summary { list-style:none; } details.msmenu > summary::-webkit-details-marker { display:none; }
+details.msmenu .lockmenu { display:flex; flex-direction:column; gap:4px; min-width:170px; } details.msmenu .lockmenu .btn { text-align:left; width:100%; }
 .lockmenu { position:absolute; right:0; top:calc(100% + 6px); background:var(--card); border:1px solid var(--line); border-radius:4px; padding:6px; z-index:20; min-width:140px; }
 .switch input { width:46px; height:26px; appearance:none; -webkit-appearance:none; background:#262626; border:1px solid var(--line);
   border-radius:99px; position:relative; transition:.15s; margin:0; cursor:pointer; flex:none; }
@@ -670,7 +672,10 @@ async function tabOverview(main) {
       h('h3', {}, su.data.first_run ? 'Welcome' : 'Add more devices'), h('div', {}, su.data.first_run ? 'Let\'s add your devices. The guide finds them over Bluetooth and puts them in Venus OS.' : 'Not added yet: ' + missing.map(k => ({ gas: 'gas sensor', fridge: 'fridge', water: 'water tank' })[k]).join(', ') + '.')),
       primary(su.data.first_run ? 'Start the setup guide' : 'Open the setup guide', () => openSetup())));
   }
-  const cards = (st.devices || []).map(deviceCard).filter(Boolean).concat((st.batteries || []).map(batteryCard), [starlinkCard(st.starlink)]).filter(Boolean);
+  const ms = await api('/api/microsensors');
+  const msTiles = ms.ok ? ms.data.nodes.map(msTile) : [];
+  const cards = (st.devices || []).filter(d => !/microsensor_/.test(d.service)).map(deviceCard).filter(Boolean)
+    .concat(msTiles, (st.batteries || []).map(batteryCard), [starlinkCard(st.starlink)]).filter(Boolean);
   main.append(h('h2', {}, 'Now'));
   main.append(cards.length ? h('div', { class: 'grid' }, cards) :
     h('div', { class: 'banner' }, 'No device is reporting yet. Enable the drivers below and give them a minute.'));
@@ -709,6 +714,8 @@ async function post(path, form, quiet) {
 }
 
 function confirmThen(text, fn) { if (window.confirm(text)) return fn(); }
+// a ⋯ menu closes when tapping elsewhere
+document.addEventListener('click', e => document.querySelectorAll('details.msmenu[open]').forEach(m => { if (!m.contains(e.target)) m.open = false; }));
 
 // While the sender's firmware is sent, nothing may restart the water driver or the Pi
 const senderBusy = () => !!(S.state && S.state.sender_update);
@@ -3950,6 +3957,15 @@ function msPresenceView(s) {
     h('div', { class: 'muted' }, !r.ok ? 'radar not answering' : r.present ? 'someone there · ' + dist + ' m' : 'nobody there')];
 }
 
+// The overview's tile: the live value only; a tap opens the Micro sensors tab
+function msTile(n) {
+  const s = n.status || {};
+  const chip = h('span', { class: 'chip' + (n.online ? '' : ' bad'), style: n.online ? 'color:var(--ink)' : '' },
+    h('span', { style: 'display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;background:' + (n.online ? '#4d94ff' : 'var(--bad)') }), n.online ? 'connected' : 'no contact');
+  return h('div', { class: 'card', style: 'cursor:pointer', onclick: () => selectTab('sensors') },
+    h('h3', {}, n.name, ' ', chip), n.type === 'air' ? msAirView(s) : msPresenceView(s));
+}
+
 // 7-day chart: CO2 line with the orange / red levels, or presence as bars (blue someone seen, red intrusion)
 S.msHist = S.msHist || {};
 function msHistory(n) {
@@ -3990,11 +4006,20 @@ function msCard(n, d) {
   const chip = n.online ? h('span', { class: 'chip', style: 'color:var(--ink)' }, dot('#4d94ff'), 'connected')
     : h('span', { class: 'chip bad' }, dot('var(--bad)'), n.age == null ? 'no contact yet' : 'no contact ' + ago(n.age));
   const body = n.type === 'air' ? msAirView(s) : msPresenceView(s);
-  const busy = !canEdit();
-  const actions = n.type === 'air'
-    ? [plain('Calibrate', () => confirmThen('Has the sensor been in fresh outside air for 3 minutes?', () => msCmd(n.id, { c: 'frc 420' }, 'Calibrating'))),
-       plain(s.led_on === false ? 'LED on' : 'LED off', () => msCmd(n.id, { c: s.led_on === false ? 'led on' : 'led off' }).then(() => setTimeout(renderTab, 1500)))]
-    : [plain('Calibrate', () => confirmThen('Leave the van now and keep it empty for 60 s. Start?', () => msCmd(n.id, { c: 'calibrate 60' }, 'Calibrating')))];
+  const busy = !canEdit(), off = busy || !n.online;
+  // everything but Update and Settings sits behind ⋯, so the card stays calm
+  const item = (label, fn, danger, disabled) => h('button', { type: 'button', class: 'btn small' + (danger ? ' danger' : ''), disabled: !!disabled,
+    onclick: e => { e.target.closest('details').open = false; fn(); } }, label);
+  const menu = h('details', { class: 'msmenu' }, h('summary', { class: 'btn small', 'aria-label': 'More actions' }, '⋯'),
+    h('div', { class: 'lockmenu' },
+      n.type === 'air'
+        ? [item('Calibrate outside', () => confirmThen('Has the sensor been in fresh outside air for 3 minutes?', () => msCmd(n.id, { c: 'frc 420' }, 'Calibrating')), false, off),
+           item(s.led_on === false ? 'LED on' : 'LED off', () => msCmd(n.id, { c: s.led_on === false ? 'led on' : 'led off' }).then(() => setTimeout(renderTab, 1500)), false, off)]
+        : item('Calibrate empty van', () => confirmThen('Leave the van now and keep it empty for 60 s. Start?', () => msCmd(n.id, { c: 'calibrate 60' }, 'Calibrating')), false, off),
+      n.address ? item('Open sensor page', () => window.open('http://' + n.address + '/', '_blank', 'noopener')) : null,
+      item('Restart', () => msCmd(n.id, { c: 'reboot' }), false, off),
+      item('Factory reset', () => confirmThen('Factory reset ' + n.name + '? It forgets Wi-Fi and this Pi; add it again afterwards.', () => msCmd(n.id, { c: 'factory-reset' })), true, off),
+      item('Remove', () => confirmThen('Remove ' + n.name + ' from Venus Mods?', async () => { await post('/api/microsensor_remove', { id: n.id }); renderTab(); }), true, busy)));
   return h('div', { class: 'card' },
     h('h3', {}, n.name, chip),
     h('div', { class: 'muted', style: 'margin-bottom:6px' }, (n.type === 'air' ? 'CO₂' : 'Radar') + (n.fw ? ' · ' + n.fw : '')),
@@ -4002,11 +4027,10 @@ function msCard(n, d) {
     msChart(n),
     n.error ? h('div', { class: 'banner warn', style: 'margin:8px 0 0' }, n.error) : null,
     h('div', { class: 'row', style: 'margin-top:10px' },
-      n.update ? h('button', { type: 'button', class: 'btn primary small', disabled: busy || !n.online || !!(d.fw_job && ['downloading', 'offered'].includes(d.fw_job.state)),
+      n.update ? h('button', { type: 'button', class: 'btn primary small', disabled: off || !!(d.fw_job && ['downloading', 'offered'].includes(d.fw_job.state)),
         onclick: () => confirmThen('Update ' + n.name + ' to ' + d.fw_latest + '?', async () => { await post('/api/microsensor_update', { id: n.id }); setTimeout(renderTab, 4000); }) }, 'Update ' + d.fw_latest) : null,
-      actions.map(b => { b.disabled = busy || !n.online; b.classList.add('small'); return b; }),
       h('button', { type: 'button', class: 'btn small', disabled: busy, onclick: () => msSettings(n) }, 'Settings'),
-      n.address ? h('a', { class: 'btn small', href: 'http://' + n.address + '/', target: '_blank', rel: 'noopener', style: 'text-decoration:none;display:inline-flex;align-items:center' }, 'Open') : null));
+      menu));
 }
 
 // The sensor's own settings (asked from the sensor) and ours (config.ini)
@@ -4050,11 +4074,7 @@ async function msSettings(n) {
     h('h4', { class: 'group' }, 'Venus OS'),
     notify ? h('div', { class: 'field' }, h('label', {}, 'CO₂ notification while red'), notify, h('div', { class: 'help' }, 'A Venus OS notification on the CO₂ alarm input and a Telegram message (at most once an hour).')) : null,
     intr ? h('div', { class: 'field' }, h('label', { class: 'switch' }, intr, h('span', {}, 'Own alarm input')), h('div', { class: 'help' }, 'Also show an intrusion as an alarm on this sensor in Venus OS. The "Van alarm" device reports it anyway.')) : null,
-    h('details', { class: 'adv' }, h('summary', {}, 'More'),
-      h('div', { class: 'row', style: 'margin:8px 0' },
-        plain('Restart sensor', () => msCmd(n.id, { c: 'reboot' })),
-        h('button', { type: 'button', class: 'btn danger', onclick: () => confirmThen('Factory reset the sensor? It forgets Wi-Fi and this Pi; add it again afterwards.', () => msCmd(n.id, { c: 'factory-reset' })) }, 'Factory reset'),
-        h('button', { type: 'button', class: 'btn danger', onclick: () => confirmThen('Remove ' + n.name + ' from Venus Mods?', async () => { await post('/api/microsensor_remove', { id: n.id }); w.close(); }) }, 'Remove'))),
+    groups.Advanced ? h('details', { class: 'adv' }, h('summary', {}, 'Advanced'), groups.Advanced.map(field)) : null,
     nav(plain('Cancel', w.close), primary('Save', save))));
 }
 
@@ -4071,7 +4091,7 @@ async function tabSensors(main) {
   }
   if (d.nodes.length) main.append(h('div', { class: 'grid' }, d.nodes.map(n => msCard(n, d))));
   else if (!d.found.length) main.append(h('div', { class: 'banner' }, h('b', {}, 'No micro sensor yet. '),
-    'Plug one in: its LED breathes white and it opens a Wi-Fi "microsensor-…". Join it with your phone, pick the van Wi-Fi on the page that opens. A minute later it pops up here.'));
+    'Plug one in: its LED flashes green and it opens a Wi-Fi "microsensor-…". Join it with your phone, pick the van Wi-Fi on the page that opens. A minute later it pops up here.'));
   if (d.nodes.some(n => n.type === 'presence') && !d.trigger) main.append(h('div', { class: 'banner warn' }, 'The alarm trigger "Presence sensor" is off (Geofence & security tab → Alarm → Settings): the radar does not raise the alarm.'));
   // firmware
   const fw = h('div', { class: 'card' }, h('h3', {}, 'Firmware'),
