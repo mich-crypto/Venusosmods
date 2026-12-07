@@ -19,7 +19,7 @@ One firmware (`firmware/microsensor/`) runs on both nodes. At boot it finds out 
 | Venus Mods link | UDP "hello" broadcast on port 41900 (every 10 s unpaired, every 60 s paired). Pairing hands over a key; after that, changes need `X-Token`. The Pi polls `/api/status`; the node pushes events to `POST http://<pi>:8088/api/microsensor` |
 | Updates | From Venus Mods (the Pi downloads from GitHub and hands the file over), "Check GitHub" on the sensor's page (HTTPS, direct), upload of `microsensor.bin` on the page, or a cable flash of `FLASH-AT-0x0_microsensor_full.bin` |
 | Factory reset | Plug in 5 times, each time unplugging within 5 s (the LED flashes yellow for counts 2–4; 3 white flashes = reset); or hold BOOT 10 s (cap off); or the button on the page / in Venus Mods. Wipes Wi-Fi, pairing and settings |
-| Setup and update LED | white breathing = setup Wi-Fi is on and the node is not configured yet; purple/cyan = update running; 3 white flashes = factory reset |
+| Setup and update LED | the same signals as the I/O extension: a short dim green flash every 2 s = AP on and no network set up yet; red/green alternating fast = update running. 3 white flashes = factory reset done |
 
 ### General settings (both nodes)
 
@@ -120,7 +120,7 @@ Altitude needs no setting: Venus OS sends the GPS altitude and the node sets the
 
 - **Who arms:** while the node is paired, Venus Mods arms and disarms it with the van alarm (the Pi sends
   `armed=1/0` every poll). An unpaired node can be armed from its own page.
-- **Exit delay:** after arming, the node waits the exit delay (default 30 s; LED blinks orange) before it watches.
+- **Exit delay:** after arming, the node waits the exit delay (default 30 s) before it watches.
 - **Trigger:** someone is seen for longer than "Trigger after" within the distance window. The node then pushes
   "intrusion" to the Pi at once; the Pi starts the van alarm (reason "someone in the van (presence sensor)",
   trigger `trigger_presence` in the alarm settings). The intrusion stays on for "Alarm hold" after the last movement.
@@ -131,10 +131,8 @@ Altitude needs no setting: Venus OS sends the GPS altitude and the node sets the
 
 | Pattern | Means |
 |---|---|
-| off | disarmed |
-| short red flash every 2 s, alternating with a short blue flash | armed, connected to Venus Mods |
-| short red flash every 2 s only | armed, Venus Mods not heard for 30 s |
-| orange, 1 Hz | exit delay |
+| off | disarmed, or armed without contact to Venus OS |
+| red blip, then blue blip, every 2 s | armed (exit delay included) and connected to Venus OS |
 | fast red strobe | intrusion |
 
 ### Settings

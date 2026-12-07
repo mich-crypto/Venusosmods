@@ -4,7 +4,7 @@ Small, local-first sensors for the campervan. Each node is one ESP32-C3 SuperMin
 
 | Node | Sensor | What it does | LED |
 |---|---|---|---|
-| **Presence** | Hi-Link HLK-LD2410C 24 GHz mmWave radar | presence / intrusion alarm for the van alarm, distance and gate energy | off when disarmed; armed: red flash alternating with blue (connected to Venus Mods); intrusion: red strobe |
+| **Presence** | Hi-Link HLK-LD2410C 24 GHz mmWave radar | presence / intrusion alarm for the van alarm, distance and gate energy | armed and connected to Venus OS: red blip, then blue blip; intrusion: red strobe; otherwise off |
 | **Air quality** | Sensirion SCD40 (TENSTAR module) | true NDIR CO₂, temperature, humidity | green < 800 ppm, orange 800–1200, red > 1200 (open a window) |
 
 ![Both cubes](renders/pair.png)

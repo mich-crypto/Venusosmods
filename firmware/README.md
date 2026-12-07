@@ -40,7 +40,7 @@ Or with esptool: `esptool.py --chip esp32c3 write_flash 0x0 bin/FLASH-AT-0x0_mic
 
 ## Setup
 
-1. After the first flash the LED breathes white and the node opens a Wi-Fi called `microsensor-<ID>`.
+1. After the first flash the LED flashes green every 2 s and the node opens a Wi-Fi called `microsensor-<ID>`.
 2. Join it with a phone. The setup page opens by itself (otherwise open http://192.168.4.1).
 3. **Wi-Fi** tab: choose the van's network, enter the password. The node joins it and shows its new address; the setup Wi-Fi goes off
    once the phone has not used the page for 3 min.

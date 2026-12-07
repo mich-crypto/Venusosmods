@@ -36,13 +36,10 @@ Rgb ledColor(const LedInputs &in) {
   const Rgb off{0, 0, 0};
   uint32_t t = in.now;
   uint8_t br = in.bright ? in.bright : 0;
-  if (in.ota) return (t / 250) % 2 ? scale(160, 0, 255, br) : scale(0, 200, 255, br);  // purple / cyan
-  if (in.setup) {                                       // white "breathing", 3 s
-    uint32_t p = t % 3000;
-    uint32_t tri = p < 1500 ? p : 3000 - p;             // 0..1500..0
-    uint16_t pct = (uint16_t)(5 + tri * 95 / 1500);
-    return scale(255, 255, 255, (uint16_t)(br * pct / 100) + 1);
-  }
+  // the same signals as the I/O extension: update = red/green alternating every 250 ms,
+  // AP on (not set up yet) = a short dim green flash every 2 s
+  if (in.ota) return (t / 250) % 2 ? scale(0, 255, 0, br) : scale(255, 0, 0, br);
+  if (in.setup) return (t % 2000) < 120 ? scale(0, 255, 0, br / 4 + 1) : off;
   if (in.type == NODE_AIR) {
     if (in.fault) return (t % 2000) < 150 ? scale(160, 0, 255, br) : off;      // purple blip: sensor not answering
     if (in.ledOff || in.co2 == CO2_NONE) return off;
@@ -53,13 +50,11 @@ Rgb ledColor(const LedInputs &in) {
   }
   if (in.type == NODE_PRESENCE) {
     if (in.intrusion) return (t / 125) % 2 ? scale(255, 0, 0, 100) : off;      // fast strobe, full brightness
-    if (in.fault) return (t % 2000) < 150 ? scale(160, 0, 255, br) : off;
-    if (in.exitDelay) return (t % 1000) < 500 ? scale(255, 90, 0, br) : off;   // orange: leaving time
-    if (in.armed) {
-      uint32_t p = t % 2000;                            // red flash, then blue flash when Venus Mods is there
-      if (p < 150) return scale(255, 0, 0, br);
-      if (in.connected && p >= 1000 && p < 1150) return scale(0, 0, 255, br);
-      return off;
+    // armed and connected to Venus OS: a red blip, then a blue blip, every 2 s. Anything else: off.
+    if (in.armed && in.connected) {
+      uint32_t p = t % 2000;
+      if (p < 120) return scale(255, 0, 0, br);
+      if (p >= 1000 && p < 1120) return scale(0, 0, 255, br);
     }
     return off;
   }

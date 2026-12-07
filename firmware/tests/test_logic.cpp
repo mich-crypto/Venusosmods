@@ -41,31 +41,36 @@ static void testLed() {
   CHECK((ledColor(in) == Rgb{0, 0, 0}));
   in.ledOff = false; in.bright = 50; in.co2 = CO2_GOOD;
   CHECK((ledColor(in) == Rgb{0, 127, 0}));
-  in.setup = true; in.now = 1500;                           // breathing peak: white
-  Rgb w = ledColor(in);
-  CHECK(w.r == w.g && w.g == w.b && w.r > 100);
+  in.setup = true; in.now = 50;                             // AP on: short green flash ...
+  CHECK((ledColor(in).g > 0 && ledColor(in).r == 0 && ledColor(in).b == 0));
+  in.now = 500;
+  CHECK((ledColor(in) == Rgb{0, 0, 0}));                     // ... then dark
+  in.setup = false;
 
   LedInputs p;
   p.type = NODE_PRESENCE; p.bright = 100;
   p.now = 50;
   CHECK((ledColor(p) == Rgb{0, 0, 0}));                      // disarmed: dark
   p.armed = true;
-  CHECK((ledColor(p) == Rgb{255, 0, 0}));                    // armed: red flash ...
-  p.now = 1050;
-  CHECK((ledColor(p) == Rgb{0, 0, 0}));                      // ... no blue without Venus Mods
+  CHECK((ledColor(p) == Rgb{0, 0, 0}));                      // armed without Venus OS: dark
   p.connected = true;
-  CHECK((ledColor(p) == Rgb{0, 0, 255}));                    // ... blue flash with Venus Mods
+  CHECK((ledColor(p) == Rgb{255, 0, 0}));                    // armed + connected: red blip ...
+  p.now = 1050;
+  CHECK((ledColor(p) == Rgb{0, 0, 255}));                    // ... then blue blip
   p.now = 500;
   CHECK((ledColor(p) == Rgb{0, 0, 0}));
+  p.armed = false; p.now = 50;
+  CHECK((ledColor(p) == Rgb{0, 0, 0}));                      // connected, disarmed: dark
   p.intrusion = true; p.bright = 10; p.now = 130;
   CHECK((ledColor(p) == Rgb{255, 0, 0}));                    // intrusion: full brightness strobe
   p.now = 260;
   CHECK((ledColor(p) == Rgb{0, 0, 0}));
-  p.intrusion = false; p.exitDelay = true; p.now = 100; p.bright = 100;
-  CHECK((ledColor(p) == Rgb{255, 90, 0}));                   // exit delay: orange
-  p.ota = true;
-  Rgb o = ledColor(p);
-  CHECK(o.b == 255);                                         // update: purple / cyan
+  p.intrusion = false; p.exitDelay = true; p.armed = true; p.now = 1050; p.bright = 100;
+  CHECK((ledColor(p) == Rgb{0, 0, 255}));                    // exit delay looks like armed
+  p.ota = true; p.now = 100;
+  CHECK((ledColor(p) == Rgb{255, 0, 0}));                    // update: red ...
+  p.now = 300;
+  CHECK((ledColor(p) == Rgb{0, 255, 0}));                    // ... green, like the I/O extension
   LedInputs u;
   CHECK((ledColor(u) == Rgb{0, 0, 0}));                      // unknown: dark
 }
