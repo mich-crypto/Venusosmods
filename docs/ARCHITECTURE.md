@@ -29,6 +29,8 @@ in [GUIDE.md](venus-os-mods/GUIDE.md); the phone display in [DISPLAY.md](android
 * **I/O extension firmware** (`firmware/io_board`, Arduino on an ESP32): fresh/grey water, water temperature,
   Truma over LIN, 12 V system, outputs, inputs, climate, tilt. Ready-made images in `firmware/bin`.
 * **Van Display app** (`android/`): shows the dashboard full screen on a dedicated phone.
+* **Micro sensors** (separate repository `mich-crypto/microsensor`): small Wi-Fi nodes for CO₂ and presence.
+  How they are found, added, polled and updated: [venus-os-mods/microsensor-handover.md](venus-os-mods/microsensor-handover.md).
 
 ## Layers in the drivers
 
@@ -55,6 +57,8 @@ shared_drivers/
   esp32_hydro_tank.py            driver: I/O extension -> water tanks, temperature; check-ins, firmware updates
   truma_heater.py                Truma Combi through the I/O extension: Venus OS services, commands, codes, frost guard
   io_board.py                    driver: I/O board -> switch pane (12 V, outputs, USB), inputs, climate, tilt
+  microsensor_link.py            micro sensors: UDP hello listener (port 41900) and pure helpers
+  microsensor.py                 driver: all micro sensors (CO2 / presence over Wi-Fi) -> temperature, digital inputs
   fridge_venus.py                driver: fridge -> temperature per zone, controls
   web_ui.py                      mods page and dashboard server (port 8088), HTTP API
   web/index.html                 the mods page (set-up guide, device tabs, battery, Starlink, notifications, debug)
