@@ -489,7 +489,7 @@ def dashboard_data(services, relays=None):
                 continue
             if isinstance(d, dict):
                 truma = {k: d.get(k) for k in ('lin', 'room', 'set', 'heat', 'water', 'wt', 'fan', 'err', 'ecls',
-                                                'sim', 'pend', 'energy', 'burn')}
+                                                'sim', 'pend', 'energy', 'burn', 'sch')}
                 truma['live'] = d.get('lin') == 'ok'
                 break
     if inside is None and truma and truma['live'] and _num(truma.get('room')) is not None:

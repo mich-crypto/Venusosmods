@@ -518,7 +518,7 @@ function pHome(d) {
     '<div class="ph"><h2>Home</h2>' + (al.length ? '<span class="hal' + (al.some(a => a.lvl === 'e') ? ' e' : '') + '">' + icon('alert') + esc(al[0].text) +
       (al.length > 1 ? ' (+' + (al.length - 1) + ')' : '') + '</span>' : '') + '<span class="r">' + vosDot() + '</span></div>' +
     // the three tanks side by side
-    '<div class="panel lv"><div class="label">' + icon('levels') + 'Levels</div><div class="vbars">' + mainTanks(d).map(tk =>
+    '<div class="panel lv"><div class="label">' + icon('levels') + 'Levels' + airTag(d) + '</div><div class="vbars">' + mainTanks(d).map(tk =>
       '<div class="vbar' + (tankAlarm(tk) ? ' alarm' : '') + '"><div class="bar"><i style="height:' + (ok(tk.level) ? tk.level : 0) + '%;background:' +
       (tankAlarm(tk) ? css('--red') : fluidColor(tk)) + '"></i></div><div><div class="n">' + esc(String(tk.name).replace(/ water$/i, '')) + '</div><div class="p">' + (ok(tk.level) ? Math.round(tk.level) : '–') +
       '<small>%</small></div><div class="l">' + (ok(tk.litres) ? tk.litres + ' L' : '') + '</div></div></div>').join('') + '</div></div>' +
@@ -529,7 +529,7 @@ function pHome(d) {
         ' data-o="' + esc(x.output) + '"', !x.available)).join('') +
       homeAlarm(d) + '</div>' +
     // the Truma: set point, heating, hot water
-    '<div class="panel tru"><div class="label">' + icon('flame', css('--orange')) + 'Truma<span class="r">' + (!t ? 'not set up' : !live ? 'no data' : t.pend ? 'sending…' : t.heat ? 'heating' : 'off') + '</span></div>' +
+    '<div class="panel tru"><div class="label">' + icon('flame', css('--orange')) + 'Truma<span class="r">' + (!t ? 'not set up' : !live ? 'no data' : t.pend ? 'sending…' : schedText(t) || (t.heat ? 'heating' : 'off')) + '</span></div>' +
       '<div class="step"><button data-act="minus"' + (live ? '' : ' disabled') + '>−</button><span class="v">' + (ok(target) ? f(target, 0) : '–') + '<small style="font-size:.8rem;color:var(--ink-2)"> °C</small></span>' +
         '<button data-act="plus"' + (live ? '' : ' disabled') + '>+</button></div>' +
       tog('heat', 'Heating', live ? 'room ' + f(t.room) + ' °C' : '', live && t.heat, 'power', '', !live) +
@@ -668,6 +668,16 @@ function chart(rows, lines, unit, dec) {
     [1, 2, 3, 4, 5, 6].map(k => '<line x1="' + k * W / 7 + '" x2="' + k * W / 7 + '" y1="0" y2="' + H + '" stroke="' + css('--line') + '" vector-effect="non-scaling-stroke"/>').join('') +
     lines.map(([c, col]) => '<path d="' + path(c) + '" fill="none" stroke="' + col + '" stroke-width="2" vector-effect="non-scaling-stroke"/>').join('') +
     '</svg><div class="days">' + days.map(t => '<span>' + t + '</span>').join('') + '</div></div>';
+}
+// air quality on Home (only with a micro sensor): "CO2 640 ppm" in its colour, tap for the 7-day graph
+function airTag(d) {
+  const a = (d.air || []).find(x => x.connected);
+  return a ? '<span class="r tap" data-page="climate" style="color:' + co2Color(a.co2) + '">CO₂ ' + Math.round(a.co2) + ' ppm</span>' : '';
+}
+// a running Truma schedule or timer (firmware 6.0 sends sch = {active, until, set}): "until 22:30" (the set point is shown big)
+function schedText(t) {
+  const s = t && t.sch;
+  return s && s.active ? (s.until ? 'until ' + esc(s.until) : 'schedule') : '';
 }
 // CO2 of a micro sensor: green below 800 ppm, yellow to 1200, red above (as the sensor's LED)
 function co2Color(p) { return p > 1200 ? css('--red') : p > 800 ? css('--orange') : css('--green'); }
@@ -1126,7 +1136,7 @@ const DEMO_STATE = {
     { name: 'Grey water', fluid: 'waste', level: 38, litres: 30, capacity: 80 },
     { name: 'LPG', fluid: 'lpg', level: 12, litres: 1.3, capacity: 11 },
   ],
-  truma: { lin: 'ok', live: true, room: 19.6, set: 21, heat: 1, water: 'eco', wt: 41, fan: 'eco', err: 0, ecls: 'W', burn: 'gas' },
+  truma: { lin: 'ok', live: true, room: 19.6, set: 21, heat: 1, water: 'eco', wt: 41, fan: 'eco', err: 0, ecls: 'W', burn: 'gas', sch: { active: 1, until: '22:30', set: 21 } },
   starlink: { state: 'online', latency_ms: 38, down_mbps: 112, up_mbps: 14, obstructed_pct: 0.4, outages_24h: 3, outage_min_24h: 2, wake: '07:00' },
   switches: [
     { output: 'ebl', name: '12 V system', state: 1, available: true }, { output: 'out1', name: 'Awning light', state: 0, available: true },
