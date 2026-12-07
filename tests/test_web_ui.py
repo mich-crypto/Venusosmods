@@ -1891,6 +1891,13 @@ class DashboardDataTests(unittest.TestCase):
         self.assertEqual(d['level'], {'pitch': 0.8, 'roll': -1.2, 'raise_mm': 38, 'moving': False})
         self.assertIsNone(web_ui.dashboard_data([])['level'])
 
+    def test_starter_battery(self):
+        orion = ('com.victronenergy.dcdc.ttyS2', {'/Dc/0/Current': 0, '/Dc/0/Voltage': 13.3, '/Dc/In/V': 12.6, '/Mode': 4})
+        self.assertEqual(web_ui.dashboard_data([orion])['starter_v'], 12.6)
+        shunt = ('com.victronenergy.battery.ttyS3', {'/Dc/0/Voltage': 13.3, '/Dc/1/Voltage': 12.4})
+        self.assertEqual(web_ui.dashboard_data([orion, shunt])['starter_v'], 12.4)
+        self.assertIsNone(web_ui.dashboard_data([])['starter_v'])
+
     def test_micro_sensors(self):
         services = [
             ('com.victronenergy.temperature.microsensor_a1b2c3', {'/Mgmt/ProcessName': 'microsensor.py', '/CustomName': 'Van air',

@@ -575,7 +575,7 @@ function pEnergy(d) {
         : '<div class="sub">No solar charger.</div>') + '</div>' +
     // Orion (DC-DC)
     '<div class="panel"><div class="label">' + icon('car', css('--blue')) + esc(ori ? ori.name : 'Orion XS') + '<span class="r">' + (ori ? esc(ori.state) : '') + '</span></div>' +
-      (ori ? '<span class="big">' + f(ori.a) + '<small> A</small></span><div class="sub">' + f(ori.in_v) + ' V in</div>' + enable('orionmode', ori)
+      (ori ? '<span class="big">' + f(ori.a) + '<small> A</small></span>' + starterRow(d) + enable('orionmode', ori)
         : '<div class="sub">No DC-DC charger.</div>') + '</div>' +
     // battery heater: a heater switch of Venus OS (relay, smart switch) and what the BMS reports
     '<div class="panel"><div class="label">' + icon('flame', css('--orange')) + 'Battery heater</div>' +
@@ -614,6 +614,12 @@ function pLevels(d) {
       '</div></div>' +
     '<div class="panel"><div class="label">' + icon('tree', css('--cyan')) + 'Outside<span class="r">' + (o && o.bottle ? 'Mopeka' : '') + '</span></div><div class="t" style="font-size:1.9rem">' +
       (o ? f(o.c) : '–') + '<small> °C</small></div></div></div></div>';
+}
+// starter battery voltage (battery monitor aux input, else the Orion's input); orange below 12.2 V
+function starterRow(d) {
+  const v = d.starter_v;
+  return '<div class="rows" style="margin-top:6px"><div><span>Starter battery</span><span' + (ok(v) && v < 12.2 ? ' style="color:' + css('--orange') + '"' : '') + '>' +
+    (ok(v) ? f(v, 2) + ' V' : '–') + '</span></div></div>';
 }
 // CO2 of a micro sensor: green below 800 ppm, yellow to 1200, red above (as the sensor's LED)
 function co2Color(p) { return p > 1200 ? css('--red') : p > 800 ? css('--orange') : css('--green'); }
@@ -1086,6 +1092,7 @@ const DEMO_STATE = {
   camera: { armed: false, request: null, latest: null },
   security: { mode: 'auto', armed: false, alarm: null, phone_mac: 'aa:bb:cc:dd:ee:ff', phone_away: false, triggers: { movement: true, engine: true } },
   alarms: [],
+  starter_v: 12.62,
   air: [{ name: 'Van air', co2: 640, c: 20.9, rh: 51, connected: true }],
   inputs: [{ name: 'Mains', state: 'on', on: true, alarm: 0, group: 'I/O board' }, { name: 'Presence', state: 'off', on: false, alarm: 0, group: 'Micro sensor' }, { name: 'Gas alarm', state: 'off', on: false, alarm: 0, group: 'I/O board' },
     { name: 'Door', state: 'closed', on: true, alarm: 0, group: 'I/O board' }, { name: 'Bilge alarm', state: 'ok', on: false, alarm: 0, group: 'Venus OS' }],

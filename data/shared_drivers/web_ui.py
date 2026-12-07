@@ -317,6 +317,11 @@ def dashboard_data(services, relays=None):
     order = {'solar': 0, 'alternator': 1, 'shore': 2}
     sources.sort(key=lambda s: (order.get(s['kind'], 9), s['name']))
     charge_a = sum(s['a'] for s in sources if _num(s['a']) is not None)
+    # starter battery: a battery monitor's second input (SmartShunt/BMV aux = starter), else the Orion's input side
+    starter_v = next((_num(v.get('/Dc/1/Voltage')) for name, v in by_kind.get('battery', [])
+                      if _num(v.get('/Dc/1/Voltage')) is not None), None)
+    if starter_v is None:
+        starter_v = next((s['in_v'] for s in sources if s.get('in_v') is not None), None)
 
     # MultiPlus (VE.Bus): mode and shore current limit
     multi = None
@@ -482,7 +487,7 @@ def dashboard_data(services, relays=None):
             'dc_load_w': _num(sysv.get('/Dc/System/Power')),
             'inside': inside, 'outside': outside, 'temps': temps, 'tanks': tanks, 'truma': truma,
             'multi': multi, 'bms': bms, 'switches': switches, 'vswitches': vswitches, 'fridge': fridge, 'alarms': alarms,
-            'inputs': inputs, 'level': van_level, 'air': air}
+            'inputs': inputs, 'level': van_level, 'air': air, 'starter_v': starter_v}
 
 
 def sun_times(lat, lon, when):
