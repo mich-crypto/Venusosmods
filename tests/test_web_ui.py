@@ -1891,6 +1891,18 @@ class DashboardDataTests(unittest.TestCase):
         self.assertEqual(d['level'], {'pitch': 0.8, 'roll': -1.2, 'raise_mm': 38, 'moving': False})
         self.assertIsNone(web_ui.dashboard_data([])['level'])
 
+    def test_micro_sensors(self):
+        services = [
+            ('com.victronenergy.temperature.microsensor_a1b2c3', {'/Mgmt/ProcessName': 'microsensor.py', '/CustomName': 'Van air',
+                                                                  '/Temperature': 20.9, '/Humidity': 51, '/CO2': 640, '/Connected': 1}),
+            ('com.victronenergy.digitalinput.microsensor_d4e5f6', {'/Mgmt/ProcessName': 'microsensor.py', '/CustomName': 'Presence',
+                                                                   '/State': 2}),
+        ]
+        d = web_ui.dashboard_data(services)
+        self.assertEqual(d['air'], [{'name': 'Van air', 'co2': 640, 'c': 20.9, 'rh': 51, 'connected': True}])
+        self.assertEqual([(x['group'], x['name'], x['on']) for x in d['inputs']], [('Micro sensor', 'Presence', False)])
+        self.assertEqual(web_ui.dashboard_data([])['air'], [])
+
 
 if __name__ == '__main__':
     unittest.main()

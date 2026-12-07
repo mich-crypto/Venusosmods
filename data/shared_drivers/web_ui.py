@@ -400,7 +400,8 @@ def dashboard_data(services, relays=None):
             continue
         inputs.append({'name': _name(v, 'Input'), 'state': DI_STATES.get(state, str(state)), 'on': state in DI_ACTIVE,
                        'alarm': v.get('/Alarm') if isinstance(v.get('/Alarm'), int) else 0,
-                       'group': 'I/O board' if v.get('/Mgmt/ProcessName') == 'io_board.py' else 'Venus OS'})
+                       'group': {'io_board.py': 'I/O board', 'microsensor.py': 'Micro sensor'}.get(
+                           v.get('/Mgmt/ProcessName'), 'Venus OS')})
     inputs.sort(key=lambda x: (x['group'] != 'I/O board', x['name'] != 'Mains', x['name']))
 
     # van level from the I/O board's tilt sensor
@@ -437,6 +438,10 @@ def dashboard_data(services, relays=None):
              'bottle': v.get('/Mgmt/ProcessName') == 'mopeka_venus.py'}
         temps.append(t)
     live = [t for t in temps if t['connected']]
+    # micro sensors (air): CO2 next to temperature and humidity
+    air = [{'name': _name(v, 'Air'), 'co2': _num(v.get('/CO2')), 'c': _num(v.get('/Temperature')),
+            'rh': _num(v.get('/Humidity')), 'connected': v.get('/Connected') != 0 and _num(v.get('/CO2')) is not None}
+           for name, v in by_kind.get('temperature', []) if v.get('/Mgmt/ProcessName') == 'microsensor.py']
     inside = next((t for t in live if t['io_board']), None) or next((t for t in live if t['kind'] == 'room'), None)
     # the gas bottle's temperature (Mopeka) is close to the outside one: only when there is no real sensor
     outside = next((t for t in live if t['kind'] == 'outdoor' and not t['bottle']), None) or \
@@ -477,7 +482,7 @@ def dashboard_data(services, relays=None):
             'dc_load_w': _num(sysv.get('/Dc/System/Power')),
             'inside': inside, 'outside': outside, 'temps': temps, 'tanks': tanks, 'truma': truma,
             'multi': multi, 'bms': bms, 'switches': switches, 'vswitches': vswitches, 'fridge': fridge, 'alarms': alarms,
-            'inputs': inputs, 'level': van_level}
+            'inputs': inputs, 'level': van_level, 'air': air}
 
 
 def sun_times(lat, lon, when):

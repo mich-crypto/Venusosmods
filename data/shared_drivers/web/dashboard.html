@@ -609,10 +609,14 @@ function pLevels(d) {
       '<div class="l">' + (ok(t.litres) ? t.litres + (ok(t.capacity) ? ' / ' + t.capacity : '') + ' L' : '') + '</div></div>').join('') + '</div>' +
     '<div class="clim"><div class="panel in"><div class="label">' + icon('home', css('--orange')) + 'Inside</div><div class="t">' + (i ? f(i.c) : '–') + '<small> °C</small></div>' +
       '<div class="rows"><div><span>Humidity</span><span>' + (i && ok(i.rh) ? Math.round(i.rh) + ' %' : '–') + '</span></div>' +
-      '<div><span>Dew point</span><span>' + (i && ok(dewPoint(i.c, i.rh)) ? f(dewPoint(i.c, i.rh)) + ' °C' : '–') + '</span></div></div></div>' +
+      '<div><span>Dew point</span><span>' + (i && ok(dewPoint(i.c, i.rh)) ? f(dewPoint(i.c, i.rh)) + ' °C' : '–') + '</span></div>' +
+      (d.air || []).filter(a => a.connected).map(a => '<div><span>CO₂</span><span style="color:' + co2Color(a.co2) + '">' + Math.round(a.co2) + ' ppm</span></div>').join('') +
+      '</div></div>' +
     '<div class="panel"><div class="label">' + icon('tree', css('--cyan')) + 'Outside<span class="r">' + (o && o.bottle ? 'Mopeka' : '') + '</span></div><div class="t" style="font-size:1.9rem">' +
       (o ? f(o.c) : '–') + '<small> °C</small></div></div></div></div>';
 }
+// CO2 of a micro sensor: green below 800 ppm, yellow to 1200, red above (as the sensor's LED)
+function co2Color(p) { return p > 1200 ? css('--red') : p > 800 ? css('--orange') : css('--green'); }
 // dew point (Magnus formula)
 function dewPoint(c, rh) {
   if (!ok(c) || !ok(rh) || rh <= 0) return null;
@@ -1082,7 +1086,8 @@ const DEMO_STATE = {
   camera: { armed: false, request: null, latest: null },
   security: { mode: 'auto', armed: false, alarm: null, phone_mac: 'aa:bb:cc:dd:ee:ff', phone_away: false, triggers: { movement: true, engine: true } },
   alarms: [],
-  inputs: [{ name: 'Mains', state: 'on', on: true, alarm: 0, group: 'I/O board' }, { name: 'Gas alarm', state: 'off', on: false, alarm: 0, group: 'I/O board' },
+  air: [{ name: 'Van air', co2: 640, c: 20.9, rh: 51, connected: true }],
+  inputs: [{ name: 'Mains', state: 'on', on: true, alarm: 0, group: 'I/O board' }, { name: 'Presence', state: 'off', on: false, alarm: 0, group: 'Micro sensor' }, { name: 'Gas alarm', state: 'off', on: false, alarm: 0, group: 'I/O board' },
     { name: 'Door', state: 'closed', on: true, alarm: 0, group: 'I/O board' }, { name: 'Bilge alarm', state: 'ok', on: false, alarm: 0, group: 'Venus OS' }],
   level: { pitch: 0.8, roll: -1.2, raise_mm: 38, moving: false },
   authed: true,
