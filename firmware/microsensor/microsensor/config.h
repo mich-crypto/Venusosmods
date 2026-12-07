@@ -1,7 +1,7 @@
 // Build settings and defaults. Everything here can stay as it is.
 #pragma once
 
-#define FW_VERSION "1.0.0"
+#define FW_VERSION "1.0.1"
 
 // ---- GitHub: where "Check GitHub" on the sensor's page looks (public repository, raw files)
 #define GH_BASE      "https://raw.githubusercontent.com/mich-crypto/Venusosmods/master/firmware/microsensor/bin/"
