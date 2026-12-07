@@ -255,6 +255,18 @@ def _litres(m3, cap_m3):
     return round(m3 * 1000, 1 if cap_m3 is not None and cap_m3 < 0.02 else 0)
 
 
+CLIMATE_STEP_S = 900                        # the dashboard's 7-day climate graph: one point per 15 min
+CLIMATE_KEEP = 7 * 24 * 4
+
+
+def climate_row(d, now):
+    """[time, inside °C, inside %RH, outside °C, CO2 ppm] from dashboard_data(), or None when nothing is known."""
+    i, o = d.get('inside') or {}, d.get('outside') or {}
+    air = next((a for a in d.get('air') or [] if a.get('connected')), {})
+    row = [int(now), _num(i.get('c')), _num(i.get('rh')), _num(o.get('c')), _num(air.get('co2'))]
+    return row if any(x is not None for x in row[1:]) else None
+
+
 def dashboard_data(services, relays=None):
     """[(service, values)] from D-Bus -> what the dashboard page shows. Pure, so it is tested without D-Bus.
     relays: {n: {'function': int, 'name': str}} of the GX relays (from localsettings), or None."""
@@ -778,6 +790,7 @@ class App(object):
             'POST /api/driver_config': self.api_driver_config_save,
             'GET /api/battery': self.api_battery,
             'GET /api/dashboard': self.api_dashboard,
+            'GET /api/dashboard_climate': self.api_dashboard_climate,
             'POST /api/dashboard_set': self.api_dashboard_set,
             'POST /api/phone': self.api_phone,
             'GET /api/camera': self.api_camera,
@@ -1373,6 +1386,23 @@ class App(object):
             out[n] = {'function': fn, 'name': name}
         self._relays = (time.time(), out)
         return out
+
+    def record_climate(self):
+        """Timer: inside/outside temperature, humidity and CO2 for the dashboard's 7-day graph."""
+        try:
+            row = climate_row(dashboard_data(self.dashboard_services(), self.relay_settings()), time.time())
+        except Exception:                                   # noqa: BLE001 - a graph is no reason to stop
+            log.debug('climate', exc_info=True)
+            return True
+        if row:
+            self.starlink.store.add_series('climate', row, keep=CLIMATE_KEEP)
+            self.starlink.store.save()
+        return True
+
+    def api_dashboard_climate(self, req):
+        since = time.time() - 7 * 86400
+        rows = self.starlink.store.data.get('series', {}).get('climate', [])
+        return jsonr({'ok': True, 'step': CLIMATE_STEP_S, 'rows': [r for r in rows if r[0] >= since]})
 
     def api_dashboard(self, req):
         out = dashboard_data(self.dashboard_services(), self.relay_settings())
@@ -3807,6 +3837,7 @@ def main():
     GLib.timeout_add_seconds(app.recorder.interval, app.sample_batteries)
     GLib.timeout_add_seconds(5, app.publish_starlink)
     GLib.timeout_add_seconds(600, app.record_mopeka)
+    GLib.timeout_add_seconds(CLIMATE_STEP_S, app.record_climate)
     GLib.timeout_add_seconds(30, lambda: (app.record_mopeka(), False)[1])
     loop = GLib.MainLoop()
     for sig in (signal.SIGTERM, signal.SIGINT):

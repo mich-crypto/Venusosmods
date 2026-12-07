@@ -1891,6 +1891,12 @@ class DashboardDataTests(unittest.TestCase):
         self.assertEqual(d['level'], {'pitch': 0.8, 'roll': -1.2, 'raise_mm': 38, 'moving': False})
         self.assertIsNone(web_ui.dashboard_data([])['level'])
 
+    def test_climate_row(self):
+        d = {'inside': {'c': 19.6, 'rh': 54}, 'outside': {'c': 4.3}, 'air': [{'co2': 640, 'connected': True}]}
+        self.assertEqual(web_ui.climate_row(d, 1000.5), [1000, 19.6, 54, 4.3, 640])
+        self.assertEqual(web_ui.climate_row({'outside': {'c': 4.3}}, 5), [5, None, None, 4.3, None])
+        self.assertIsNone(web_ui.climate_row({'inside': None, 'outside': None, 'air': []}, 5))
+
     def test_starter_battery(self):
         orion = ('com.victronenergy.dcdc.ttyS2', {'/Dc/0/Current': 0, '/Dc/0/Voltage': 13.3, '/Dc/In/V': 12.6, '/Mode': 4})
         self.assertEqual(web_ui.dashboard_data([orion])['starter_v'], 12.6)

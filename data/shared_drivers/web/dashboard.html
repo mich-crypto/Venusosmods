@@ -126,6 +126,16 @@ button:disabled { opacity:.35; cursor:default; }
 .home .tog svg.i { width:20px; height:20px; }
 .home .tog.homealarm { margin-top:auto; }
 .home .tog.homealarm.armed { background:var(--red-dim); }
+.climg { height:calc(100% - 42px); display:grid; grid-template-columns:1.6fr 1fr; grid-template-rows:1fr 1fr; gap:8px; }
+.climg .big { grid-row:span 2; }
+.climg .panel { display:flex; flex-direction:column; min-height:0; }
+.climg .lg { display:inline-flex; align-items:center; gap:4px; margin-left:10px; }
+.climg .lg i { width:10px; height:3px; border-radius:2px; display:inline-block; }
+.chart { flex:1; min-height:0; display:grid; grid-template-columns:auto 1fr; grid-template-rows:1fr auto; gap:2px 6px; margin-top:6px; }
+.chart .ax { grid-row:1; display:flex; flex-direction:column; justify-content:space-between; font-size:.65rem; color:var(--ink-3); }
+.chart svg { width:100%; height:100%; min-height:0; display:block; }
+.chart .days { grid-column:2; display:grid; grid-template-columns:repeat(7,1fr); font-size:.62rem; color:var(--ink-3); text-align:center; }
+.chart-empty { margin:auto; }
 .vbars { flex:1; min-height:0; display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-top:6px; }
 .vbar { display:flex; gap:8px; align-items:flex-end; min-height:0; min-width:0; }
 .vbar > div:last-child { min-width:0; overflow:hidden; }
@@ -431,8 +441,8 @@ if (APP) { setInterval(reportPhone, 60000); setTimeout(reportPhone, 5000); }
 // ------------------------------------------------------------------ render
 const PAGES = [['home', 'Home', 'home'], ['energy', 'Energy', 'energy'], ['levels', 'Levels', 'levels'], ['tilt', 'Level', 'tilt'], ['heater', 'Heater', 'flame'],
   ['fridge', 'Fridge', 'fridge'], ['switches', 'Switches', 'switches'], ['venus', 'Venus OS', 'venus']];
-const WIDE = ['energy', 'bms', 'levels', 'tilt', 'heater', 'fridge', 'switches', 'venus'];   // without the left column (only Home has it)
-const PARENT = { bms: 'energy' };                                         // the rail item a sub-page belongs to
+const WIDE = ['energy', 'bms', 'climate', 'levels', 'tilt', 'heater', 'fridge', 'switches', 'venus'];   // without the left column (only Home has it)
+const PARENT = { bms: 'energy', climate: 'levels' };                                         // the rail item a sub-page belongs to
 
 function render() {
   const d = S.data;
@@ -442,7 +452,7 @@ function render() {
     '<span class="gap"></span><button data-act="goodnight">' + icon('moon') + 'Night</button>';
   if (!d) { $('side').innerHTML = ''; $('page').innerHTML = '<div class="panel sub">' + (S.link ? 'Loading…' : 'Waiting for the Pi…') + '</div>'; return; }
   renderSide(d);
-  ({ home: pHome, energy: pEnergy, bms: pBms, levels: pLevels, tilt: pTilt, heater: pHeater, fridge: pFridge, switches: pSwitches, venus: pVenus })[S.page](d);
+  ({ home: pHome, energy: pEnergy, bms: pBms, climate: pClimate, levels: pLevels, tilt: pTilt, heater: pHeater, fridge: pFridge, switches: pSwitches, venus: pVenus })[S.page](d);
 }
 
 function renderSide(d) {
@@ -580,7 +590,7 @@ function pEnergy(d) {
     // battery heater: a heater switch of Venus OS (relay, smart switch) and what the BMS reports
     '<div class="panel"><div class="label">' + icon('flame', css('--orange')) + 'Battery heater</div>' +
       '<span class="big">' + (ok(bms && bms.temp) ? f(bms.temp) : f(b.c)) + '<small> °C battery</small></span>' +
-      '<div class="sub">' + (bh == null ? '' : 'BMS heater ' + (bh ? 'on' : 'off') + ' · ') + 'no charging below 0 °C</div>' +
+      (bh == null ? '' : '<div class="sub">BMS heater ' + (bh ? 'on' : 'off') + '</div>') +
       (heater ? tog('vswitch', heater.name, heater.available ? heater.group : 'not available', heater.state, 'flame',
         ' data-s="' + esc(heater.service) + '" data-o="' + esc(heater.output) + '"', !heater.available)
         : '<div class="sub" style="margin-top:auto">No heater switch in Venus OS (a relay or smart switch named “heater” shows here).</div>') + '</div>' +
@@ -607,12 +617,12 @@ function pLevels(d) {
     '<div class="tanks">' + mainTanks(d).map(t => '<div class="tank' + (tankAlarm(t) ? ' alarm' : '') + '"><div class="n">' + esc(t.name) + '</div><div class="bar" style="width:72px"><i style="height:' +
       (ok(t.level) ? t.level : 0) + '%;background:' + (tankAlarm(t) ? css('--red') : fluidColor(t)) + '"></i><b style="font-size:1.2rem">' + (ok(t.level) ? Math.round(t.level) + '%' : '–') + '</b></div>' +
       '<div class="l">' + (ok(t.litres) ? t.litres + (ok(t.capacity) ? ' / ' + t.capacity : '') + ' L' : '') + '</div></div>').join('') + '</div>' +
-    '<div class="clim"><div class="panel in"><div class="label">' + icon('home', css('--orange')) + 'Inside</div><div class="t">' + (i ? f(i.c) : '–') + '<small> °C</small></div>' +
+    '<div class="clim"><div class="panel in tap" data-page="climate"><div class="label">' + icon('home', css('--orange')) + 'Inside<span class="more">›</span></div><div class="t">' + (i ? f(i.c) : '–') + '<small> °C</small></div>' +
       '<div class="rows"><div><span>Humidity</span><span>' + (i && ok(i.rh) ? Math.round(i.rh) + ' %' : '–') + '</span></div>' +
       '<div><span>Dew point</span><span>' + (i && ok(dewPoint(i.c, i.rh)) ? f(dewPoint(i.c, i.rh)) + ' °C' : '–') + '</span></div>' +
       (d.air || []).filter(a => a.connected).map(a => '<div><span>CO₂</span><span style="color:' + co2Color(a.co2) + '">' + Math.round(a.co2) + ' ppm</span></div>').join('') +
       '</div></div>' +
-    '<div class="panel"><div class="label">' + icon('tree', css('--cyan')) + 'Outside<span class="r">' + (o && o.bottle ? 'Mopeka' : '') + '</span></div><div class="t" style="font-size:1.9rem">' +
+    '<div class="panel tap" data-page="climate"><div class="label">' + icon('tree', css('--cyan')) + 'Outside<span class="more">›</span></div><div class="t" style="font-size:1.9rem">' +
       (o ? f(o.c) : '–') + '<small> °C</small></div></div></div></div>';
 }
 // starter battery voltage (battery monitor aux input, else the Orion's input); orange below 12.2 V
@@ -620,6 +630,44 @@ function starterRow(d) {
   const v = d.starter_v;
   return '<div class="rows" style="margin-top:6px"><div><span>Starter battery</span><span' + (ok(v) && v < 12.2 ? ' style="color:' + css('--orange') + '"' : '') + '>' +
     (ok(v) ? f(v, 2) + ' V' : '–') + '</span></div></div>';
+}
+// ---- Climate: 7 days of inside / outside temperature, humidity and CO2 (tap Inside or Outside on Levels)
+let CLIM = null;                                  // {t: fetched at, rows: [[time, in °C, in %RH, out °C, CO2]]}
+function pClimate(d) {
+  if (!CLIM || Date.now() - CLIM.t > 600e3) {
+    if (!CLIM || !CLIM.busy) {
+      CLIM = Object.assign(CLIM || { rows: [] }, { busy: true });
+      api('/api/dashboard_climate').then(r => { CLIM = { t: Date.now(), rows: (r.data && r.data.rows) || [] }; if (S.page === 'climate') render(); })
+        .catch(() => { CLIM = { t: Date.now(), rows: [] }; });
+    }
+  }
+  const rows = (CLIM && CLIM.rows) || [], has = i => rows.some(r => ok(r[i]));
+  const i = d.inside || {}, o = d.outside || {}, air = (d.air || []).find(a => a.connected);
+  const leg = (c, t) => '<span class="lg"><i style="background:' + c + '"></i>' + t + '</span>';
+  $('page').innerHTML = pageHead('Climate', '7 days', 'levels') + '<div class="climg">' +
+    '<div class="panel big"><div class="label">' + icon('home', css('--orange')) + 'Temperature<span class="r">' +
+      leg(css('--orange'), 'Inside ' + (ok(i.c) ? f(i.c) + ' °C' : '–')) + leg(css('--cyan'), 'Outside ' + (ok(o.c) ? f(o.c) + ' °C' : '–')) + '</span></div>' +
+      chart(rows, [[1, css('--orange')], [3, css('--cyan')]], ' °C', 1) + '</div>' +
+    '<div class="panel"><div class="label">Humidity<span class="r">' + (ok(i.rh) ? Math.round(i.rh) + ' %' : '–') + '</span></div>' + chart(rows, [[2, css('--blue')]], ' %', 0) + '</div>' +
+    (air || has(4) ? '<div class="panel"><div class="label">CO₂<span class="r">' + (air ? Math.round(air.co2) + ' ppm' : '–') + '</span></div>' + chart(rows, [[4, css('--green')]], '', 0) + '</div>' : '') +
+    '</div>';
+}
+// a line chart over the last 7 days, one line per [column, colour]; min and max on the left, days along the bottom
+function chart(rows, lines, unit, dec) {
+  const now = Date.now() / 1000, t0 = now - 7 * 86400, W = 600, H = 100;
+  const vals = rows.flatMap(r => lines.map(([c]) => r[c])).filter(ok);
+  if (!vals.length) return '<div class="sub chart-empty">No data yet. The Pi keeps a point every 15 minutes.</div>';
+  let lo = Math.min(...vals), hi = Math.max(...vals); if (hi - lo < 1) { lo -= .5; hi += .5; }
+  const x = t => (t - t0) / (now - t0) * W, y = v => H - 4 - (v - lo) / (hi - lo) * (H - 8);
+  const path = c => { let p = '', pen = false, last = 0;
+    rows.forEach(r => { if (!ok(r[c]) || r[0] - last > 3600) pen = false; if (ok(r[c])) { p += (pen ? 'L' : 'M') + x(r[0]).toFixed(1) + ' ' + y(r[c]).toFixed(1); pen = true; } last = r[0]; });
+    return p; };
+  const days = []; for (let k = 6; k >= 0; k--) { const dt = new Date((now - k * 86400) * 1000); days.push(dt.toLocaleDateString(undefined, { weekday: 'short' })); }
+  return '<div class="chart"><div class="ax"><span>' + f(hi, dec) + unit + '</span><span>' + f(lo, dec) + unit + '</span></div>' +
+    '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none">' +
+    [1, 2, 3, 4, 5, 6].map(k => '<line x1="' + k * W / 7 + '" x2="' + k * W / 7 + '" y1="0" y2="' + H + '" stroke="' + css('--line') + '" vector-effect="non-scaling-stroke"/>').join('') +
+    lines.map(([c, col]) => '<path d="' + path(c) + '" fill="none" stroke="' + col + '" stroke-width="2" vector-effect="non-scaling-stroke"/>').join('') +
+    '</svg><div class="days">' + days.map(t => '<span>' + t + '</span>').join('') + '</div></div>';
 }
 // CO2 of a micro sensor: green below 800 ppm, yellow to 1200, red above (as the sensor's LED)
 function co2Color(p) { return p > 1200 ? css('--red') : p > 800 ? css('--orange') : css('--green'); }
@@ -1106,6 +1154,15 @@ function demoApi(path, form) {
   demo = demo || JSON.parse(JSON.stringify(DEMO_STATE));
   const okr = data => Promise.resolve({ status: 200, ok: true, data: Object.assign({ ok: true }, data || {}) });
   if (path === '/api/dashboard') return okr(JSON.parse(JSON.stringify(demo)));
+  if (path === '/api/dashboard_climate') {
+    const now = Date.now() / 1000, rows = [];
+    for (let t = now - 7 * 86400; t <= now; t += 900) {
+      const h = (t / 3600) % 24, day = Math.sin((h - 9) / 24 * 2 * Math.PI);
+      rows.push([Math.round(t), +(19.5 + 1.5 * day + Math.sin(t / 5e4)).toFixed(1), Math.round(52 - 6 * day), +(5 + 5 * day + 2 * Math.sin(t / 9e4)).toFixed(1),
+        Math.round(600 + (h > 22 || h < 7 ? 500 * Math.sin((h + 2) % 24 / 9 * Math.PI) : 0) + 40 * Math.sin(t / 7e3))]);
+    }
+    return okr({ rows });
+  }
   if (path === '/api/dashboard_set') {
     const v = +form.value;
     if (form.what === 'multi_mode') demo.multi.mode = v;
