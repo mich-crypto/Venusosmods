@@ -74,6 +74,26 @@ def parse_forecast(text):
         return None
 
 
+def parse_weather(text):
+    """Open-Meteo answer -> the dashboard's weather: {'now': {'c', 'code', 'wind'}, 'days': [{'date', 'code', 'max', 'min',
+    'rain'}, ...]} (today first), or None. code = WMO weather code; wind in km/h; rain = chance in %."""
+    if json is None:
+        return None
+    try:
+        d = json.loads(text)
+        cur, day = d.get('current') or {}, d['daily']
+        num = lambda x: x if isinstance(x, (int, float)) and not isinstance(x, bool) else None
+        days = [{'date': t, 'code': num(c), 'max': num(hi), 'min': num(lo), 'rain': num(r)}
+                for t, c, hi, lo, r in zip(day['time'], day['weather_code'], day['temperature_2m_max'],
+                                           day['temperature_2m_min'], day.get('precipitation_probability_max') or [None] * 9)]
+        if not days:
+            return None
+        return {'now': {'c': num(cur.get('temperature_2m')), 'code': num(cur.get('weather_code')),
+                        'wind': num(cur.get('wind_speed_10m'))}, 'days': days}
+    except (ValueError, KeyError, TypeError):
+        return None
+
+
 def distance_m(lat1, lon1, lat2, lon2):
     """Great-circle distance in metres."""
     p1, p2 = math.radians(lat1), math.radians(lat2)

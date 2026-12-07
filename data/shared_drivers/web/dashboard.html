@@ -126,6 +126,18 @@ button:disabled { opacity:.35; cursor:default; }
 .home .tog svg.i { width:20px; height:20px; }
 .home .tog.homealarm { margin-top:auto; }
 .home .tog.homealarm.armed { background:var(--red-dim); }
+.wx { display:flex; align-items:center; gap:5px; font-size:.8rem; color:var(--ink-2); }
+.wx svg { width:18px; height:18px; }
+.wx b { color:var(--ink); font-weight:500; font-size:.95rem; }
+.wdays { height:calc(100% - 42px); display:grid; grid-template-columns:1.3fr 1fr 1fr 1fr; gap:8px; }
+.wday { display:flex; flex-direction:column; align-items:flex-start; gap:4px; }
+.wday .wi { width:46px; height:46px; margin-top:6px; }
+.wday.today .wi { width:58px; height:58px; }
+.wday .wk { font-size:.85rem; color:var(--ink-2); }
+.wday .wn { font-size:1.9rem; font-weight:300; }
+.wday .wn small { font-size:.8rem; color:var(--ink-2); }
+.wday .wt { font-size:1.35rem; font-weight:300; } .wday .wt span + span { color:var(--ink-3); }
+.wday .rows { margin-top:auto; width:100%; }
 .climg { height:calc(100% - 42px); display:grid; grid-template-columns:1.6fr 1fr; grid-template-rows:1fr 1fr; gap:8px; }
 .climg .big { grid-row:span 2; }
 .climg .panel { display:flex; flex-direction:column; min-height:0; }
@@ -345,6 +357,13 @@ const I = {
   lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
   ext: '<path d="M14 4h6v6"/><path d="M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
   camera: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
+  wsun: '<circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.5M12 19.5V22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M2 12h2.5M19.5 12H22M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/>',
+  wpart: '<path d="M8 3v1.5M3.5 8H2M4.8 4.8l1 1M12.2 4.8l-1 1"/><path d="M5.6 11.3A3.5 3.5 0 1 1 11.6 7.5"/><path d="M8 20h9.5a3.5 3.5 0 0 0 .3-7 5 5 0 0 0-9.6 1A3 3 0 0 0 8 20z"/>',
+  wcloud: '<path d="M7 19h10.5a4 4 0 0 0 .4-8 6 6 0 0 0-11.6 1.5A3.3 3.3 0 0 0 7 19z"/>',
+  wrain: '<path d="M7 15h10.5a4 4 0 0 0 .4-8 6 6 0 0 0-11.6 1.5A3.3 3.3 0 0 0 7 15z"/><path d="M8 18l-1 3M12 18l-1 3M16 18l-1 3"/>',
+  wsnow: '<path d="M7 15h10.5a4 4 0 0 0 .4-8 6 6 0 0 0-11.6 1.5A3.3 3.3 0 0 0 7 15z"/><path d="M8 19h.01M12 21h.01M16 19h.01M10 22h.01M14 22h.01"/>',
+  wstorm: '<path d="M7 15h10.5a4 4 0 0 0 .4-8 6 6 0 0 0-11.6 1.5A3.3 3.3 0 0 0 7 15z"/><path d="M12.5 15l-2 3.5h3l-2 3.5"/>',
+  wfog: '<path d="M4 9h16M3 13h18M5 17h14M8 21h8"/>',
   tilt: '<circle cx="12" cy="12" r="9"/><path d="M12 3v4M12 17v4M3 12h4M17 12h4"/><circle cx="13.5" cy="10.5" r="2.2"/>',
   inverter: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 14c1.5-4 3-4 4.5 0s3 4 4.5 0"/>',
 };
@@ -441,8 +460,8 @@ if (APP) { setInterval(reportPhone, 60000); setTimeout(reportPhone, 5000); }
 // ------------------------------------------------------------------ render
 const PAGES = [['home', 'Home', 'home'], ['energy', 'Energy', 'energy'], ['levels', 'Levels', 'levels'], ['tilt', 'Level', 'tilt'], ['heater', 'Heater', 'flame'],
   ['fridge', 'Fridge', 'fridge'], ['switches', 'Switches', 'switches'], ['venus', 'Venus OS', 'venus']];
-const WIDE = ['energy', 'bms', 'climate', 'levels', 'tilt', 'heater', 'fridge', 'switches', 'venus'];   // without the left column (only Home has it)
-const PARENT = { bms: 'energy', climate: 'levels' };                                         // the rail item a sub-page belongs to
+const WIDE = ['energy', 'bms', 'climate', 'weather', 'levels', 'tilt', 'heater', 'fridge', 'switches', 'venus'];   // without the left column (only Home has it)
+const PARENT = { bms: 'energy', climate: 'levels', weather: 'home' };                                         // the rail item a sub-page belongs to
 
 function render() {
   const d = S.data;
@@ -452,7 +471,7 @@ function render() {
     '<span class="gap"></span><button data-act="goodnight">' + icon('moon') + 'Night</button>';
   if (!d) { $('side').innerHTML = ''; $('page').innerHTML = '<div class="panel sub">' + (S.link ? 'Loading…' : 'Waiting for the Pi…') + '</div>'; return; }
   renderSide(d);
-  ({ home: pHome, energy: pEnergy, bms: pBms, climate: pClimate, levels: pLevels, tilt: pTilt, heater: pHeater, fridge: pFridge, switches: pSwitches, venus: pVenus })[S.page](d);
+  ({ home: pHome, energy: pEnergy, bms: pBms, climate: pClimate, weather: pWeather, levels: pLevels, tilt: pTilt, heater: pHeater, fridge: pFridge, switches: pSwitches, venus: pVenus })[S.page](d);
 }
 
 function renderSide(d) {
@@ -469,7 +488,7 @@ function renderSide(d) {
   $('side').innerHTML =
     // the time on the right; a red dot only when the Pi does not answer
     '<div class="status">' + (DEMO ? '<span class="sub" style="color:var(--orange);font-size:.6rem;letter-spacing:.1em">DEMO</span>' : '') +
-      '<span class="sp"></span><span class="clock" id="clock">' + clock() + '</span></div>' +
+      wxNow(d) + '<span class="sp"></span><span class="clock" id="clock">' + clock() + '</span></div>' +
     '<div class="batt"><div class="ring">' + gauge(112, 10, b.soc / 100, socColor(b.soc)) + '<div class="c"><div class="soc">' + (ok(b.soc) ? Math.round(b.soc) : '–') +
       '<small>%</small></div><div class="st" style="color:' + (chg ? css('--green') : css('--ink-3')) + '">' + st + '</div></div></div>' +
       '<div class="nums"><span><b>' + f(b.v, 2) + '</b> V</span><span><b>' + signed(a) + '</b> A</span><span><b>' + (ok(b.w) ? Math.round(b.w) : '–') + '</b> W</span>' +
@@ -678,6 +697,35 @@ function airTag(d) {
 function schedText(t) {
   const s = t && t.sch;
   return s && s.active ? (s.until ? 'until ' + esc(s.until) : 'schedule') : '';
+}
+// ---- Weather (Open-Meteo through the Pi): today in the status row, tap for today and the next 3 days
+// WMO weather code -> [icon, words, colour variable]
+function wxKind(c) {
+  return c == null ? ['wcloud', '', '--ink-3'] : c === 0 ? ['wsun', 'Sunny', '--orange'] : c <= 2 ? ['wpart', 'Partly cloudy', '--orange'] :
+    c === 3 ? ['wcloud', 'Cloudy', '--ink-2'] : c <= 48 ? ['wfog', 'Fog', '--ink-2'] : c >= 95 ? ['wstorm', 'Thunderstorm', '--orange'] :
+    (c >= 71 && c <= 77) || c === 85 || c === 86 ? ['wsnow', 'Snow', '--ink'] : c <= 57 ? ['wrain', 'Drizzle', '--cyan'] : ['wrain', 'Rain', '--cyan'];
+}
+function wxNow(d) {
+  const w = d.weather, t = w && w.days && w.days[0];
+  if (!t) return '';
+  const k = wxKind(w.now && ok(w.now.code) ? w.now.code : t.code);
+  return '<span class="wx tap" data-page="weather">' + icon(k[0], css(k[2])) + '<b>' + (w.now && ok(w.now.c) ? Math.round(w.now.c) + '°' : '') + '</b>' +
+    (ok(t.max) ? '<span>' + Math.round(t.max) + '° / ' + Math.round(t.min) + '°</span>' : '') + '</span>';
+}
+function pWeather(d) {
+  const w = d.weather;
+  if (!w || !w.days || !w.days.length) { S.page = 'home'; return render(); }
+  const day = (t, i) => {
+    const k = wxKind(i === 0 && w.now && ok(w.now.code) ? w.now.code : t.code);
+    const name = i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : new Date(t.date + 'T12:00').toLocaleDateString(undefined, { weekday: 'long' });
+    return '<div class="panel wday' + (i === 0 ? ' today' : '') + '"><div class="label">' + name + '</div>' + icon(k[0], css(k[2]), 'wi') +
+      '<div class="wk">' + k[1] + '</div>' +
+      (i === 0 && w.now && ok(w.now.c) ? '<div class="wn">' + f(w.now.c) + '<small> °C now</small></div>' : '') +
+      '<div class="wt"><span style="color:' + css('--orange') + '">' + (ok(t.max) ? Math.round(t.max) + '°' : '–') + '</span> <span>' + (ok(t.min) ? Math.round(t.min) + '°' : '–') + '</span></div>' +
+      '<div class="rows"><div><span>Rain</span><span>' + (ok(t.rain) ? Math.round(t.rain) + ' %' : '–') + '</span></div>' +
+      (i === 0 && w.now && ok(w.now.wind) ? '<div><span>Wind</span><span>' + Math.round(w.now.wind) + ' km/h</span></div>' : '') + '</div></div>';
+  };
+  $('page').innerHTML = pageHead('Weather', 'at the camper', 'home') + '<div class="wdays">' + w.days.slice(0, 4).map(day).join('') + '</div>';
 }
 // CO2 of a micro sensor: green below 800 ppm, yellow to 1200, red above (as the sensor's LED)
 function co2Color(p) { return p > 1200 ? css('--red') : p > 800 ? css('--orange') : css('--green'); }
@@ -1113,6 +1161,8 @@ const DEMO_STATE = {
   ],
   phone: { level: 72, charging: true, auto: true, age: 20, min: 40, max: 80 },
   sun: { rise: 0, set: 0 },
+  weather: { now: { c: 8.3, code: 2, wind: 14 }, days: [{ date: '2026-12-07', code: 2, max: 11, min: 3, rain: 10 }, { date: '2026-12-08', code: 61, max: 9, min: 5, rain: 80 },
+    { date: '2026-12-09', code: 3, max: 8, min: 2, rain: 30 }, { date: '2026-12-10', code: 0, max: 7, min: -1, rain: 0 }] },
   multi: { name: 'MultiPlus 12/500', service: 'com.victronenergy.vebus.ttyS3', mode: 3, mode_ok: true, state: 'Absorption', ac_in: true, ac_in_w: 96, ac_out_w: 34, limit_a: 6, limit_ok: true },
   bms: { name: 'JK BMS', cells: [3.331, 3.334, 3.329, 3.338], cell_min: 3.329, cell_max: 3.338, diff_mv: 9, temp: 17.2, allow_charge: 1, allow_discharge: 1, cycles: 112,
     balancing: [false, false, false, true],

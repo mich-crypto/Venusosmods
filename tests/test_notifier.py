@@ -188,6 +188,15 @@ class FrostTests(unittest.TestCase):
         n.check(self.snap(outdoor=-5, low=-8))
         self.assertEqual(s.sent, [])
 
+    def test_parse_weather(self):
+        text = ('{"current":{"temperature_2m":8.3,"weather_code":2,"wind_speed_10m":14.2},"daily":{"time":["2026-12-07","2026-12-08"],'
+                '"weather_code":[2,61],"temperature_2m_max":[11.2,9.0],"temperature_2m_min":[3.1,4.5],"precipitation_probability_max":[10,80]}}')
+        self.assertEqual(notifier.parse_weather(text), {'now': {'c': 8.3, 'code': 2, 'wind': 14.2}, 'days': [
+            {'date': '2026-12-07', 'code': 2, 'max': 11.2, 'min': 3.1, 'rain': 10},
+            {'date': '2026-12-08', 'code': 61, 'max': 9.0, 'min': 4.5, 'rain': 80}]})
+        self.assertIsNone(notifier.parse_weather('{"hourly":{}}'))
+        self.assertIsNone(notifier.parse_weather('nope'))
+
     def test_parse_forecast(self):
         text = ('{"current":{"time":"2026-10-30T22:00","temperature_2m":1.5},'
                 '"hourly":{"time":["2026-10-30T22:00","2026-10-31T04:00","2026-10-31T05:00"],"temperature_2m":[1.5,-3.2,null]}}')

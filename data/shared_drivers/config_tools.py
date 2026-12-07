@@ -487,6 +487,8 @@ SCHEMA = {
               'the page is read-only.', advanced=True),
             F('pin_old', 'secret', 'Previous PIN', 'Kept after a change, so the Pi can move the I/O extension '
               'over to the new PIN.', digits=6, readonly=True, advanced=True),
+            F('weather', 'bool', 'Weather on the dashboard', 'Today and the next 3 days at the camper. Sends the '
+              'position (rounded to about 100 m) to Open-Meteo every half hour.', options=YES_NO, default='yes'),
             F('port', 'int', 'Port', 'Applied after a restart of the page.', min=1024, max=65535),
             F('bind', 'text', 'Listen on', '0.0.0.0 = all networks, 127.0.0.1 = this device only.',
               advanced=True),

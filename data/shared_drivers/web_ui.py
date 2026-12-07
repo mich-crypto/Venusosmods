@@ -631,6 +631,7 @@ class App(object):
         # login = no: no PIN needed on the page and the dashboard (changes still need the page's own header,
         # so other websites cannot send any); the I/O extension keeps its PIN, the Pi sends it by itself
         self.login = opts.get('login', True)
+        self.weather_on = opts.get('weather', True)        # the dashboard's weather (position goes to Open-Meteo)
         self.html = opts.get('html', os.path.join(HERE, 'web', 'index.html'))
         self.dashboard_html = opts.get('dashboard_html', os.path.join(HERE, 'web', 'dashboard.html'))
         self.failures = {}                  # ip -> [count, first time]
@@ -1422,7 +1423,7 @@ class App(object):
         phone = None
         if self.phone:
             phone = dict(self.phone, age=int(time.time() - self.phone['time']), min=PHONE_MIN, max=PHONE_MAX)
-        return jsonr(dict(out, starlink=sl, sun=sun, phone=phone, camera=self.camera.summary(), security=self.security_view(), version=VERSION, ok=True, time=int(time.time()),
+        return jsonr(dict(out, starlink=sl, sun=sun, phone=phone, weather=self.weather(), camera=self.camera.summary(), security=self.security_view(), version=VERSION, ok=True, time=int(time.time()),
                           authed=self.authed(req), password_set=bool(self.password) or not self.login, login=self.login))
 
     def _dashboard_switch(self, what, service, output, raw):
@@ -2231,6 +2232,11 @@ class App(object):
         w = self._weather
         return w['result'] if w and time.time() - w['time'] < 3 * 3600 else None
 
+    def weather(self):
+        """Today and the next 3 days for the dashboard, or None (no position, no internet, switched off)."""
+        w = self._weather
+        return w.get('days') if w and self.weather_on and time.time() - w['time'] < 6 * 3600 else None
+
     def weather_position(self):
         gps = self.notifier.last.get('gps')
         if gps:
@@ -2242,21 +2248,24 @@ class App(object):
         """Timer: the next 24 hours of temperature at the camper's position, every half hour or after a drive."""
         n = self.notifier
         pos = self.weather_position()
-        if not pos or self._weather_busy or not (n.on['freeze'] or n.on['cold']):
+        if not pos or self._weather_busy or not (n.on['freeze'] or n.on['cold'] or self.weather_on):
             return True
         w = self._weather
         if w and time.time() - w['time'] < self.WEATHER_EVERY_S and \
                 notifier.distance_m(pos['lat'], pos['lon'], w['lat'], w['lon']) < 10000:
             return True
         self._weather_busy = True
-        url = '%s?latitude=%.3f&longitude=%.3f&current=temperature_2m&hourly=temperature_2m&forecast_hours=24&timezone=auto' % (
-            self.WEATHER_URL, pos['lat'], pos['lon'])
+        url = ('%s?latitude=%.3f&longitude=%.3f&current=temperature_2m,weather_code,wind_speed_10m&hourly=temperature_2m'
+               '&forecast_hours=24&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max'
+               '&forecast_days=4&timezone=auto') % (self.WEATHER_URL, pos['lat'], pos['lon'])
 
         def done(rc, out):
             self._weather_busy = False
-            result = notifier.parse_forecast(out.decode('utf-8', 'replace')) if rc == 0 else None
+            text = out.decode('utf-8', 'replace') if rc == 0 else ''
+            result = notifier.parse_forecast(text) if text else None
             if result:
-                self._weather = {'time': time.time(), 'lat': pos['lat'], 'lon': pos['lon'], 'result': result}
+                self._weather = {'time': time.time(), 'lat': pos['lat'], 'lon': pos['lon'], 'result': result,
+                                 'days': notifier.parse_weather(text)}
             else:
                 log.warning('Could not read the weather forecast')
         starlink_hub.run_async(['curl', '-s', '-m', '15', url], done, timeout=20)
@@ -3801,7 +3810,7 @@ def main():
                'log_dir': args.log_dir, 'rc_local': args.rc_local, **login,
                'serialbattery_dir': args.serialbattery_dir, 'sample_s': max(1, args.sample_s),
                'starlink': starlink_cfg, 'telegram': telegram_cfg, 'security': security_cfg, 'rawlog_dir': args.rawlog_dir,
-               'state_dir': args.state_dir, 'port': port})
+               'state_dir': args.state_dir, 'port': port, 'weather': get('weather', 'yes').lower() in ct.TRUE})
     server = Server(app, host, port)
     log.info('Settings page on http://%s:%d/', host, server.port)
     if not args.no_firewall and get('open_firewall', 'yes').lower() in ct.TRUE:
