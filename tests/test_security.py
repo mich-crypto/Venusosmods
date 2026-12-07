@@ -83,6 +83,44 @@ class SecurityTests(unittest.TestCase):
         s.scanned(False)
         self.assertTrue(s.armed())
 
+    def test_shortcuts_arrive_holds_until_leave(self):
+        s = self.make(webhook_token='abc', webhook_hold_h='12', phone_away_min='10')
+        s.set_mode('auto')
+        self.assertTrue(s.phone_set())                      # Shortcuts alone is enough for Auto
+        self.assertIsNone(s.phone_away())                   # nothing heard yet: not armed
+        self.assertIsNone(s.webhook('arrive'))
+        self.clock.t += 3 * 3600
+        s.scanned(False)                                    # the iPhone sleeps: the Wi-Fi search misses it
+        self.assertFalse(s.armed())
+        v = s.view()
+        self.assertEqual((v['phone_here'], v['webhook'], v['webhook_last']['event']), (True, True, 'arrive'))
+        self.assertIn('in the van', s.status_text())
+        self.assertFalse(self.make(webhook_token='abc').armed())   # the hold survives a restart of the page
+        s.webhook('leave')
+        self.assertFalse(s.armed())                         # the away time counts from "leave"
+        self.clock.t += 600
+        self.assertTrue(s.armed())
+        self.assertTrue(s.trigger('movement'))
+        self.assertEqual(s.webhook('arrive'), 'back')       # back: the alarm stops, auto stays
+        self.assertEqual((s.mode, s.alarm, s.armed()), ('auto', None, False))
+        self.assertRaises(ValueError, s.webhook, 'maybe')
+
+    def test_shortcuts_hold_runs_out(self):
+        s = self.make(webhook_token='abc', webhook_hold_h='1', phone_away_min='10')
+        s.set_mode('auto')
+        s.webhook('arrive')
+        self.clock.t += 3600 + 9 * 60                       # the hold ran out 9 minutes ago
+        self.assertFalse(s.armed())
+        self.clock.t += 60
+        self.assertTrue(s.armed())
+        s = self.make(webhook_token='abc', webhook_hold_h='0', phone_away_min='10')
+        s.webhook('arrive')                                 # 0 h: only the moment counts
+        self.assertIsNone(s.hook_until)
+        self.clock.t += 600
+        self.assertTrue(s.phone_away())
+        self.assertIsNone(self.make(webhook_hold_h='5').hook_until)   # no token: an old hold is ignored
+        self.assertFalse(self.make(webhook_hold_h='5').phone_held())
+
     def test_auto_after_a_restart_counts_from_the_first_search(self):
         s = self.make(phone_mac='aa:bb:cc:dd:ee:ff')
         s.set_mode('auto')

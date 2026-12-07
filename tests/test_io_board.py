@@ -33,7 +33,7 @@ IO = {
     'usb': {'on': False},
     'tilt': {'ok': True, 'pitch': 1.2, 'roll': -0.6, 'moving': True, 'raise': 91, 'wheels': [0, 28, 72, 91]},
     'climate': {'ok': True, 'c': 14.0, 'rh': 85, 'dew': 12.5, 'off': 0, 'name': 'Living area'},
-    'truma': {}, 'lin': {}, 'exp': {'int': False, 'found': [0x20]},
+    'truma': {}, 'lin': {},
 }
 
 
@@ -79,6 +79,13 @@ class HelperTests(unittest.TestCase):
         self.assertEqual(io_board.switch_command('ebl', True), 'ebl on')
         self.assertEqual(io_board.switch_command('out2', False), 'out 2 off')
         self.assertEqual(io_board.switch_command('usb', True), 'usb on')
+
+    def test_usb_text(self):
+        self.assertEqual(io_board.usb_text({'on': True, 'state': 'charging', 'v': 9.04}), 'charging 9.0 V')
+        self.assertEqual(io_board.usb_text({'on': True, 'state': 'idle'}), 'on, nothing charging')
+        self.assertEqual(io_board.usb_text({'on': True, 'state': 'blocked', 'block': 'low battery'}), 'off: low battery')
+        self.assertEqual(io_board.usb_text({'on': False, 'state': 'off'}), 'off')
+        self.assertEqual(io_board.usb_text({'on': False}), '')
         with self.assertRaises(ValueError):
             io_board.switch_command('x', True)
 
@@ -105,7 +112,7 @@ class DriverTests(unittest.TestCase):
         self.assertEqual(s['/IoBoard/BatteryVoltage'], 12.74)
         self.assertEqual(s['/IoBoard/Mains'], 1)
         self.assertEqual(s['/IoBoard/RaiseMm'], 91)
-        self.assertEqual(s['/IoBoard/Expansion'], '[32]')
+        self.assertEqual(s['/IoBoard/UsbCharger'], '')                 # firmware before 5.8: no state
         self.assertEqual(s['/Connected'], 1)
         n1, n2, n3 = d.inputs
         self.assertEqual(n1[2].service['/Alarm'], 2)                  # gas alarm active

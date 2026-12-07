@@ -92,11 +92,12 @@ temperature, switches the EBL 119 and two outputs, reads three inputs, the room 
 tilt, and talks to the Truma CP plus. Its own Wi-Fi is `IOextension-1`, its page
 `http://192.168.4.1` or `watertank.local`.
 
-Connectors, pins and wire colours: [io-board.md](../io-extension/io-board.md). In short:
+**Soldering and wiring it in, step by step: [installation.md](../io-extension/installation.md).**
+Connectors, pins and wire colours: [pinout.md](../io-extension/pinout.md). In short:
 
 1. ST1 (EBL cable), ST2 (fresh water cable, now to the pressure sensor and the temperature
    probe), ST3 (grey water rods) plug in where the LT 100's plugs were.
-2. J5: 12 V AUX (EBL Spare 4) for the outputs and the USB socket; the CP plus 12 V.
+2. J5 (WAGO push-in): 12 V AUX (EBL Spare 4) for the outputs and the USB charger; the CP plus 12 V.
 3. Truma: an RJ12 cable from the CP plus chain to J8 or J9.
 4. Don't put the pressure sensor in the tank yet; it's easier to test on the table.
 
@@ -156,7 +157,7 @@ You should see:
 ```
 Tank: Wheel-arch tank 100 L, 38 points, 100.0 L, zero offset 0.0 mm
 Advertising as VHT, MAC 34:85:18:xx:xx:xx
-I/O board 5.0. Type 'help' for the commands.
+I/O board 5.8. Type 'help' for the commands.
 ```
 * Type `status`: `signal` should be close to 0 V with the sensor in air (QDY30A 0–3.3 V).
 * Dip the sensor into a bucket: `height` should rise by roughly the depth.
@@ -750,7 +751,13 @@ if you forget it (older installs have `password = …` instead, which still work
   (firmware 5.4): *Settings and test → Pair the iPhone*, then on the iPhone
   *Settings → Bluetooth*, tap *Van alarm*, *Pair* (once; it works while the iPhone
   sleeps and costs it no battery). Optionally also its Wi-Fi address (*Settings →
-  Wi-Fi → (i)* → *Wi-Fi address*, *Private Wi-Fi address* on *Fixed*). While
+  Wi-Fi → (i)* → *Wi-Fi address*, *Private Wi-Fi address* on *Fixed*), and/or
+  **Shortcuts**: *Settings and test → Or: the iPhone tells the Pi (Shortcuts) →
+  Make the link*, then on the iPhone *Shortcuts → Automation → + → Wi-Fi*, the van
+  network, *When joining*, *Run immediately*, action *Get contents of URL* with the
+  first link; a second automation *When leaving* with the second link. "Joined"
+  counts as in the van for 12 h or until "left", also when the iPhone sleeps or is
+  switched off. Any one of the three finding the iPhone is enough. While
   armed, movement in front of the dashboard phone, starting the engine (the Orion
   XS starts charging) or the van moving further than the geofence distance from
   where it was armed raises the alarm. Venus OS then shows the notification

@@ -1,12 +1,18 @@
 # I/O board: schematic, parts and design review
 
-Planning schematic for the board in [io-board.md](io-board.md), drawn sheet by sheet with every
-part and value. The sheet images below are the original planning drawings; the **current design
-is the KiCad project** (rev 0.5, [hardware/io-board](../../hardware/io-board/README.md), schematic as PDF there) – where they differ, the KiCad files and the parts table below
-are right.
+The schematic of the board in [io-board-spec.md](io-board-spec.md), **rev 0.5** (the version
+ordered on 2026-12-01). The seven sheets below are easy-to-read drawings of the circuit, grouped
+by function, with real wires and the ESP32 GPIO named at every signal. They are drawn by
+`tools/io_board_drawings.py` and checked against the KiCad netlist: every wire, ground and supply
+names its net, and the script stops if KiCad disagrees or if any pin of any part is missing. Click
+a sheet to zoom in, or open the SVG (`io-board/schematic/sheetN.svg`) to zoom without limit.
 
-**KiCad project:** [hardware/io-board](../../hardware/io-board/README.md) (schematic, placed board,
-parts list).
+**PDFs to print or zoom:**
+- [io-board-drawings.pdf](io-board-drawings.pdf): these seven drawings, one page per sheet.
+- [io-board-schematic.pdf](io-board-schematic.pdf), the KiCad schematic itself: page 1 is the whole
+sheet, pages 2–8 are the seven sections, one per A3 landscape page at 1:1 scale (each section in
+two halves, left half on top). Vector, so it stays sharp and the text can be searched. The KiCad project is the source of truth:
+[hardware/io-board](../../hardware/io-board/README.md).
 
 ## 3D view
 
@@ -14,50 +20,65 @@ parts list).
 |---|---|---|
 | ![board](io-board/3d-board.png) | ![open](io-board/3d-case-open.png) | ![closed](io-board/3d-case-closed.png) |
 
-The casing slides through the LT 100 opening; the front plate (135 × 60 mm) closes it and carries
-the USB-C tablet socket, the 12 V ON and OFF buttons, the "12 V on" and status LEDs and the vent slots for the
-humidity sensor. The programming USB-C sits behind the plate.
+These renders are from rev 0.4 (two front buttons, RJ45 at the side). In rev 0.5 the front plate
+carries **one 12 V on/off toggle button (SW3)**, the "12 V on" and status LEDs, the USB-C charging
+socket and the vent slots for the humidity sensor; the RJ45 is gone. The programming USB-C sits
+at the back edge next to the ESP32.
 
-## Schematic sheets
+## Schematic sheets (rev 0.5)
 
-1. [Power](io-board/schematic/sheet1.png): ST1 and 12 V AUX in, OR-ing, TVS, 12→5 V module, 3.3 V LDO, battery voltage
-2. [ESP32-S3](io-board/schematic/sheet2.png): module, USB-C programming, reset/boot, all pin assignments
-3. [EBL 119 and front plate](io-board/schematic/sheet3.png): ON/OFF photoMOS, "12 V on" and mains inputs, front LED and button
+1. [Power](io-board/schematic/sheet1.png): ST1 and 12 V AUX in, fuses, reverse-polarity MOSFET, OR-ing diodes, TVS, 12 → 5 V module, 3.3 V LDO, battery voltage
+2. [ESP32-S3, USB-C programming, status LED](io-board/schematic/sheet2.png): module, USB-C J1 with ESD, reset/boot, SK6812 status LED
+3. [EBL 119 (ST1) and the front plate on/off toggle button](io-board/schematic/sheet3.png): ON/OFF photoMOS U5/U6, "12 V on" and mains optocouplers, green front LED, toggle circuit SW3 + Q120–Q123
 4. [Tanks](io-board/schematic/sheet4.png): ST2 fresh water (pressure sensor + probe), ST3 grey rods
 5. [Outputs 1 and 2](io-board/schematic/sheet5.png): relays with current sense
-6. [Truma, CP plus 12 V, inputs](io-board/schematic/sheet6.png): LIN transceiver, RJ12 in/out, fused 12 V for the CP plus, 3 inputs
-7. [USB PD, sensors, expansion](io-board/schematic/sheet7.png): 30 W tablet charging, tilt + humidity, RJ45 expansion
+6. [Truma LIN, CP plus 12 V, inputs](io-board/schematic/sheet6.png): TJA1021, RJ12 in/out, fused 12 V for the CP plus, 3 inputs
+7. [USB-C charging port, tilt + humidity](io-board/schematic/sheet7.png): IP6520 20 W USB PD with output voltage sense, LIS3DH, SHT40
 
-## Main parts
+![Power](io-board/schematic/sheet1.png)
+![ESP32-S3](io-board/schematic/sheet2.png)
+![EBL 119 and toggle button](io-board/schematic/sheet3.png)
+![Tanks](io-board/schematic/sheet4.png)
+![Outputs](io-board/schematic/sheet5.png)
+![Truma, CP plus 12 V, inputs](io-board/schematic/sheet6.png)
+![USB-C charging, sensors](io-board/schematic/sheet7.png)
+
+After a change in KiCad:
+- `python3 tools/io_board_drawings.py` redraws the sheets and the drawings PDF, and fails if a
+  drawing no longer matches the netlist (needs `kicad-cli`; node + Playwright for PNG and PDF).
+- `python3 tools/schematic_pdf.py` exports the KiCad schematic PDFs (needs `kicad-cli`, poppler,
+  pypdf).
+
+## Main parts (rev 0.5)
 
 | Ref | Part | What for |
 |---|---|---|
 | U3 | ESP32-S3-WROOM-1-N8 | controller, Wi-Fi, Bluetooth |
 | U1 | Traco TSR 1-2450 | 12 → 5 V, 1 A |
-| U2 | AP7361C-33E (SOT223) | 5 → 3.3 V, 1 A |
+| U2 | AP7361C-33E (SOT-223) | 5 → 3.3 V, 1 A |
 | D1, D2 | SS34 | supply OR-ing, reverse polarity of the electronics supply |
-| Q3, D13, R7 | AOD4185 P-MOSFET, BZT52C12, 10 k | reverse-polarity protection of 12 V AUX (0.4 W at 5 A) |
-| D14 | SMBJ15A | 12 V AUX transient clamp (24.4 V, below the INA180's 26 V) |
-| D4 | SMBJ18A | 12 V transient clamp (clamps 29.2 V, below the 35 V parts) |
-| F1 / F2 | 0.5 A 30 V PTC / 10 A Littelfuse Nano2 SMD fuse | ST1 supply / 12 V AUX |
-| U5, U6 | AQY212EH photoMOS | EBL ON / OFF pulses from the ESP32 |
-| SW3, SW4 | Alps SKHHLQA010 right-angle buttons on the front edge | EBL ON / OFF by hand (direct) |
-| U7, U8, U71–U73 | PC817 | "12 V on", mains, inputs 1–3 (input resistors 4.7 k 1206 for 30 V) |
-| K1, K2 | Songle SRD-12VDC-SL-C, changeover, 10 A | Output 1, Output 2 (5 A fuse each) |
-| Q1, Q2 | AO3400 | relay drivers |
-| U11, U21 / U12, U22 | INA180A3 / LMV331 (LMV331 on 5 V) | output current sense ("output on"), Kelvin taps NT11–NT22 |
-| F4, F5 | 5 A Littelfuse Nano2 SMD fuse | Output 1, Output 2 |
-| U60 | TJA1021T/20 | Truma LIN bus |
-| D60 | PESD1LIN | LIN ESD protection |
+| Q3, D13 | AOD4185 P-MOSFET, MMSZ5242B (12 V zener) | reverse-polarity protection of 12 V AUX |
+| D14 / D4 | SMBJ15A / SMBJ18A | transient clamps on 12 V AUX / the 12 V system rail |
+| F1 / F2 | 0.5 A 30 V PTC / 10 A Nano2 0453010 | ST1 supply / 12 V AUX |
+| F3 | 50 mA PTC | +5 V to the pressure sensor |
+| U5, U6 | AQY212EH photoMOS | EBL ON / OFF pulses (from the ESP32 or the toggle button) |
+| SW3 | Alps SKHHLQA010, right-angle, on the front edge | **12 V on/off toggle**: one press = one ON or OFF pulse, chosen by the white "12 V on" wire; works with the ESP32 off; wait about 15 s between presses |
+| Q120–Q123, D120, D121 | AO3401A, AO3400A × 2, 2N7002, 1N4148W | the toggle circuit behind SW3 (pulse timing and ON/OFF choice) |
+| U7, U8, U71–U73 | PC817 | "12 V on", mains, inputs 1–3 |
+| D9 | green LED 0603 | "12 V on" at the front edge, driven by the white wire |
+| K1, K2 | Songle SRD-12VDC-SL-C, changeover, 10 A | Output 1, Output 2 |
+| Q1, Q2 | AO3400A | relay drivers |
+| U11, U21 / U12, U22 | INA180A3 / LMV331 | output current sense ("output on") |
+| F4, F5 | 5 A Nano2 0453005 | Output 1, Output 2 |
+| U60, D60, D61 | TJA1021T/20, PESD1LIN, SS14 | Truma LIN bus (slave, no master pull-up), ESD, VBAT feed |
 | F6 | 1 A PTC | 12 V for the CP plus |
-| J2, F7 | 2-pin header, 4 A fuse | ready-made 12 V → USB-C PD 30 W module (no PD chip on the board) |
-| Q80, Q81 | AO3401A, 2N7002 | USB PD on/off (R80/R83 halve the gate voltage, VGS max ±12 V) |
-| U90 | LIS3DH | tilt (LGA-16 3 × 3), INT1 push-pull on its own GPIO47 |
-| U91 | SHT40 | humidity + temperature |
-| U92 | PCA9615 | differential I²C to the RJ45; R94–R99 620/120/620 Ω termination + idle bias on both pairs (needed at each cable end) |
-| U4 | USBLC6-2SC6 | USB ESD |
-| U93 | ESDA6V1-5SC6 | ESD on the RJ45 expansion lines |
-| J | Molex Micro-Fit 3.0: 43045-0600 (ST1, 2 rows), 43650-0600 (ST2), 43650-0500 (ST3); 2 × RJ12 6P6C Connfly DS1133; RJ45 Connfly DS1128; pluggable terminal blocks KF2EDGR (J5 power 4-way, J11/J12 outputs 3-way, J10 inputs 3.5 mm 4-way); 1 × USB-C (programming; the tablet socket is on the PD module) | connectors |
+| U80, J2, F7 | Injoinic IP6520 (20 W USB PD), USB-C socket, 4 A Nano2 | tablet charging on the board |
+| Q80, Q81 | AO3401A, 2N7002 | charger on/off (GPIO41) |
+| U90 | LIS3DH | tilt |
+| U91 | SHT40-AD1B | humidity + temperature |
+| U4 | USBLC6-2SC6 | USB ESD (programming port) |
+| D5 | SK6812MINI-HS | RGB status LED |
+| J | ST1 Micro-Fit 2 × 3, ST2 / ST3 Micro-Fit 1 row, 2 × RJ12 Connfly DS1133-S60 (J8, J9), WAGO push-in terminals (J5 2604-1104, J11/J12 2601-1103, J10 2601-1104), USB-C J1 (programming) and J2 (charging) | connectors |
 
 ## Design review
 
@@ -93,16 +114,18 @@ projects. What is right, what to check, and what I recommend changing.
 
 **Decisions**
 
-1. **12 V on/off without the ESP32: done.** Two front buttons (ON, OFF) wired straight to ST1
-   green and yellow, like the LT 100's (sheet 3). The ESP32 still switches the EBL itself through
-   the photoMOS outputs and sees every change on the "12 V on" wire.
+1. **12 V on/off without the ESP32: done (rev 0.5: one toggle button).** The front button SW3
+   switches the EBL on and off: each press gives one pulse through photoMOS U5 (ON) or U6 (OFF),
+   chosen by the white "12 V on" wire, also with the ESP32 off (sheet 3). Wait about 15 s between
+   presses; a press sooner does nothing. The ESP32 switches the EBL through the same photoMOS
+   relays and sees every change on the "12 V on" wire.
 2. **Relays: normal (non-latching), decided.** They drop for a moment when the ESP32 restarts.
 3. **EBL Spare 4 fuse: to check in the van.** 12 V AUX can draw up to about 10 A (both outputs,
-   30 W charging, CP plus, expansion); the board's F2 is 10 A.
+   20 W charging, CP plus); the board's F2 is 10 A.
 4. **Grey water sensor:** a passive 5-rod probe on about 5 m of cable. Its wire colours from the
    datasheet are uncertain (two of ge/gr): find the common and each level with the beep test.
    The rod inputs use 10 kΩ series, 100 nF and 100 kΩ pull-down (sheet 4) for the long cable.
-5. **RJ45 stays**, labelled "EXPANSION – NOT ETHERNET" on the casing.
+5. **RJ45 expansion removed in rev 0.5.** Expansions will be separate boards with their own connection.
 
 **Next steps**
 

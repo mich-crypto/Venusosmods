@@ -7,6 +7,13 @@ Modes
   on    armed
   auto  armed while the owner's iPhone is away: not seen on the van Wi-Fi for `phone_away_min` minutes
 
+Where the iPhone is comes from three places; any one of them seeing it means "in the van":
+  Bluetooth  the I/O extension recognises the paired iPhone (works while it sleeps)
+  Wi-Fi      an ARP search for its Wi-Fi address every minute
+  Shortcuts  the iPhone calls /api/presence?token=..&event=arrive|leave when it joins or leaves the van Wi-Fi
+             (an automation in the Shortcuts app). "arrive" counts as "in the van" for `webhook_hold_h` hours
+             or until "leave"; this covers a sleeping or switched-off iPhone in the van.
+
 Triggers while armed (each can be switched off in [security])
   movement  the dashboard phone's front camera sees movement (camera_store / CameraWatch)
   engine    the Orion XS starts charging from the alternator: the engine was started
@@ -28,9 +35,9 @@ import sys
 import time
 
 MODES = ('off', 'on', 'auto')
-TRIGGERS = ('movement', 'engine', 'geofence')
+TRIGGERS = ('movement', 'engine', 'geofence', 'presence')
 REASON_TEXT = {'movement': 'movement (camera)', 'engine': 'Orion XS (engine started)', 'geofence': 'movement (geofence)',
-               'test': 'test'}
+               'presence': 'someone in the van (presence sensor)', 'test': 'test'}
 DEFAULT_CODE = '123456'
 MAC_RE = re.compile(r'^([0-9a-f]{2}:){5}[0-9a-f]{2}$')
 
@@ -57,6 +64,8 @@ class Security(object):
         self.tg_offset = 0                 # Telegram updates already read
         self.live_message = None           # the Telegram live location of the running alarm
         self.arm_pos = None                # where the van was when the alarm was armed (the geofence trigger)
+        self.hook_until = None             # a Shortcuts "arrive": the iPhone counts as in the van until then
+        self.hook_last = None              # the last Shortcuts call: {'event', 'time'}
         self.configure(cfg or {})
         try:
             with open(state_file) as f:
@@ -66,6 +75,8 @@ class Security(object):
             self.tg_offset = int(st.get('tg_offset') or 0)
             self.live_message = st.get('live_message')
             self.arm_pos = st.get('arm_pos') if isinstance(st.get('arm_pos'), list) else None
+            self.hook_until = st.get('hook_until') if isinstance(st.get('hook_until'), (int, float)) else None
+            self.hook_last = st.get('hook_last') if isinstance(st.get('hook_last'), dict) else None
         except (OSError, ValueError, TypeError):
             pass
 
@@ -78,6 +89,8 @@ class Security(object):
         self.triggers = {t: yes('trigger_' + t, 'yes') for t in TRIGGERS}
         self.code = str(cfg.get('disarm_code') or DEFAULT_CODE).strip()
         self.fence_m = num('fence_m', 200, 20, 100000)  # the geofence: how far the van may move while armed
+        self.hook_token = str(cfg.get('webhook_token') or '').strip()
+        self.hook_hold_s = num('webhook_hold_h', 12, 0, 48) * 3600
 
     def code_ok(self, given):
         """The disarm code (dashboard and mods page; Telegram needs none: only the owner's chat counts)."""
@@ -92,7 +105,8 @@ class Security(object):
         tmp = self.state_file + '.tmp'
         with open(tmp, 'w') as f:
             json.dump({'mode': self.mode, 'alarm': self.alarm, 'tg_offset': self.tg_offset,
-                       'live_message': self.live_message, 'arm_pos': self.arm_pos}, f)
+                       'live_message': self.live_message, 'arm_pos': self.arm_pos,
+                       'hook_until': self.hook_until, 'hook_last': self.hook_last}, f)
         os.replace(tmp, self.state_file)
 
     # ---------------------------------------------------------- armed or not
@@ -106,16 +120,45 @@ class Security(object):
             self.arm_pos = None
         self.save()
 
+    def phone_held(self):
+        """A Shortcuts "arrive" still counts: the iPhone is in the van whatever the searches say."""
+        return bool(self.hook_token and self.hook_until and self.clock() < self.hook_until)
+
     def phone_away(self):
         """True: the iPhone has not been seen for phone_away_min; None: unknown (no MAC, no search yet)."""
-        if not self.phone_set() or self.phone_scanned is None:
+        if not self.phone_set():
             return None
-        seen = self.phone_seen or 0
+        if self.phone_held():
+            return False
+        if self.phone_scanned is None:
+            return None
+        seen = max(self.phone_seen or 0, (self.hook_until or 0) if self.hook_token else 0)  # a hold that ran out
         return self.clock() - seen >= self.away_s
 
     def phone_set(self):
-        """Is there a way to find the iPhone: Bluetooth (paired with the I/O extension) or its Wi-Fi address?"""
-        return bool(self.phone_ble or self.phone_mac)
+        """Is there a way to find the iPhone: Bluetooth (paired with the I/O extension), its Wi-Fi address or Shortcuts?"""
+        return bool(self.phone_ble or self.phone_mac or self.hook_token)
+
+    def webhook(self, event):
+        """The iPhone's Shortcuts automation: 'arrive' (joined the van Wi-Fi) or 'leave' (left it).
+        'arrive' holds "in the van" for webhook_hold_h (0 = only this moment) or until 'leave';
+        'leave' ends the hold: the away time counts from now. Returns 'back' when it stopped an auto alarm."""
+        if event not in ('arrive', 'leave'):
+            raise ValueError('event must be arrive or leave')
+        now = self.clock()
+        self.hook_last = {'event': event, 'time': int(now)}
+        if event == 'arrive':
+            self.hook_until = now + self.hook_hold_s if self.hook_hold_s else None
+            back = self.scanned(True, how='shortcut')
+        else:
+            self.hook_until = None
+            self.phone_seen = max(self.phone_seen or 0, now)
+            self.phone_present = False
+            if self.phone_scanned is None:
+                self.phone_scanned = now
+            back = None
+        self.save()
+        return back
 
     def armed(self):
         if self.mode == 'on':
@@ -202,7 +245,12 @@ class Security(object):
         return {'mode': self.mode, 'armed': self.armed(), 'alarm': self.alarm,
                 'reason_text': REASON_TEXT.get((self.alarm or {}).get('reason'), (self.alarm or {}).get('reason')),
                 'phone_mac': self.phone_mac, 'phone_ble': self.phone_ble, 'phone_how': self.phone_how,
-                'phone_set': self.phone_set(), 'phone_away': away, 'phone_ip': self.phone_ip, 'phone_here': self.phone_present,
+                'phone_set': self.phone_set(), 'phone_away': away, 'phone_ip': self.phone_ip,
+                'phone_here': True if self.phone_held() else self.phone_present,
+                'webhook': bool(self.hook_token), 'webhook_hold_h': self.hook_hold_s // 3600,
+                'webhook_until_in': int(self.hook_until - self.clock()) if self.phone_held() else None,
+                'webhook_last': None if not self.hook_last else {'event': self.hook_last.get('event'),
+                                                                 'ago': int(self.clock() - (self.hook_last.get('time') or 0))},
                 'phone_seen_ago': None if not self.phone_seen else int(self.clock() - self.phone_seen),
                 'away_min': self.away_s // 60, 'fence_m': self.fence_m, 'code_default': self.code == DEFAULT_CODE,
                 'arm_pos': None if not self.arm_pos else {'lat': self.arm_pos[0], 'lon': self.arm_pos[1]}, 'interval_s': self.interval_s, 'triggers': self.triggers}
@@ -218,7 +266,7 @@ class Security(object):
         elif self.mode == 'auto':
             head = '🔓 Auto: not armed, %s.' % (
                 'iPhone not set up' if not self.phone_set() else 'iPhone not searched yet' if self.phone_scanned is None
-                else 'your iPhone is in the van' if self.phone_present
+                else 'your iPhone is in the van' if self.phone_present or self.phone_held()
                 else 'your iPhone left the Wi-Fi, arms after %d min away' % (self.away_s // 60))
         else:
             head = '🔓 Alarm off.'

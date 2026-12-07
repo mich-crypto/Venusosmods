@@ -16,7 +16,7 @@ turn its readings into normal Venus OS tanks, temperatures, switches and alarms.
 | Climate, tilt | Room temperature and humidity, levelling and movement |
 | Own web page | `IOextension-1` Wi-Fi, `http://192.168.4.1`: works without the Pi too |
 
-**Status:** firmware **5.4** (finds the owner's iPhone over Bluetooth for the alarm) (the PIN lock of 5.1 is switched off for now: no PIN needed; the board's page shows its GPIO pins under System → Pins). The board is at **rev 0.5**
+**Status:** firmware **5.8** (rev 0.5: no expansion port, USB charger output voltage and safety rules, 2-point battery calibration; finds the owner's iPhone over Bluetooth for the alarm; the PIN lock is switched off for now; the board's page shows its GPIO pins under System → Pins). The board is at **rev 0.5**
 (4 layers, USB-C charging on the board, prototype ordered 2026-12-01); the firmware also runs on an ESP32-S3 dev board for testing. The Truma LIN
 part is written and tested on a PC against recordings of real heaters, not yet at a heater.
 
@@ -27,7 +27,8 @@ part is written and tested on a PC against recordings of real heaters, not yet a
 * [Pinout](pinout.md): every plug, wire colour and function, with what was measured in the van
   ([printable page](io-board/pinout.html))
 * [Design notes](io-board.md): why each block is built the way it is, van measurements
-* [Planning schematic, 3D view of board and casing](io-board-schematic.md)
+* [Schematic (easy-to-read drawings + KiCad PDF), parts, 3D view](io-board-schematic.md)
+* **[Installation manual](installation.md): what to solder, then every wire from the van to the board, step by step**
 * [Wiring](wiring.md): the dev board for testing, and the LT 100 cables
 * [Fresh water wiring](fresh-water-wiring.md): the pressure sensor in the existing fresh water cable
 * KiCad project and fabrication files: [`hardware/io-board`](../../hardware/io-board/README.md)

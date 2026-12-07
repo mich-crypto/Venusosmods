@@ -1,7 +1,9 @@
-# I/O board firmware 5.2
+# I/O board firmware 5.8
 
-Firmware for the **I/O extension**: the I/O board (`hardware/io-board`, ESP32-S3-WROOM-1-N8). Written for rev 0.4; what is
-missing for rev 0.5 is listed under *Open items* in the [board README](../../hardware/io-board/README.md#open-items).
+Firmware for the **I/O extension**: the I/O board (`hardware/io-board`, ESP32-S3-WROOM-1-N8), **rev 0.5**. 5.8 follows rev 0.5: the RJ45 expansion
+port is gone, the USB-C charger's output voltage is read (GPIO3) and the charger safety rules of
+[BENCH-TEST.md](../../hardware/io-board/BENCH-TEST.md) are in `dev_usb.cpp`, and the battery reading
+takes a 2-point calibration.
 The only firmware in this repository; the ESP32 dev-board firmware (4.x) has been removed.
 
 ## Tabs
@@ -14,24 +16,23 @@ Open `io_board.ino` in the Arduino IDE: every file below is a tab.
 | `config.h` | settings (filter, thresholds, Wi-Fi name, intervals) |
 | `pins.h` | pin plan of the board (`tests/test_firmware.py` checks it against the KiCad files) |
 | `common.h`, `devices.h` | shared declarations; every device has `<name>_begin/_poll/_cmd/_json/_help` |
-| `dev_power.cpp` | battery voltage (ST1 blue, 100 k / 22 k on GPIO10), `vbat cal` |
+| `dev_power.cpp` | battery voltage (ST1 blue, 100 k / 22 k on GPIO10), `vbat cal` (1 or 2 points: gain and offset) |
 | `dev_ebl.cpp` | EBL 119: ON/OFF pulses (GPIO35/36), "12 V on" and mains (GPIO37/42) |
 | `dev_fresh.cpp` | fresh water: pressure sensor, filter, fill tracking, calibration, tanks |
 | `dev_watertemp.cpp` | water temperature probe (DS18B20, GPIO5); temperature 2 is the SHT40 |
 | `dev_grey.cpp` | grey water rods (GPIO9 common, GPIO1/2/7/8), pulsed both ways |
 | `dev_outputs.cpp` | Output 1/2 relays (GPIO38/39), load sense (GPIO14/6), `direct` or `twoway` |
 | `dev_inputs.cpp` | inputs 1–3 (GPIO11/12/13), name, active high/low |
-| `dev_usb.cpp` | USB-C tablet socket on/off (GPIO41) |
+| `dev_usb.cpp` | USB-C tablet charger: on/off (GPIO41), output voltage (GPIO3), off when hot (70 °C), below the `usb low` battery voltage (12.8 V) or when the battery reading drops as it starts (J5 ground) |
 | `dev_tilt.cpp` | LIS3DH: pitch, roll, mm to raise each wheel, movement |
 | `dev_climate.cpp` | SHT40: temperature, humidity, dew point |
 | `dev_truma.cpp` | Truma CP plus: answers like an iNet box (GPIO17/18/21), settings, simulation |
 | `truma_lin.cpp` | the LIN / iNet box protocol itself, no Arduino code (tested on a PC: `tests/firmware`) |
-| `dev_expansion.cpp` | RJ45 expansion port: I2C scan, interrupt (GPIO40) |
 | `dev_led.cpp` | status LED (GPIO48) |
 | `link_ble.cpp` | Bluetooth broadcast ("VH" v1, 19 bytes, name "VHT") + GATT link + firmware over Bluetooth |
 | `link_wifi.cpp` | Wi-Fi modes, web server, `fwget`, firmware upload |
 | `cmd.cpp` | command dispatcher, `help`, `io` |
-| `web_page.h` | the board's own page, **one tab per device** (Overview, Battery, 12 V system, Fresh water, Grey water, Outputs, Inputs, USB, Tilt, Climate, Truma, Expansion, System) |
+| `web_page.h` | the board's own page, **one tab per device** (Overview, Battery, 12 V system, Fresh water, Grey water, Outputs, Inputs, USB, Tilt, Climate, Truma, System) |
 | `util.cpp` | debug log, JSON helpers |
 
 ## Two builds: I/O board and dev board
@@ -52,8 +53,8 @@ Partition Scheme *8M with spiffs (3MB APP/1.5MB SPIFFS)*. Libraries: OneWire, Da
 arduino-cli compile --fqbn esp32:esp32:esp32s3:FlashSize=8M,PartitionScheme=default_8MB,CDCOnBoot=cdc,PSRAM=disabled firmware/io_board
 ```
 
-Checked: compiles without errors or warnings with core 3.3.13 (1.43 MB of the 3 MB app slot,
-58 kB RAM). The page was checked in a browser against made-up data (all tabs, no script errors).
+Checked: compiles without errors with core 3.3.13 (1.47 MB of the 3 MB app slot, 59 kB RAM; the
+only warnings come from the OneWire library, the core's gpio.h and one in `dev_phone.cpp`). The page was checked in a browser against made-up data (all tabs, no script errors).
 **Not run on the board yet**: it has not been built.
 
 ## PIN
@@ -86,8 +87,8 @@ Without a PIN the board is open, as before, and its page says so. Code: `pin.cpp
 ## Commands
 
 `io`, `vbat [cal <V> | cal reset]`, `ebl [on|off|toggle]`, `out [<n> on|off|toggle | mode direct|twoway | name <text>]`,
-`in [<n> active high|low | name <text>]`, `usb [on|off]`, `tilt [level | axes <fwd> <left> | wheelbase <mm> [<track>]]`,
-`climate [offset <C>]`, `exp`, `truma lin`, `truma log on|off`, `truma answer on|off`. Plus the tank, Wi-Fi and update commands; `help` lists them all.
+`in [<n> active high|low | name <text>]`, `usb [on|off | low <V> | reset]`, `tilt [level | axes <fwd> <left> | wheelbase <mm> [<track>]]`,
+`climate [offset <C>]`, `truma lin`, `truma log on|off`, `truma answer on|off`. Plus the tank, Wi-Fi and update commands; `help` lists them all.
 
 ## Not done / to check at bring-up
 
@@ -100,6 +101,6 @@ Without a PIN the board is open, as before, and its page says so. Code: `pin.cpp
 * Grey rods: threshold 1200 mV assumes the board's 1 k / 100 k network; check wet/dry values with `grey`.
 * Tilt: set `tilt axes` to how the casing sits, then `tilt level` on level ground.
 * Outputs: the load sense threshold (about 30 mA) comes from the parts values, not measured.
-* Expansion: the RJ45 port was removed in rev 0.5; `dev_expansion.cpp` finds nothing and is to be removed.
+* USB charger limits (70 °C, 12.8 V for LiFePO4, 0.3 V ground drop) are from the design audit, not measured: check them at bench-test steps 9–11.
 * Venus OS side: `data/shared_drivers/io_board.py` (switch pane, inputs, climate), the *I/O board* tab
   on the mods page, and the ready-made files in `firmware/bin` (`*_io_board*`).

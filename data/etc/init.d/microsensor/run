@@ -1,0 +1,5 @@
+#!/bin/sh
+# daemontools service for microsensor - started by svscan via /service/microsensor
+exec 2>&1
+cd /data/shared_drivers
+exec python3 /data/shared_drivers/microsensor.py

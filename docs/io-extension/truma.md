@@ -17,13 +17,13 @@ with the **CP plus** panel from Venus OS, VRM and the Venus OS mods page, throug
 ## How it works
 
 ```
-Truma Combi ──LIN── CP plus panel ──LIN── TJA1020 ── ESP32 (I/O extension) ──Bluetooth── Pi (Venus OS)
+Truma Combi ──LIN── CP plus panel ──LIN── TJA1021 ── ESP32 (I/O board) ──Bluetooth── Pi (Venus OS)
                     (bus master)                      answers like Truma's iNet box
 ```
 
 The CP plus is the master of a LIN bus (12 V, 9600 baud, one wire). Truma's own
 *iNet box* is a slave on that bus; the CP plus shows it as an "iNet" device and then
-accepts settings from it. The ESP32 will do the same. Community projects have
+accepts settings from it. The I/O board does the same. Community projects have
 documented the protocol by listening to a real iNet box (for example the
 `inetbox` projects for Python/ESPHome); the firmware part will follow them.
 
@@ -32,20 +32,21 @@ own safety logic, and the panel shows every change made from Venus OS.
 
 ## Hardware
 
-* **LIN transceiver**: a TJA1020 or TJA1021 module (a few euros, "LIN transceiver
-  breakout"). It turns the 12 V single-wire LIN bus into 3.3 V serial for the ESP32.
-  * `RXD` → ESP32 **GPIO17** (`PIN_LIN_RX`)
-  * `TXD` → ESP32 **GPIO18** (`PIN_LIN_TX`)
-  * `SLP`/`EN` → 3V3 (or a GPIO, set `PIN_LIN_SLP`)
-  * `LIN` → the bus wire, `VBAT` → 12 V, `GND` → GND (common with the ESP32)
-  * As a slave the module needs **no** 1 kΩ master pull-up; leave it out.
-* **Connection to the bus**: the CP plus has free RJ12 (6P6C) sockets marked for the
-  iNet box / diagnosis. A short RJ12 cable or splitter gives LIN, 12 V and GND without
-  cutting anything. Check the pin-out of your panel with a meter first (12 V on one
-  pin, LIN idles near 12 V too).
-* The ESP32 stays powered as now (5 V); only LIN and GND come from the heater side.
-* **Cable length**: the I/O extension sits at the tank; LIN tolerates long wires
-  (up to 40 m in cars), so a run from the CP plus to the wheel arch is fine.
+**On the I/O board (rev 0.5)** everything is on the board:
+
+* **TJA1021** LIN transceiver (U60) as a slave like the iNet box: no 1 kΩ master pull-up, the CP
+  plus stays the master. RXD → GPIO17, TXD → GPIO18, SLP → GPIO21; VBAT from the board's 12 V
+  through a diode; PESD1LIN ESD diode on the LIN line.
+* **Two RJ12 sockets J8 / J9** (6P6C, right edge), wired 1:1 in parallel like a Truma TIN
+  distributor: CP plus → J8, J9 → the heater (or nothing). **Pin 3 = LIN, pin 5 = GND**; use 1:1
+  RJ12 cables (Truma's own). Measured in this van: pin 3 ≈ 10 V, pin 4 11.7 V, others 0 V.
+* **CP plus 12 V** from J5 pin 3 (+, 1 A PTC) and pin 4 (−) for the panel's own red and red/black
+  supply wires, so heating and frost guard keep working with the EBL main switch off.
+* Wiring step by step: [installation.md](installation.md#step-5--truma-cp-plus-j8-j9).
+
+**On an ESP32-S3 dev board (testing):** a TJA1020 / TJA1021 module ("LIN transceiver breakout"):
+RXD → GPIO17, TXD → GPIO18, SLP/EN → 3V3, LIN → RJ12 pin 3, GND → RJ12 pin 5 and the ESP32's GND,
+VBAT → 12 V, no 1 kΩ master pull-up (see [wiring.md](wiring.md#testing-on-a-dev-board)).
 
 ## Commands (sensor)
 
@@ -72,7 +73,7 @@ for `truma` at every check-in and publishes:
 below the frost limit (default 5 °C) and the heating is off, the driver switches it
 on at 2 °C above the limit, once per cold spell.
 
-## The LIN part (I/O board, firmware 5.0)
+## The LIN part (I/O board firmware)
 
 On the I/O board (`firmware/io_board`) the LIN part is written: `truma_lin.cpp` answers the CP plus
 like an iNet box (registration, status buffers, heater and timer updates), from the protocol the

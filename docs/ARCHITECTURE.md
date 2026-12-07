@@ -29,6 +29,8 @@ in [GUIDE.md](venus-os-mods/GUIDE.md); the phone display in [DISPLAY.md](android
 * **I/O extension firmware** (`firmware/io_board`, Arduino on an ESP32): fresh/grey water, water temperature,
   Truma over LIN, 12 V system, outputs, inputs, climate, tilt. Ready-made images in `firmware/bin`.
 * **Van Display app** (`android/`): shows the dashboard full screen on a dedicated phone.
+* **Micro sensors** (separate repository `mich-crypto/microsensor`): small Wi-Fi nodes for CO₂ and presence.
+  How they are found, added, polled and updated: [venus-os-mods/microsensor-handover.md](venus-os-mods/microsensor-handover.md).
 
 ## Layers in the drivers
 
@@ -55,6 +57,8 @@ shared_drivers/
   esp32_hydro_tank.py            driver: I/O extension -> water tanks, temperature; check-ins, firmware updates
   truma_heater.py                Truma Combi through the I/O extension: Venus OS services, commands, codes, frost guard
   io_board.py                    driver: I/O board -> switch pane (12 V, outputs, USB), inputs, climate, tilt
+  microsensor_link.py            micro sensors: UDP hello listener (port 41900) and pure helpers
+  microsensor.py                 driver: all micro sensors (CO2 / presence over Wi-Fi) -> temperature, digital inputs
   fridge_venus.py                driver: fridge -> temperature per zone, controls
   web_ui.py                      mods page and dashboard server (port 8088), HTTP API
   web/index.html                 the mods page (set-up guide, device tabs, battery, Starlink, notifications, debug)
@@ -118,7 +122,7 @@ Rules for every route:
 | Battery (serialbattery) | `GET /api/battery?window=&service=` (history for the graphs) |
 | Starlink | `GET /api/starlink`, `GET /api/starlink_dashboard`, `GET /api/starlink_energy`, `GET /api/starlink_log`, `POST /api/starlink_test` |
 | Notifications | `GET /api/notifications`, `POST /api/telegram_test` |
-| Alarm (security) | `GET /api/security` (mode, armed, running alarm, iPhone seen, settings), `POST /api/fence_set` (`radius`: the alarm's geofence distance, `[security] fence_m`), `GET /api/geofence` (map: GPS, track, the spot where the alarm was armed), `POST /api/security` (`mode=off|on|auto`, `action=disarm|test`; switching off needs `code`, the disarm code, 5 wrong per 5 min per address), `POST /api/security_settings` (`phone_mac`, `phone_away_min`, `interval_s`, `trigger_movement`, `trigger_engine`: written to `[security]`, applied at once). Logic in `security.py` (pure, `tests/test_security.py`); the iPhone search runs as `python3 security.py scan <MAC>` (ARP sweep of the Pi's /24) every 60 s; Telegram commands are read with `getUpdates` (every 20 s, 5 s while the alarm runs) |
+| Alarm (security) | `GET /api/security` (mode, armed, running alarm, iPhone seen, settings), `POST /api/fence_set` (`radius`: the alarm's geofence distance, `[security] fence_m`), `GET /api/geofence` (map: GPS, track, the spot where the alarm was armed), `POST /api/security` (`mode=off|on|auto`, `action=disarm|test`; switching off needs `code`, the disarm code, 5 wrong per 5 min per address), `POST /api/security_settings` (`phone_mac`, `phone_away_min`, `interval_s`, `trigger_movement`, `trigger_engine`, `webhook_hold_h`, `webhook=new|off`: written to `[security]`, applied at once), `GET|POST /api/presence` (`token`, `event=arrive|leave`: the iPhone's Shortcuts automations; checked against `[security] webhook_token` instead of the PIN, no CSRF header; wrong tokens throttled like passwords; "arrive" holds the iPhone present for `webhook_hold_h` or until "leave"). Logic in `security.py` (pure, `tests/test_security.py`); the iPhone search runs as `python3 security.py scan <MAC>` (ARP sweep of the Pi's /24) every 60 s; Telegram commands are read with `getUpdates` (every 20 s, 5 s while the alarm runs) |
 | Alarm camera | `GET /api/camera` (armed, pending request, latest photos), `POST /api/camera_arm`, `POST /api/camera_request` ("Take photo"), `POST /api/camera_photo?reason=motion|request` (body: the JPEG from the phone; motion while armed also goes to Telegram), `GET /api/camera_image?id=` |
 | Debug | `GET /api/rawlog`, `GET /api/rawlog_download`, `POST /api/rawlog_clear`, `POST /api/debug_start` (ping, traceroute, DNS, HTTP to a checked host or URL), `GET /api/debug_result` |
 

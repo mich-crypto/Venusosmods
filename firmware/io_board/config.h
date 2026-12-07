@@ -1,7 +1,7 @@
 // Settings of the I/O board firmware. Pins are in pins.h (checked against hardware/io-board by tests/test_firmware.py).
 #pragma once
 
-#define FW_VERSION           "5.7"
+#define FW_VERSION           "5.8"
 
 // Which hardware: 0 = the I/O board (hardware/io-board), 1 = an ESP32-S3 dev board (DevKitC or clone)
 // for testing: fresh water level, water temperature (2 probes), grey rods, Truma LIN, links.
@@ -66,6 +66,11 @@
 #define VBAT_RATIO           (122.0f / 22.0f)   // R1 100 k / R2 22 k
 #define VBAT_LOW_V           11.8f              // warning (the EBL cuts at 10.5 V)
 #define VBAT_PERIOD_MS       1000
+#define USB_RATIO            (122.0f / 22.0f)   // R130 100 k / R131 22 k (charger output to GPIO3)
+#define USB_LOW_V            12.8f              // charger off below this battery voltage ("usb low <V>"); LiFePO4 here
+#define USB_LOW_HYST_V       0.4f               // and on again above USB_LOW_V + this
+#define USB_HOT_C            70.0f              // charger off above this (SHT40 or ESP32 chip); on again 10 °C lower
+#define USB_GROUND_DROP_V    0.3f               // battery reading drops this much as the charger starts: loose J5 ground
 
 // ---------------------------------------------------------------- EBL 119
 #define EBL_PULSE_MS         300    // ON / OFF pulse to ground, like the LT 100's buttons

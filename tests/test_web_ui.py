@@ -943,6 +943,41 @@ class VenusFeatureTests(AppTestCase):
         self.assertEqual(self.post('/api/dashboard_set', {'what': 'relay', 'output': '0', 'value': '1'}, auth=False).status, 401)
 
     # --- the alarm camera
+    def test_presence_webhook(self):
+        self.app.security_scan = lambda: True
+        alerts = []
+        self.app.starlink.alert = lambda key, text, cooldown=1800: alerts.append(text) or True
+        self.assertEqual(self.get('/api/presence', auth=False, query='token=x&event=arrive').status, 403)   # off
+        d = body_of(self.post('/api/security_settings', {'webhook': 'new', 'webhook_hold_h': '6'}))
+        self.assertTrue(d['webhook'])
+        token = body_of(self.get('/api/security'))['webhook_token']
+        self.assertEqual(len(token), 24)
+        self.assertNotIn('webhook_token', body_of(self.get('/api/security', auth=False)) or {})
+        self.assertIn('webhook_token = ' + token, self.config_text())
+        self.assertIn('webhook_hold_h = 6', self.config_text())
+        self.assertEqual(self.post('/api/security_settings', {'webhook_hold_h': '49'}).status, 400)
+        # no PIN and no CSRF header needed, the token is enough; GET (query) and POST (form) both work
+        self.post('/api/security', {'mode': 'auto'})
+        self.assertEqual(self.get('/api/presence', auth=False, query='token=%s&event=dance' % token).status, 400)
+        d = body_of(self.get('/api/presence', auth=False, query='token=%s&event=arrive' % token))
+        self.assertEqual((d['event'], d['armed']), ('arrive', False))
+        self.assertTrue(body_of(self.get('/api/security'))['phone_here'])
+        d = body_of(self.post('/api/presence', {'token': token, 'event': 'leave'}, auth=False, csrf=False))
+        self.assertEqual(d['event'], 'leave')
+        self.assertEqual(self.app.security.hook_last['event'], 'leave')
+        # wrong tokens: throttled like wrong passwords
+        for i in range(5):
+            self.assertEqual(self.get('/api/presence', auth=False, query='token=bad%d&event=arrive' % i).status, 403)
+        self.assertEqual(self.get('/api/presence', auth=False, query='token=%s&event=arrive' % token).status, 429)
+        self.app.failures.clear()
+        # a new link: the old one stops working; switched off: nothing works
+        body_of(self.post('/api/security_settings', {'webhook': 'new'}))
+        self.assertEqual(self.get('/api/presence', auth=False, query='token=%s&event=arrive' % token).status, 403)
+        self.app.failures.clear()
+        body_of(self.post('/api/security_settings', {'webhook': 'off'}))
+        self.assertFalse(body_of(self.get('/api/security'))['webhook'])
+        self.assertNotIn('webhook_token = 1', self.config_text())
+
     def test_security_modes_settings_and_telegram(self):
         alerts, calls = [], []
         self.app.starlink.alert = lambda key, text, cooldown=1800: alerts.append(text) or True

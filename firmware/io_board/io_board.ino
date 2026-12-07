@@ -1,5 +1,5 @@
 /*
- * I/O board rev 0.4 for Victron Venus OS - firmware 5.0
+ * I/O board rev 0.5 for Victron Venus OS - firmware 5.8 (version: FW_VERSION in config.h)
  * (BOARD_DEVKIT 1 in config.h: the same firmware on an ESP32-S3 dev board, for testing)
  *
  * One tab per device (dev_*.cpp), the links in link_ble.cpp / link_wifi.cpp, commands in
@@ -12,11 +12,10 @@
  *   dev_grey       grey water rods (ST3), pulsed both ways
  *   dev_outputs    Output 1 / 2 relays, load sense, direct or two-way (wall switch)
  *   dev_inputs     inputs 1..3 (optocouplers)
- *   dev_usb        USB-C tablet socket on/off
+ *   dev_usb        USB-C tablet charger: on/off, output voltage, safety rules
  *   dev_tilt       LIS3DH: pitch, roll, how much to raise each wheel, movement
  *   dev_climate    SHT40: room temperature, humidity, dew point
  *   dev_truma      Truma CP plus over LIN: answers like an iNet box; simulation
- *   dev_expansion  RJ45 expansion port (I2C through PCA9615)
  *   dev_led        status LED
  *
  * Venus OS: the "VH" v1 19-byte Bluetooth broadcast (name "VHT"), the GATT link and the
@@ -60,9 +59,8 @@ void setup() {
 
   power_begin();
   inputs_begin();
-  climate_begin();        // starts I2C (tilt and expansion use it too)
+  climate_begin();        // starts I2C (the tilt sensor uses it too)
   tilt_begin();
-  expansion_begin();
   watertemp_begin();
   grey_begin();
   fresh_begin();          // primes the filter, so the first broadcast is already right
@@ -89,7 +87,6 @@ void loop() {
   tilt_poll();
   climate_poll();
   truma_poll();
-  expansion_poll();
 
   ble_poll();
   phone_poll();

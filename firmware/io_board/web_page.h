@@ -54,12 +54,13 @@ pre{white-space:pre-wrap;word-break:break-word;font-size:12px;background:var(--b
  <div class="big" id="pw-v">–</div><div id="pw-st"></div>
  <p class="mut">Measured on the EBL cable's blue wire (ST1). Warning below <span id="pw-low"></span> V; the EBL itself cuts the loads at 10.5 V.</p>
  <div class="row"><input id="pw-cal" type="number" step="0.01" placeholder="voltage a meter shows now"><button onclick="cmd('vbat cal '+$('pw-cal').value)">Calibrate</button><button onclick="cmd('vbat cal reset')">Reset</button></div>
+ <p class="mut">For the best reading calibrate at two voltages, e.g. 11.0 V and 14.0 V on a bench supply (the last two points are kept). The USB charger pauses for a moment during each point.</p>
  <div class="mut" id="pw-calv"></div></div></section>
 
 <section id="t-ebl"><div class="card"><h2>12 V system (EBL 119)</h2>
  <div class="big" id="ebl-on">–</div><div id="ebl-st"></div>
  <div class="row"><button class="p" onclick="cmd('ebl on')">12 V on</button><button onclick="cmd('ebl off')">12 V off</button></div>
- <p class="mut">Sends a short pulse on the green (on) or yellow (off) wire, like the LT 100's buttons; the white wire confirms. The two buttons on the front plate work the same way, also when the board's software is off.</p></div></section>
+ <p class="mut">Sends a short pulse on the green (on) or yellow (off) wire, like the LT 100's buttons; the white wire confirms. The button on the front plate toggles the same way (wait about 15 s between presses), also when the board's software is off.</p></div></section>
 
 <section id="t-fresh"><div class="card"><h2>Fresh water</h2>
  <div class="big" id="fr-pct">–</div><div class="bar"><i id="fr-bar" style="width:0"></i></div>
@@ -95,9 +96,10 @@ pre{white-space:pre-wrap;word-break:break-word;font-size:12px;background:var(--b
  <p class="mut">9–30 V between the input and COM switches an input on. What an active input does (alarm, warning, status) is set on the Venus OS mods page.</p></div></section>
 
 <section id="t-usb"><div class="card"><h2>USB-C charging socket</h2>
- <div class="big" id="usb-on">–</div>
- <div class="row"><button class="p" onclick="cmd('usb on')">On</button><button onclick="cmd('usb off')">Off</button></div>
- <p class="mut">The tablet socket in the front plate (USB PD, fed from 12 V AUX). The setting is kept over a restart.</p></div></section>
+ <div class="big" id="usb-on">–</div><div id="usb-st"></div>
+ <div class="row"><button class="p" onclick="cmd('usb on')">On</button><button onclick="cmd('usb off')">Off</button><button onclick="cmd('usb reset')">Clear fault</button></div>
+ <div class="row"><input id="usb-low" type="number" step="0.1" placeholder="switch off below, V"><button onclick="cmd('usb low '+$('usb-low').value)">Set</button></div>
+ <p class="mut">The tablet socket J2 in the front plate: IP6520 USB PD charger (up to 20 W) fed from 12 V AUX. The setting is kept over a restart. The charger switches itself off when the board is too warm, when the battery is below the set voltage, or when the battery reading drops as it starts (a loose ground on J5: clear the fault after fixing it).</p></div></section>
 
 <section id="t-tilt"><div class="card"><h2>Tilt</h2>
  <div class="grid"><div><span class="mut">Pitch (front up +)</span><b id="tl-p">–</b></div><div><span class="mut">Roll (left up +)</span><b id="tl-r">–</b></div></div>
@@ -133,9 +135,6 @@ pre{white-space:pre-wrap;word-break:break-word;font-size:12px;background:var(--b
  <div class="row"><button onclick="cmd('truma log on')">Log frames</button><button onclick="cmd('truma log off')">Stop log</button></div>
  <table><thead><tr><th>ID</th><th>Data</th><th>Count</th><th>Age</th></tr></thead><tbody id="lin-t"></tbody></table></div></section>
 
-<section id="t-exp"><div class="card"><h2>Expansion port</h2>
- <div id="ex-st"></div><div class="row"><button onclick="cmd('exp')">Scan</button></div>
- <p class="mut">RJ45 for expansion boards (not Ethernet). Needs U92 (PCA9615) fitted on the board; rev 0.4 is ordered without it.</p></div></section>
 
 <section id="t-system"><div class="card"><h2>Wi-Fi</h2><div id="wf-st" class="mut"></div>
  <div class="row"><span class="seg" id="wf-mode"></span></div>
@@ -160,7 +159,7 @@ pre{white-space:pre-wrap;word-break:break-word;font-size:12px;background:var(--b
 </main>
 <script>
 const $=id=>document.getElementById(id);
-const TABS=[['overview','Overview'],['power','Battery'],['ebl','12 V system'],['fresh','Fresh water'],['grey','Grey water'],['outputs','Outputs'],['inputs','Inputs'],['usb','USB'],['tilt','Tilt'],['climate','Climate'],['truma','Truma'],['exp','Expansion'],['system','System']];
+const TABS=[['overview','Overview'],['power','Battery'],['ebl','12 V system'],['fresh','Fresh water'],['grey','Grey water'],['outputs','Outputs'],['inputs','Inputs'],['usb','USB'],['tilt','Tilt'],['climate','Climate'],['truma','Truma'],['system','System']];
 let S=null,tab=(location.hash||'#overview').slice(1);
 function show(t){tab=TABS.some(x=>x[0]===t)?t:'overview';location.hash=tab;if(tab==='system')pins();
  $('tabs').innerHTML=TABS.filter(([k])=>!(devkit&&BOARD_ONLY.includes(k))).map(([k,n])=>`<button class="${k===tab?'on':''}" onclick="show('${k}')">${n}</button>`).join('');
@@ -242,8 +241,8 @@ function tcode(t){const k=t.ecls+t.err,c=TCODES[k];
 const AX=['+x','-x','+y','-y','+z','-z'];
 $('ax-f').innerHTML=AX.map(a=>`<option>${a}</option>`).join('');$('ax-l').innerHTML=AX.map(a=>`<option>${a}</option>`).join('');$('ax-l').value='+y';
 let devkit=false;
-const BOARD_ONLY=['power','ebl','outputs','inputs','usb','tilt','climate','exp'];
-function render(){const s=S,io=s.io||{},pw=io.power||{},e=io.ebl||{},fr=io.fresh||{},g=s.grey||{},cl=io.climate||{},tl=io.tilt||{},tr=s.truma||{},lin=io.lin||{},ex=io.exp||{};
+const BOARD_ONLY=['power','ebl','outputs','inputs','usb','tilt','climate'];
+function render(){const s=S,io=s.io||{},pw=io.power||{},e=io.ebl||{},fr=io.fresh||{},g=s.grey||{},cl=io.climate||{},tl=io.tilt||{},tr=s.truma||{},lin=io.lin||{};
  const venus=s.pi_ago_s>=0&&s.pi_ago_s<300;
  if((io.board==='devkit')!==devkit){devkit=io.board==='devkit';show(devkit&&BOARD_ONLY.includes(tab)?'overview':tab);}
  $('pills').innerHTML=`<span class="pill"><span class="dot ${venus?'bt':''}"></span>Venus OS</span> <span class="pill"><span class="dot ${s.ap_on||s.sta_ip?'ok':''}"></span>${s.sta_ip?esc(s.sta_ssid):s.ap_on?'own Wi-Fi':'Wi-Fi off'}</span> <span class="pill">${esc(s.version)}${devkit?' dev board':''}</span>`;
@@ -257,7 +256,7 @@ function render(){const s=S,io=s.io||{},pw=io.power||{},e=io.ebl||{},fr=io.fresh
   +T('tilt','Tilt',f(tl.pitch,1,'°')+' / '+f(tl.roll,1,'°'),tl.moving?'moving':'')+T('truma','Truma',esc(tr.lin||'–'),tr.room!==null&&tr.room!==undefined?f(tr.room,1,' °C'):'');
  $('ovmsg').textContent=s.wifi_reason?'Own Wi-Fi on: '+s.wifi_reason:'';
  // power
- $('pw-v').textContent=f(pw.v,2,' V');$('pw-st').innerHTML=pw.low?chip('LOW','bad'):chip('ok','ok');$('pw-low').textContent=f(pw.low_v,1);$('pw-calv').textContent='calibration factor '+f(pw.cal,4);
+ $('pw-v').textContent=f(pw.v,2,' V');$('pw-st').innerHTML=pw.low?chip('LOW','bad'):chip('ok','ok');$('pw-low').textContent=f(pw.low_v,1);$('pw-calv').textContent='calibration: gain '+f(pw.cal,4)+(pw.off?', offset '+f(pw.off,3,' V'):'')+' ('+(pw.pts||0)+' point'+(pw.pts===1?'':'s')+')';
  // ebl
  $('ebl-on').innerHTML=e.on?'<span class="on-txt">12 V on</span>':'<span class="off-txt">12 V off</span>';
  $('ebl-st').innerHTML=chip(e.mains?'mains present':'no mains',e.mains?'ok':'')+(e.busy?chip('switching…','warn'):'')+(e.result?chip('last: '+e.result,/stayed/.test(e.result)?'bad':''):'');
@@ -275,7 +274,7 @@ function render(){const s=S,io=s.io||{},pw=io.power||{},e=io.ebl||{},fr=io.fresh
  // outputs, inputs
  $('outs').innerHTML=outs.map(o=>`<div class="item"><div class="nm"><b>${esc(o.name)}</b><div class="mut">${o.mode==='twoway'?'two-way':'direct'} · relay ${o.relay?'on':'off'} · current ${o.load?'yes':'no'}</div></div>${onoff(o.on,'ON','off')}<span class="seg"><button class="${o.on?'on':''}" onclick="cmd('out ${o.n} on',1)">On</button><button class="${o.on?'':'on'}" onclick="cmd('out ${o.n} off',1)">Off</button></span></div>`).join('');
  $('ins').innerHTML=ins.map(i=>`<div class="item"><div class="nm"><b>${esc(i.name)}</b><div class="mut">voltage ${i.v?'on':'off'} · active ${i.when==='low'?'without':'with'} voltage</div></div>${i.active?'<span class="bad-txt">ACTIVE</span>':'<span class="off-txt">inactive</span>'}</div>`).join('');
- $('usb-on').innerHTML=onoff((io.usb||{}).on);
+ {const u=io.usb||{};$('usb-on').innerHTML=onoff(u.on);$('usb-st').innerHTML=(u.state==='charging'?chip('charging '+f(u.v,1,' V'),'ok'):u.state==='idle'?chip('on, nothing charging'):u.state==='blocked'?chip('off: '+(u.block||'blocked'),'warn'):'')+chip('off below '+f(u.low_v,1,' V')+' battery');}
  // tilt
  $('tl-p').textContent=f(tl.pitch,1,'°');$('tl-r').textContent=f(tl.roll,1,'°');$('tl-flags').innerHTML=(tl.ok?'':chip('LIS3DH not found','bad'))+(tl.moving?chip('moving','warn'):'');
  (tl.wheels||[]).forEach((v,i)=>$('w'+i).textContent=['front left','front right','rear left','rear right'][i]+': '+f(v,0));
@@ -290,8 +289,6 @@ function render(){const s=S,io=s.io||{},pw=io.power||{},e=io.ebl||{},fr=io.fresh
  $('tr-pend').textContent=tr.pend?'Waiting for the CP plus to take the new settings…':'';
  $('lin-sum').textContent=`${lin.bytes||0} bytes, ${lin.headers||0} headers, ${lin.frames||0} answered frames, ${lin.bad||0} bad checksums${lin.log?' · logging':''}`;
  $('lin-t').innerHTML=(lin.ids||[]).map(x=>`<tr><td class="mono">${x.id.toString(16).toUpperCase().padStart(2,'0')}</td><td class="mono">${x.d.replace(/(..)/g,'$1 ')}</td><td>${x.n}</td><td>${x.ago} s</td></tr>`).join('');
- // expansion
- $('ex-st').innerHTML=chip('interrupt '+(ex.int?'ACTIVE':'idle'),ex.int?'warn':'')+((ex.found||[]).length?(ex.found||[]).map(a=>chip('0x'+a.toString(16))).join(''):chip('no boards found'));
  // system
  $('wf-st').textContent=(s.sta_ip?'Connected to '+s.sta_ssid+' ('+s.sta_ip+')':'Not connected to a Wi-Fi network')+' · own Wi-Fi '+(s.ap_on?'on':'off')+' · Bluetooth '+(s.bt?'on':'off');
  $('wf-mode').innerHTML=[['auto','Bluetooth only'],['van','Wi-Fi network'],['ap','Own Wi-Fi always'],['off','Off']].map(([m,n])=>`<button class="${s.wifi_mode===m?'on':''}" onclick="cmd('wifi mode ${m}',1)">${n}</button>`).join('');
