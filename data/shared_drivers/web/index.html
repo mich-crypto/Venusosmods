@@ -259,6 +259,7 @@ dialog#wiz { max-width:min(680px,96vw); max-height:92vh; padding:0; overflow:hid
 @media(max-width:560px){.sysgrid{grid-template-columns:1fr}}
 .devdot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--water);margin-right:7px;vertical-align:1px;flex:none}.devdot.bad{background:var(--bad)}
 .devmenu{min-width:270px}.devrow{display:flex;align-items:center;gap:4px;padding:6px 6px;font-size:.85rem}.devrow .devname{flex:1}.devrow .muted{font-size:.75rem;white-space:nowrap}
+.banner.msfound{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.banner.msfound .nm{flex:1;min-width:200px}
 </style>
 </head>
 <body>
@@ -3319,6 +3320,8 @@ function renderUpdateBanner() {
 
 async function tabUpdate(main) {
   main.append(await updatePanel());
+  const ms = await api('/api/microsensors');
+  if (ms.ok && ms.data.nodes.length) main.append(msFwCard(ms.data));
 }
 
 async function updatePanel() {
@@ -4071,6 +4074,7 @@ function msCard(n, d) {
   const dot = col => h('span', { style: 'display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;background:' + col });
   const chip = n.online ? h('span', { class: 'chip', style: 'color:var(--ink)' }, dot('#4d94ff'), 'connected')
     : h('span', { class: 'chip bad' }, dot('var(--bad)'), n.age == null ? 'no contact yet' : 'no contact ' + ago(n.age));
+  const seen = n.age == null ? '' : n.age < 10 ? 'seen just now' : 'seen ' + ago(n.age) + ' ago';
   const body = n.type === 'air' ? msAirView(s) : msPresenceView(s);
   const busy = !canEdit(), off = busy || !n.online;
   // everything but Update and Settings sits behind ⋯, so the card stays calm
@@ -4088,7 +4092,7 @@ function msCard(n, d) {
       item('Remove', () => confirmThen('Remove ' + n.name + ' from Venus Mods?', async () => { await post('/api/microsensor_remove', { id: n.id }); renderTab(); }), true, busy)));
   return h('div', { class: 'card' },
     h('h3', {}, n.name, chip),
-    h('div', { class: 'muted', style: 'margin-bottom:6px' }, (n.type === 'air' ? 'CO₂' : 'Radar') + (n.fw ? ' · ' + n.fw : '')),
+    h('div', { class: 'muted', style: 'margin-bottom:6px' }, (n.type === 'air' ? 'CO₂' : 'Radar') + (n.fw ? ' · firmware ' + n.fw : '') + (seen ? ' · ' + seen : '')),
     body,
     msChart(n),
     n.error ? h('div', { class: 'banner warn', style: 'margin:8px 0 0' }, n.error) : null,
@@ -4144,29 +4148,46 @@ async function msSettings(n) {
     nav(plain('Cancel', w.close), primary('Save', save))));
 }
 
+// The micro sensors' firmware: on the Micro sensors tab and on Update
+function msFwCard(d) {
+  const behind = d.nodes.filter(n => n.update).length;
+  return h('div', { class: 'card' }, h('h3', {}, 'Micro sensors', ' ', behind ? h('span', { class: 'chip warn' }, behind + ' to update') : d.fw_latest ? h('span', { class: 'chip ok' }, 'up to date') : null),
+    h('div', { class: 'muted' }, 'Latest firmware: ' + (d.fw_latest || (d.fw_error ? d.fw_error : 'not checked yet')) +
+      (d.nodes.length ? ' · ' + d.nodes.map(n => n.name + ' ' + (n.fw || '?')).join(', ') : '')),
+    d.fw_job ? h('pre', { style: 'max-height:160px;overflow:auto;font-size:.78rem' }, d.fw_job.log.join('\n')) : null,
+    h('div', { class: 'row', style: 'margin-top:8px' },
+      plain('Check GitHub', async () => { await api('/api/microsensor_fw?refresh=1'); setTimeout(renderTab, 3000); }),
+      h('button', { type: 'button', class: 'btn primary', disabled: !canEdit() || !d.nodes.length, onclick: () => confirmThen('Update every micro sensor to the latest firmware? They restart.', async () => { await post('/api/microsensor_update', { id: 'all' }); setTimeout(renderTab, 4000); }) }, 'Update all sensors')));
+}
+
+// The values on top: CO2, temperature and humidity of the first air sensor, presence of the first radar
+function msHero(nodes) {
+  const air = nodes.find(n => n.type === 'air' && n.status && n.status.air && n.status.air.ok), a = air ? air.status.air : null;
+  const pres = nodes.find(n => n.type === 'presence' && n.status && n.status.radar), r = pres ? pres.status.radar : null;
+  const col = a ? ({ good: 'var(--ok)', warn: 'var(--warn)', bad: 'var(--bad)' }[a.level] || 'var(--ink)') : 'var(--ink)';
+  const tile = (k, v, u, sub, c) => h('div', { class: 'tile' }, h('div', { class: 'k' }, k), h('div', { class: 'v', style: c ? 'color:' + c : '' }, v, u ? h('small', {}, ' ' + u) : null), h('div', { class: 's' }, sub || ''));
+  return h('div', { class: 'tiles' },
+    tile('CO₂', a ? a.co2 : '–', 'ppm', air ? air.name : 'no air sensor', col),
+    tile('Temperature', a ? num(a.t) : '–', '°C', air ? air.name : ''),
+    tile('Humidity', a ? a.rh : '–', '%', air ? air.name : ''),
+    tile('Presence', !r ? '–' : !r.ok ? '?' : r.present ? 'someone' : 'nobody', '', pres ? pres.name : 'no radar'));
+}
+
 async function tabSensors(main) {
   const r = await api('/api/microsensors');
   if (!r.ok) { main.append(h('div', { class: 'banner bad' }, r.data.error || 'Not available')); return; }
   const d = r.data;
   main.append(h('h2', {}, 'Micro sensors'));
   if (d.listening !== true) main.append(h('div', { class: 'banner warn' }, 'Not listening for new sensors: ' + (d.listening || 'starting') + '.'));
-  if (d.found.length) {
-    main.append(h('div', { class: 'card' }, h('h3', {}, 'Found on the network'),
-      d.found.map(n => h('div', { class: 'nitem' }, msLedDot(n.type, 'good'), h('span', { class: 'nm' }, (MS_LABEL[n.type] || n.type) + ' · ' + n.id),
-        h('span', { class: 'muted' }, n.ip), h('button', { type: 'button', class: 'btn primary small', disabled: !canEdit(), onclick: () => msAddPopup(n, 0) }, 'Add')))));
-  }
-  if (d.nodes.length) main.append(h('div', { class: 'grid' }, d.nodes.map(n => msCard(n, d))));
+  // a sensor on the network that is not added yet: one bar each, Add opens the popup
+  d.found.forEach(n => main.append(h('div', { class: 'banner msfound' }, msLedDot(n.type, 'good'),
+    h('span', { class: 'nm' }, h('b', {}, 'New micro sensor found'), h('span', { class: 'muted' }, ' · ' + (MS_LABEL[n.type] || n.type) + ' · firmware ' + (n.fw || '?') + ' · not added yet')),
+    h('button', { type: 'button', class: 'btn primary small', disabled: !canEdit(), onclick: () => msAddPopup(n, 0) }, 'Add'))));
+  if (d.nodes.length) main.append(msHero(d.nodes), h('div', { class: 'grid' }, d.nodes.map(n => msCard(n, d))));
   else if (!d.found.length) main.append(h('div', { class: 'banner' }, h('b', {}, 'No micro sensor yet. '),
     'Plug one in: its LED flashes green and it opens a Wi-Fi "microsensor-…". Join it with your phone, pick the van Wi-Fi on the page that opens. A minute later it pops up here.'));
   if (d.nodes.some(n => n.type === 'presence') && !d.trigger) main.append(h('div', { class: 'banner warn' }, 'The alarm trigger "Presence sensor" is off (Geofence & security tab → Alarm → Settings): the radar does not raise the alarm.'));
-  // firmware
-  const fw = h('div', { class: 'card' }, h('h3', {}, 'Firmware'),
-    h('div', { class: 'muted' }, 'Latest on GitHub: ' + (d.fw_latest || (d.fw_error ? d.fw_error : 'not checked yet'))),
-    d.fw_job ? h('pre', { style: 'max-height:160px;overflow:auto;font-size:.78rem' }, d.fw_job.log.join('\n')) : null,
-    h('div', { class: 'row', style: 'margin-top:8px' },
-      plain('Check GitHub', async () => { await api('/api/microsensor_fw?refresh=1'); setTimeout(renderTab, 3000); }),
-      h('button', { type: 'button', class: 'btn primary', disabled: !canEdit() || !d.nodes.length, onclick: () => confirmThen('Update every micro sensor to the latest firmware? They restart.', async () => { await post('/api/microsensor_update', { id: 'all' }); setTimeout(renderTab, 4000); }) }, 'Update all sensors')));
-  main.append(h('h2', {}, 'Updates'), fw);
+  main.append(h('h2', {}, 'Updates'), msFwCard(d));
   clearInterval(S.msTimer);
   S.msTimer = setInterval(async () => {
     if (document.hidden || S.tab !== 'sensors' || $('#wiz').open || $('#dlg').open) return;
