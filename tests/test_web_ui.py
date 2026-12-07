@@ -1921,6 +1921,24 @@ class DashboardDataTests(unittest.TestCase):
         self.assertEqual(web_ui.dashboard_data([orion, shunt])['starter_v'], 12.4)
         self.assertIsNone(web_ui.dashboard_data([])['starter_v'])
 
+    def test_device_list(self):
+        sv = [('com.victronenergy.switch.io_board', {'/Mgmt/ProcessName': 'io_board.py', '/Connected': 1, '/IoBoard/Firmware': '5.8'}),
+              ('com.victronenergy.tank.esp32', {'/Mgmt/ProcessName': 'esp32_hydro_tank.py', '/Connected': 0}),
+              ('com.victronenergy.tank.mopeka', {'/Mgmt/ProcessName': 'mopeka_venus.py', '/Connected': 1, '/CustomName': 'Gas bottle'}),
+              ('com.victronenergy.temperature.fridge_a', {'/Mgmt/ProcessName': 'fridge_venus.py', '/Connected': 0}),
+              ('com.victronenergy.temperature.fridge_b', {'/Mgmt/ProcessName': 'fridge_venus.py', '/Connected': 1}),
+              ('com.victronenergy.battery.ttyUSB0', {'/Mgmt/ProcessName': 'dbus-serialbattery.py', '/Connected': 1, '/ProductName': 'JK BMS'}),
+              ('com.victronenergy.battery.shunt', {'/Mgmt/ProcessName': 'vedirect', '/Connected': 1}),
+              ('com.victronenergy.temperature.microsensor_a1', {'/Mgmt/ProcessName': 'microsensor.py', '/Connected': 1})]
+        nodes = [{'id': 'a1b2c3', 'name': 'Van air', 'online': True, 'age': 4, 'fw': '1.0.1'}]
+        d = web_ui.device_list(sv, nodes, 40)
+        self.assertEqual([e['name'] for e in d], ['I/O board', 'Android display', 'Van air', 'Fridge', 'Gas bottle', 'JK BMS'])
+        self.assertEqual((d[0]['ok'], d[0]['note']), (True, 'firmware 5.8'))
+        self.assertTrue(d[3]['ok'])                                             # one fridge zone answers
+        self.assertEqual((d[1]['ago'], d[2]['note']), (40, 'firmware 1.0.1'))
+        self.assertFalse(web_ui.device_list([], [], 600)[0]['ok'])               # the phone silent for 10 min
+        self.assertEqual(web_ui.device_list([]), [])
+
     def test_micro_sensors(self):
         services = [
             ('com.victronenergy.temperature.microsensor_a1b2c3', {'/Mgmt/ProcessName': 'microsensor.py', '/CustomName': 'Van air',

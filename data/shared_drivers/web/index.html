@@ -257,6 +257,8 @@ dialog#wiz { max-width:min(680px,96vw); max-height:92vh; padding:0; overflow:hid
 .sysm{display:flex;gap:8px;align-items:flex-start;padding:5px 0;border-top:1px solid var(--line-soft)}
 .sysm i{flex:none;width:8px;height:8px;border-radius:50%;margin-top:7px;background:var(--warn)}.sysm i.bad{background:var(--bad)}
 @media(max-width:560px){.sysgrid{grid-template-columns:1fr}}
+.devdot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--water);margin-right:7px;vertical-align:1px;flex:none}.devdot.bad{background:var(--bad)}
+.devmenu{min-width:270px}.devrow{display:flex;align-items:center;gap:4px;padding:6px 6px;font-size:.85rem}.devrow .devname{flex:1}.devrow .muted{font-size:.75rem;white-space:nowrap}
 </style>
 </head>
 <body>
@@ -265,6 +267,7 @@ dialog#wiz { max-width:min(680px,96vw); max-height:92vh; padding:0; overflow:hid
     <h1>Venus OS mods</h1>
     <span class="sub" id="hostline"></span>
     <span class="spacer"></span>
+    <span id="devchip"></span>
     <a class="chip" href="/dashboard" style="text-decoration:none">Dashboard</a>
     <span id="powerchip"></span>
     <span id="lockchip"></span>
@@ -430,6 +433,26 @@ function renderTabs() {
     const dot = id === 'update' ? !!(S.upd && S.upd.available && S.upd.installed) : id === 'water' && senderUpdate();
     nav.append(h('button', { role: 'tab', 'aria-selected': S.tab === id, onclick: () => selectTab(id) }, label, dot ? h('span', { class: 'upd-dot', title: 'update available' }) : null));
   }
+}
+
+// Devices ▾ in the header: every board, sensor and the display phone with a dot and when it was last heard
+function renderDevices() {
+  const box = $('#devchip');
+  if (!box) return;
+  const list = (S.state && S.state.device_list) || [];
+  const wasOpen = box.querySelector('.devmenu') && !box.querySelector('.devmenu').hidden;
+  clear(box);
+  if (!list.length) return;
+  const bad = list.some(d => !d.ok);
+  const seen = d => d.ok ? (d.ago == null ? 'connected' : d.ago < 90 ? 'now' : ago(d.ago) + ' ago') : d.ago == null ? 'not connected' : 'last seen ' + ago(d.ago) + ' ago';
+  const menu = h('div', { class: 'lockmenu devmenu', hidden: !wasOpen },
+    list.map(d => h('div', { class: 'devrow' }, h('i', { class: 'devdot' + (d.ok ? '' : ' bad') }),
+      h('span', { class: 'devname' }, d.name), h('span', { class: 'muted' }, seen(d)))));
+  const chip = h('button', { type: 'button', class: 'chip chipbtn', 'aria-haspopup': 'true', title: bad ? 'A device is not answering' : 'All devices answer',
+    onclick: ev => { ev.stopPropagation(); menu.hidden = !menu.hidden;
+      if (!menu.hidden) document.addEventListener('click', () => { menu.hidden = true; }, { once: true }); } },
+    h('i', { class: 'devdot' + (bad ? ' bad' : '') }), 'Devices ▾');
+  box.append(h('span', { class: 'lockwrap' }, chip, menu));
 }
 
 // low supply voltage: a small warning top right (only while there is a problem)
@@ -665,6 +688,16 @@ function batteryCard(d) {
 // The Pi's own 5 V supply: the firmware flags below ~4.63 V (a Pi 5 also measures it)
 function powerBad(p) { return !!(p && (p.now || (p.last_ago != null && p.last_ago < 3600))); }
 
+// The Drivers list: a name people know and what it does, instead of the service name
+const DRIVERS = { esp32_hydro: ['I/O board: water', 'fresh and grey water, water temperature, Truma'],
+  io_board: ['I/O board: switches', '12 V system, outputs, inputs, USB-C, climate, tilt'],
+  fridge: ['Fridge', 'Bluetooth'], microsensor: ['Micro sensors', ''], web_ui: ['This page', 'settings page and dashboard'] };
+function driverLabel(name, st) {
+  let [title, sub] = DRIVERS[name] || (/^mopeka/.test(name) ? ['Gas', 'Mopeka, Bluetooth'] : [name, '']);
+  if (name === 'microsensor') sub = (st.device_list || []).filter(d => d.kind === 'micro').map(d => d.name).join(', ');
+  return h('div', {}, title, h('div', { class: 'muted', style: 'font-size:.75rem' }, sub || name));
+}
+
 async function tabOverview(main) {
   const st = S.state;
   if (canEdit()) {
@@ -692,7 +725,7 @@ async function tabOverview(main) {
       : s.enabled ? h('span', { class: 'chip bad' }, 'stopped') : h('span', { class: 'chip' }, 'off');
     const held = senderBusy() && s.name === 'esp32_hydro';    // stopped on purpose during the sender update
     return h('tr', {},
-      h('td', {}, s.name), h('td', {}, held ? h('span', { class: 'chip warn' }, 'paused: sensor update') : chip),
+      h('td', {}, driverLabel(s.name, st)), h('td', {}, held ? h('span', { class: 'chip warn' }, 'paused: sensor update') : chip),
       h('td', {}, h('div', { class: 'row' },
         h('button', { class: 'btn small', onclick: () => showLog(s.name) }, 'Log'),
         s.enabled ? h('button', { class: 'btn small', disabled: !canEdit() || held, onclick: () => svcRestart(s.name) }, 'Restart') : null,
@@ -3520,7 +3553,7 @@ async function refreshState() {
   const r = await api('/api/state');
   if (r.ok && S.auth && !r.data.authed) setAuth(null);          // the password was changed on the Pi
   if (r.ok) {
-    S.state = r.data; renderLock(); renderPower(); renderBusyBanner();
+    S.state = r.data; renderLock(); renderPower(); renderDevices(); renderBusyBanner();
     checkNewMicrosensors();
   }
   return r;

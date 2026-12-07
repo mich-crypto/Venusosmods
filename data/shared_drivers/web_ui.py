@@ -400,6 +400,42 @@ PHONE_MIN, PHONE_MAX = 40, 80          # the phone's battery is kept between the
 PHONE_SILENT_S = 20 * 60               # no report this long: the socket goes back on, the phone must never run flat
 
 
+DEVICE_PROCESSES = (('io_board.py', 'I/O board', 'io'), ('esp32_hydro_tank.py', 'I/O board', 'io'),
+                    ('fridge_venus.py', 'Fridge', 'fridge'), ('mopeka_venus.py', 'Gas', 'gas'))
+
+
+def device_list(services, ms_nodes=(), phone_age=None):
+    """The header's Devices list: [{'name', 'kind', 'ok', 'ago', 'note'}], the I/O board first.
+    services: [(D-Bus name, values)]; one entry per board, fridge or gas sensor (several services each),
+    micro sensors from /api/microsensors' nodes (with their age), the display phone from its last report."""
+    out, seen = [], {}
+    for name, v in services:
+        proc = v.get('/Mgmt/ProcessName') or ''
+        hit = next((d for d in DEVICE_PROCESSES if d[0] == proc), None)
+        if hit:
+            key = hit[2] if hit[2] != 'gas' else name             # one I/O board, one fridge; each gas bottle
+            label = hit[1] if hit[2] != 'gas' else (v.get('/CustomName') or 'Gas')
+            note = v.get('/IoBoard/Firmware') and 'firmware %s' % v.get('/IoBoard/Firmware')
+        elif name.startswith('com.victronenergy.battery.') and 'serialbattery' in proc:
+            key, label, note = name, v.get('/CustomName') or v.get('/ProductName') or 'BMS', None
+        else:
+            continue
+        e = seen.get(key)
+        if e is None:
+            e = seen[key] = {'name': label, 'kind': key if key in ('io', 'fridge') else ('gas' if hit else 'bms'),
+                             'ok': False, 'ago': None, 'note': None}
+            out.append(e)
+        e['ok'] = e['ok'] or v.get('/Connected') == 1
+        e['note'] = e['note'] or note
+    if phone_age is not None:
+        out.append({'name': 'Android display', 'kind': 'phone', 'ok': phone_age < 300, 'ago': int(phone_age), 'note': None})
+    for n in ms_nodes:
+        out.append({'name': n.get('name') or n.get('id'), 'kind': 'micro', 'ok': bool(n.get('online')),
+                    'ago': n.get('age'), 'note': 'firmware %s' % n['fw'] if n.get('fw') else None})
+    order = {'io': 0, 'phone': 1, 'micro': 2, 'fridge': 3, 'gas': 4, 'bms': 5}
+    return sorted(out, key=lambda e: order.get(e['kind'], 9))
+
+
 def phone_decision(level, usb_on):
     """1 = switch the USB socket on, 0 = off, None = leave it."""
     if level is None:
@@ -3038,7 +3074,26 @@ class App(routes_system.SystemRoutes):
             'bluetooth': self.bluetooth_state(),
             'power': self.pi_power(),
             'microsensors_new': self.ms_new(),
+            'device_list': self.device_list(),
         })
+
+    def device_list(self):
+        try:
+            nodes = [dict(n, online=n['age'] is not None and n['age'] < 30) for n in self.ms_nodes_brief()]
+            return device_list(self.dashboard_services(), nodes,
+                               None if not self.phone else time.time() - self.phone['time'])
+        except Exception:                                   # noqa: BLE001 - the list is a nicety
+            log.debug('device list', exc_info=True)
+            return []
+
+    def ms_nodes_brief(self):
+        """[{'id', 'name', 'age', 'fw'}] of the configured micro sensors, from their state files."""
+        out = []
+        for nid, v in sorted(self.ms_configured().items()):
+            st = ms.read_json(ms.state_path(self.state_dir, nid), {}) or {}
+            out.append({'id': nid, 'name': v.get('custom_name') or nid, 'fw': (st.get('status') or {}).get('fw'),
+                        'age': int(time.time() - st['ok_time']) if st.get('ok_time') else None})
+        return out
 
     # ------------------------------------------------------ driver config
 
