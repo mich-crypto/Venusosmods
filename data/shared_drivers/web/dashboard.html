@@ -126,6 +126,7 @@ button:disabled { opacity:.35; cursor:default; }
 .home .tog svg.i { width:20px; height:20px; }
 .home .tog.homealarm { margin-top:auto; }
 .home .tog.homealarm.armed { background:var(--red-dim); }
+.ph .dt { margin-left:14px; font-size:.95rem; font-weight:500; color:var(--ink); white-space:nowrap; }
 .wx { display:flex; align-items:center; gap:5px; font-size:.8rem; color:var(--ink-2); }
 .wx svg { width:18px; height:18px; }
 .wx b { color:var(--ink); font-weight:500; font-size:.95rem; }
@@ -581,7 +582,7 @@ function pEnergy(d) {
   const enable = (act, src) => src && src.can_switch ? tog(act, 'Enable', src.mode === 1 ? 'on' : 'off', src.mode === 1, 'power', ' data-v="' + (src.mode === 1 ? 4 : 1) + '"')
     : '<div class="sub" style="margin-top:auto">Venus OS cannot switch this charger.</div>';
   const heater = (d.vswitches || []).find(x => /heat/i.test(x.name)), bh = bmsValue(bms, '/Io/Heater');
-  $('page').innerHTML = pageHead('Energy', batteryLine(d)) + '<div class="energy">' +
+  $('page').innerHTML = pageHead('Energy', '') + '<div class="energy">' +
     // MultiPlus
     '<div class="panel"><div class="label">' + icon('inverter', css('--orange')) + esc(m ? m.name : 'MultiPlus') + '<span class="r">' + (m ? esc(m.state) : 'not found') + '</span></div>' +
       (m ? '<div style="display:flex;gap:12px"><span class="big">' + (m.ac_in ? f(m.ac_in_w, 0) : '–') + '<small> W in</small></span><span class="big">' + f(m.ac_out_w, 0) +
@@ -842,7 +843,7 @@ function pBms(d) {
   const b = d.bms;
   if (!b) { S.page = 'energy'; return render(); }
   const cells = b.cells || [], span = Math.max(.005, (b.cell_max || 0) - (b.cell_min || 0));
-  $('page').innerHTML = pageHead(esc(b.name), batteryLine(d), 'energy') +
+  $('page').innerHTML = pageHead(esc(b.name), '', 'energy') +
     '<div class="panel"><div class="label">' + icon('battery', css('--blue')) + 'Cells<span class="r">' + f(b.cell_min, 3) + ' – ' + f(b.cell_max, 3) +
       ' V · difference ' + f(b.diff_mv, 0) + ' mV</span></div><div class="bcells" style="margin-top:8px">' +
       cells.map((v, i) => '<div><span>' + f(v, 3) + '</span><i class="' + (v === b.cell_max ? 'hi' : v === b.cell_min ? 'lo' : '') + '" style="height:' +
@@ -858,7 +859,7 @@ const pathLabel = p => { const parts = p.replace('MOSTemperature', 'MosfetTemper
 const batteryLine = d => { const b = d.battery || {}; return ok(b.soc) ? Math.round(b.soc) + ' % · ' + f(b.v, 2) + ' V · ' + signed(b.a) + ' A' : ''; };
 // a heading for the wide pages, with the battery state (the left column is hidden there)
 function pageHead(title, right, back) {
-  return '<div class="ph">' + (back ? '<button class="back" data-page="' + back + '">‹ Back</button>' : '') + '<h2>' + title + '</h2><span class="r">' + esc(right || '') + '</span></div>';
+  return '<div class="ph">' + (back ? '<button class="back" data-page="' + back + '">‹ Back</button>' : '') + '<h2>' + title + '</h2><span class="r">' + esc(right || '') + '</span><span class="dt">' + dateTime() + '</span></div>';
 }
 
 // ---- Switches: I/O board outputs (USB = the phone), fridge
@@ -870,7 +871,7 @@ function phoneLine(ph) {
 function pSwitches(d) {
   const sw = d.switches || [], vs = d.vswitches || [];
   const m = d.multi, ins = d.inputs || [];
-  $('page').innerHTML = pageHead('Switches', batteryLine(d)) + '<div class="g2">' +
+  $('page').innerHTML = pageHead('Switches', '') + '<div class="g2">' +
     (m ? tog('ac', 'MultiPlus 230 V', acLine(m), acOn(m), 'plug', '', !m.mode_ok) : '') +
     sw.map(x => tog('switch', x.output === 'usb' ? 'Phone charging' : x.name,
       !x.available ? 'no answer from the board' : x.output === 'usb' ? phoneLine(d.phone) : x.output === 'ebl' ? '12 V main switch (EBL)' : '',
@@ -1149,6 +1150,8 @@ setInterval(() => { shift = (shift + 1) % 4; $('app').style.transform = 'transla
 
 let toastT;
 function toast(text, bad) { const el = $('toast'); el.textContent = text; el.className = 'toast on' + (bad ? ' bad' : ''); clearTimeout(toastT); toastT = setTimeout(() => { el.className = 'toast'; }, 2400); }
+// the wide pages have no left column: date and time in their heading, e.g. "Mon 7 Dec · 17:49"
+const dateTime = () => new Date().toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }) + ' · ' + clock();
 const clock = () => { const n = new Date(); return String(n.getHours()).padStart(2, '0') + ':' + String(n.getMinutes()).padStart(2, '0'); };
 
 // ------------------------------------------------------------------ demo data (?demo)
@@ -1260,7 +1263,7 @@ function demoApi(path, form) {
 render();
 refresh();
 setInterval(() => { if (!document.hidden && !S.busy) refresh(); }, 3000);
-setInterval(() => { const c = $('clock'); if (c) c.textContent = clock(); }, 10000);
+setInterval(() => { const c = $('clock'); if (c) c.textContent = clock(); document.querySelectorAll('.ph .dt').forEach(e => { e.textContent = dateTime(); }); }, 10000);
 if (P.has('sleep')) setTimeout(() => sleep(true), 300);
 </script>
 </body>
