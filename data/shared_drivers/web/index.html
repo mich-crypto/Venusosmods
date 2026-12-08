@@ -269,8 +269,6 @@ dialog#wiz { max-width:min(680px,96vw); max-height:92vh; padding:0; overflow:hid
     <span class="sub" id="hostline"></span>
     <span class="spacer"></span>
     <span id="devchip"></span>
-    <a class="chip" href="/dashboard" style="text-decoration:none">Dashboard</a>
-    <span id="powerchip"></span>
     <span id="lockchip"></span>
   </div>
   <nav id="tabs" role="tablist"></nav>
@@ -456,24 +454,11 @@ function renderDevices() {
   box.append(h('span', { class: 'lockwrap' }, chip, menu));
 }
 
-// low supply voltage: a small warning top right (only while there is a problem)
-function renderPower() {
-  const box = $('#powerchip');
-  if (!box) return;
-  clear(box);
-  const pw = S.state && S.state.power;
-  if (!powerBad(pw)) return;
-  box.append(h('span', { class: 'chip ' + (pw.now ? 'bad' : 'warn'), style: 'margin-right:10px',
-    title: 'The Pi gets too little power (below 4.63 V' + (pw.count ? ', ' + pw.count + '× since it started' : '') + (pw.now ? ', right now' : ', last ' + ago(pw.last_ago) + ' ago') + '). It makes its Bluetooth hang until a reboot: use a 5.1 V supply of 3 A or more with a short, thick cable.' },
-    '⚡ Low power'));
-}
-
 function renderLock() {
   const st = S.state, box = clear($('#lockchip'));
   if (!st) return;
   if (st.login === false) {                          // [web] login = no: nothing to unlock
-    box.append(h('button', { type: 'button', class: 'btn small', style: 'margin-right:10px', onclick: () => openSetup() }, 'Setup guide'),
-      h('span', { class: 'chip warn', title: 'No PIN is needed: anyone on the van network can change settings. [web] login = yes in config.ini switches the PIN login on.' }, 'Open · no PIN'));
+    // nothing to show
   } else if (!st.password_set) {
     box.append(h('span', { class: 'chip warn', title: 'Set a PIN in config.ini ([web] pin = 6 digits) to be able to change settings' }, 'Read-only'));
   } else if (st.authed) {
@@ -484,8 +469,7 @@ function renderLock() {
       h('button', { type: 'button', class: 'btn small', onclick: () => { menu.hidden = true; changePin(); } }, st.pin_login ? 'Change PIN' : 'Set a PIN'));
     const chip = h('button', { type: 'button', class: 'chip ok chipbtn', 'aria-haspopup': 'true', onclick: ev => { ev.stopPropagation(); menu.hidden = !menu.hidden;
       if (!menu.hidden) document.addEventListener('click', () => { menu.hidden = true; }, { once: true }); } }, 'Unlocked ▾');
-    box.append(h('button', { type: 'button', class: 'btn small', style: 'margin-right:10px', onclick: () => openSetup() }, 'Setup guide'),
-      h('span', { class: 'lockwrap' }, chip, menu));
+    box.append(h('span', { class: 'lockwrap' }, chip, menu));
   } else {
     box.append(h('button', { type: 'button', class: 'btn primary small', onclick: unlock }, 'Unlock to edit'));
   }
@@ -770,6 +754,7 @@ async function systemCard(st) {
     msgs.length ? msgs.map(m => h('div', { class: 'sysm' }, h('i', { class: m.lvl === 'e' ? 'bad' : 'warn' }), h('span', {}, m.text)))
       : h('div', { class: 'muted', style: 'margin:4px 0' }, r.ok ? 'Nothing to report' : 'Unlock the page to see the Pi\'s status'),
     h('div', { class: 'row', style: 'margin-top:12px' }, h('span', { class: 'muted' }, 'Reboot the Raspberry Pi (needed after changing Bluetooth settings of dbus-serialbattery).'), h('span', { class: 'spacer' }),
+      h('button', { class: 'btn', style: 'margin-right:8px', disabled: !canEdit(), onclick: () => openSetup() }, 'Setup guide'),
       h('button', { class: 'btn danger', disabled: !canEdit() || senderBusy(), onclick: () => confirmThen('Reboot the Pi now? The page will be unavailable for about a minute.', () => post('/api/reboot', {})) }, 'Reboot')));
 }
 
@@ -3556,7 +3541,7 @@ async function refreshState() {
   const r = await api('/api/state');
   if (r.ok && S.auth && !r.data.authed) setAuth(null);          // the password was changed on the Pi
   if (r.ok) {
-    S.state = r.data; renderLock(); renderPower(); renderDevices(); renderBusyBanner();
+    S.state = r.data; renderLock(); renderDevices(); renderBusyBanner();
     checkNewMicrosensors();
   }
   return r;

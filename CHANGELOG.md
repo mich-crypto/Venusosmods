@@ -4,6 +4,11 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.21.1 – 2026-12-08
+- **Mods page: tidier header.** Only the title, the version and *Devices* are left (plus *Unlock* when the PIN
+  login is on). *Dashboard*, *Low power*, *Setup guide* and *Open · no PIN* are gone: Pi power is in the
+  Overview **System** card, which now also has the **Setup guide** button; the dashboard stays at `/dashboard`.
+
 ## 2.21.0 – 2026-12-07
 - **Dashboard, Heater:** heater schedules ("06:30 – 08:30, Mon–Fri, 21 °C"). A Schedule panel lists them with a
   switch each; *+ Add* or a tap opens a round 24 h clock: drag the start and end dots (15 min steps), pick the days
