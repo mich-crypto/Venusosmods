@@ -4,6 +4,13 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.22.0 – 2026-12-08
+- **Dashboard: calm Home.** Four tiles with one number each: Battery %, Water % (gas underneath), Heater set point,
+  Inside °C (outside underneath). A line only when something needs attention, and quick switches (lights, pump,
+  12 V) plus *All*. Tap a tile for the page with all details and controls (Energy, Levels, Heater, Climate);
+  every page has *‹ Home*. The left column and the side rail are gone; Fridge, Van level, Venus OS, the alarm and
+  Night are small icons at the top of Home. The display goes back to Home after 2 minutes without a touch.
+
 ## 2.21.1 – 2026-12-08
 - **Mods page: tidier header.** Only the title, the version and *Devices* are left (plus *Unlock* when the PIN
   login is on). *Dashboard*, *Low power*, *Setup guide* and *Open · no PIN* are gone: Pi power is in the

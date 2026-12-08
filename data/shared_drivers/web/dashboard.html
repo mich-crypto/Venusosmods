@@ -31,6 +31,32 @@ button:disabled { opacity:.35; cursor:default; }
 /* pages that need the room (Energy, Levels, Heater, Fridge, Battery) hide the left column */
 .app.wide { grid-template-columns:1fr 64px; }
 .app.wide .side { display:none; }
+/* calm layout: no left column and no rail; Home is four tiles, every other page has Back */
+.app.calm { grid-template-columns:1fr; padding-right:max(8px, env(safe-area-inset-right)); }
+.app.calm .side, .app.calm .rail { display:none; }
+.calm-home { display:flex; flex-direction:column; gap:10px; height:100%; }
+.calm-home .top { display:flex; align-items:center; gap:12px; min-height:34px; padding:0 4px; color:var(--ink-2); }
+.calm-home .top .clock { font-size:1.3rem; color:var(--ink); font-weight:500; }
+.calm-home .top .ib { width:40px; height:34px; border-radius:17px; display:inline-flex; align-items:center; justify-content:center; color:var(--ink-3); }
+.calm-home .top .ib svg { width:22px; height:22px; }
+.calm-home .tiles { flex:1; display:grid; grid-template-columns:repeat(4, 1fr); gap:10px; min-height:0; }
+.calm-home .tile { background:var(--panel); border-radius:18px; padding:16px; display:flex; flex-direction:column; text-align:left; min-height:0; }
+.calm-home .tile .lb { display:flex; align-items:center; gap:8px; font-size:.7rem; letter-spacing:.14em; text-transform:uppercase; color:var(--ink-3); }
+.calm-home .tile .lb svg { width:20px; height:20px; }
+.calm-home .tile .big { font-size:clamp(2.6rem, 7.5vw, 4.8rem); font-weight:300; line-height:1; margin-top:auto; letter-spacing:-.02em; white-space:nowrap; }
+.calm-home .tile .big small { font-size:1.1rem; color:var(--ink-2); margin-left:4px; letter-spacing:0; }
+.calm-home .tile .sm { color:var(--ink-2); font-size:.9rem; margin-top:6px; min-height:1.2em; }
+.calm-home .foot { display:flex; align-items:center; gap:8px; min-height:52px; }
+.calm-home .al { display:flex; align-items:center; gap:8px; color:var(--orange); background:rgba(240,150,46,.12); border-radius:24px; padding:10px 16px; font-size:.9rem; min-width:0; }
+.calm-home .al.e { color:var(--red); background:rgba(240,80,80,.14); }
+.calm-home .al svg { width:18px; height:18px; flex:none; }
+.calm-home .al span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.calm-home .sp { flex:1; }
+.calm-home .qs { height:48px; border-radius:24px; background:var(--panel); padding:0 18px; display:inline-flex; align-items:center; gap:8px; color:var(--ink-2); font-size:.9rem; }
+.calm-home .qs svg { width:20px; height:20px; }
+.calm-home .qs.on { background:var(--blue); color:#fff; }
+.calm-home .qs.more { background:none; box-shadow:inset 0 0 0 1px var(--line); }
+.heater { height:calc(100% - 42px) !important; }
 
 /* ------------------------------------------------ left column */
 .side { display:flex; flex-direction:column; gap:6px; min-height:0; }
@@ -323,6 +349,9 @@ button:disabled { opacity:.35; cursor:default; }
   .app { grid-template-columns:1fr; height:auto; padding:8px; }
   .rail { flex-direction:row; position:sticky; bottom:0; background:#000; order:3; }
   .home, .heater, .temps { grid-template-columns:1fr; height:auto; }
+  .calm-home .tiles { grid-template-columns:1fr 1fr; flex:none; grid-auto-rows:minmax(150px, 30vh); }
+  .calm-home .tile .big { font-size:3.6rem; }
+  .calm-home .foot { flex-wrap:wrap; }
   .tanks { height:240px; }
 }
 </style>
@@ -477,18 +506,27 @@ if (APP) { setInterval(reportPhone, 60000); setTimeout(reportPhone, 5000); }
 const PAGES = [['home', 'Home', 'home'], ['energy', 'Energy', 'energy'], ['levels', 'Levels', 'levels'], ['tilt', 'Level', 'tilt'], ['heater', 'Heater', 'flame'],
   ['fridge', 'Fridge', 'fridge'], ['switches', 'Switches', 'switches'], ['venus', 'Venus OS', 'venus']];
 const WIDE = ['energy', 'bms', 'climate', 'weather', 'levels', 'tilt', 'heater', 'fridge', 'switches', 'venus'];   // without the left column (only Home has it)
-const PARENT = { bms: 'energy', climate: 'levels', weather: 'home' };                                         // the rail item a sub-page belongs to
+const PARENT = { bms: 'energy', weather: 'home' };                                         // the rail item a sub-page belongs to
 
 function render() {
   const d = S.data;
-  $('app').classList.toggle('wide', WIDE.includes(S.page));
-  $('rail').innerHTML = PAGES.map(([id, l, ic]) => '<button data-page="' + id + '" aria-selected="' + ((PARENT[S.page] || S.page) === id) + '">' + icon(ic) + l +
+  $('app').classList.add('calm');
+  $('rail').innerHTML = '';
+  if (false) $('rail').innerHTML = PAGES.map(([id, l, ic]) => '<button data-page="' + id + '" aria-selected="' + ((PARENT[S.page] || S.page) === id) + '">' + icon(ic) + l +
     (id === 'home' && d && alarms(d).some(a => a.lvl !== 'i') ? '<span class="badge"></span>' : '') + '</button>').join('') +
     '<span class="gap"></span><button data-act="goodnight">' + icon('moon') + 'Night</button>';
   if (!d) { $('side').innerHTML = ''; $('page').innerHTML = '<div class="panel sub">' + (S.link ? 'Loading…' : 'Waiting for the Pi…') + '</div>'; return; }
-  renderSide(d);
   ({ home: pHome, energy: pEnergy, bms: pBms, climate: pClimate, weather: pWeather, levels: pLevels, tilt: pTilt, heater: pHeater, fridge: pFridge, switches: pSwitches, venus: pVenus })[S.page](d);
 }
+
+// back to Home after 2 minutes without a touch (a fixed display should rest on Home)
+let idleT = null;
+function idleHome() {
+  clearTimeout(idleT);
+  idleT = setTimeout(() => { if (S.page !== 'home' && !S.scp && !document.querySelector('.confirm-bg.on')) { S.page = 'home'; render(); } }, 120000);
+}
+document.addEventListener('pointerdown', idleHome, true);
+idleHome();
 
 function renderSide(d) {
   const b = d.battery || {}, a = b.a;
@@ -545,33 +583,37 @@ function acLine(m) {
 }
 // the link to Venus OS (the Pi): blue while it answers, red when not
 const vosDot = () => '<span class="vos' + (S.link ? '' : ' bad') + '"><i></i>' + (S.link ? 'Venus OS' : 'Venus OS not connected') + '</span>';
+// Home: four tiles with one number each, a line only when something needs attention, quick switches.
+// Everything else is one tap away (the tile's page, or "All" for the switches).
+const QUICK = ['out1', 'out2', 'ebl'];
 function pHome(d) {
-  const t = d.truma, live = t && t.live, m = d.multi, fr = d.fridge, al = alarms(d).filter(a => a.lvl !== 'i');
-  const target = live ? (S.pendingSet != null ? S.pendingSet : t.set) : null;
-  const ft = fridgeTemp(d);
-  $('page').innerHTML = '<div class="home">' +
-    '<div class="ph"><h2>Home</h2>' + (al.length ? '<span class="hal' + (al.some(a => a.lvl === 'e') ? ' e' : '') + '">' + icon('alert') + esc(al[0].text) +
-      (al.length > 1 ? ' (+' + (al.length - 1) + ')' : '') + '</span>' : '') + '<span class="r">' + vosDot() + '</span></div>' +
-    // the three tanks side by side
-    '<div class="panel lv"><div class="label">' + icon('levels') + 'Levels' + airTag(d) + '</div><div class="vbars">' + mainTanks(d).map(tk =>
-      '<div class="vbar' + (tankAlarm(tk) ? ' alarm' : '') + '"><div class="bar"><i style="height:' + (ok(tk.level) ? tk.level : 0) + '%;background:' +
-      (tankAlarm(tk) ? css('--red') : fluidColor(tk)) + '"></i></div><div><div class="n">' + esc(String(tk.name).replace(/ water$/i, '')) + '</div><div class="p">' + (ok(tk.level) ? Math.round(tk.level) : '–') +
-      '<small>%</small></div><div class="l">' + (ok(tk.litres) ? tk.litres + ' L' : '') + '</div></div></div>').join('') + '</div></div>' +
-    // switches and the alarm
-    '<div class="panel sws"><div class="label">' + icon('switches') + 'Switches</div>' +
-      (m ? tog('ac', '230 V sockets', acLine(m), acOn(m), 'plug', '', !m.mode_ok) : '') +
-      (d.switches || []).map(x => tog('switch', x.output === 'usb' ? 'USB-C' : x.name, x.available ? '' : 'no answer', x.state, SW_ICON[x.output] || 'switches',
-        ' data-o="' + esc(x.output) + '"', !x.available)).join('') +
-      homeAlarm(d) + '</div>' +
-    // the Truma: set point, heating, hot water
-    '<div class="panel tru"><div class="label">' + icon('flame', css('--orange')) + 'Truma<span class="r">' + (!t ? 'not set up' : !live ? 'no data' : t.pend ? 'sending…' : schedText(t) || (t.heat ? 'heating' : t.water && t.water !== 'off' ? 'water heating' : 'off')) + '</span></div>' +
-      '<div class="step"><button data-act="minus"' + (live ? '' : ' disabled') + '>−</button><span class="v">' + (ok(target) ? f(target, 0) : '–') + '<small style="font-size:.8rem;color:var(--ink-2)"> °C</small></span>' +
-        '<button data-act="plus"' + (live ? '' : ' disabled') + '>+</button></div>' +
-      tog('heat', 'Heating', live ? 'room ' + f(t.room) + ' °C' : '', live && t.heat, 'power', '', !live) +
-      tog('dishes', 'Hot water', live ? (t.water === 'off' ? 'off' : t.water) : '', live && t.water !== 'off', 'tap', '', !live) + '</div>' +
-    // the fridge: tap for its page
-    '<div class="panel frs tap" data-page="fridge"><div class="label">' + icon('fridge', css('--blue')) + 'Fridge<span class="more">›</span></div>' +
-      '<div class="now">' + (ok(ft) ? f(ft) : '–') + '<small> °C</small></div><div class="sub">' + (!fr ? 'not set up' : !fr.connected ? 'no connection' : !fr.power ? 'off' : fr.eco ? 'eco' : 'cooling') + '</div></div>' +
+  const b = d.battery || {}, t = d.truma, live = t && t.live, al = alarms(d).filter(a => a.lvl !== 'i');
+  const tanks = mainTanks(d), fresh = tanks.find(x => x.fluid === 'fresh') || tanks[0], gas = tanks.find(x => x.fluid === 'lpg');
+  const chg = ok(b.a) && b.a > .3, dis = ok(b.a) && b.a < -.3;
+  const num = (v, dec, unit) => (ok(v) ? f(v, dec) : '–') + '<small>' + unit + '</small>';
+  const tile = (page, ic, col, label, big, small) => '<button class="tile" data-page="' + page + '"><div class="lb">' + icon(ic, col) + label + '</div>' +
+    '<div class="big">' + big + '</div><div class="sm">' + small + '</div></button>';
+  const sec = d.security, armed = sec ? sec.armed || sec.alarm : d.camera && d.camera.armed;
+  const heatBig = !t ? '–' : !live ? '–' : t.heat ? num(S.pendingSet != null ? S.pendingSet : t.set, 0, '°C') : 'Off';
+  const heatSmall = !t ? 'not set up' : !live ? 'no data' : (t.heat ? 'heating' : t.water && t.water !== 'off' ? 'water heating' : 'room ' + f(t.room) + ' °C') + (schedText(t) ? ' · ' + schedText(t) : '');
+  const quick = (d.switches || []).filter(x => QUICK.includes(x.output)).sort((x, y) => QUICK.indexOf(x.output) - QUICK.indexOf(y.output));
+  $('page').innerHTML = '<div class="calm-home">' +
+    '<div class="top">' + (DEMO ? '<span class="sub" style="color:var(--orange);font-size:.6rem;letter-spacing:.1em">DEMO</span>' : '') + wxNow(d) +
+      (S.link ? '' : '<span class="vos bad"><i></i>Venus OS not connected</span>') + '<span class="sp" style="flex:1"></span>' +
+      '<button class="ib" data-page="fridge" title="Fridge">' + icon('fridge') + '</button><button class="ib" data-page="tilt" title="Van level">' + icon('tilt') + '</button>' +
+      '<button class="ib" data-page="venus" title="Venus OS">' + icon('venus') + '</button><button class="ib" data-page="switches" title="Alarm">' + icon('lock', armed ? css('--red') : null) + '</button>' +
+      '<button class="ib" data-act="goodnight" title="Night">' + icon('moon') + '</button><span class="clock" id="clock">' + clock() + '</span></div>' +
+    '<div class="tiles">' +
+      tile('energy', 'energy', socColor(b.soc), 'Battery', num(b.soc, 0, '%'), !d.battery ? 'no battery' : chg ? 'charging' : dis ? (ttg(b.ttg) ? ttg(b.ttg) + ' left' : 'discharging') : 'idle') +
+      tile('levels', 'levels', css('--blue'), gas ? 'Water · Gas' : 'Water', fresh ? num(fresh.level, 0, '%') : '–', gas && ok(gas.level) ? 'gas ' + Math.round(gas.level) + ' %' : '') +
+      tile('heater', 'flame', live && t.heat ? css('--orange') : null, 'Heater', heatBig, heatSmall) +
+      tile('climate', 'home', null, 'Inside', d.inside ? num(d.inside.c, 1, '°C') : '–', d.outside && ok(d.outside.c) ? 'outside ' + f(d.outside.c, 0) + '°' : '') +
+    '</div>' +
+    '<div class="foot">' + (al.length ? '<div class="al' + (al.some(a => a.lvl === 'e') ? ' e' : '') + '">' + icon('alert') + '<span>' + esc(al[0].text) +
+      (al.length > 1 ? ' (+' + (al.length - 1) + ')' : '') + '</span></div>' : '') + '<span class="sp"></span>' +
+      quick.map(x => '<button class="qs' + (x.state ? ' on' : '') + '" data-act="switch" data-o="' + esc(x.output) + '"' + (x.available ? '' : ' disabled') + '>' +
+        icon(SW_ICON[x.output] || 'switches') + esc(x.output === 'ebl' ? '12 V' : x.name) + '</button>').join('') +
+      '<button class="qs more" data-page="switches">All ›</button></div>' +
     '</div>';
 }
 // the alarm on the home screen: arm and disarm, always with the code (the keypad)
@@ -679,7 +721,7 @@ function pClimate(d) {
   const rows = (CLIM && CLIM.rows) || [], has = i => rows.some(r => ok(r[i]));
   const i = d.inside || {}, o = d.outside || {}, air = (d.air || []).find(a => a.connected);
   const leg = (c, t) => '<span class="lg"><i style="background:' + c + '"></i>' + t + '</span>';
-  $('page').innerHTML = pageHead('Climate', '7 days', 'levels') + '<div class="climg">' +
+  $('page').innerHTML = pageHead('Climate', '7 days') + '<div class="climg">' +
     '<div class="panel big"><div class="label">' + icon('home', css('--orange')) + 'Temperature<span class="r">' +
       leg(css('--orange'), 'Inside ' + (ok(i.c) ? f(i.c) + ' °C' : '–')) + leg(css('--cyan'), 'Outside ' + (ok(o.c) ? f(o.c) + ' °C' : '–')) + '</span></div>' +
       chart(rows, [[1, css('--orange')], [3, css('--cyan')]], ' °C', 1) + '</div>' +
@@ -783,7 +825,7 @@ function pHeater(d) {
   const t = d.truma;
   if (!t) { $('page').innerHTML = '<div class="panel">The Truma heater is not set up (settings page → Heater tab).</div>'; return; }
   const live = t.live, target = S.pendingSet != null ? S.pendingSet : t.set, col = live && t.heat ? css('--orange') : css('--grey');
-  $('page').innerHTML = '<div class="heater">' +
+  $('page').innerHTML = pageHead('Heater', live ? 'room ' + f(t.room) + ' °C' : '') + '<div class="heater">' +
     '<div class="panel" style="display:flex;flex-direction:column;justify-content:center;gap:6px"><div class="dial" id="dial"' + (live ? '' : ' data-off="1"') + '>' + dialSvg(ok(target) ? (target - 5) / 25 : 0, col) +
       '<div class="c"><div class="set"><span id="dial-set">' + (ok(target) ? f(target, 0) : '–') + '</span><small>°C</small></div><div class="now">Room ' + (live ? f(t.room) : '–') + ' °C</div>' +
       '<div class="s" style="color:' + col + '">' + (!live ? 'No data' : t.heat ? 'Heating' + (t.burn ? ' · ' + esc(t.burn) : '') : 'Off') + '</div></div></div>' +
@@ -965,7 +1007,8 @@ const pathLabel = p => { const parts = p.replace('MOSTemperature', 'MosfetTemper
 const batteryLine = d => { const b = d.battery || {}; return ok(b.soc) ? Math.round(b.soc) + ' % · ' + f(b.v, 2) + ' V · ' + signed(b.a) + ' A' : ''; };
 // a heading for the wide pages, with the battery state (the left column is hidden there)
 function pageHead(title, right, back) {
-  return '<div class="ph">' + (back ? '<button class="back" data-page="' + back + '">‹ Back</button>' : '') + '<h2>' + title + '</h2><span class="r">' + esc(right || '') + '</span><span class="dt">' + dateTime() + '</span></div>';
+  back = back || PARENT[S.page] || 'home';
+  return '<div class="ph"><button class="back" data-page="' + back + '">‹ ' + (back === 'home' ? 'Home' : 'Back') + '</button>' + '<h2>' + title + '</h2><span class="r">' + esc(right || '') + '</span><span class="dt">' + dateTime() + '</span></div>';
 }
 
 // ---- Switches: I/O board outputs (USB = the phone), fridge
@@ -1032,7 +1075,7 @@ async function showPhoto() {
 
 // ---- Venus OS: the full Venus OS screen for everything else
 function pVenus(d) {
-  $('page').innerHTML = '<div class="venus panel">' + icon('venus', css('--blue')).replace('<svg ', '<svg style="width:48px;height:48px" ') +
+  $('page').innerHTML = pageHead('Venus OS', '') + '<div class="venus panel" style="height:calc(100% - 42px)">' + icon('venus', css('--blue')).replace('<svg ', '<svg style="width:48px;height:48px" ') +
     '<div class="big">Venus OS</div><div class="sub" style="max-width:380px">The complete Venus OS screen, for all settings that are not on this dashboard. ' +
     'Back to the dashboard with the button at the top, or automatically after 2 minutes.</div>' +
     '<button class="btn" data-act="openvenus">' + icon('ext') + 'Open Venus OS</button></div>';
