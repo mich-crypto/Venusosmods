@@ -327,10 +327,15 @@ dialog#wiz { max-width:min(680px,96vw); max-height:92vh; padding:0; overflow:hid
 const S = { auth: null, tab: 'overview', state: null, driver: null, sb: null, forms: {}, logTimer: null, sbCtl: {} };
 // [id, label, side-panel group, has a Settings screen]
 const TABS = [['overview', 'Overview', '', false],
-  ['fridge', 'Fridge', 'Devices', true], ['gas', 'Gas', 'Devices', true], ['water', 'Water', 'Devices', true], ['heater', 'Heater', 'Devices', true],
-  ['ioboard', 'I/O board', 'Devices', true], ['sensors', 'Micro sensors', 'Devices', true], ['battery', 'Battery', 'Devices', true], ['starlink', 'Starlink', 'Devices', true],
-  ['geofence', 'Alarm & geofence', 'Van', true], ['notify', 'Notifications', 'Van', false],
-  ['debug', 'Debug', 'System', false], ['update', 'Update', 'System', false]];
+  // Systems: what the van does (data, controls, the settings of that function)
+  ['water', 'Fresh water', 'Systems', true], ['grey', 'Grey water', 'Systems', true], ['climate', 'Climate', 'Systems', true],
+  ['heater', 'Heater', 'Systems', true], ['fridge', 'Fridge', 'Systems', true], ['gas', 'Gas', 'Systems', true],
+  ['starlink', 'Starlink', 'Systems', true], ['battery', 'Battery', 'Systems', false], ['geofence', 'Alarm & geofence', 'Systems', true],
+  // Devices: the hardware (connection, firmware, status)
+  ['ioboard', 'I/O extender', 'Devices', true], ['sensors', 'Micro sensors', 'Devices', true], ['venus', 'Venus OS', 'Devices', false],
+  ['bms', 'JK BMS', 'Devices', true],
+  // System: this page itself
+  ['settings', 'Settings', 'System', false], ['notify', 'Notifications', 'System', false], ['debug', 'Debug', 'System', false], ['update', 'Update', 'System', false]];
 S.view = 'info';                                    // 'info' | 'settings': the two screens of a tab
 const tabInfo = id => TABS.find(t => t[0] === id) || TABS[0];
 const onSettings = () => S.view === 'settings' && tabInfo(S.tab)[3];
@@ -473,7 +478,7 @@ function ago(sec) {
 }
 
 // ------------------------------------------------------------- shell, tabs
-const DEV_TAB = { io: 'ioboard', fridge: 'fridge', gas: 'gas', bms: 'battery', micro: 'sensors' };
+const DEV_TAB = { io: 'ioboard', fridge: 'fridge', gas: 'gas', bms: 'bms', micro: 'sensors' };
 function renderTabs() {
   const nav = clear($('#tabs'));
   const list = (S.state && S.state.device_list) || [];
@@ -600,7 +605,9 @@ async function renderTab() {
     return;
   }
   const f = { overview: tabOverview, fridge: el => tabDevice('fridge', el), gas: el => tabDevice('mopeka', el),
-              water: el => tabDevice('esp32', el), heater: tabHeater, ioboard: tabIoBoard, sensors: tabSensors, battery: tabBattery, starlink: tabStarlink, geofence: tabGeofence, notify: tabNotify, debug: tabDebug, update: tabUpdate }[S.tab];
+              water: el => tabDevice('esp32', el, 'fresh'), grey: el => tabDevice('esp32', el, 'grey'), climate: tabClimate,
+              heater: tabHeater, ioboard: tabIoBoard, sensors: tabSensors, battery: tabBattery, bms: tabBms, venus: tabVenus,
+              starlink: tabStarlink, geofence: tabGeofence, settings: tabSettings, notify: tabNotify, debug: tabDebug, update: tabUpdate }[S.tab];
   // a tab that waits for the Pi (battery history, logs) says so instead of staying blank
   // Each draw gets its own box: a tab that is still waiting for the Pi when you switch away then fills its old,
   // detached box, and nothing of it lands on the tab you are on now.
@@ -614,7 +621,10 @@ async function renderTab() {
 // ------------------------------------------------------- I/O board (io_board.py): 12 V, outputs, USB, inputs, climate, tilt
 const IOB_GROUPS = [['Connection', ['connection', 'sensor_host', 'device_id', 'sender_password']],
   ['Inputs', ['in1_mode', 'in1_name', 'in2_mode', 'in2_name', 'in3_mode', 'in3_name']],
-  ['Status and warnings', ['mains_input', 'movement_alarm', 'dew_warning', 'dew_margin', 'climate_service', 'climate_name']]];
+  ['Status and warnings', ['mains_input', 'movement_alarm']]];
+// on Systems → Climate: the board's climate sensor and the dew warning; and the I/O extension's temperature probes
+const IOB_CLIMATE = ['climate_service', 'climate_name', 'dew_warning', 'dew_margin'];
+const ESP32_CLIMATE = ['temperature_service', 'temperature_name', 'temperature2_service', 'temperature2_name'];
 
 function ioBoardControls() {
   clearInterval(S.ioTimer);
@@ -709,6 +719,10 @@ function greyText(v) {
   return wet + ' of ' + rods + ' rods wet' + (v['/Grey/Fault'] ? ' · a wet rod above a dry one: check the rods and wires' : '');
 }
 
+function greyMissing() {
+  return h('div', { class: 'card' }, h('h3', {}, 'Grey water'),
+    h('div', { class: 'muted' }, 'No grey water tank reports yet. It is read by the I/O extension (level rods): switch it on under Settings.'));
+}
 function greyCard() {
   const dev = (S.state.devices || []).find(d => d.kind === 'tank' && '/Grey/Rods' in d.values);
   if (!dev) return null;
@@ -805,6 +819,12 @@ async function tabOverview(main) {
   main.append(h('h2', {}, 'Now'));
   main.append(cards.length ? h('div', { class: 'grid' }, cards) :
     h('div', { class: 'banner' }, 'No device is reporting yet. Enable the drivers below and give them a minute.'));
+  if (!canEdit()) main.append(lockedNotice());
+}
+
+// Devices → Venus OS: the Pi itself (its drivers, power, reboot)
+async function tabVenus(main) {
+  const st = S.state;
   main.append(h('h2', {}, 'Drivers'));
   const rows = (st.services || []).map(s => {
     const chip = s.state === 'up' && s.old_code ? h('span', { class: 'chip warn', title: 'It has been running since before the last update: restart it to use the new version' }, 'old version: restart')
@@ -820,7 +840,7 @@ async function tabOverview(main) {
   });
   main.append(h('div', { class: 'card' }, h('table', { class: 'svc' }, h('tr', {}, h('th', {}, 'Driver'), h('th', {}, 'Status'), h('th', {}, '')), rows)));
   if (st.serialbattery) {
-    main.append(h('div', { class: 'card row' }, h('div', {}, h('b', {}, 'dbus-serialbattery'), h('div', { class: 'muted' }, 'Battery driver (JK BMS etc.), settings on the Battery tab')),
+    main.append(h('div', { class: 'card row' }, h('div', {}, h('b', {}, 'dbus-serialbattery'), h('div', { class: 'muted' }, 'Battery driver (JK BMS etc.), settings under Devices → JK BMS')),
       h('span', { class: 'spacer' }),
       h('button', { class: 'btn small', onclick: () => showLog('dbus-serialbattery') }, 'Log'),
       h('button', { class: 'btn small', disabled: !canEdit(), onclick: () => confirmThen('Restart dbus-serialbattery?', () => post('/api/restart', { target: 'serialbattery' })) }, 'Restart')));
@@ -829,6 +849,61 @@ async function tabOverview(main) {
   main.append(h('h2', {}, 'System'));
   main.append(await systemCard(st));
 }
+
+// System → Settings: this page's PIN and login, the setup guide
+async function tabSettings(main) {
+  const st = S.state;
+  const login = st.login === false ? 'off: anyone on the van Wi-Fi can change settings'
+    : !st.password_set ? 'no PIN set: the page is read-only' : st.pin_login ? 'PIN (6 digits)' : 'password';
+  main.append(h('div', { class: 'card' }, h('h3', {}, 'Page login'),
+    h('div', { class: 'muted', style: 'margin:4px 0 10px' }, 'Login: ' + login + '. The PIN also locks the I/O extension.'),
+    h('div', { class: 'row' },
+      !canEdit() && st.password_set ? primary('Unlock', unlock) : null,
+      canEdit() && st.login !== false ? plain(st.pin_login ? 'Change PIN' : 'Set a PIN', changePin) : null,
+      canEdit() && S.auth ? plain('Lock this page', lock) : null)));
+  main.append(h('div', { class: 'card' }, h('h3', {}, 'Setup guide'),
+    h('div', { class: 'muted', style: 'margin:4px 0 10px' }, 'Finds the gas sensor, fridge, I/O extension, Starlink and battery and adds them to Venus OS.'),
+    h('div', { class: 'row' }, primary('Open the setup guide', () => openSetup(), !canEdit()))));
+}
+
+// Systems → Climate: inside and outside temperatures, humidity, dew point, CO₂; settings of the sensors and the dew warning
+async function tabClimate(main) {
+  if (!onSettings()) {
+    const [io, msr] = await Promise.all([api('/api/ioboard'), api('/api/microsensors')]);
+    const cl = io.ok && io.data.available ? io.data.climate || {} : null;
+    const fix = (v, d, u) => v == null ? '–' : Number(v).toFixed(d) + (u || '');
+    const tiles = [];
+    if (cl) tiles.push(metric(cl.name || 'Living area', fix(cl.c, 1), '°C', cl.rh == null ? 'I/O extender' : fix(cl.rh, 0, ' %') + ' · dew point ' + fix(cl.dew, 1, ' °C')));
+    const w = deviceOf(S.state, 'water'), wv = w ? w.values : {};
+    if (wv['/Temperature'] != null) tiles.push(metric('Temperature 1', fix(wv['/Temperature'], 1), '°C', 'I/O extension probe'));
+    if (wv['/Hydro/Temperature2'] != null) tiles.push(metric('Temperature 2', fix(wv['/Hydro/Temperature2'], 1), '°C', 'I/O extension probe'));
+    (S.state.devices || []).filter(d => d.kind === 'temperature' && !('/Fridge/PoweredOn' in d.values) && d.values['/Temperature'] != null && !/microsensor_/.test(d.service))
+      .forEach(d => tiles.push(metric(d.values['/CustomName'] || d.values['/ProductName'] || 'Temperature', fix(d.values['/Temperature'], 1), '°C', d.values['/Humidity'] == null ? '' : fix(d.values['/Humidity'], 0, ' %'))));
+    main.append(h('div', { class: 'card' }, h('h3', {}, 'Temperatures'),
+      tiles.length ? h('div', { class: 'hero', style: 'grid-template-columns:repeat(auto-fill,minmax(180px,1fr));margin:8px 0 0' }, tiles)
+        : h('div', { class: 'muted' }, 'No temperature sensor reports yet.')));
+    const nodes = msr.ok ? msr.data.nodes : [];
+    if (nodes.length) main.append(h('h2', {}, 'Micro sensors'), h('div', { class: 'grid' }, nodes.map(msTile)));
+    return;
+  }
+  const r = await loadDriver();
+  if (!r.ok) { main.append(h('div', { class: 'banner bad' }, r.data.error || 'Could not read config.ini')); return; }
+  S.forms = {};
+  const add = (kind, keys, title) => {
+    const section = S.driver.sections.find(x => x.kind === kind);
+    if (!section) return;
+    const form = { section, fields: {} };
+    S.forms[section.section] = form;
+    const byKey = {};
+    section.fields.forEach(f => { byKey[f.key] = f; });
+    const rows = keys.map(k => byKey[k]).filter(Boolean).map(f => f.type === 'bool' ? toggleRow(form, f, section) : fieldRow(form, f, section));
+    if (rows.length) main.append(h('div', { class: 'card' }, h('h3', {}, title), ...rows));
+  };
+  add('io_board', IOB_CLIMATE, 'I/O extender: climate sensor and dew warning');
+  add('esp32', ESP32_CLIMATE, 'I/O extension: temperature probes');
+  if (!Object.keys(S.forms).length) main.append(h('div', { class: 'muted' }, 'No climate sensor is set up yet.'));
+}
+
 
 // Overview › System: the Pi itself (load, temperature, memory, storage, power) and what is wrong right now
 async function systemCard(st) {
@@ -892,9 +967,9 @@ function renderBusyBanner() {
 
 // Gas / Water / Fridge tab: swap in a fresh top card (level, height, drawing, temperatures)
 function refreshDeviceTop() {
-  const box = $('#devlive'), want = { water: 'esp32', gas: 'mopeka', fridge: 'fridge' }[S.tab];
+  const box = $('#devlive'), want = { water: 'esp32', grey: 'esp32', gas: 'mopeka', fridge: 'fridge' }[S.tab];
   if (!box || !S.devTop || S.devTop.kind !== want || $('#dlg').open) return;
-  box.replaceChildren(...[deviceHeader(S.devTop.kind, S.devTop.section), S.devTop.kind === 'esp32' ? greyCard() : null].filter(Boolean));
+  box.replaceChildren(S.devTop.part === 'grey' ? (greyCard() || greyMissing()) : deviceHeader(S.devTop.kind, S.devTop.section));
   const sw = $('#sensorwifi');
   if (sw && !sw.contains(document.activeElement)) drawSensorWifi(sw);
   // the Firmware card (status, help banners) follows the I/O extension too, except while an update log runs in it
@@ -1040,7 +1115,7 @@ async function saveForms(restart) {
   }
   if (allOk) {
     toast(lastMessage || 'Saved');
-    if (S.tab === 'water' || S.tab === 'gas' || S.tab === 'fridge' || S.tab === 'ioboard' || (S.tab === 'starlink' && S.slView === 'settings')) {
+    if (['water', 'grey', 'climate', 'gas', 'fridge', 'ioboard'].includes(S.tab) || (S.tab === 'starlink' && S.slView === 'settings')) {
       const d = await api('/api/driver_config'); if (d.ok) S.driver = d.data;
       await refreshState(); await renderTab();
     }
@@ -1225,7 +1300,7 @@ async function heaterSetupCard(main) {
   if (!canEdit()) return false;
   const r = await loadDriver();
   const section = r.ok && S.driver.sections.find(x => x.kind === 'esp32');
-  if (!section) { main.append(h('div', { class: 'card' }, h('h3', {}, 'Truma heater'), h('div', { class: 'muted' }, 'Set up the I/O extension first (Water tab): the heater is connected to it.'))); return false; }
+  if (!section) { main.append(h('div', { class: 'card' }, h('h3', {}, 'Truma heater'), h('div', { class: 'muted' }, 'Set up the I/O extension first (Fresh water): the heater is connected to it.'))); return false; }
   S.forms = {};
   const form = { section, fields: {} };
   S.forms[section.section] = form;
@@ -1466,7 +1541,7 @@ const DEV = {
 
 // a yes/no setting as a switch; the hidden select keeps the save bar working
 // tabs kept clean: settings without their explanation lines
-const CLEAN_TABS = ['water', 'heater'];
+const CLEAN_TABS = ['water', 'grey', 'heater'];
 function toggleRow(form, f, section) {
   const raw = section.values[f.key] || f.default || '';
   const orig = raw === '' ? '' : (truthy(raw) ? 'yes' : 'no');
@@ -1590,13 +1665,16 @@ function deviceHeader(kind, section) {
   return card;
 }
 
-async function tabDevice(kind, main) {
+// part: for the I/O extension (esp32) 'fresh' = Fresh water, 'grey' = Grey water; both are one config section
+const ESP32_GROUPS = { fresh: ['Connection', 'Frost alarm'], grey: ['Grey water tank'] };
+async function tabDevice(kind, main, part) {
   const spec = DEV[kind];
   S.forms = {};
   if (!canEdit() && S.state.password_set) {          // (Settings while locked never get here: renderTab shows the notice)
     main.append(lockedNotice());
     // the settings need the password; what the sender reports is public (from /api/state)
-    if (kind === 'esp32' && deviceOf(S.state, 'water')) main.append(...waterFolds());
+    if (kind === 'esp32' && part === 'grey') main.append(greyCard() || greyMissing());
+    else if (kind === 'esp32' && deviceOf(S.state, 'water')) main.append(...waterFolds());
     return;
   }
   const r = await loadDriver();
@@ -1607,8 +1685,9 @@ async function tabDevice(kind, main) {
   S.devTop = null;
   if (!onSettings()) {
   // the top card follows the I/O extension (refreshed with the state every 5 s); the form below is left alone
-  S.devTop = { kind, section };
-  main.append(h('div', { id: 'devlive' }, deviceHeader(kind, section), kind === 'esp32' ? greyCard() : null));
+  S.devTop = { kind, section, part };
+  if (part === 'grey') { main.append(h('div', { id: 'devlive' }, greyCard() || greyMissing())); return; }
+  main.append(h('div', { id: 'devlive' }, deviceHeader(kind, section)));
   if (kind === 'fridge') main.append(fridgeControls());
   if (kind === 'esp32') main.append(...waterFolds());
   if (kind === 'mopeka') { const g = await gasHistoryCard(); if (g) main.append(g); const b = await mopekaBatteryCard(); if (b) main.append(b); }
@@ -1626,14 +1705,14 @@ async function tabDevice(kind, main) {
   // Everything else (names, VRM instance, Bluetooth adapter, timeouts) is set in Venus OS or in config.ini under Files & logs
   if (spec.groups) {
     const card = h('div', { class: 'card' }, h('h3', {}, 'Settings'));
-    for (const [title, keys] of spec.groups) {
+    for (const [title, keys] of spec.groups.filter(([t]) => !part || ESP32_GROUPS[part].includes(t))) {
       const rows = keys.map(k => byKey[k]).filter(Boolean).map(row);
       if (kind === 'esp32' && title === 'Connection') {
         rows.slice(2).forEach(r => r.querySelectorAll('.help').forEach(e => e.remove()));   // keep the help of connection / address
         card.append(h('h4', { class: 'group' }, title), sensorWifiBlock(), ...rows);
       } else card.append(h('h4', { class: 'group' }, title), ...rows);
     }
-    if (kind === 'esp32') {
+    if (kind === 'esp32' && part === 'fresh') {
       card.append(h('h4', { class: 'group' }, 'Calibration'), h('div', { class: 'row' },
         primary('Calibrate', () => flowWaterCalibrate(), !canEdit()),
         plain('Change the I/O extension', () => { const w = wizOpen(spec.title); flowWater(w); w.back = () => openSetup(); })));
@@ -2012,8 +2091,8 @@ async function flowBattery(w) {
   w.title('Battery (JK BMS)');
   const r = await api('/api/setup');
   const b = r.ok ? r.data.battery : {};
-  w.show(b.found ? h('div', { class: 'okbox' }, h('div', { class: 'big' }, '✓ Battery found'), h('div', {}, 'The Battery tab shows the cells, graphs and the limits.')) :
-    b.installed ? h('div', { class: 'banner warn' }, 'dbus-serialbattery is installed but no battery is connected yet. Open the Battery tab → All settings and add your BMS (the Bluetooth address of the JK BMS), then reboot.') :
+  w.show(b.found ? h('div', { class: 'okbox' }, h('div', { class: 'big' }, '✓ Battery found'), h('div', {}, 'Battery shows the cells and graphs; Devices → JK BMS the limits and settings.')) :
+    b.installed ? h('div', { class: 'banner warn' }, 'dbus-serialbattery is installed but no battery is connected yet. Open Devices → JK BMS → Settings and add your BMS (the Bluetooth address of the JK BMS), then reboot.') :
       h('div', { class: 'banner' }, 'The JK BMS is read by a separate, well-known driver: dbus-serialbattery (github.com/mr-manuel/venus-os_dbus-serialbattery). Install it by its own instructions, then come back: this page finds it and shows the cell data and all its settings.'),
   h('div', { class: 'card' }, h('h3', {}, 'Where you will see it'), h('div', {}, VENUS_WHERE.battery)),
   nav(plain('Back to the list', () => w.back()), plain('Close', w.close)));
@@ -2359,17 +2438,13 @@ function cellBars(cells, bal) {
 const BAT_WINDOWS = [[900, '15 min'], [3600, '1 hour'], [21600, '6 hours']];
 function stopBattery() { clearInterval(S.bTimer); S.bTimer = null; clearInterval(S.slTimer); S.slTimer = null; clearInterval(S.rawTimer); S.rawTimer = null; clearInterval(S.fridgeTimer); S.fridgeTimer = null; clearInterval(S.ioTimer); S.ioTimer = null; }
 
+// JK BMS (a device): Info = limits & curves, Settings = all settings of dbus-serialbattery
+async function tabBms(main) { return tabBattery(main); }
 async function tabBattery(main) {
   stopBattery();
   if (!canEdit() && S.state.password_set) { main.append(lockedNotice()); return; }
-  // Info = live & cells; Settings = limits & curves, all settings (two pills)
-  if (!onSettings()) S.sbView = 'live';
-  else {
-    if (!['limits', 'settings'].includes(S.sbView)) S.sbView = 'limits';
-    const views = [['limits', 'Limits & curves'], ['settings', 'All settings']];
-    main.append(h('div', { class: 'pills', role: 'group' }, views.map(([id, label]) =>
-      h('button', { type: 'button', 'aria-pressed': S.sbView === id, onclick: () => { S.sbView = id; renderTab(); } }, label))));
-  }
+  // Battery (a system) = live & cells; the BMS's limits and settings are on Devices → JK BMS
+  S.sbView = S.tab === 'bms' ? (onSettings() ? 'settings' : 'limits') : 'live';
   const box = h('div', {}), loading = h('div', { class: 'muted', style: 'padding:24px 4px' }, 'Loading…');
   main.append(loading, box);                      // the history takes a moment on a Pi
   try {
@@ -2582,7 +2657,7 @@ const CURVES = [
   ['Discharge current vs state of charge', 'SOC_WHILE_DISCHARGING', 'MAX_DISCHARGE_CURRENT_SOC_FRACTION', 'DCCM_SOC_ENABLE', 'MAX_BATTERY_DISCHARGE_CURRENT', 'state of charge (%)', 'soc'],
 ];
 
-function goSetting(key) { S.sbView = 'settings'; S.sbSearch = key; renderTab(); }
+function goSetting(key) { S.sbView = 'settings'; S.view = 'settings'; S.sbSearch = key; renderTab(); }
 
 function voltageWindow(eff, live, cells) {
   const marks = [['MIN_CELL_VOLTAGE', 'empty (min)', 'var(--bad)'], ['FLOAT_CELL_VOLTAGE', 'float', 'var(--ok)'], ['MAX_CELL_VOLTAGE', 'full (max)', 'var(--accent)'], ['SOC_RESET_CELL_VOLTAGE', 'SOC reset', 'var(--warn)']]
@@ -2617,7 +2692,7 @@ function voltageWindow(eff, live, cells) {
 
 async function tabBatteryLimits(box) {
   const [sb, lv] = await Promise.all([api('/api/serialbattery'), api('/api/battery?window=60' + (S.bService ? '&service=' + encodeURIComponent(S.bService) : ''))]);
-  if (S.tab !== 'battery' || S.sbView !== 'limits') return;
+  if (S.tab !== 'bms' || S.sbView !== 'limits') return;
   if (!sb.ok) { box.append(h('div', { class: 'banner bad' }, sb.data.error || 'Could not read the settings')); return; }
   if (!sb.data.installed) { box.append(h('div', { class: 'banner' }, 'dbus-serialbattery was not found in /data/apps/dbus-serialbattery. Install it first (see mr-manuel/venus-os_dbus-serialbattery).')); return; }
   S.sb = sb.data;
@@ -3331,12 +3406,12 @@ function noDataHelp(svc) {
   return h('div', { class: 'banner bad', style: 'margin-top:10px' },
     h('b', {}, !svc || !svc.enabled ? 'The water driver is switched off.' : !running ? 'The water driver is not running.' : 'The Pi receives nothing from the I/O extension.'),
     h('div', { class: 'muted', style: 'margin-top:4px' }, running
-      ? 'No reading from the I/O extension has arrived since the driver started (neither over the Wi-Fi network nor as a Bluetooth broadcast). Check:' : 'Start it on the Overview tab, then check:'),
+      ? 'No reading from the I/O extension has arrived since the driver started (neither over the Wi-Fi network nor as a Bluetooth broadcast). Check:' : 'Start it under Devices → Venus OS, then check:'),
     h('ol', { style: 'margin:6px 0 0 18px;padding:0' },
       h('li', {}, 'Is the I/O extension on the same Wi-Fi network as the Pi? Its page (press BOOT, join IOextension-1, http://192.168.4.1) shows the network on the System tab; set its address under Settings → Connection if the Pi does not find it.'),
       h('li', {}, 'For Bluetooth (the fallback): is the Pi\'s Bluetooth on (Venus OS: Settings → Bluetooth) and the I/O extension in range?'),
       h('li', {}, 'Does the I/O extension ID match? DEVICE_ID in the firmware (default 1) and "I/O extension ID" here.'),
-      h('li', {}, 'Water → Firmware → Connection log shows every attempt, over Wi-Fi and Bluetooth; the driver log is on the Overview tab (Log).')));
+      h('li', {}, 'Fresh water → Firmware → Connection log shows every attempt, over Wi-Fi and Bluetooth; the driver log is under Devices → Venus OS (Log).')));
 }
 
 // The Pi can only update a sender that already runs 2.7+ (its Bluetooth update service)
@@ -4411,10 +4486,10 @@ async function boot() {
       await tabHeater(next);
       if (S.tab === 'heater' && !onSettings()) clear($('#main')).append(...next.childNodes);
     }
-    if (S.tab === 'overview' && !$('#dlg').open) {         // build off-screen and swap, so the page never goes blank
-      const next = h('div', {}, tabHead());
-      await tabOverview(next);
-      if (S.tab === 'overview' && !$('#dlg').open) $('#main').replaceChildren(...next.childNodes);
+    if ((S.tab === 'overview' || S.tab === 'venus') && !$('#dlg').open) {   // build off-screen and swap, so the page never goes blank
+      const tab = S.tab, next = h('div', {}, tabHead());
+      await (tab === 'venus' ? tabVenus : tabOverview)(next);
+      if (S.tab === tab && !$('#dlg').open) $('#main').replaceChildren(...next.childNodes);
     }
   }, 5000);
 }

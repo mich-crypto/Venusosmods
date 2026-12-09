@@ -9,6 +9,19 @@ The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van
   tick; disabled buttons look disabled. Slow ones say what they do until they are done (*Searching •••*,
   *Testing •••*, *Checking •••*). The Wi-Fi networks and the dropdowns react the same way; dropdowns show ▾.
 
+## 2.24.0 – 2026-12-09
+- **Mods page: Systems, Devices, System.** The side panel is split by what a page is about:
+  - **Systems** (what the van does): Fresh water, Grey water, Climate, Heater, Fridge, Gas, Starlink, Battery,
+    Alarm & geofence.
+  - **Devices** (the hardware): I/O extender (the I/O board: connection, inputs, outputs), Micro sensors,
+    Venus OS (drivers, Pi power, reboot; moved from Overview), JK BMS (limits & curves, all settings; moved from
+    Battery).
+  - **System**: Settings (PIN, login, setup guide), Notifications, Debug, Update.
+- Water is split into **Fresh water** (level, firmware of the I/O extension, connection, frost alarm, calibration)
+  and **Grey water** (level rods, tank settings). The new **Climate** page shows every temperature, humidity and
+  dew point and the micro sensors; its Settings hold the I/O board's climate sensor and dew warning and the
+  I/O extension's temperature probes, which left the I/O board and water pages.
+
 ## 2.23.4 – 2026-12-09
 - **Mods page and dashboard: faster.** The Pi's page server answers one request at a time. Victron values older
   than 4 s were asked from D-Bus again during a request, one service after another (up to 2 s each), and every

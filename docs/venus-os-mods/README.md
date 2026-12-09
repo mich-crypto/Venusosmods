@@ -32,12 +32,14 @@ update (or use the Update tab); your settings are kept.
 
 ## The mods page (`http://<pi>:8088`)
 
-All tabs sit in a side panel on the left (Devices, Van, System). A device tab opens on its **Info** screen (live data, controls); its settings are on the **Settings** screen next to it.
+All pages sit in a side panel on the left, in three groups. Each page opens on its **Info** screen (live data,
+controls); where it has settings, they are on the **Settings** screen next to it.
 
-Overview of every device and driver; one tab per device (Fridge, Gas, Water, Heater, I/O board) with calibration
-popups; Battery (dbus-serialbattery: cells, curves, all settings); Micro sensors (found on the Wi-Fi with a popup, live values, settings, updates); Starlink (quality, outages, speed tests, data
-use); Alarm & geofence (the alarm: Off / Auto / On, Telegram `disarm`); Notifications (Telegram: battery, alarms, frost, geofence, alarm photos); Debug (raw sensor data,
-ping, logs); Update.
+* **Systems** (what the van does): Fresh water, Grey water, Climate, Heater, Fridge, Gas, Starlink, Battery,
+  Alarm & geofence (the alarm: Off / Auto / On, Telegram `disarm`).
+* **Devices** (the hardware): I/O extender (the I/O board), Micro sensors, Venus OS (drivers, Pi power, reboot),
+  JK BMS (dbus-serialbattery limits, curves and all settings).
+* **System**: Settings (PIN, login, setup guide), Notifications (Telegram), Debug (raw data, ping, logs), Update.
 
 ## The dashboard (`http://<pi>:8088/dashboard`)
 
