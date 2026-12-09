@@ -7,11 +7,11 @@ The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van
 ## 2.23.1 – 2026-12-09
 - **Dashboard: taps no longer get lost.** The page redraws every 3 seconds; a redraw while a finger is down replaced
   the button and swallowed the tap. Redraws now wait until the finger lifts. *‹ Home* is bigger (44 px).
-- **Van Display app (next release):** the hidden "hold 5 s for settings" corner was an invisible view on top of *‹ Home* and
+- **Van Display app 1.3.0:** the hidden "hold 5 s for settings" corner was an invisible view on top of *‹ Home* and
   took most taps; the corner is now only watched, so *‹ Home* reacts at once. Settings: dropdowns for every choice
   (data source Pi / Demo, phone position, black screen at night, alarm photos); only the Pi's **IP address** is
-  entered (the port 8088 is added by the app); the settings keep the chosen phone position. The next app release also
-  brings the new calm Home to the built-in demo.
+  entered (the port 8088 is added by the app); the settings keep the chosen phone position. The built-in demo is
+  the new calm Home.
 
 ## 2.23.0 – 2026-12-09
 - **Mods page: side panel and Info | Settings.** All tabs are in a panel on the left, grouped as Devices (Fridge,
