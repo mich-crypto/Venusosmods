@@ -67,7 +67,7 @@ class GreyTank(object):
             bus, uid + '_grey', product_name='I/O Extension Grey Water Tank', connection=connection,
             fluid_type=FLUID_WASTE_WATER, capacity_l=self.capacity_l or None,
             default_instance=config.getint('grey_instance', 23), custom_name=self.name, timeout_s=timeout,
-            extra_paths=('/Grey/Rods', '/Grey/Wet', '/Grey/Mask', '/Grey/Fault'))
+            extra_paths=('/Grey/Rods', '/Grey/Wet', '/Grey/Mask', '/Grey/Fault', '/Grey/ThresholdMv', '/Grey/RodMv'))
         self.devices = [self.tank]
         self.alarm = None
         self._alarm_on = False
@@ -117,6 +117,11 @@ class GreyTank(object):
         """The "grey" object of the sensor's /api/status."""
         if isinstance(g, dict) and g.get('rods'):
             self.publish(g.get('mask'), g.get('rods'), g.get('fault'))
+            # over Wi-Fi only: the wet threshold and each rod's voltage (to set the threshold on the mods page)
+            if isinstance(g.get('thr'), int):
+                self.tank['/Grey/ThresholdMv'] = g['thr']
+            if isinstance(g.get('mv'), list):
+                self.tank['/Grey/RodMv'] = ','.join(str(int(x)) for x in g['mv'] if isinstance(x, (int, float)))
 
     def from_live(self, d):
         """The live reading ('g' mask, 'gr' rods, 'gf' fault)."""
@@ -165,6 +170,8 @@ class Esp32HydroDriver(BleDriver):
         self.devices.append(self.tank)
         self.raw = rawlog.RawLog('water')
         self.link_log = rawlog.RawLog('link')    # Debug -> Raw data -> Link: every exchange, step by step
+        self.truma_log = rawlog.RawLog('truma')  # Heater -> Settings: what the heater reports over the LIN bus
+        self._truma_last = (None, 0.0)
         self._tx_at = 0
         self._live_n = 0
         self.stats = self._new_stats()
@@ -811,9 +818,7 @@ class Esp32HydroDriver(BleDriver):
             # Wi-Fi changes: read the new state back soon; a firmware download: the new version later
             d = truma_heater.parse(answer)
             if d is not None:                  # the page asked for the heater's status
-                self.tank['/Hydro/Truma'] = json.dumps(d)
-                if self.heater:
-                    self.heater.apply(d)
+                self._truma_seen(d)
             if self._last_cmd.startswith('fwget ') and answer.startswith('ok'):
                 # the sensor now downloads over Wi-Fi with the whole radio: leave it alone meanwhile
                 self._link_quiet_until = monotonic_s() + self.FWGET_QUIET_S
@@ -862,9 +867,7 @@ class Esp32HydroDriver(BleDriver):
         for r in replies:
             d = truma_heater.parse(r)
             if d is not None:
-                self.tank['/Hydro/Truma'] = json.dumps(d)
-                if self.heater:
-                    self.heater.apply(d)
+                self._truma_seen(d)
             if r.startswith('dlog new'):
                 for line in r.split('\n')[1:]:
                     if line.strip():
@@ -964,10 +967,22 @@ class Esp32HydroDriver(BleDriver):
             self.temp2.publish(temps[2])
         self._frost_check(None if fault else volume_l, temps)
         if d.get('truma') and self.heater:
-            self.tank['/Hydro/Truma'] = json.dumps(d['truma'])
-            self.heater.apply(d['truma'])
+            self._truma_seen(d['truma'])
 
     WIFI_RAW_EVERY_S = 60
+
+    def _truma_seen(self, d):
+        """A heater status from the board: to D-Bus, to the heater service, and into the LIN log
+        (when it changes, else once a minute)."""
+        text = json.dumps(d, sort_keys=True)
+        self.tank['/Hydro/Truma'] = json.dumps(d)
+        if self.heater:
+            self.heater.apply(d)
+        last, when = self._truma_last
+        now = monotonic_s()
+        if text != last or now - when >= self.WIFI_RAW_EVERY_S:
+            self._truma_last = (text, now)
+            self.truma_log.write('lin', text)
 
     def _wifi_raw_write(self, d, height, volume_l, level, temps, fault):
         """Debug -> Water: the reading over Wi-Fi, like a Bluetooth broadcast: when it changes,

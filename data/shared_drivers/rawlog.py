@@ -11,7 +11,7 @@ import os
 import time
 
 DEFAULT_DIR = os.environ.get('VENUSOSMODS_RAWLOG_DIR', '/tmp/venusosmods-raw')
-SOURCES = ('gas', 'fridge', 'water', 'link')   # link: the water sensor's Bluetooth connection, step by step
+SOURCES = ('gas', 'fridge', 'water', 'link', 'truma')   # link: the water sensor's connection, step by step; truma: the heater (LIN)
 # Logs kept across reboots (long-term tests): on the data partition, bigger, still cut in half when full
 PERSISTENT = {'link': 2000000}
 PERSIST_DIR = os.environ.get('VENUSOSMODS_PERSIST_LOG_DIR', '/data/log/venusosmods')

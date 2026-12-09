@@ -1118,6 +1118,8 @@ class VenusFeatureTests(AppTestCase):
         self.assertEqual(self.post('/api/security_phone', {'action': 'pair'}).status, 200)
         self.assertEqual(sent, ['phone pair'])
         self.assertTrue(web_ui.App.SENDER_CMD.match('phone forget'))
+        self.assertTrue(web_ui.App.SENDER_CMD.match('grey threshold 800'))
+        self.assertFalse(web_ui.App.SENDER_CMD.match('grey threshold 8; reboot'))
 
     def test_alarm_in_venus_os_and_van_moved(self):
         published = []

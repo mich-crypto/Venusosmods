@@ -4,6 +4,29 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.25.0 – 2026-12-09
+- **Dashboard Home:** the battery tile shows the battery current (A) and, while the sun charges, the solar current;
+  the levels tile shows fresh, grey and gas; the water pump quick switch is replaced by **230 V** (the MultiPlus
+  inverter: On ↔ Charger only); the Venus OS button has a clear V; the **lock arms and disarms the alarm** (with the
+  code) instead of opening Switches. The alarm is gone from the Switches page.
+- **Mods page:**
+  - New **Systems → Inputs & outputs**: the I/O board's switches and inputs. The I/O extender page keeps the board's
+    status and settings; the Truma heater is switched on there (*Connected*).
+  - **Update** holds every firmware: Venus OS mods, the I/O board (update over Bluetooth / Wi-Fi, check), micro
+    sensors.
+  - **Fresh water:** no tank drawing; *Restart I/O extension* and *Connection log* are under Settings.
+  - **Grey water → Settings:** the rods' wet threshold (mV), set straight on the board; the rods' voltages are shown.
+  - **Climate:** a Humidity card.
+  - **Heater:** the week schedule looks like the dashboard's (tap a row to change it, switch on the right); no one-off
+    timer, no explanations. Settings: no simulation, no heater switch; a **LIN bus log** (also Debug → Heater).
+  - **Fridge / Gas:** *Change the fridge* and *Change / add gas sensor* are under Settings.
+  - **Alarm settings** cut down: four triggers in a few words, the iPhone's Wi-Fi address, away time, photo interval,
+    *Change the code*. The iPhone Bluetooth pairing and the Shortcuts links are gone from the page.
+
+## Van Display app (next) – settings
+- One column of cards; **Cancel** and **Save** in a top bar that stays in view. *Search for the Raspberry Pi*
+  instead of *Search the Wi-Fi*; the title says Dashboard; *dedicated phone* moved into the Phone card.
+
 ## Van Display app 1.3.1 – 2026-12-09
 - **Settings buttons respond to a touch:** lighter while the finger is on them, a ripple, a slight shrink and a
   tick; disabled buttons look disabled. Slow ones say what they do until they are done (*Searching •••*,

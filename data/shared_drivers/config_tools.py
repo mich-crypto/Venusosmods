@@ -312,8 +312,8 @@ SCHEMA = {
               min=1, max=100, default='100'),
             F('grey_instance', 'int', 'Grey tank VRM instance', '', min=0, max=999, advanced=True, default='23'),
             F('grey_alarm_instance', 'int', 'Grey alarm VRM instance', '', min=0, max=999, advanced=True, default='28'),
-            F('heater', 'bool', 'Truma heater', 'Truma Combi with CP plus on the I/O extension (not yet tried at a heater, '
-              'docs/io-extension/truma.md): room temperature, heating, set point and hot water in Venus OS.', options=YES_NO, default='no'),
+            F('heater', 'bool', 'Truma heater', 'Truma Combi (CP plus) on the board\'s LIN bus (docs/io-extension/truma.md).',
+              options=YES_NO, default='no'),
             F('heater_name', 'text', 'Heater name', 'Shown in Venus OS and VRM.', default='Truma heater'),
             F('heater_frost_guard', 'bool', 'Frost guard', 'Switch the heating on when the room gets colder than '
               'the frost limit and it is off.', options=YES_NO, default='no'),

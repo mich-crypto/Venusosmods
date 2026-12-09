@@ -35,11 +35,14 @@ update (or use the Update tab); your settings are kept.
 All pages sit in a side panel on the left, in three groups. Each page opens on its **Info** screen (live data,
 controls); where it has settings, they are on the **Settings** screen next to it.
 
-* **Systems** (what the van does): Fresh water, Grey water, Climate, Heater, Fridge, Gas, Starlink, Battery,
-  Alarm & geofence (the alarm: Off / Auto / On, Telegram `disarm`).
+* **Systems** (what the van does): Fresh water, Grey water (Settings: the rods' wet threshold in mV), Climate
+  (temperatures and humidity), Heater (dial and week schedule; Settings: name, frost guard, LIN bus log), Fridge,
+  Gas, Starlink, Battery, Alarm & geofence (the alarm: Off / Auto / On, Telegram `disarm`), **Inputs & outputs**
+  (the I/O board's switches and inputs).
 * **Devices** (the hardware): I/O extender (the I/O board), Micro sensors, Venus OS (drivers, Pi power, reboot),
   JK BMS (dbus-serialbattery limits, curves and all settings).
-* **System**: Settings (PIN, login, setup guide), Notifications (Telegram), Debug (raw data, ping, logs), Update.
+* **System**: Settings (PIN, login, setup guide), Notifications (Telegram), Debug (raw data, ping, logs), Update (Venus
+  OS mods, the I/O board firmware over Wi-Fi or Bluetooth, the micro sensors' firmware).
 
 ## The dashboard (`http://<pi>:8088/dashboard`)
 

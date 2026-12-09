@@ -67,6 +67,7 @@ h4.group { font-size:.68rem; letter-spacing:.16em; text-transform:uppercase; col
 .heatgrid > .card { margin:0; }
 .schedrow { display:flex; align-items:center; gap:10px; padding:8px 0; border-top:1px solid var(--line-soft); }
 .schedrow .grow { flex:1; } .schedrow.off .grow { opacity:.5; }
+.schedtap { display:flex; flex-direction:column; align-items:flex-start; gap:2px; background:none; border:0; color:inherit; text-align:left; padding:4px 0; cursor:pointer; font:inherit; }
 .scheddraft { margin-top:10px; padding:10px; border:1px solid var(--line); border-radius:4px; }
 .tline { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:6px 0; }
 .tline input, .tline select { width:auto; min-width:0; margin:0; } .tline input[type=time] { width:118px; } .tline input[type=number] { width:72px; }
@@ -331,6 +332,7 @@ const TABS = [['overview', 'Overview', '', false],
   ['water', 'Fresh water', 'Systems', true], ['grey', 'Grey water', 'Systems', true], ['climate', 'Climate', 'Systems', true],
   ['heater', 'Heater', 'Systems', true], ['fridge', 'Fridge', 'Systems', true], ['gas', 'Gas', 'Systems', true],
   ['starlink', 'Starlink', 'Systems', true], ['battery', 'Battery', 'Systems', false], ['geofence', 'Alarm & geofence', 'Systems', true],
+  ['io', 'Inputs & outputs', 'Systems', false],
   // Devices: the hardware (connection, firmware, status)
   ['ioboard', 'I/O extender', 'Devices', true], ['sensors', 'Micro sensors', 'Devices', true], ['venus', 'Venus OS', 'Devices', false],
   ['bms', 'JK BMS', 'Devices', true],
@@ -606,7 +608,7 @@ async function renderTab() {
   }
   const f = { overview: tabOverview, fridge: el => tabDevice('fridge', el), gas: el => tabDevice('mopeka', el),
               water: el => tabDevice('esp32', el, 'fresh'), grey: el => tabDevice('esp32', el, 'grey'), climate: tabClimate,
-              heater: tabHeater, ioboard: tabIoBoard, sensors: tabSensors, battery: tabBattery, bms: tabBms, venus: tabVenus,
+              heater: tabHeater, ioboard: tabIoBoard, io: el => { el.append(ioBoardControls()); }, sensors: tabSensors, battery: tabBattery, bms: tabBms, venus: tabVenus,
               starlink: tabStarlink, geofence: tabGeofence, settings: tabSettings, notify: tabNotify, debug: tabDebug, update: tabUpdate }[S.tab];
   // a tab that waits for the Pi (battery history, logs) says so instead of staying blank
   // Each draw gets its own box: a tab that is still waiting for the Pi when you switch away then fills its old,
@@ -626,9 +628,11 @@ const IOB_GROUPS = [['Connection', ['connection', 'sensor_host', 'device_id', 's
 const IOB_CLIMATE = ['climate_service', 'climate_name', 'dew_warning', 'dew_margin'];
 const ESP32_CLIMATE = ['temperature_service', 'temperature_name', 'temperature2_service', 'temperature2_name'];
 
+// on Systems → Inputs & outputs: the switches and the inputs; on Devices → I/O extender: the board's own status
 function ioBoardControls() {
   clearInterval(S.ioTimer);
-  const card = h('div', { class: 'card' }, h('h3', {}, 'I/O board'));
+  const tab = S.tab, io_ = tab === 'io';
+  const card = h('div', { class: 'card' }, h('h3', {}, io_ ? 'Inputs & outputs' : 'I/O board'));
   const body = h('div', {}), status = h('div', { class: 'muted', style: 'min-height:1.4em;margin-top:6px' });
   card.append(body, status);
   let wanted = {}, polls = 0, busy = false, timer = null;
@@ -646,11 +650,11 @@ function ioBoardControls() {
       h('button', { type: 'button', 'aria-pressed': o.state === 1, disabled: !canEdit() || !o.available, onclick: () => send(o.output, 1) }, 'On')));
   const fix = (v, d, u) => v == null ? '–' : Number(v).toFixed(d) + (u || '');
   async function draw() {
-    if (S.tab !== 'ioboard' || busy) return;
+    if (S.tab !== tab || busy) return;
     busy = true;
     const r = await api('/api/ioboard');
     busy = false;
-    if (S.tab !== 'ioboard') return;
+    if (S.tab !== tab) return;
     if (!r.ok && body.firstChild) return;
     clear(body);
     if (!r.ok) { body.append(h('div', { class: 'muted' }, r.data.error || 'Could not read the I/O board')); return; }
@@ -665,18 +669,18 @@ function ioBoardControls() {
       return;
     }
     const io = d.io || {}, cl = d.climate || {};
-    card.querySelector('h3').replaceChildren(d.name || 'I/O board', ' ', h('span', { class: 'chip ' + (d.connected === 1 ? 'ok' : 'bad') }, d.connected === 1 ? 'connected' : 'not connected'));
-    body.append(h('div', { class: 'hero', style: 'grid-template-columns:repeat(3,1fr);margin:8px 0 0' },
+    card.querySelector('h3').replaceChildren(io_ ? 'Inputs & outputs' : d.name || 'I/O board', ' ', h('span', { class: 'chip ' + (d.connected === 1 ? 'ok' : 'bad') }, d.connected === 1 ? 'connected' : 'not connected'));
+    if (!io_) body.append(h('div', { class: 'hero', style: 'grid-template-columns:repeat(3,1fr);margin:8px 0 0' },
       metric('Battery', fix(io.BatteryVoltage, 2), 'V', io.BatteryLow ? 'LOW' : (io.Mains ? 'mains present' : 'no mains')),
       metric(cl.name || 'Living area', fix(cl.c, 1), '°C', cl.rh == null ? '' : fix(cl.rh, 0, ' %') + ' · dew point ' + fix(cl.dew, 1, ' °C')),
       metric('Tilt', fix(io.Pitch, 1) + ' / ' + fix(io.Roll, 1), '°', io.Moving ? 'moving' : (io.RaiseMm == null ? '' : 'raise up to ' + fix(io.RaiseMm, 0, ' mm')))));
-    if (!canEdit()) body.append(lockedNotice());
-    body.append(h('div', { class: 'ctl', style: 'margin-top:10px' }, (d.outputs || []).map(toggle)));
-    if ((d.inputs || []).length) body.append(h('div', { style: 'margin-top:10px' }, d.inputs.map(i =>
+    if (io_ && !canEdit()) body.append(lockedNotice());
+    if (io_) body.append(h('h4', { class: 'group' }, 'Outputs'), h('div', { class: 'ctl', style: 'margin-top:10px' }, (d.outputs || []).map(toggle)));
+    if (io_ && (d.inputs || []).length) body.append(h('h4', { class: 'group' }, 'Inputs'), h('div', { style: 'margin-top:10px' }, d.inputs.map(i =>
       h('div', { class: 'row', style: 'justify-content:space-between;margin:4px 0' }, h('span', {}, i.name),
         h('span', { class: 'chip ' + (i.alarm === 2 ? 'bad' : i.alarm === 1 ? 'warn' : 'ok') },
           i.alarm === 2 ? 'ALARM' : i.alarm === 1 ? 'warning' : i.state === 3 ? 'on' : i.state === 2 ? 'off' : 'ok')))));
-    body.append(h('div', { class: 'muted', style: 'margin-top:8px' }, ['Firmware ' + (io.Firmware || '–'),
+    if (!io_) body.append(h('div', { class: 'muted', style: 'margin-top:8px' }, ['Firmware ' + (io.Firmware || '–'),
       io.UsbCharger ? 'USB charger ' + io.UsbCharger : '', io.LastResult ? 'last: ' + io.LastResult : ''].filter(Boolean).join(' · ')));
     const outs = d.outputs || [];
     const confirmed = Object.entries(wanted).every(([k, v]) => (outs.find(o => o.output === k) || {}).state === v);
@@ -685,7 +689,7 @@ function ioBoardControls() {
     else if (Object.keys(wanted).length) { status.textContent = 'No confirmation yet: is the board on the Wi-Fi? See Debug for the io_board log.'; wanted = {}; }
   }
   draw();
-  S.ioTimer = setInterval(() => { if (!document.hidden && S.tab === 'ioboard' && !Object.keys(wanted).length && !$('#dlg').open) draw(); }, 3000);
+  S.ioTimer = setInterval(() => { if (!document.hidden && S.tab === tab && !Object.keys(wanted).length && !$('#dlg').open) draw(); }, 3000);
   return card;
 }
 
@@ -708,6 +712,13 @@ async function tabIoBoard(main) {
   const row = f => f.type === 'bool' ? toggleRow(form, f, section) : fieldRow(form, f, section);
   const card = h('div', { class: 'card' });
   for (const [title, keys] of IOB_GROUPS) card.append(h('h4', { class: 'group' }, title), ...keys.map(k => byKey[k]).filter(Boolean).map(row));
+  // what is connected to the board and run by the water driver: the Truma heater (LIN bus)
+  const wsec = S.driver.sections.find(x => x.kind === 'esp32'), hf = wsec && wsec.fields.find(f => f.key === 'heater');
+  if (hf) {
+    const wform = { section: wsec, fields: {} };
+    S.forms[wsec.section] = wform;
+    card.append(h('h4', { class: 'group' }, 'Connected'), toggleRow(wform, hf, wsec));
+  }
   main.append(card);
 }
 
@@ -740,6 +751,33 @@ function greyCard() {
     levelBar(v['/Level']),
     rodRow,
     h('div', { class: 'muted', style: 'margin-top:8px' }, greyText(v)));
+}
+
+// the voltage above which a rod counts as wet: set straight on the I/O extension (kept there), no save
+function greyThresholdRow() {
+  const dev = (S.state.devices || []).find(d => d.kind === 'tank' && '/Grey/Rods' in d.values), v = dev ? dev.values : {};
+  const now = v['/Grey/ThresholdMv'], mv = v['/Grey/RodMv'];
+  const inp = h('input', { type: 'number', min: 100, max: 3000, step: 50, value: now == null ? '' : now, placeholder: 'mV', style: 'width:110px' });
+  const set = async ev => {
+    const t = Math.round(Number(inp.value));
+    if (!(t >= 100 && t <= 3000)) { toast('Between 100 and 3000 mV', true); return; }
+    const b = ev.target; b.disabled = true; b.textContent = 'Sending…';
+    const x = await api('/api/sender_cmd', { c: 'grey threshold ' + t });
+    let result = null;
+    for (let i = 0; x.ok && i < 40 && result == null; i++) {
+      await new Promise(r => setTimeout(r, 700));
+      const y = await api('/api/sender_cmd'); if (y.ok) result = y.data.result;
+    }
+    b.disabled = false; b.textContent = 'Set';
+    if (!x.ok) toast(x.data.error, true);
+    else if (result && /^ok/.test(result)) toast('Rod threshold ' + t + ' mV');
+    else toast(result ? 'I/O extension: ' + result : 'No answer from the I/O extension', true);
+  };
+  return h('div', {}, h('h4', { class: 'group' }, 'Rods'),
+    h('div', { class: 'field' }, h('label', {}, 'Wet above'),
+      h('div', { class: 'row', style: 'margin:0;align-items:center' }, inp, h('span', { class: 'muted' }, 'mV'),
+        h('button', { type: 'button', class: 'btn small', disabled: !canEdit() || !dev, onclick: set }, 'Set')),
+      h('div', { class: 'help' }, 'Now ' + (now == null ? '– (seen over Wi-Fi only)' : now + ' mV') + (mv ? ' · rods read ' + mv.split(',').join(' / ') + ' mV' : ''))));
 }
 
 // ---------------------------------------------------------------- overview
@@ -882,6 +920,14 @@ async function tabClimate(main) {
     main.append(h('div', { class: 'card' }, h('h3', {}, 'Temperatures'),
       tiles.length ? h('div', { class: 'hero', style: 'grid-template-columns:repeat(auto-fill,minmax(180px,1fr));margin:8px 0 0' }, tiles)
         : h('div', { class: 'muted' }, 'No temperature sensor reports yet.')));
+    // humidity: the I/O board's climate sensor and every sensor that reports one (micro sensors too)
+    const hum = [];
+    if (cl && cl.rh != null) hum.push(metric(cl.name || 'Living area', fix(cl.rh, 0), '%', 'dew point ' + fix(cl.dew, 1, ' °C')));
+    (S.state.devices || []).filter(d => d.kind === 'temperature' && d.values['/Humidity'] != null)
+      .forEach(d => hum.push(metric(d.values['/CustomName'] || d.values['/ProductName'] || 'Sensor', fix(d.values['/Humidity'], 0), '%', d.values['/Temperature'] == null ? '' : fix(d.values['/Temperature'], 1, ' °C'))));
+    main.append(h('div', { class: 'card' }, h('h3', {}, 'Humidity'),
+      hum.length ? h('div', { class: 'hero', style: 'grid-template-columns:repeat(auto-fill,minmax(180px,1fr));margin:8px 0 0' }, hum)
+        : h('div', { class: 'muted' }, 'No humidity sensor reports yet.')));
     const nodes = msr.ok ? msr.data.nodes : [];
     if (nodes.length) main.append(h('h2', {}, 'Micro sensors'), h('div', { class: 'grid' }, nodes.map(msTile)));
     return;
@@ -1308,9 +1354,8 @@ async function heaterSetupCard(main) {
   section.fields.forEach(x => { byKey[x.key] = x; });
   const row = x => x.type === 'bool' ? toggleRow(form, x, section) : fieldRow(form, x, section);
   const on = truthy(section.values.heater || '');
-  main.append(h('div', { class: 'card' }, h('h3', {}, 'Truma heater: setup'),
-    ...['heater', 'heater_name'].map(k => byKey[k]).filter(Boolean).map(row),
-    null));
+  main.append(h('div', { class: 'card' }, h('h3', {}, 'Truma heater'),
+    ...['heater_name'].map(k => byKey[k]).filter(Boolean).map(row)));
   return { form, byKey, row, on };
 }
 
@@ -1346,10 +1391,9 @@ function dialSvg(t, set, live) {
 
 async function tabHeater(main) {
   if (!heaterOn()) {
-    if (onSettings()) await heaterSetupCard(main);
-    else main.append(h('div', { class: 'card' }, h('h3', {}, 'Truma heater'),
-      h('div', { class: 'muted' }, 'The heater is not switched on yet. Turn it on under Settings (it is connected to the I/O extension).'),
-      h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { type: 'button', class: 'btn small primary', onclick: () => selectView('settings') }, 'Open settings'))));
+    main.append(h('div', { class: 'card' }, h('h3', {}, 'Truma heater'),
+      h('div', { class: 'muted' }, 'Not switched on: the heater is connected to the I/O board. Switch it on under I/O extender → Settings.'),
+      h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { type: 'button', class: 'btn small primary', onclick: () => selectTab('ioboard', 'settings') }, 'Open I/O extender settings'))));
     return;
   }
   const t = heaterStatus(), live = t && t.lin === 'ok';
@@ -1399,7 +1443,7 @@ async function tabHeater(main) {
     h('div', { class: 'row', style: 'justify-content:space-between;align-items:center;margin:0' },
       h('h3', { style: 'margin:0' }, 'Truma heater'),
       h('span', { class: 'chip ' + (t && t.sim ? 'bad' : live ? 'ok' : 'warn') }, t && t.sim ? 'simulation' : live ? 'connected' : 'not connected yet')),
-    !live ? h('div', { class: 'muted', style: 'margin:8px 0' }, t ? 'No data from the heater: ' + t.lin + '. Wiring: docs/io-extension/truma.md; try it meanwhile with the simulation under Settings.' : 'The sensor has not reported the heater yet.') : null,
+    !live ? h('div', { class: 'muted', style: 'margin:8px 0' }, t ? 'No data from the heater: ' + t.lin + '. Wiring: docs/io-extension/truma.md.' : 'The I/O board has not reported the heater yet.') : null,
     code ? h('div', { class: 'banner ' + (t.ecls === 'E' ? 'bad' : 'warn'), style: 'margin:8px 0' }, h('div', {}, h('b', {}, code.title), h('div', { class: 'muted' }, code.help),
       code.ack ? h('div', { class: 'muted', style: 'margin-top:4px' }, code.ack) : null)) : null,
     dial,
@@ -1412,17 +1456,7 @@ async function tabHeater(main) {
     null));
   if (!onSettings()) { heatGrid.append(await heaterPlanCard(t, live)); return; }
 
-  // the Settings screen: simulation, setup and automations
-  const more = h('div', {});
-  more.append(h('h4', { class: 'group', style: 'margin-top:0;padding-top:0;border:0' }, 'Simulation'),
-    h('div', { class: 'row' },
-      h('button', { type: 'button', class: 'btn small primary', disabled: !canEdit() || !!(t && t.sim), onclick: () => heaterCmd('truma sim on', 'Starting the simulated heater…') }, 'Start simulation'),
-      h('button', { type: 'button', class: 'btn small', disabled: !canEdit() || !(t && t.sim), onclick: () => heaterCmd('truma sim err W42', 'Warning W 42…') }, 'Warning W 42'),
-      h('button', { type: 'button', class: 'btn small', disabled: !canEdit() || !(t && t.sim), onclick: () => heaterCmd('truma sim err E112', 'Error E 112…') }, 'Error E 112'),
-      h('button', { type: 'button', class: 'btn small', disabled: !canEdit() || !(t && t.sim), onclick: () => heaterCmd('truma sim err 0', 'Code cleared…') }, 'Clear code'),
-      h('button', { type: 'button', class: 'btn small', disabled: !canEdit() || !(t && t.sim), onclick: () => heaterCmd('truma sim off', 'Simulation off…') }, 'Stop')),
-    h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn small', disabled: !canEdit(), onclick: () => heaterCmd('truma', 'Asking the heater…') }, 'Refresh now')));
-  main.append(h('div', { class: 'card' }, more));
+  // the Settings screen: name, automations and the LIN bus log
   // setup and automations: settings of the water driver (saved with the save bar, the driver restarts)
   const holder = h('div', {});
   const setup = await heaterSetupCard(holder);
@@ -1432,9 +1466,20 @@ async function tabHeater(main) {
       ...['heater_frost_guard', 'heater_frost_c'].map(k => byKey[k]).filter(Boolean).map(row));
     main.append(...holder.childNodes);
   }
+  if (live) main.append(await linLogCard());
 }
 
-// Heater, Info screen: the one-off timer (in the heater itself) and the week schedules (run by the Pi)
+// what the heater reported over the LIN bus (rawlog 'truma', newest last)
+async function linLogCard() {
+  const r = await api('/api/rawlog?source=truma&lines=60');
+  const lines = r.ok ? r.data.lines || [] : [];
+  const pre = h('div', { class: 'rawbox', style: 'height:auto;max-height:40vh' }, lines.length ? lines.map(rawLine) : h('div', { class: 'muted' }, 'Nothing logged yet.'));
+  requestAnimationFrame(() => { pre.scrollTop = pre.scrollHeight; });
+  return h('div', { class: 'card' }, h('div', { class: 'row', style: 'justify-content:space-between;align-items:center;margin:0 0 8px' },
+    h('h3', { style: 'margin:0' }, 'LIN bus log'), h('button', { type: 'button', class: 'btn small', onclick: () => renderTab() }, 'Refresh')), pre);
+}
+
+// Heater, Info screen: the week schedules (run by the Pi), like the dashboard's
 const DAYS = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
 function daysText(days) {
   const k = days.join('');
@@ -1445,27 +1490,6 @@ function daysText(days) {
 }
 async function heaterPlanCard(t, live) {
   const card = h('div', { class: 'card' });
-  const edit = canEdit() && live;
-  // timer: once, inside the heater
-  const tm = (t && t.tmr) || {};
-  const ts = h('input', { type: 'time', value: tm.start || '', disabled: !edit });
-  const te = h('input', { type: 'time', value: tm.stop || '', disabled: !edit });
-  const tr = h('input', { type: 'number', min: 5, max: 30, step: 1, value: tm.room != null ? tm.room : '', placeholder: '20', disabled: !edit });
-  const tw = h('select', { disabled: !edit }, [['off', 'no hot water'], ['eco', 'hot water eco'], ['hot', 'hot water 60°'], ['boost', 'hot water boost']]
-    .map(([m, l]) => h('option', { value: m, selected: tm.water === m }, l)));
-  card.append(h('div', { class: 'row', style: 'justify-content:space-between;align-items:center;margin:0' }, h('h3', { style: 'margin:0' }, 'Timer'),
-      h('span', { class: 'chip ' + (tm.on ? 'ok' : '') }, tm.on ? 'on · ' + tm.start + '–' + tm.stop : 'off')),
-    h('div', { class: 'muted', style: 'margin:4px 0 8px' }, 'Once, the next time this time comes round (kept in the heater).'),
-    h('div', { class: 'tline' }, h('span', { class: 'muted' }, 'from'), ts, h('span', { class: 'muted' }, 'to'), te),
-    h('div', { class: 'tline' }, h('span', { class: 'muted' }, 'room'), tr, h('span', { class: 'muted' }, '°C'), tw),
-    h('div', { class: 'row' },
-      h('button', { type: 'button', class: 'btn small primary', disabled: !edit, onclick: () => {
-        if (!ts.value || !te.value) { toast('Enter the start and stop time', true); return; }
-        heaterCmd('truma set timer=on tstart=' + ts.value + ' tstop=' + te.value + (tr.value ? ' troom=' + tr.value : '') + ' twater=' + tw.value, 'Timer on…');
-      } }, tm.on ? 'Change timer' : 'Timer on'),
-      tm.on ? h('button', { type: 'button', class: 'btn small', disabled: !edit, onclick: () => heaterCmd('truma set timer=off', 'Timer off…') }, 'Timer off') : null));
-
-  // schedules: every week, run by the Pi
   const r = await api('/api/truma_schedules');
   const list = r.ok ? r.data.schedules : [];
   const act = r.ok ? r.data.active || {} : {};
@@ -1474,45 +1498,47 @@ async function heaterPlanCard(t, live) {
     if (!x.ok) { toast(x.data.error || 'Not saved', true); return false; }
     toast(label); S.schedDraft = null; await renderTab(); return true;
   };
-  card.append(h('div', { class: 'row', style: 'justify-content:space-between;align-items:center;margin:18px 0 0;padding-top:12px;border-top:1px solid var(--line-soft)' },
-      h('h3', { style: 'margin:0' }, 'Schedules'),
-      act.active ? h('span', { class: 'chip ok' }, 'running · ' + act.set + ' °C until ' + act.until) : null),
-    h('div', { class: 'muted', style: 'margin:4px 0 8px' }, 'Every week: the Pi switches the heater on at the start and off at the end (only if it switched it on itself).'));
+  card.append(h('div', { class: 'row', style: 'justify-content:space-between;align-items:center;margin:0 0 4px' },
+    h('h3', { style: 'margin:0' }, 'Schedule'),
+    act.active ? h('span', { class: 'chip ok' }, act.set + ' °C until ' + act.until) : null));
   if (!r.ok) card.append(h('div', { class: 'muted' }, r.data.error || 'Could not read the schedules'));
-  if (r.ok && !list.length) card.append(h('div', { class: 'muted', style: 'margin:6px 0' }, 'No schedule yet.'));
+  const d = S.schedDraft;
   list.forEach((sc, i) => {
+    if (d && d.i === i) return;                    // the one being changed is shown as the editor below
     const on = h('input', { type: 'checkbox', checked: sc.on, disabled: !canEdit(), onchange: ev =>
       save(list.map((x, j) => j === i ? Object.assign({}, x, { on: ev.target.checked }) : x), ev.target.checked ? 'Schedule on' : 'Schedule paused') });
     card.append(h('div', { class: 'schedrow' + (sc.on ? '' : ' off') },
-      h('label', { class: 'switch' }, on, h('span', {}, '')),
-      h('div', { class: 'grow' }, h('b', {}, sc.start + ' – ' + sc.end), h('div', { class: 'muted' }, daysText(sc.days) + ' · ' + sc.room + ' °C')),
-      h('button', { type: 'button', class: 'btn small', disabled: !canEdit(), onclick: () => { S.schedDraft = Object.assign({ i }, JSON.parse(JSON.stringify(sc))); renderTab(); } }, 'Edit'),
-      h('button', { type: 'button', class: 'btn small', disabled: !canEdit(), onclick: () => confirmThen('Delete the schedule ' + sc.start + ' – ' + sc.end + '?',
-        () => save(list.filter((x, j) => j !== i), 'Schedule deleted')) }, 'Delete')));
+      h('button', { type: 'button', class: 'grow schedtap', disabled: !canEdit(), title: 'Change', onclick: () => { S.schedDraft = Object.assign({ i }, JSON.parse(JSON.stringify(sc))); renderTab(); } },
+        h('b', {}, sc.start + ' – ' + sc.end), h('span', { class: 'muted' }, daysText(sc.days) + ' · ' + sc.room + ' °C')),
+      h('label', { class: 'switch' }, on, h('span', {}, ''))));
   });
-  const d = S.schedDraft;
   if (d) {                                         // adding or changing one
     const st = h('input', { type: 'time', value: d.start, oninput: ev => { d.start = ev.target.value; } });
     const en = h('input', { type: 'time', value: d.end, oninput: ev => { d.end = ev.target.value; } });
-    const rm = h('input', { type: 'number', min: 5, max: 30, step: 1, value: d.room, oninput: ev => { d.room = +ev.target.value; } });
+    const rv = h('span', { class: 'bigval', style: 'min-width:70px;text-align:center' }, d.room + ' °C');
+    const room = n => { d.room = Math.max(5, Math.min(30, d.room + n)); rv.textContent = d.room + ' °C'; };
     const dayBtns = h('div', { class: 'seg', role: 'group', 'aria-label': 'Days', style: 'display:flex' }, DAYS.map((l, n) =>
       h('button', { type: 'button', 'aria-pressed': d.days.includes(n), style: 'flex:1', onclick: ev => {
         d.days = d.days.includes(n) ? d.days.filter(x => x !== n) : d.days.concat(n).sort();
         ev.currentTarget.setAttribute('aria-pressed', d.days.includes(n)); } }, l)));
     card.append(h('div', { class: 'scheddraft' },
-      h('div', { class: 'tline' }, h('span', { class: 'muted' }, 'from'), st, h('span', { class: 'muted' }, 'to'), en),
-      h('div', { class: 'tline' }, h('span', { class: 'muted' }, 'room'), rm, h('span', { class: 'muted' }, '°C')),
+      h('div', { class: 'tline' }, st, h('span', { class: 'muted' }, 'to'), en),
       dayBtns,
+      h('div', { class: 'row', style: 'align-items:center;margin-top:8px' }, h('span', { class: 'muted' }, 'Room'),
+        h('button', { type: 'button', class: 'btn small', onclick: () => room(-1) }, '−'), rv, h('button', { type: 'button', class: 'btn small', onclick: () => room(1) }, '+')),
       h('div', { class: 'row', style: 'margin-top:8px' },
         h('button', { type: 'button', class: 'btn small primary', onclick: () => {
+          if (!d.days.length) { toast('Pick at least one day', true); return; }
           const item = { days: d.days, start: d.start, end: d.end, room: d.room, on: d.on !== false };
           const next = d.i == null ? list.concat(item) : list.map((x, j) => j === d.i ? item : x);
           save(next, d.i == null ? 'Schedule added' : 'Schedule changed');
-        } }, d.i == null ? 'Add' : 'Save'),
+        } }, 'Save'),
+        d.i == null ? null : h('button', { type: 'button', class: 'btn small danger', onclick: () => confirmThen('Delete the schedule ' + d.start + ' – ' + d.end + '?',
+          () => save(list.filter((x, j) => j !== d.i), 'Schedule deleted')) }, 'Delete'),
         h('button', { type: 'button', class: 'btn small', onclick: () => { S.schedDraft = null; renderTab(); } }, 'Cancel'))));
   } else if (list.length < 8) card.append(h('div', { class: 'row', style: 'margin-top:8px' },
     h('button', { type: 'button', class: 'btn small', disabled: !canEdit(), onclick: () => {
-      S.schedDraft = { start: '06:30', end: '08:30', days: [0, 1, 2, 3, 4], room: 21, on: true }; renderTab(); } }, '+ Add schedule')));
+      S.schedDraft = { start: '06:30', end: '08:30', days: [0, 1, 2, 3, 4], room: 21, on: true }; renderTab(); } }, '+ Add')));
   return card;
 }
 
@@ -1559,35 +1585,6 @@ function emptyDevice(spec) {
     h('button', { type: 'button', class: 'btn primary', disabled: !canEdit(), onclick: () => { const w = wizOpen(spec.title); spec.add(w); w.back = () => openSetup(); } }, 'Add the ' + spec.what));
 }
 
-// Front view of the wheel-arch tank (docs/io-extension/tank/tank-drawing.jpg), mm, floor of the leg = 0.
-// Water is drawn to the height the sender measures; the shape clips it.
-function tankSvg(hmm, litres, cap, id) {
-  const W = 1150, H = 695, XC = 590, R = 385, LEG = XC - R, BOX = H - R;
-  const h = hmm == null ? null : Math.max(0, Math.min(H, hmm));
-  const shape = 'M0,' + H + ' L' + LEG + ',' + H + ' A' + R + ',' + R + ' 0 0 1 ' + XC + ',' + BOX +
-    ' L' + W + ',' + BOX + ' L' + W + ',0 L0,0 Z';
-  let s = '<svg viewBox="-110 -70 1290 800" role="img" aria-label="Tank, water ' + (h == null ? 'unknown' : Math.round(h) + ' mm') +
-    '" style="width:100%;height:auto;display:block;font:44px system-ui,sans-serif">' +
-    '<defs><clipPath id="' + id + '"><path d="' + shape + '"/></clipPath></defs>' +
-    '<path d="' + shape + '" style="fill:var(--tank-empty)"/>';
-  if (h != null) {
-    s += '<rect x="0" y="' + (H - h) + '" width="' + W + '" height="' + h + '" clip-path="url(#' + id + ')" style="fill:var(--water)"/>';
-  }
-  for (let t = 0; t <= 600; t += 100) {
-    s += '<line x1="-18" x2="0" y1="' + (H - t) + '" y2="' + (H - t) + '" style="stroke:var(--tank-line);stroke-width:3"/>' +
-      '<text x="-28" y="' + (H - t + 14) + '" text-anchor="end" style="fill:var(--tank-text)">' + t + '</text>';
-  }
-  s += '<path d="' + shape + '" style="fill:none;stroke:var(--tank-line);stroke-width:6;stroke-linejoin:round"/>';
-  if (h != null) {
-    const y = H - h, ly = Math.max(40, Math.min(y - 16, H - 20));
-    s += '<line x1="0" x2="' + W + '" y1="' + y + '" y2="' + y + '" clip-path="url(#' + id + ')" style="stroke:var(--tank-line);stroke-width:3;stroke-dasharray:14 10"/>' +
-      '<text x="' + (W - 20) + '" y="' + ly + '" text-anchor="end" style="fill:var(--tank-text);font-weight:700">' +
-      Math.round(h) + ' mm' + (litres == null ? '' : ' · ' + litres.toFixed(1) + ' L' + (cap ? ' of ' + Math.round(cap) + ' L' : '')) + '</text>';
-  }
-  s += '<text x="-28" y="-30" text-anchor="end" style="fill:var(--tank-text);font-size:36px">mm</text></svg>';
-  return s;
-}
-
 // Connection light: how the Pi reaches the I/O extension (Wi-Fi link, or Bluetooth as fallback), breathing
 // green while it does, red when not; and the I/O extension's own Wi-Fi
 function sensorLights(dev) {
@@ -1632,7 +1629,7 @@ function deviceHeader(kind, section) {
         metric('Level', v['/Level'] == null ? '–' : String(Math.round(v['/Level'])), '%', v['/Remaining'] == null ? '' : (v['/Remaining'] * 1000).toFixed(1) + ' L left'),
         metric('Sensor reads', v['/Mopeka/DistanceMm'] == null ? '–' : String(Math.round(v['/Mopeka/DistanceMm'])), 'mm', 'echo quality ' + (v['/Mopeka/EchoQuality'] ?? '–')),
         metric('Temperature', v['/Temperature'] == null ? '–' : v['/Temperature'].toFixed(0), '°C', 'at the sensor')));
-    actions.append(primary('Calibrate', () => flowGasCalibrate(), !canEdit()), plain('Change the I/O extension', open(flowGas)));
+    actions.append(primary('Calibrate', () => flowGasCalibrate(), !canEdit()));   // change / add the sensor: Settings
   } else if (kind === 'esp32') {
     const ip = v['/Hydro/WifiIp'];
     card.append(h('div', { class: 'row', style: 'justify-content:space-between;align-items:center;gap:6px;margin:0' },
@@ -1648,19 +1645,16 @@ function deviceHeader(kind, section) {
         v['/Temperature'] == null ? '' : (section.values.temperature_name || 'Temperature 1') + ' ' + v['/Temperature'].toFixed(1) + ' °C',
         v['/Hydro/Temperature2'] == null ? '' : (section.values.temperature2_name || 'Temperature 2') + ' ' + v['/Hydro/Temperature2'].toFixed(1) + ' °C',
         v['/Hydro/HeightMm'] == null ? '' : v['/Hydro/HeightMm'] + ' mm'].filter(Boolean).join(' · ')));
-    const pic = h('div', { style: 'margin:10px auto 0;max-width:330px' });
-    pic.innerHTML = tankSvg(v['/Hydro/HeightMm'], v['/Remaining'] == null ? null : v['/Remaining'] * 1000, v['/Capacity'] == null ? null : v['/Capacity'] * 1000, 'pi-tank');
-    card.append(pic);   // Calibrate and Change the I/O extension are in Settings below
   } else {
     const zones = (st.devices || []).filter(d => d.kind === 'temperature' && '/Fridge/PoweredOn' in d.values).sort((a, b) => a.service < b.service ? -1 : 1);
     card.append(h('h3', {}, 'Fridge ', zones[0] ? statusChip(zones[0]) : h('span', { class: 'chip' }, 'no data yet')),
       zones.length ? h('div', { class: 'hero', style: 'grid-template-columns:repeat(' + Math.min(3, zones.length + 1) + ',1fr);margin:8px 0 0' },
         zones.map((z, i) => metric(i === 0 ? 'Fridge' : 'Freezer', z.values['/Temperature'] == null ? '–' : z.values['/Temperature'].toFixed(1), '°C', 'set to ' + (z.values['/Fridge/TargetTemperature'] == null ? '–' : z.values['/Fridge/TargetTemperature'].toFixed(0)) + ' °C')),
         metric('Supply', zones[0].values['/Fridge/SupplyVoltage'] == null ? '–' : zones[0].values['/Fridge/SupplyVoltage'].toFixed(1), 'V', zones[0].values['/Fridge/PoweredOn'] ? 'running' : 'off')) :
-        h('div', { class: 'muted' }, 'No reading yet. The first one can take a minute. If it never comes, close the phone app and press "Change the fridge" to scan again.'));
-    actions.append(plain('Change the fridge', open(flowFridge)));
+        h('div', { class: 'muted' }, 'No reading yet. The first one can take a minute. If it never comes, close the phone app and press "Change the fridge" under Settings.'));
   }
-  if (!dev && kind !== 'fridge') card.append(h('div', { class: 'muted', style: 'margin-top:8px' }, 'Waiting for the first reading. If nothing arrives within a minute, press "Change the ' + (kind === 'mopeka' ? 'sensor' : 'sensor') + '" to scan again.'));
+  if (!dev && kind !== 'fridge') card.append(h('div', { class: 'muted', style: 'margin-top:8px' }, 'Waiting for the first reading.' +
+    (kind === 'mopeka' ? ' If nothing arrives within a minute, press "Change / add gas sensor" under Settings.' : '')));
   card.append(actions);
   return card;
 }
@@ -1715,11 +1709,19 @@ async function tabDevice(kind, main, part) {
     if (kind === 'esp32' && part === 'fresh') {
       card.append(h('h4', { class: 'group' }, 'Calibration'), h('div', { class: 'row' },
         primary('Calibrate', () => flowWaterCalibrate(), !canEdit()),
-        plain('Change the I/O extension', () => { const w = wizOpen(spec.title); flowWater(w); w.back = () => openSetup(); })));
+        plain('Change the I/O extension', () => { const w = wizOpen(spec.title); flowWater(w); w.back = () => openSetup(); })),
+        h('h4', { class: 'group' }, 'I/O extension'), h('div', { class: 'row' },
+          h('button', { type: 'button', class: 'btn', disabled: !canEdit() || !deviceOf(S.state, 'water'), onclick: ev => rebootSensor(ev.target) }, 'Restart I/O extension'),
+          plain('Connection log', () => { S.dbgView = 'raw'; S.rawSource = 'link'; selectTab('debug'); })));
     }
+    if (kind === 'esp32' && part === 'grey') card.append(greyThresholdRow());
     card.querySelector('h3').remove();
     main.append(card);
   } else if (simple.length || forget) main.append(h('div', { class: 'card' }, simple.map(row), forget));
+  // change the device: a new scan in the setup guide
+  const swap = { fridge: ['Change the fridge', flowFridge], mopeka: ['Change / add gas sensor', flowGas] }[kind];
+  if (swap) main.append(h('div', { class: 'card' }, h('div', { class: 'row', style: 'margin:0' },
+    h('button', { type: 'button', class: 'btn', disabled: !canEdit(), onclick: () => { const w = wizOpen(spec.title); swap[1](w); w.back = () => openSetup(); } }, swap[0]))));
 }
 
 // inverse of the "fraction:percent" bottle curve (no curve = straight line): how far up the bottle a level is
@@ -3189,11 +3191,7 @@ function senderUpdate() {
 // when something needs attention (no data, link trouble, an update or one running)
 function waterFolds() {
   const dev = deviceOf(S.state, 'water'), v = dev ? dev.values : {};
-  const link = v['/Hydro/LinkStatus'], inst = v['/FirmwareVersion'];
-  const trouble = !dev || (link || '').indexOf('no broadcast') === 0 || (link && link !== 'ok' && v['/Hydro/Transport'] !== 'wifi');
-  const fwNote = (inst ? 'installed ' + inst : '') + (senderUpdate() ? ' · update available' : '');
-  return [foldCard('Live reading', liveCard(), !!v['/Hydro/Live'], ''),
-    foldCard('Firmware', h('div', { id: 'sendercard' }, senderCard()), trouble || senderBusy() || !!S.fwWatching, fwNote)];
+  return [foldCard('Live reading', liveCard(), !!v['/Hydro/Live'], '')];   // the firmware is on Update
 }
 
 function senderCard() {
@@ -3217,7 +3215,7 @@ function senderCard() {
   if (senderBusy() && !S.fwWatching) setTimeout(watchSenderUpdate, 0);   // running (another tab, a reload): follow it
   const label = newer || !inst ? 'Update' : 'Reinstall';
   const overWifi = v['/Hydro/Transport'] === 'wifi';      // the Pi sends the file over the network itself
-  return h('div', { class: 'card' }, newer ? h('div', {}, h('span', { class: 'chip warn' }, 'update available')) : null,
+  return h('div', { class: 'card' }, h('h3', {}, 'I/O board firmware ', newer ? h('span', { class: 'chip warn' }, 'update available') : null),
     h('div', { class: 'stats' },
       stat('Installed', inst || '–', '', true),
       stat('Latest', latest || '–', newer ? 'newer than installed' : latest && inst ? 'up to date' : '', true)),
@@ -3226,9 +3224,7 @@ function senderCard() {
       h('button', { type: 'button', class: 'btn small' + (newer || !inst ? ' primary' : ''), disabled: !canEdit(), onclick: () => go('bluetooth') }, label + (overWifi ? '' : ' over Bluetooth')),
       overWifi ? null : h('button', { type: 'button', class: 'btn small', disabled: !canEdit() || !ssid, title: ssid ? 'via “' + ssid + '”' : 'Connect the I/O extension to a Wi-Fi network first (Settings → Connection)',
         onclick: () => go('wifi') }, label + ' over Wi-Fi'),
-      h('button', { type: 'button', class: 'btn small', onclick: ev => checkSenderFw(ev.target) }, 'Check for update'),
-      h('button', { type: 'button', class: 'btn small', disabled: !canEdit() || !dev, onclick: ev => rebootSensor(ev.target) }, 'Restart I/O extension'),
-      h('button', { type: 'button', class: 'btn small', onclick: () => { S.dbgView = 'raw'; S.rawSource = 'link'; selectTab('debug'); } }, 'Connection log')),
+      h('button', { type: 'button', class: 'btn small', onclick: ev => checkSenderFw(ev.target) }, 'Check for update')),
     senderProgress());
 }
 
@@ -3411,7 +3407,7 @@ function noDataHelp(svc) {
       h('li', {}, 'Is the I/O extension on the same Wi-Fi network as the Pi? Its page (press BOOT, join IOextension-1, http://192.168.4.1) shows the network on the System tab; set its address under Settings → Connection if the Pi does not find it.'),
       h('li', {}, 'For Bluetooth (the fallback): is the Pi\'s Bluetooth on (Venus OS: Settings → Bluetooth) and the I/O extension in range?'),
       h('li', {}, 'Does the I/O extension ID match? DEVICE_ID in the firmware (default 1) and "I/O extension ID" here.'),
-      h('li', {}, 'Fresh water → Firmware → Connection log shows every attempt, over Wi-Fi and Bluetooth; the driver log is under Devices → Venus OS (Log).')));
+      h('li', {}, 'Fresh water → Settings → Connection log shows every attempt, over Wi-Fi and Bluetooth; the driver log is under Devices → Venus OS (Log).')));
 }
 
 // The Pi can only update a sender that already runs 2.7+ (its Bluetooth update service)
@@ -3568,6 +3564,10 @@ function renderUpdateBanner() {
 
 async function tabUpdate(main) {
   main.append(await updatePanel());
+  // every board's firmware lives here: the I/O board (I/O extension) and the micro sensors
+  if (canEdit() && !S.driver) await loadDriver();
+  if (deviceOf(S.state, 'water') || (S.driver && S.driver.sections.some(x => x.kind === 'esp32')))
+    main.append(h('div', { id: 'sendercard' }, senderCard()));
   const ms = await api('/api/microsensors');
   if (ms.ok && ms.data.nodes.length) main.append(msFwCard(ms.data));
 }
@@ -3668,7 +3668,7 @@ function starlinkCard(sl) {
 }
 
 // ------------------------------------------------------------- raw data
-const RAW_SOURCES = [['gas', 'Gas (Mopeka)'], ['fridge', 'Fridge'], ['water', 'Water (ESP32)'], ['link', 'Water connection']];
+const RAW_SOURCES = [['gas', 'Gas (Mopeka)'], ['fridge', 'Fridge'], ['water', 'Water (ESP32)'], ['link', 'Water connection'], ['truma', 'Heater (LIN)']];
 const FRIDGE_BYTES = { 0: 'locked', 1: 'power on', 2: 'eco mode', 3: 'battery saver', 4: 'left set point', 5: 'left highest set point',
   6: 'left lowest set point', 9: 'unit (0 °C, 1 °F)', 14: 'left temperature', 15: 'battery % (127 = none)', 16: 'supply volts', 17: 'supply volts, tenths',
   18: 'right set point', 19: 'right highest set point', 20: 'right lowest set point', 26: 'right temperature', 27: 'running status', 28: 'model' };
@@ -3930,7 +3930,7 @@ function fenceMap(onPick) {
 
 // the alarm (security.py): Off / Auto / On, the iPhone, triggers, the running alarm
 function securityCard() {
-  let d = null, advOpen = null, dirty = false;
+  let d = null, dirty = false;
   const box = h('div', { class: 'card', id: 'security' });
   const ago = s => s == null ? 'never' : s < 90 ? 'just now' : s < 5400 ? Math.round(s / 60) + ' min ago' : Math.round(s / 3600) + ' h ago';
   const send = async (form, okText) => {
@@ -3959,7 +3959,7 @@ function securityCard() {
     let phone;
     const via = d.phone_how === 'shortcut' || d.webhook_until_in != null ? ' (Shortcuts: joined the Wi-Fi ' + ago(d.webhook_last ? d.webhook_last.ago : null) + ')'
       : d.phone_how === 'bluetooth' ? ' (Bluetooth' + (d.ble && d.ble.rssi ? ', ' + d.ble.rssi + ' dBm' : '') + ')' : d.phone_ip ? ' (Wi-Fi ' + d.phone_ip + ')' : '';
-    if (!d.phone_set) phone = 'iPhone not set up (needed for Auto): pair it below';
+    if (!d.phone_set) phone = 'iPhone not set up (needed for Auto): Settings';
     else if (d.phone_away === null) phone = 'iPhone: searching…';
     else if (d.phone_here) phone = 'iPhone in the van' + via;
     else if (!d.phone_away) phone = 'iPhone not found (last seen ' + ago(d.phone_seen_ago) + '): Auto arms after ' + d.away_min + ' min away';
@@ -3977,32 +3977,11 @@ function securityCard() {
     const mac = h('input', { type: 'text', value: d.phone_mac || '', placeholder: 'aa:bb:cc:dd:ee:ff', autocomplete: 'off', spellcheck: 'false', style: 'max-width:220px' });
     const away = h('input', { type: 'number', value: d.away_min, min: 2, max: 120, style: 'max-width:90px' });
     const every = h('input', { type: 'number', value: d.interval_s, min: 15, max: 600, style: 'max-width:90px' });
-    const hold = h('input', { type: 'number', value: d.webhook_hold_h, min: 0, max: 48, style: 'max-width:90px' });
     const tMove = h('input', { type: 'checkbox', checked: d.triggers.movement });
     const tEngine = h('input', { type: 'checkbox', checked: d.triggers.engine });
     const tFence = h('input', { type: 'checkbox', checked: d.triggers.geofence });
     const tPresence = h('input', { type: 'checkbox', checked: d.triggers.presence });
     // the code is changed with its own button and prompts: never a password field a browser could fill in by itself
-    const phoneAction = async action => {
-      const form = { action };
-      if (action === 'forget' && !window.confirm('Forget the paired iPhone?')) return;
-      if (d.armed || d.alarm) { const code = window.prompt('The alarm is armed: enter the code:'); if (!code) return; form.code = code; }
-      const x = await api('/api/security_phone', form); toast(x.ok ? x.data.message : x.data.error, !x.ok);
-    };
-    const webhookAction = async what => {
-      if (what === 'off' && !window.confirm('Switch the Shortcuts link off? The automations on the iPhone then stop working.')) return;
-      if (what === 'new' && d.webhook && !window.confirm('Make a new link? The old one stops working: change it in both automations on the iPhone.')) return;
-      const form = { webhook: what };
-      if (d.armed || d.alarm) { const code = window.prompt('The alarm is armed: enter the code:'); if (!code) return; form.code = code; }
-      const x = await api('/api/security_settings', form);
-      toast(x.ok ? (what === 'new' ? 'New link made' : 'Shortcuts link off') : x.data.error, !x.ok);
-      if (x.ok) { const r = await api('/api/security'); if (r.ok) { d = r.data; advOpen = true; paint(); } }
-    };
-    const hookUrl = ev => location.origin + '/api/presence?token=' + encodeURIComponent(d.webhook_token) + '&event=' + ev;
-    const hookLine = (label, ev) => h('div', { class: 'row' }, h('span', { style: 'min-width:150px' }, label),
-      h('input', { type: 'text', readonly: true, value: hookUrl(ev), style: 'flex:1;min-width:200px;font-family:monospace;font-size:.8rem',
-        onfocus: e => e.target.select() }),
-      h('button', { type: 'button', class: 'btn small', onclick: () => copyText(hookUrl(ev)) }, 'Copy'));
     const changeCode = async () => {
       const old = window.prompt('The current disarm code:'); if (!old) return;
       const n1 = window.prompt('The new code (4 to 8 digits):'); if (!n1) return;
@@ -4012,7 +3991,7 @@ function securityCard() {
       toast(x.ok ? 'The disarm code is changed' : x.data.error, !x.ok); if (x.ok) { d = x.data; paint(); }
     };
     const save = async () => {
-      const form = { phone_mac: mac.value.trim(), phone_away_min: away.value, interval_s: every.value, webhook_hold_h: hold.value,
+      const form = { phone_mac: mac.value.trim(), phone_away_min: away.value, interval_s: every.value,
         trigger_movement: tMove.checked ? '1' : '0', trigger_engine: tEngine.checked ? '1' : '0', trigger_geofence: tFence.checked ? '1' : '0',
         trigger_presence: tPresence.checked ? '1' : '0' };
       if (d.armed || d.alarm) {
@@ -4024,51 +4003,21 @@ function securityCard() {
       toast(x.ok ? 'Saved' : x.data.error, !x.ok); if (x.ok) { d = x.data; paint(); }
     };
     dirty = false;
-    box.append(h('h3', {}, 'Alarm: settings and test'), h('div', { oninput: () => { dirty = true; }, onchange: () => { dirty = true; } },
-      h('div', { class: 'field' }, h('div', { class: 'lbl' }, 'What starts the alarm (while armed)'),
-        h('label', { class: 'switch' }, tMove, h('span', {}, 'Movement in front of the dashboard phone')), h('br'),
-        h('label', { class: 'switch' }, tEngine, h('span', {}, 'The engine is started (the Orion XS starts charging)')), h('br'),
-        h('label', { class: 'switch' }, tFence, h('span', {}, 'The van moves: the geofence (further than its distance, below the map, from where the van was when the alarm was armed; needs the GPS)')),
-        h('br'), h('label', { class: 'switch' }, tPresence, h('span', {}, 'A micro sensor\'s radar sees someone in the van (Micro sensors tab)')),
-        h('div', { class: 'help' }, 'A running alarm is also an alarm in Venus OS: "Van alarm" (a digital input) shows "Alarm triggered: <reason>".')),
-      h('div', { class: 'field' }, h('div', { class: 'lbl' }, 'Your iPhone over Bluetooth (for Auto, recommended)'),
-        h('div', { class: 'row' }, h('span', {}, !d.ble ? 'No answer about it from the I/O extension yet (it needs firmware 5.5; press Pair after the update).'
-            : d.ble.pairing ? 'Pairing mode: ' + (d.ble.msg || 'open Settings → Bluetooth on the iPhone and tap "Van alarm".')
-            : d.ble.paired ? 'Paired' + (d.ble.seen >= 0 ? ': seen ' + ago(d.ble.seen) + (d.ble.rssi ? ', ' + d.ble.rssi + ' dBm' : '') : ': not seen yet') + (d.ble.fresh ? '' : ' (no answer from the I/O extension)')
-            : 'Not paired yet.'),
-          h('button', { type: 'button', class: 'btn small', disabled: !canEdit(), onclick: () => phoneAction('pair') }, d.ble && d.ble.paired ? 'Pair again' : 'Pair the iPhone'),
-          ...(d.ble && d.ble.paired ? [h('button', { type: 'button', class: 'btn small', disabled: !canEdit(), onclick: () => phoneAction('forget') }, 'Forget')] : [])),
-        h('div', { class: 'help' }, 'Works while the iPhone sleeps and costs it no battery: the I/O extension listens for the signals every iPhone sends, and recognises yours with a key it gets once by pairing. ' +
-          '"Pair the iPhone" restarts the I/O extension as "Van alarm" for 3 minutes: on the iPhone open Settings → Bluetooth, tap "Van alarm" under Other devices, then Pair. ' +
-          'Afterwards you may "Forget this device" on the iPhone; it keeps working. Bluetooth must stay on on the iPhone.')),
-      h('details', { class: 'adv' }, h('summary', {}, 'Or: the iPhone\'s Wi-Fi address'),
-        h('div', { class: 'field' }, mac,
-          h('div', { class: 'help' }, 'Also counts: the iPhone is "in the van" when either one finds it. Settings → Wi-Fi → (i) next to the van network → "Wi-Fi address"; ' +
-            '"Private Wi-Fi address" on "Fixed". A sleeping iPhone often drops off the Wi-Fi, so Bluetooth is more reliable.'))),
-      h('details', { class: 'adv', open: !!d.webhook_token && advOpen === true }, h('summary', {}, 'Or: the iPhone tells the Pi (Shortcuts)'),
-        h('div', { class: 'field' },
-          h('div', { class: 'row' }, h('span', {}, !d.webhook ? 'Off.' : !d.webhook_last ? 'On, no call from the iPhone yet.'
-              : 'On. Last call: ' + (d.webhook_last.event === 'arrive' ? 'joined' : 'left') + ' the Wi-Fi ' + ago(d.webhook_last.ago) +
-                (d.webhook_until_in != null ? '; counts as in the van for ' + Math.ceil(d.webhook_until_in / 3600) + ' h more or until it leaves' : '') + '.'),
-            h('button', { type: 'button', class: 'btn small', disabled: !canEdit(), onclick: () => webhookAction('new') }, d.webhook ? 'New link' : 'Make the link'),
-            ...(d.webhook ? [h('button', { type: 'button', class: 'btn small', disabled: !canEdit(), onclick: () => webhookAction('off') }, 'Switch off')] : [])),
-          ...(d.webhook_token ? [hookLine('Joins the Wi-Fi:', 'arrive'), hookLine('Leaves the Wi-Fi:', 'leave')] : []),
-          h('div', { class: 'help' }, 'Also counts: the iPhone says itself when it joins or leaves the van Wi-Fi, so a sleeping or switched-off iPhone in the van still counts. ' +
-            'On the iPhone: Shortcuts → Automation → + → Wi-Fi → the van network, "When joining", "Run immediately" → New blank automation → ' +
-            '"Get contents of URL" with the first link. A second automation "When leaving" with the second link. ' +
-            'Open this page at the Pi\'s address in the van Wi-Fi before copying, so the links point there. Anyone with the link can say you are here: keep it to yourself; "New link" makes the old one useless.')),
-        h('div', { class: 'field' }, h('div', { class: 'lbl' }, '"Joined" counts as in the van for'), h('div', { class: 'with-unit' }, hold, h('span', { class: 'unit' }, 'h')),
-          h('div', { class: 'help' }, 'Or until "leaves". After that the normal away time runs. 0 = only the moment it joins.'))),
-      h('div', { class: 'field' }, h('div', { class: 'lbl' }, 'Disarm code'),
-        h('div', { class: 'row' }, h('span', {}, d.code_default ? 'The first code, 123456, is in use.' : 'Your own code is in use.'),
-          h('button', { type: 'button', class: 'btn small', disabled: !canEdit(), onclick: changeCode }, 'Change the code')),
-        h('div', { class: 'help' }, 'Asked to switch the alarm off, here and on the dashboard. Forgotten? Send "code" to the Telegram bot. Telegram\'s "disarm" needs no code.')),
+    const trig = (inp, label) => h('label', { class: 'switch', style: 'display:flex;margin:6px 0' }, inp, h('span', {}, label));
+    box.append(h('h3', {}, 'Alarm settings'), h('div', { oninput: () => { dirty = true; }, onchange: () => { dirty = true; } },
+      h('div', { class: 'field' }, h('div', { class: 'lbl' }, 'Triggers'),
+        trig(tMove, 'Front camera movement (dashboard phone)'),
+        trig(tEngine, 'Engine start (Orion XS)'),
+        trig(tFence, 'Van moves (geofence)'),
+        trig(tPresence, 'Presence sensor')),
+      h('div', { class: 'field' }, h('div', { class: 'lbl' }, 'iPhone Wi-Fi address (for Auto)'), mac),
       h('div', { class: 'field' }, h('div', { class: 'lbl' }, 'Away after'), h('div', { class: 'with-unit' }, away, h('span', { class: 'unit' }, 'min'))),
       h('div', { class: 'field' }, h('div', { class: 'lbl' }, 'Photo and position every'), h('div', { class: 'with-unit' }, every, h('span', { class: 'unit' }, 's'))),
+      h('div', { class: 'field' }, h('div', { class: 'lbl' }, 'Disarm code'),
+        h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn small', disabled: !canEdit(), onclick: changeCode }, 'Change the code'))),
       h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn primary', disabled: !canEdit(), onclick: save }, 'Save'),
-        h('button', { type: 'button', class: 'btn', disabled: !canEdit() || !!d.alarm, onclick: () => confirmThen('Start a test alarm? It sends photos and the position to Telegram until you press Disarm (or send "disarm").',
-          () => send({ action: 'test' }, 'Test alarm started')) }, 'Test the alarm')),
-      h('div', { class: 'help' }, 'Set the Telegram chat with the bot to a loud sound on your phone: Telegram cannot ring through "silent".')));
+        h('button', { type: 'button', class: 'btn', disabled: !canEdit() || !!d.alarm, onclick: () => confirmThen('Start a test alarm? It sends photos and the position to Telegram until you press Disarm.',
+          () => send({ action: 'test' }, 'Test alarm started')) }, 'Test the alarm'))));
   };
   const load = async () => {
     if (dirty || box.querySelector('input:focus')) return;        // do not redraw over unsaved settings

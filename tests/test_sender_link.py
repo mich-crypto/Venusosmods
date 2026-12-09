@@ -884,6 +884,19 @@ class AlarmTests(unittest.TestCase):
         self.assertEqual(h.alarm.service['/Alarm'], 0)
         self.assertEqual(truma_heater.code_text({'err': 517, 'ecls': 'E'}), 'E 517 H: Gas supply interrupted')
 
+    def test_heater_reports_go_into_the_lin_log_when_they_change(self):
+        import rawlog
+        rawlog.clear('truma')
+        d = Esp32HydroDriver('s', section('heater = yes\n'))
+        st = {'lin': 'ok', 'room': 18, 'set': 20, 'heat': 1}
+        d._truma_seen(st)
+        d._truma_seen(dict(st))                                             # the same: not again
+        d._truma_seen(dict(st, room=19))
+        lines = rawlog.read_tail('truma')
+        self.assertEqual(len(lines), 2)
+        self.assertIn('"room": 19', lines[-1])
+        self.assertEqual(json.loads(d.tank['/Hydro/Truma'])['room'], 19)
+
 
 class GreyTankTests(unittest.TestCase):
     """The grey water tank's rod sender on the same board."""
@@ -938,5 +951,6 @@ class GreyTankTests(unittest.TestCase):
         d._on_wifi_status({'height_mm': 100, 'litres': 20, 'capacity': 100, 'level': 20, 'temps': [],
                            'grey': {'rods': 4, 'mask': 7, 'wet': 3, 'fault': False, 'thr': 400, 'mv': [2100, 1900, 1500, 3]}})
         self.assertEqual(d.grey.tank.service['/Level'], 75.0)
+        self.assertEqual((d.grey.tank.service['/Grey/ThresholdMv'], d.grey.tank.service['/Grey/RodMv']), (400, '2100,1900,1500,3'))
         d._publish_live({'h': 100, 'l': 20, 'g': 1, 'gr': 4, 'gf': 0})
         self.assertEqual(d.grey.tank.service['/Level'], 25.0)
