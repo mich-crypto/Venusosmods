@@ -22,22 +22,47 @@ html { font-size:14px; -webkit-text-size-adjust:100%; }
 body { margin:0; background:var(--bg); color:var(--ink); font-family:var(--font); line-height:1.4; }
 header { background:rgba(0,0,0,.82); -webkit-backdrop-filter:blur(14px); backdrop-filter:blur(14px);
   border-bottom:1px solid var(--line); position:sticky; top:0; z-index:5; }
-.bar { max-width:1100px; margin:0 auto; padding:12px 16px 6px; display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+.bar { max-width:1320px; margin:0 auto; padding:12px 16px 6px; display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
 .bar h1 { font-size:.95rem; margin:0; font-weight:700; letter-spacing:.42em; text-transform:uppercase; }
 .bar .sub { color:var(--faint); font-size:.72rem; letter-spacing:.12em; text-transform:uppercase; }
 .spacer { flex:1; }
-nav { max-width:1100px; margin:0 auto; padding:0 10px; display:flex; gap:2px; overflow-x:auto; }
-nav button { background:none; border:0; border-bottom:2px solid transparent; padding:10px 12px; font:inherit; font-size:.72rem;
-  letter-spacing:.16em; text-transform:uppercase; color:var(--muted); cursor:pointer; white-space:nowrap; }
-nav button:hover { color:var(--ink); }
-nav button[aria-selected=true] { color:var(--ink); border-color:var(--ink); }
-main { max-width:1100px; margin:0 auto; padding:12px 16px; padding-bottom:100px; }
+/* side panel with all tabs on the left; the content column on the right (a drawer at phone width) */
+.shell { max-width:1320px; margin:0 auto; display:grid; grid-template-columns:212px minmax(0,1fr); }
+.side { position:sticky; top:52px; align-self:start; max-height:calc(100vh - 52px); overflow-y:auto; padding:14px 10px 40px 16px; border-right:1px solid var(--line-soft); }
+.side .grp { font-size:.62rem; letter-spacing:.2em; text-transform:uppercase; color:var(--faint); margin:16px 8px 6px; }
+.side .grp:first-child { margin-top:2px; }
+.side button { display:flex; align-items:center; gap:8px; width:100%; background:none; border:0; border-radius:4px; padding:8px 10px;
+  font:inherit; font-size:.86rem; color:var(--muted); cursor:pointer; text-align:left; }
+.side button:hover { color:var(--ink); background:var(--soft); }
+.side button[aria-current=page] { color:var(--ink); background:var(--soft); box-shadow:inset 2px 0 0 var(--ink); }
+.side button .lbl { flex:1; }
+.side .sdot { width:7px; height:7px; border-radius:50%; background:var(--ok); flex:none; }
+.side .sdot.bad { background:var(--bad); }
+.side .upd-dot { margin:0; }
+.tabhead { display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin:2px 0 14px; }
+.tabhead h2 { margin:0; font-size:1.15rem; letter-spacing:.06em; text-transform:none; color:var(--ink); font-weight:600; }
+.viewsw { display:inline-flex; border:1px solid var(--line); border-radius:999px; padding:2px; }
+.viewsw button { background:none; border:0; border-radius:999px; padding:6px 16px; font:inherit; font-size:.72rem; letter-spacing:.16em;
+  text-transform:uppercase; color:var(--muted); cursor:pointer; }
+.viewsw button[aria-pressed=true] { background:var(--ink); color:var(--accent-ink); }
+#menubtn { display:none; }
+#sidebg { display:none; }
+@media (max-width:760px) {
+  .shell { display:block; }
+  .side { position:fixed; top:0; left:0; bottom:0; width:250px; max-height:none; z-index:20; background:var(--bg); border-right:1px solid var(--line);
+    transform:translateX(-102%); transition:transform .18s ease; padding-top:18px; }
+  body.drawer .side { transform:none; }
+  body.drawer #sidebg { display:block; position:fixed; inset:0; background:rgba(0,0,0,.6); z-index:19; }
+  #menubtn { display:inline-flex; align-items:center; gap:6px; }
+}
+main { margin:0; padding:14px 16px; padding-bottom:100px; min-width:0; }
 h2 { font-size:.72rem; margin:28px 0 10px; font-weight:600; letter-spacing:.18em; text-transform:uppercase; color:var(--muted); }
 h2:first-child { margin-top:0; }
 .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(250px,1fr)); gap:12px; }
 .card { background:var(--card); border:1px solid var(--line); border-radius:4px; padding:12px 14px; margin-bottom:10px; }
 .grid .card { margin:0; }
 h4.group { font-size:.68rem; letter-spacing:.16em; text-transform:uppercase; color:var(--muted); font-weight:600; margin:16px 0 6px; padding-top:10px; border-top:1px solid var(--line-soft); }
+.card > h4.group:first-child { margin-top:0; padding-top:0; border-top:0; }
 .card h3, .chart h3 { font-size:.7rem; margin:0 0 6px; display:flex; align-items:center; gap:8px; font-weight:600; letter-spacing:.16em;
   text-transform:uppercase; color:var(--muted); }
 .big { font-size:1.9rem; font-weight:600; line-height:1.1; font-variant-numeric:tabular-nums; }
@@ -136,7 +161,7 @@ details.group > .body { padding:0 16px 8px; }
 .banner { border:1px solid var(--line); border-left:3px solid var(--muted); border-radius:3px; padding:12px 14px; margin:0 0 14px; background:var(--card); }
 .upd-dot { display:inline-block; width:7px; height:7px; border-radius:50%; background:var(--warn); margin-left:6px; vertical-align:middle; }
 #updbanner, #busybanner { padding:0 16px; }
-#updbanner .upd-banner, #busybanner .upd-banner { display:flex; gap:10px; align-items:center; flex-wrap:wrap; max-width:1068px; margin:14px auto 0; }
+#updbanner .upd-banner, #busybanner .upd-banner { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin:14px 0 0; }
 .banner.warn { border-left-color:var(--warn); } .banner.ok { border-left-color:var(--ok); } .banner.bad { border-left-color:var(--bad); }
 #toast { position:fixed; left:50%; bottom:80px; transform:translateX(-50%); z-index:20; max-width:90vw; background:var(--ink); color:#000;
   padding:10px 16px; border-radius:3px; opacity:0; pointer-events:none; transition:opacity .2s; font-size:.92rem; }
@@ -265,17 +290,23 @@ dialog#wiz { max-width:min(680px,96vw); max-height:92vh; padding:0; overflow:hid
 <body>
 <header>
   <div class="bar">
+    <button type="button" class="btn small" id="menubtn" onclick="document.body.classList.toggle('drawer')">☰ <span id="menulbl"></span></button>
     <h1>Venus OS mods</h1>
     <span class="sub" id="hostline"></span>
     <span class="spacer"></span>
     <span id="devchip"></span>
     <span id="lockchip"></span>
   </div>
-  <nav id="tabs" role="tablist"></nav>
 </header>
-<div id="busybanner"></div>
-<div id="updbanner"></div>
-<main id="main"></main>
+<div class="shell">
+  <nav class="side" id="tabs" aria-label="Tabs"></nav>
+  <div id="sidebg" onclick="document.body.classList.remove('drawer')"></div>
+  <div style="min-width:0">
+    <div id="busybanner"></div>
+    <div id="updbanner"></div>
+    <main id="main"></main>
+  </div>
+</div>
 <div class="savebar" id="savebar" hidden><div class="in" id="saveinner"></div></div>
 <div id="toast"></div>
 <dialog id="dlg"></dialog>
@@ -285,8 +316,15 @@ dialog#wiz { max-width:min(680px,96vw); max-height:92vh; padding:0; overflow:hid
 'use strict';
 // ---------------------------------------------------------------- helpers
 const S = { auth: null, tab: 'overview', state: null, driver: null, sb: null, forms: {}, logTimer: null, sbCtl: {} };
-const TABS = [['overview', 'Overview'], ['fridge', 'Fridge'], ['gas', 'Gas'], ['water', 'Water'], ['heater', 'Heater'],
-              ['ioboard', 'I/O board'], ['sensors', 'Micro sensors'], ['battery', 'Battery'], ['starlink', 'Starlink'], ['geofence', 'Geofence & security'], ['notify', 'Notifications'], ['debug', 'Debug'], ['update', 'Update']];
+// [id, label, side-panel group, has a Settings screen]
+const TABS = [['overview', 'Overview', '', false],
+  ['fridge', 'Fridge', 'Devices', true], ['gas', 'Gas', 'Devices', true], ['water', 'Water', 'Devices', true], ['heater', 'Heater', 'Devices', true],
+  ['ioboard', 'I/O board', 'Devices', true], ['sensors', 'Micro sensors', 'Devices', true], ['battery', 'Battery', 'Devices', true], ['starlink', 'Starlink', 'Devices', true],
+  ['geofence', 'Alarm & geofence', 'Van', true], ['notify', 'Notifications', 'Van', false],
+  ['debug', 'Debug', 'System', false], ['update', 'Update', 'System', false]];
+S.view = 'info';                                    // 'info' | 'settings': the two screens of a tab
+const tabInfo = id => TABS.find(t => t[0] === id) || TABS[0];
+const onSettings = () => S.view === 'settings' && tabInfo(S.tab)[3];
 
 function h(tag, attrs, ...kids) {
   const el = document.createElement(tag);
@@ -426,12 +464,30 @@ function ago(sec) {
 }
 
 // ------------------------------------------------------------- shell, tabs
+const DEV_TAB = { io: 'ioboard', fridge: 'fridge', gas: 'gas', bms: 'battery', micro: 'sensors' };
 function renderTabs() {
   const nav = clear($('#tabs'));
-  for (const [id, label] of TABS) {
+  const list = (S.state && S.state.device_list) || [];
+  let group = null;
+  for (const [id, label, grp] of TABS) {
+    if (grp !== group) { group = grp; if (grp) nav.append(h('div', { class: 'grp' }, grp)); }
     const dot = id === 'update' ? !!(S.upd && S.upd.available && S.upd.installed) : id === 'water' && senderUpdate();
-    nav.append(h('button', { role: 'tab', 'aria-selected': S.tab === id, onclick: () => selectTab(id) }, label, dot ? h('span', { class: 'upd-dot', title: 'update available' }) : null));
+    const devs = list.filter(d => DEV_TAB[d.kind] === id);
+    const status = devs.length ? h('i', { class: 'sdot' + (devs.every(d => d.ok) ? '' : ' bad'), title: devs.every(d => d.ok) ? 'connected' : 'not answering' }) : null;
+    nav.append(h('button', { type: 'button', 'aria-current': S.tab === id ? 'page' : null, onclick: () => selectTab(id) },
+      h('span', { class: 'lbl' }, label), dot ? h('span', { class: 'upd-dot', title: 'update available' }) : null, status));
   }
+  const lbl = $('#menulbl'); if (lbl) lbl.textContent = tabInfo(S.tab)[1];
+}
+
+// the place in the URL (#gas/settings), so a reload stays on the same screen
+function writeHash() {
+  const want = '#' + S.tab + (onSettings() ? '/settings' : '');
+  if (location.hash !== want) history.replaceState(null, '', want);
+}
+function readHash() {
+  const [tab, view] = location.hash.replace(/^#/, '').split('/');
+  if (TABS.some(t => t[0] === tab)) { S.tab = tab; S.view = view === 'settings' ? 'settings' : 'info'; }
 }
 
 // Devices ▾ in the header: every board, sensor and the display phone with a dot and when it was last heard
@@ -477,15 +533,31 @@ function renderLock() {
   $('#hostline').style.textTransform = 'none';
 }
 
-async function selectTab(id) {
+async function selectTab(id, view) {
   if (!S.state) await refreshState();               // a tap before the first answer has arrived
+  if (!leaveOk()) return;
+  document.body.classList.remove('drawer');
   S.tab = id;
+  S.view = view || 'info';                          // a tab always opens on its Info screen
   stopLogs();
   stopBattery();
   hideSaveBar();
   renderTabs();
   renderUpdateBanner();
   await renderTab();
+}
+
+// unsaved changes in the save bar: ask before they are dropped
+function leaveOk() {
+  const bar = $('#savebar');
+  return !bar || bar.hidden || confirm('Leave without saving the changes?');
+}
+async function selectView(view) {
+  if (view === S.view || !leaveOk()) return;
+  S.view = view;
+  stopLogs(); stopBattery(); clearInterval(S.ioTimer);
+  await renderTab();
+  window.scrollTo(0, 0);
 }
 
 function lockedNotice() {
@@ -498,14 +570,30 @@ function lockedNotice() {
          h('a', { href: '#', onclick: ev => { ev.preventDefault(); unlock(); } }, 'Unlock')]);
 }
 
+// the tab's title and, where it has settings, the Info | Settings switch
+function tabHead() {
+  const [, title, , hasSettings] = tabInfo(S.tab);
+  const head = h('div', { class: 'tabhead' }, h('h2', {}, title));
+  if (hasSettings) head.append(h('span', { class: 'viewsw', role: 'group', 'aria-label': 'Screen' },
+    h('button', { type: 'button', 'aria-pressed': !onSettings(), onclick: () => selectView('info') }, 'Info'),
+    h('button', { type: 'button', 'aria-pressed': onSettings(), onclick: () => selectView('settings') }, 'Settings')));
+  return head;
+}
+
 async function renderTab() {
   hideSaveBar();                                   // a redraw (save, discard) starts with no pending changes
   const main = clear($('#main'));
+  writeHash();
+  main.append(tabHead());
+  if (onSettings() && !canEdit()) {
+    main.append(lockedNotice());
+    return;
+  }
   const f = { overview: tabOverview, fridge: () => tabDevice('fridge'), gas: () => tabDevice('mopeka'),
               water: () => tabDevice('esp32'), heater: tabHeater, ioboard: tabIoBoard, sensors: tabSensors, battery: tabBattery, starlink: tabStarlink, geofence: tabGeofence, notify: tabNotify, debug: tabDebug, update: tabUpdate }[S.tab];
   // a tab that waits for the Pi (battery history, logs) says so instead of staying blank
   const loading = h('div', { class: 'muted', style: 'padding:24px 4px' }, 'Loading…');
-  const slow = setTimeout(() => { if (!main.childElementCount) main.append(loading); }, 300);
+  const slow = setTimeout(() => { if (main.childElementCount < 2) main.append(loading); }, 300);
   try { await f(main); } finally { clearTimeout(slow); loading.remove(); }
 }
 
@@ -579,14 +667,14 @@ function ioBoardControls() {
 
 async function tabIoBoard(main) {
   S.forms = {};
-  main.append(ioBoardControls());
-  if (!canEdit() && S.state.password_set) return;
+  if (!onSettings()) { main.append(ioBoardControls()); return; }
+  clearInterval(S.ioTimer);
   const r = await loadDriver();
   if (!r.ok) { main.append(h('div', { class: 'banner bad' }, r.data.error || 'Could not read config.ini')); return; }
   const section = S.driver.sections.find(x => x.kind === 'io_board');
   if (!section) {
     main.append(h('div', { class: 'card' }, h('h3', {}, 'Settings'),
-      h('div', { class: 'muted' }, 'Not set up yet: press "Set up the I/O board" above.')));
+      h('div', { class: 'muted' }, 'Not set up yet: press "Set up the I/O board" on the Info screen.')));
     return;
   }
   const form = { section, fields: {} };
@@ -596,7 +684,7 @@ async function tabIoBoard(main) {
   const row = f => f.type === 'bool' ? toggleRow(form, f, section) : fieldRow(form, f, section);
   const card = h('div', { class: 'card' });
   for (const [title, keys] of IOB_GROUPS) card.append(h('h4', { class: 'group' }, title), ...keys.map(k => byKey[k]).filter(Boolean).map(row));
-  main.append(foldCard('Settings', card, false, ''));
+  main.append(card);
 }
 
 // ---------------------------------------------------------------- grey water tank
@@ -1168,7 +1256,13 @@ function dialSvg(t, set, live) {
 }
 
 async function tabHeater(main) {
-  if (!heaterOn()) { await heaterSetupCard(main); return; }
+  if (!heaterOn()) {
+    if (onSettings()) await heaterSetupCard(main);
+    else main.append(h('div', { class: 'card' }, h('h3', {}, 'Truma heater'),
+      h('div', { class: 'muted' }, 'The heater is not switched on yet. Turn it on under Settings (it is connected to the I/O extension).'),
+      h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { type: 'button', class: 'btn small primary', onclick: () => selectView('settings') }, 'Open settings'))));
+    return;
+  }
   const t = heaterStatus(), live = t && t.lin === 'ok';
   const f = x => x == null ? '–' : Number(x).toFixed(1);
   const code = t && t.err ? trumaCode(t) : null;
@@ -1209,7 +1303,8 @@ async function tabHeater(main) {
   const status = t ? [{ off: 'Off', on: 'On', starting: 'Starting', warning: 'Warning', error: 'Error' }[t.op] || t.op,
     t.burn ? 'gas burning' : '', t.v != null ? Number(t.v).toFixed(1) + ' V' : '', t.pend ? 'change on its way (up to a minute)' : '',
     t.ago >= 0 ? 'report ' + ago(t.ago) + ' ago' : ''].filter(Boolean).join(' · ') : '';
-  main.append(h('div', { class: 'card' },
+  const tm = (t && t.tmr) || {};
+  if (!onSettings()) main.append(h('div', { class: 'card' },
     h('div', { class: 'row', style: 'justify-content:space-between;align-items:center;margin:0' },
       h('h3', { style: 'margin:0' }, 'Truma heater'),
       h('span', { class: 'chip ' + (t && t.sim ? 'bad' : live ? 'ok' : 'warn') }, t && t.sim ? 'simulation' : live ? 'connected' : 'not connected yet')),
@@ -1222,16 +1317,17 @@ async function tabHeater(main) {
     h('div', { class: 'muted' }, 'Fan'), seg([['eco', 'Eco'], ['high', 'High']], fan, (m, l) => heaterCmd('truma set heat=' + (t && t.heat ? 'on' : 'off') + ' room=' + S.heatSet + ' fan=' + m, 'Fan ' + l + '…')),
     h('div', { class: 'muted', style: 'margin-top:10px' }, 'Hot water' + (t && t.wt != null ? ' · ' + f(t.wt) + ' °C' : '')),
     seg([['off', 'Off'], ['eco', 'Eco 40°'], ['hot', 'Hot 60°'], ['boost', 'Boost']], t && t.water, m => heaterCmd('truma set water=' + m)),
-    status ? h('div', { class: 'muted', style: 'margin-top:10px;text-align:center' }, status) : null));
+    status ? h('div', { class: 'muted', style: 'margin-top:10px;text-align:center' }, status) : null,
+    tm.on ? h('div', { class: 'muted', style: 'margin-top:4px;text-align:center' }, 'Timer ' + tm.start + '–' + tm.stop) : null));
+  if (!onSettings()) return;
 
-  // everything else, folded away
-  const tm = (t && t.tmr) || {};
+  // the Settings screen: timer, simulation, setup and automations
   const ts = h('input', { type: 'time', value: tm.start || '', disabled: !canEdit() || !live });
   const te = h('input', { type: 'time', value: tm.stop || '', disabled: !canEdit() || !live });
   const tr = h('input', { type: 'number', min: 5, max: 30, step: 1, value: tm.room != null ? tm.room : '', placeholder: 'room °C', style: 'width:100px', disabled: !canEdit() || !live });
   const tw = h('select', { disabled: !canEdit() || !live }, ['off', 'eco', 'hot', 'boost'].map(m => h('option', { value: m, selected: tm.water === m }, 'hot water ' + m)));
   const more = h('div', {});
-  more.append(h('h4', { class: 'group' }, 'Timer', tm.on ? h('span', { class: 'chip ok', style: 'margin-left:8px' }, tm.start + '–' + tm.stop) : null),
+  more.append(h('h4', { class: 'group', style: 'margin-top:0;padding-top:0;border:0' }, 'Timer', tm.on ? h('span', { class: 'chip ok', style: 'margin-left:8px' }, tm.start + '–' + tm.stop) : null),
     h('div', { class: 'row' }, h('span', { class: 'muted' }, 'from'), ts, h('span', { class: 'muted' }, 'to'), te),
     h('div', { class: 'row' }, tr, tw),
     h('div', { class: 'row' },
@@ -1248,17 +1344,15 @@ async function tabHeater(main) {
       h('button', { type: 'button', class: 'btn small', disabled: !canEdit() || !(t && t.sim), onclick: () => heaterCmd('truma sim err 0', 'Code cleared…') }, 'Clear code'),
       h('button', { type: 'button', class: 'btn small', disabled: !canEdit() || !(t && t.sim), onclick: () => heaterCmd('truma sim off', 'Simulation off…') }, 'Stop')),
     h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn small', disabled: !canEdit(), onclick: () => heaterCmd('truma', 'Asking the heater…') }, 'Refresh now')));
-  main.append(foldCard('Settings', more, false, tm.on ? 'timer ' + tm.start + '–' + tm.stop : ''));
+  main.append(h('div', { class: 'card' }, more));
   // setup and automations: settings of the water driver (saved with the save bar, the driver restarts)
   const holder = h('div', {});
   const setup = await heaterSetupCard(holder);
   if (setup) {
     const { byKey, row } = setup;
-    holder.append(h('h4', { class: 'group' }, 'Automations'),
+    (holder.querySelector('.card') || holder).append(h('h4', { class: 'group' }, 'Automations'),
       ...['heater_frost_guard', 'heater_frost_c'].map(k => byKey[k]).filter(Boolean).map(row));
-    // the setup card came as its own card: flatten it into this fold
-    holder.querySelectorAll(':scope > .card').forEach(c => { c.classList.remove('card'); });
-    more.append(...holder.childNodes);
+    main.append(...holder.childNodes);
   }
 }
 
@@ -1414,7 +1508,7 @@ function deviceHeader(kind, section) {
 async function tabDevice(kind) {
   const main = $('#main'), spec = DEV[kind];
   S.forms = {};
-  if (!canEdit() && S.state.password_set) {
+  if (!canEdit() && S.state.password_set) {          // (Settings while locked never get here: renderTab shows the notice)
     main.append(lockedNotice());
     // the settings need the password; what the sender reports is public (from /api/state)
     if (kind === 'esp32' && deviceOf(S.state, 'water')) main.append(...waterFolds());
@@ -1425,12 +1519,16 @@ async function tabDevice(kind) {
   const section = S.driver.sections.find(s => s.kind === kind);
   if (!section) { if (!canEdit()) main.append(lockedNotice()); main.append(emptyDevice(spec)); return; }
   if (!canEdit()) main.append(lockedNotice());
+  S.devTop = null;
+  if (!onSettings()) {
   // the top card follows the I/O extension (refreshed with the state every 5 s); the form below is left alone
   S.devTop = { kind, section };
   main.append(h('div', { id: 'devlive' }, deviceHeader(kind, section), kind === 'esp32' ? greyCard() : null));
   if (kind === 'fridge') main.append(fridgeControls());
   if (kind === 'esp32') main.append(...waterFolds());
   if (kind === 'mopeka') { const g = await gasHistoryCard(); if (g) main.append(g); const b = await mopekaBatteryCard(); if (b) main.append(b); }
+  return;
+  }
 
   const form = { section, fields: {} };
   S.forms[section.section] = form;
@@ -1455,11 +1553,9 @@ async function tabDevice(kind) {
         primary('Calibrate', () => flowWaterCalibrate(), !canEdit()),
         plain('Change the I/O extension', () => { const w = wizOpen(spec.title); flowWater(w); w.back = () => openSetup(); })));
     }
-    if (kind === 'esp32') {                          // the water tab: settings folded away below
-      card.querySelector('h3').remove();
-      main.append(foldCard('Settings', card, false, ''));
-    } else main.append(card);
-  } else if (simple.length || forget) main.append(h('div', { class: 'card' }, h('h3', {}, 'Settings'), simple.map(row), forget));
+    card.querySelector('h3').remove();
+    main.append(card);
+  } else if (simple.length || forget) main.append(h('div', { class: 'card' }, simple.map(row), forget));
 }
 
 // inverse of the "fraction:percent" bottle curve (no curve = straight line): how far up the bottle a level is
@@ -2181,10 +2277,14 @@ function stopBattery() { clearInterval(S.bTimer); S.bTimer = null; clearInterval
 async function tabBattery(main) {
   stopBattery();
   if (!canEdit() && S.state.password_set) { main.append(lockedNotice()); return; }
-  S.sbView = S.sbView || 'live';
-  const views = [['live', 'Live & cells'], ['limits', 'Limits & curves'], ['settings', 'All settings']];
-  main.append(h('div', { class: 'pills', role: 'group' }, views.map(([id, label]) =>
-    h('button', { type: 'button', 'aria-pressed': S.sbView === id, onclick: () => { S.sbView = id; renderTab(); } }, label))));
+  // Info = live & cells; Settings = limits & curves, all settings (two pills)
+  if (!onSettings()) S.sbView = 'live';
+  else {
+    if (!['limits', 'settings'].includes(S.sbView)) S.sbView = 'limits';
+    const views = [['limits', 'Limits & curves'], ['settings', 'All settings']];
+    main.append(h('div', { class: 'pills', role: 'group' }, views.map(([id, label]) =>
+      h('button', { type: 'button', 'aria-pressed': S.sbView === id, onclick: () => { S.sbView = id; renderTab(); } }, label))));
+  }
   const box = h('div', {}), loading = h('div', { class: 'muted', style: 'padding:24px 4px' }, 'Loading…');
   main.append(loading, box);                      // the history takes a moment on a Pi
   try {
@@ -2514,7 +2614,7 @@ const pad2 = n => String(n).padStart(2, '0');
 function fmtTime(t) { const d = new Date(t * 1000); return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()); }
 const fmtKwh = wh => wh == null ? '–' : (wh / 1000).toFixed(wh >= 10000 ? 1 : 2);
 const INFO_ALERT = ['heating', 'roaming', 'install pending', 'power save idle', 'obstruction map reset'];
-const SL_VIEWS = [['dashboard', 'Dashboard'], ['dish', 'Dish'], ['sky', 'Sky'], ['energy', 'Energy'], ['tests', 'Tests'], ['log', 'Log'], ['debug', 'Debug'], ['settings', 'Settings']];
+const SL_VIEWS = [['dashboard', 'Dashboard'], ['dish', 'Dish'], ['sky', 'Sky'], ['energy', 'Energy'], ['tests', 'Tests'], ['log', 'Log'], ['settings', 'Settings'], ['debug', 'Debug']];
 
 const metric = (label, value, unit, sub, extra) => h('div', { class: 'metric' }, h('div', { class: 'label' }, label),
   h('div', { class: 'num' }, value, unit ? h('small', {}, unit) : null), h('div', { class: 'sub' }, sub, extra || null));
@@ -2529,8 +2629,11 @@ function delta(now, before, higherIsBetter, dec) {
 async function tabStarlink(main) {
   stopBattery();
   if (!canEdit() && S.state.password_set) { main.append(lockedNotice()); return; }
-  S.slView = S.slView || 'dashboard';
-  main.append(h('div', { class: 'pills', role: 'group' }, SL_VIEWS.map(([id, label]) =>
+  // Info: dashboard, dish, sky, energy, tests, log; Settings: settings, debug
+  const setViews = ['settings', 'debug'];
+  const views = SL_VIEWS.filter(([id]) => setViews.includes(id) === onSettings());
+  if (!views.some(([id]) => id === S.slView)) S.slView = views[0][0];
+  main.append(h('div', { class: 'pills', role: 'group' }, views.map(([id, label]) =>
     h('button', { type: 'button', 'aria-pressed': S.slView === id, onclick: () => { S.slView = id; renderTab(); } }, label))));
   const box = h('div', {});
   main.append(box);
@@ -3541,7 +3644,7 @@ async function refreshState() {
   const r = await api('/api/state');
   if (r.ok && S.auth && !r.data.authed) setAuth(null);          // the password was changed on the Pi
   if (r.ok) {
-    S.state = r.data; renderLock(); renderDevices(); renderBusyBanner();
+    S.state = r.data; renderLock(); renderDevices(); renderTabs(); renderBusyBanner();
     checkNewMicrosensors();
   }
   return r;
@@ -3680,6 +3783,8 @@ function securityCard() {
   };
   const paint = () => {
     clear(box);
+    const settings = onSettings();
+    if (!settings) {
     box.append(h('h3', {}, 'Alarm'));
     if (d.alarm) box.append(h('div', { class: 'banner bad', style: 'display:flex;gap:12px;align-items:center;flex-wrap:wrap' },
       h('div', { style: 'flex:1;min-width:200px' }, h('b', {}, '🚨 ALARM since ' + d.since_text + ': ' + d.reason_text),
@@ -3706,7 +3811,9 @@ function securityCard() {
       ? 'Auto: armed while your iPhone has not been on the van Wi-Fi for ' + d.away_min + ' min; off again when it is back.'
       : d.mode === 'on' ? 'On: armed until you switch it off here, on the dashboard or with "disarm" to the Telegram bot.'
         : 'Off: nothing happens. Telegram commands to the bot: arm, auto, disarm, status.'));
-    // settings
+    return;
+    }
+    // the Settings screen
     const mac = h('input', { type: 'text', value: d.phone_mac || '', placeholder: 'aa:bb:cc:dd:ee:ff', autocomplete: 'off', spellcheck: 'false', style: 'max-width:220px' });
     const away = h('input', { type: 'number', value: d.away_min, min: 2, max: 120, style: 'max-width:90px' });
     const every = h('input', { type: 'number', value: d.interval_s, min: 15, max: 600, style: 'max-width:90px' });
@@ -3757,8 +3864,7 @@ function securityCard() {
       toast(x.ok ? 'Saved' : x.data.error, !x.ok); if (x.ok) { d = x.data; paint(); }
     };
     dirty = false;
-    box.append(h('details', { class: 'adv', open: advOpen == null ? !d.phone_mac : advOpen, ontoggle: ev => { advOpen = ev.target.open; },
-      oninput: () => { dirty = true; }, onchange: () => { dirty = true; } }, h('summary', {}, 'Settings and test'),
+    box.append(h('h3', {}, 'Alarm: settings and test'), h('div', { oninput: () => { dirty = true; }, onchange: () => { dirty = true; } },
       h('div', { class: 'field' }, h('div', { class: 'lbl' }, 'What starts the alarm (while armed)'),
         h('label', { class: 'switch' }, tMove, h('span', {}, 'Movement in front of the dashboard phone')), h('br'),
         h('label', { class: 'switch' }, tEngine, h('span', {}, 'The engine is started (the Orion XS starts charging)')), h('br'),
@@ -3834,7 +3940,7 @@ async function tabGeofence(main) {
     if (!d.gps_found) statusBox.append(h('span', { class: 'chip bad' }, 'No GPS found'), h('span', { class: 'muted' }, 'Check Settings → GPS on the Venus screen.'));
     else if (!d.gps) statusBox.append(h('span', { class: 'chip warn' }, 'GPS has no fix yet'), h('span', { class: 'muted' }, 'Put it where it sees the sky.'));
     else if (!d.armed) statusBox.append(h('span', { class: 'chip' }, 'Alarm not armed'), h('span', { class: 'muted' }, 'When the alarm is armed, the geofence is set around where the van is then.'));
-    else if (!d.on) statusBox.append(h('span', { class: 'chip warn' }, 'Geofence switched off'), h('span', { class: 'muted' }, 'Alarm → Settings and test → "The van moves".'));
+    else if (!d.on) statusBox.append(h('span', { class: 'chip warn' }, 'Geofence switched off'), h('span', { class: 'muted' }, 'Settings → "The van moves".'));
     else if (!d.home) statusBox.append(h('span', { class: 'chip warn' }, 'Waiting for a position'));
     else statusBox.append(h('span', { class: 'chip ' + (out ? 'bad' : 'ok') }, out ? 'Outside the geofence' : 'Inside the geofence'),
       h('b', {}, d.distance_m == null ? '' : metersText(d.distance_m) + ' from where it was armed'), h('span', { class: 'muted' }, 'Geofence: ' + metersText(d.radius)));
@@ -3844,13 +3950,13 @@ async function tabGeofence(main) {
   const sec = securityCard();
   const load = async () => { sec.load(); const r = await api('/api/geofence'); if (r.ok) { data = r.data; paint(); } };
   main.append(sec.node);
-  main.append(h('div', { class: 'card' }, h('h3', {}, 'Where is the camper?'), statusBox, map.node,
+  if (!onSettings()) main.append(h('div', { class: 'card' }, h('h3', {}, 'Where is the camper?'), statusBox, map.node,
     h('div', { class: 'muted', style: 'margin-top:6px' }, 'Drag to move the map, + and − to zoom. The blue line is where the camper has been; the circle is the alarm\'s geofence.')));
-  main.append(h('div', { class: 'card' }, h('h3', {}, 'Geofence'),
+  else main.append(h('div', { class: 'card' }, h('h3', {}, 'Geofence'),
     h('div', { class: 'help', style: 'margin-bottom:8px' }, 'Part of the alarm: while it is armed, the van moving further than this from where it was when the alarm was armed raises the alarm ("movement (geofence)"). The spot is set by itself when the alarm is armed.'),
     h('div', { class: 'field' }, h('div', { class: 'lbl' }, 'How far the van may move'), radius.node)));
   await load();
-  S.fenceTimer = setInterval(() => { if (!document.hidden && S.tab === 'geofence' && !$('#dlg').open) load(); }, 10000);
+  if (!onSettings()) S.fenceTimer = setInterval(() => { if (!document.hidden && S.tab === 'geofence' && !onSettings() && !$('#dlg').open) load(); }, 10000);
 }
 
 // -------------------------------------------------------------- debug: raw data, files and logs
@@ -3906,7 +4012,7 @@ async function tabNotify(main) {
     note((live.active_alarms || []).length ? 'Active now: ' + live.active_alarms.join(', ') : 'No alarm is active now. Every Victron device is watched.')));
   main.append(rule('Gas sensor battery', ['alert_sensor', 'sensor_pct']));
   main.append(h('div', { class: 'card' }, h('h3', {}, 'Alarm, geofence, engine start'),
-    note('These are part of the alarm now: the Geofence & security tab. While armed, the van moving away or the Orion XS starting raises the alarm.')));
+    note('These are part of the alarm now: the Alarm & geofence tab. While armed, the van moving away or the Orion XS starting raises the alarm.')));
   const fc = live.forecast;
   main.append(rule('Frost', ['alert_freeze', 'alert_cold'],
     note(live.temp == null ? 'No temperature yet. The forecast needs the GPS (or a position seen before), and the internet.'
@@ -4162,7 +4268,14 @@ async function tabSensors(main) {
   const r = await api('/api/microsensors');
   if (!r.ok) { main.append(h('div', { class: 'banner bad' }, r.data.error || 'Not available')); return; }
   const d = r.data;
-  main.append(h('h2', {}, 'Micro sensors'));
+  clearInterval(S.msTimer);
+  if (onSettings()) {
+    if (d.nodes.some(n => n.type === 'presence') && !d.trigger) main.append(h('div', { class: 'banner warn' }, 'The alarm trigger "Presence sensor" is off (Alarm & geofence → Settings): the radar does not raise the alarm.'));
+    main.append(h('h2', {}, 'Updates'), msFwCard(d));
+    main.append(h('div', { class: 'muted', style: 'margin-top:8px' }, 'The settings of each sensor (name, place, LED) are in its card on the Info screen.'));
+    if (!d.fw_latest && !d.fw_error) api('/api/microsensor_fw');
+    return;
+  }
   if (d.listening !== true) main.append(h('div', { class: 'banner warn' }, 'Not listening for new sensors: ' + (d.listening || 'starting') + '.'));
   // a sensor on the network that is not added yet: one bar each, Add opens the popup
   d.found.forEach(n => main.append(h('div', { class: 'banner msfound' }, msLedDot(n.type, 'good'),
@@ -4171,20 +4284,19 @@ async function tabSensors(main) {
   if (d.nodes.length) main.append(msHero(d.nodes), h('div', { class: 'grid' }, d.nodes.map(n => msCard(n, d))));
   else if (!d.found.length) main.append(h('div', { class: 'banner' }, h('b', {}, 'No micro sensor yet. '),
     'Plug one in: its LED flashes green and it opens a Wi-Fi "microsensor-…". Join it with your phone, pick the van Wi-Fi on the page that opens. A minute later it pops up here.'));
-  if (d.nodes.some(n => n.type === 'presence') && !d.trigger) main.append(h('div', { class: 'banner warn' }, 'The alarm trigger "Presence sensor" is off (Geofence & security tab → Alarm → Settings): the radar does not raise the alarm.'));
-  main.append(h('h2', {}, 'Updates'), msFwCard(d));
-  clearInterval(S.msTimer);
+  if (d.nodes.some(n => n.type === 'presence') && !d.trigger) main.append(h('div', { class: 'banner warn' }, 'The alarm trigger "Presence sensor" is off (Alarm & geofence → Settings): the radar does not raise the alarm.'));
   S.msTimer = setInterval(async () => {
-    if (document.hidden || S.tab !== 'sensors' || $('#wiz').open || $('#dlg').open) return;
-    const next = h('div');
+    if (document.hidden || S.tab !== 'sensors' || onSettings() || $('#wiz').open || $('#dlg').open) return;
+    const next = h('div', {}, tabHead());
     await tabSensors(next);
-    if (S.tab === 'sensors' && !$('#wiz').open) $('#main').replaceChildren(...next.childNodes);
+    if (S.tab === 'sensors' && !onSettings() && !$('#wiz').open) $('#main').replaceChildren(...next.childNodes);
   }, 5000);
-  if (!d.fw_latest && !d.fw_error) api('/api/microsensor_fw');
 }
 
 async function boot() {
   S.auth = storedAuth();
+  readHash();
+  window.addEventListener('hashchange', () => { const t = S.tab, v = S.view; readHash(); if (t !== S.tab || v !== S.view) { const nt = S.tab, nv = S.view; S.tab = t; S.view = v; selectTab(nt, nv); } });
   renderTabs();
   const r = await refreshState();
   if (!r.ok) { $('#main').append(h('div', { class: 'banner bad' }, r.data.error || 'The Pi does not answer')); return; }
@@ -4209,13 +4321,13 @@ async function boot() {
     refreshDeviceTop();
     // the heater tab follows the heater (dial, status), unless the dial is being turned or a field is in use
     const busy = S.heatTimer || (document.activeElement && ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName));
-    if (S.tab === 'heater' && heaterOn() && !busy && !$('#dlg').open && !$('#savebar:not([hidden])')) {
-      const next = h('div');
+    if (S.tab === 'heater' && !onSettings() && heaterOn() && !busy && !$('#dlg').open && !$('#savebar:not([hidden])')) {
+      const next = h('div', {}, tabHead());
       await tabHeater(next);
-      if (S.tab === 'heater') clear($('#main')).append(...next.childNodes);
+      if (S.tab === 'heater' && !onSettings()) clear($('#main')).append(...next.childNodes);
     }
     if (S.tab === 'overview' && !$('#dlg').open) {         // build off-screen and swap, so the page never goes blank
-      const next = h('div');
+      const next = h('div', {}, tabHead());
       await tabOverview(next);
       if (S.tab === 'overview' && !$('#dlg').open) $('#main').replaceChildren(...next.childNodes);
     }

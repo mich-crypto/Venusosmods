@@ -15,7 +15,7 @@ How it fits with the I/O extension and the Android dashboard: [overview](../OVER
 | 12 V compressor **fridge** with the Alpicool Bluetooth controller (confirmed: Hyckes dual-zone) | fridge / freezer temperature, controls on the switch pane | `com.victronenergy.temperature.fridge_zone1` / `_zone2`, a `com.victronenergy.switch` service for the controls |
 | **Starlink** dish (optional) | connection level | `com.victronenergy.tank.starlink` |
 | **Micro sensors** over Wi-Fi ([firmware](../../firmware/microsensor/README.md), [docs](../microsensor/README.md)): CO₂ / air quality (SCD40), presence (LD2410C radar) | temperature + humidity + CO₂, a presence input that can start the van alarm | `com.victronenergy.temperature.microsensor_<id>`, `.digitalinput.microsensor_<id>` |
-| The van's **alarm** (mods page → Geofence & security) | an alarm input: "Alarm triggered: <reason>" | `com.victronenergy.digitalinput.van_alarm` |
+| The van's **alarm** (mods page → Alarm & geofence) | an alarm input: "Alarm triggered: <reason>" | `com.victronenergy.digitalinput.van_alarm` |
 
 ## Install (one command)
 
@@ -32,9 +32,11 @@ update (or use the Update tab); your settings are kept.
 
 ## The mods page (`http://<pi>:8088`)
 
+All tabs sit in a side panel on the left (Devices, Van, System). A device tab opens on its **Info** screen (live data, controls); its settings are on the **Settings** screen next to it.
+
 Overview of every device and driver; one tab per device (Fridge, Gas, Water, Heater, I/O board) with calibration
 popups; Battery (dbus-serialbattery: cells, curves, all settings); Micro sensors (found on the Wi-Fi with a popup, live values, settings, updates); Starlink (quality, outages, speed tests, data
-use); Geofence & security (the alarm: Off / Auto / On, Telegram `disarm`); Notifications (Telegram: battery, alarms, frost, geofence, alarm photos); Debug (raw sensor data,
+use); Alarm & geofence (the alarm: Off / Auto / On, Telegram `disarm`); Notifications (Telegram: battery, alarms, frost, geofence, alarm photos); Debug (raw sensor data,
 ping, logs); Update.
 
 ## The dashboard (`http://<pi>:8088/dashboard`)

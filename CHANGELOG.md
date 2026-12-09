@@ -4,6 +4,14 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.23.0 – 2026-12-09
+- **Mods page: side panel and Info | Settings.** All tabs are in a panel on the left, grouped as Devices (Fridge,
+  Gas, Water, Heater, I/O board, Micro sensors, Battery, Starlink, each with a green or red dot), Van (Alarm &
+  geofence, Notifications) and System (Debug, Update). A tab opens on its **Info** screen with the live data and
+  controls; its settings are on a second **Settings** screen (switch at the top), no longer folded under the data.
+  On a phone the panel opens with *☰*. The address keeps the place (`#gas/settings`), so a reload stays there.
+  "Geofence & security" is now "Alarm & geofence".
+
 ## 2.22.0 – 2026-12-08
 - **Dashboard: calm Home.** Four tiles with one number each: Battery %, Water % (gas underneath), Heater set point,
   Inside °C (outside underneath). A line only when something needs attention, and quick switches (lights, pump,

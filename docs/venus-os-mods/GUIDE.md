@@ -745,7 +745,7 @@ if you forget it (older installs have `password = …` instead, which still work
   view shows an error run
   `python3 /data/shared_drivers/diagnostics/starlink_probe.py` and send the
   output.
-* **Geofence & security** – at the top the **alarm**: *Off*, *On* (armed until you
+* **Alarm & geofence** – at the top the **alarm**: *Off*, *On* (armed until you
   switch it off) or *Auto* (armed while your iPhone has not been on the van Wi-Fi for
   10 minutes). The iPhone is found over **Bluetooth** by the I/O extension
   (firmware 5.4): *Settings and test → Pair the iPhone*, then on the iPhone
