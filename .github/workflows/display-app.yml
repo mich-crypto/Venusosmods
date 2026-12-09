@@ -49,7 +49,9 @@ jobs:
           test -n "$KS" || { echo "::error::Secret DISPLAY_KEYSTORE_B64 is missing"; exit 1; }
           # tolerate what copying adds: spaces, line breaks, Windows line ends, a data: prefix
           printf '%s' "$KS" | sed 's/^data:[^,]*,//' | tr -d ' \t\r\n' | base64 -d > "$RUNNER_TEMP/display.jks" \
-            || { echo "::error::Secret DISPLAY_KEYSTORE_B64 is not valid base64 (make it with: base64 -w0 display.jks)"; exit 1; }
+            || { c=$(printf '%s' "$KS" | tr -d ' \t\r\n'); bad=$(printf '%s' "$c" | tr -d 'A-Za-z0-9+/=' | wc -c)
+                 case "$c" in MII*|/u3+7*) look="starts like a keystore";; *) look="does NOT start like a keystore (MII… or /u3+7…)";; esac
+                 echo "::error::Secret DISPLAY_KEYSTORE_B64 is not valid base64: ${#c} characters, $bad of them not base64, $look. Make it with: base64 -w0 display.jks"; exit 1; }
           keytool -list -keystore "$RUNNER_TEMP/display.jks" -storepass "$PW" -alias vandisplay > /dev/null \
             || { echo "::error::The keystore does not open with DISPLAY_KEYSTORE_PASSWORD, or has no key 'vandisplay'"; exit 1; }
           echo "DISPLAY_KEYSTORE=$RUNNER_TEMP/display.jks" >> "$GITHUB_ENV"
