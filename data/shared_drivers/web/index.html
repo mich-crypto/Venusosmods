@@ -63,6 +63,15 @@ h2:first-child { margin-top:0; }
 .grid .card { margin:0; }
 h4.group { font-size:.68rem; letter-spacing:.16em; text-transform:uppercase; color:var(--muted); font-weight:600; margin:16px 0 6px; padding-top:10px; border-top:1px solid var(--line-soft); }
 .card > h4.group:first-child { margin-top:0; padding-top:0; border-top:0; }
+.heatgrid { display:grid; grid-template-columns:repeat(auto-fit,minmax(340px,1fr)); gap:12px; align-items:start; }
+.heatgrid > .card { margin:0; }
+.schedrow { display:flex; align-items:center; gap:10px; padding:8px 0; border-top:1px solid var(--line-soft); }
+.schedrow .grow { flex:1; } .schedrow.off .grow { opacity:.5; }
+.scheddraft { margin-top:10px; padding:10px; border:1px solid var(--line); border-radius:4px; }
+.tline { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:6px 0; }
+.tline input, .tline select { width:auto; min-width:0; margin:0; } .tline input[type=time] { width:118px; } .tline input[type=number] { width:72px; }
+.tline input[type=time] { background:var(--soft); color:var(--ink); border:1px solid var(--line); border-radius:4px; padding:8px; font:inherit; color-scheme:dark; }
+.scheddraft .seg { width:100%; } .scheddraft .seg button { min-width:0; padding:8px 0; }
 .card h3, .chart h3 { font-size:.7rem; margin:0 0 6px; display:flex; align-items:center; gap:8px; font-weight:600; letter-spacing:.16em;
   text-transform:uppercase; color:var(--muted); }
 .big { font-size:1.9rem; font-weight:600; line-height:1.1; font-variant-numeric:tabular-nums; }
@@ -538,6 +547,7 @@ async function selectTab(id, view) {
   if (!leaveOk()) return;
   document.body.classList.remove('drawer');
   S.tab = id;
+  S.schedDraft = null;
   S.view = view || 'info';                          // a tab always opens on its Info screen
   stopLogs();
   stopBattery();
@@ -1304,7 +1314,9 @@ async function tabHeater(main) {
     t.burn ? 'gas burning' : '', t.v != null ? Number(t.v).toFixed(1) + ' V' : '', t.pend ? 'change on its way (up to a minute)' : '',
     t.ago >= 0 ? 'report ' + ago(t.ago) + ' ago' : ''].filter(Boolean).join(' · ') : '';
   const tm = (t && t.tmr) || {};
-  if (!onSettings()) main.append(h('div', { class: 'card' },
+  const heatGrid = h('div', { class: 'heatgrid' });
+  if (!onSettings()) main.append(heatGrid);
+  if (!onSettings()) heatGrid.append(h('div', { class: 'card' },
     h('div', { class: 'row', style: 'justify-content:space-between;align-items:center;margin:0' },
       h('h3', { style: 'margin:0' }, 'Truma heater'),
       h('span', { class: 'chip ' + (t && t.sim ? 'bad' : live ? 'ok' : 'warn') }, t && t.sim ? 'simulation' : live ? 'connected' : 'not connected yet')),
@@ -1318,25 +1330,12 @@ async function tabHeater(main) {
     h('div', { class: 'muted', style: 'margin-top:10px' }, 'Hot water' + (t && t.wt != null ? ' · ' + f(t.wt) + ' °C' : '')),
     seg([['off', 'Off'], ['eco', 'Eco 40°'], ['hot', 'Hot 60°'], ['boost', 'Boost']], t && t.water, m => heaterCmd('truma set water=' + m)),
     status ? h('div', { class: 'muted', style: 'margin-top:10px;text-align:center' }, status) : null,
-    tm.on ? h('div', { class: 'muted', style: 'margin-top:4px;text-align:center' }, 'Timer ' + tm.start + '–' + tm.stop) : null));
-  if (!onSettings()) return;
+    null));
+  if (!onSettings()) { heatGrid.append(await heaterPlanCard(t, live)); return; }
 
-  // the Settings screen: timer, simulation, setup and automations
-  const ts = h('input', { type: 'time', value: tm.start || '', disabled: !canEdit() || !live });
-  const te = h('input', { type: 'time', value: tm.stop || '', disabled: !canEdit() || !live });
-  const tr = h('input', { type: 'number', min: 5, max: 30, step: 1, value: tm.room != null ? tm.room : '', placeholder: 'room °C', style: 'width:100px', disabled: !canEdit() || !live });
-  const tw = h('select', { disabled: !canEdit() || !live }, ['off', 'eco', 'hot', 'boost'].map(m => h('option', { value: m, selected: tm.water === m }, 'hot water ' + m)));
+  // the Settings screen: simulation, setup and automations
   const more = h('div', {});
-  more.append(h('h4', { class: 'group', style: 'margin-top:0;padding-top:0;border:0' }, 'Timer', tm.on ? h('span', { class: 'chip ok', style: 'margin-left:8px' }, tm.start + '–' + tm.stop) : null),
-    h('div', { class: 'row' }, h('span', { class: 'muted' }, 'from'), ts, h('span', { class: 'muted' }, 'to'), te),
-    h('div', { class: 'row' }, tr, tw),
-    h('div', { class: 'row' },
-      h('button', { type: 'button', class: 'btn small primary', disabled: !canEdit() || !live, onclick: () => {
-        if (!ts.value || !te.value) { toast('Enter the start and stop time', true); return; }
-        heaterCmd('truma set timer=on tstart=' + ts.value + ' tstop=' + te.value + (tr.value ? ' troom=' + tr.value : '') + ' twater=' + tw.value, 'Timer on…');
-      } }, 'Timer on'),
-      h('button', { type: 'button', class: 'btn small', disabled: !canEdit() || !live, onclick: () => heaterCmd('truma set timer=off', 'Timer off…') }, 'Timer off')),
-    h('h4', { class: 'group' }, 'Simulation'),
+  more.append(h('h4', { class: 'group', style: 'margin-top:0;padding-top:0;border:0' }, 'Simulation'),
     h('div', { class: 'row' },
       h('button', { type: 'button', class: 'btn small primary', disabled: !canEdit() || !!(t && t.sim), onclick: () => heaterCmd('truma sim on', 'Starting the simulated heater…') }, 'Start simulation'),
       h('button', { type: 'button', class: 'btn small', disabled: !canEdit() || !(t && t.sim), onclick: () => heaterCmd('truma sim err W42', 'Warning W 42…') }, 'Warning W 42'),
@@ -1354,6 +1353,88 @@ async function tabHeater(main) {
       ...['heater_frost_guard', 'heater_frost_c'].map(k => byKey[k]).filter(Boolean).map(row));
     main.append(...holder.childNodes);
   }
+}
+
+// Heater, Info screen: the one-off timer (in the heater itself) and the week schedules (run by the Pi)
+const DAYS = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
+function daysText(days) {
+  const k = days.join('');
+  if (k === '0123456') return 'every day';
+  if (k === '01234') return 'Mo–Fr';
+  if (k === '56') return 'Sa, Su';
+  return days.map(d => DAYS[d]).join(', ');
+}
+async function heaterPlanCard(t, live) {
+  const card = h('div', { class: 'card' });
+  const edit = canEdit() && live;
+  // timer: once, inside the heater
+  const tm = (t && t.tmr) || {};
+  const ts = h('input', { type: 'time', value: tm.start || '', disabled: !edit });
+  const te = h('input', { type: 'time', value: tm.stop || '', disabled: !edit });
+  const tr = h('input', { type: 'number', min: 5, max: 30, step: 1, value: tm.room != null ? tm.room : '', placeholder: '20', disabled: !edit });
+  const tw = h('select', { disabled: !edit }, [['off', 'no hot water'], ['eco', 'hot water eco'], ['hot', 'hot water 60°'], ['boost', 'hot water boost']]
+    .map(([m, l]) => h('option', { value: m, selected: tm.water === m }, l)));
+  card.append(h('div', { class: 'row', style: 'justify-content:space-between;align-items:center;margin:0' }, h('h3', { style: 'margin:0' }, 'Timer'),
+      h('span', { class: 'chip ' + (tm.on ? 'ok' : '') }, tm.on ? 'on · ' + tm.start + '–' + tm.stop : 'off')),
+    h('div', { class: 'muted', style: 'margin:4px 0 8px' }, 'Once, the next time this time comes round (kept in the heater).'),
+    h('div', { class: 'tline' }, h('span', { class: 'muted' }, 'from'), ts, h('span', { class: 'muted' }, 'to'), te),
+    h('div', { class: 'tline' }, h('span', { class: 'muted' }, 'room'), tr, h('span', { class: 'muted' }, '°C'), tw),
+    h('div', { class: 'row' },
+      h('button', { type: 'button', class: 'btn small primary', disabled: !edit, onclick: () => {
+        if (!ts.value || !te.value) { toast('Enter the start and stop time', true); return; }
+        heaterCmd('truma set timer=on tstart=' + ts.value + ' tstop=' + te.value + (tr.value ? ' troom=' + tr.value : '') + ' twater=' + tw.value, 'Timer on…');
+      } }, tm.on ? 'Change timer' : 'Timer on'),
+      tm.on ? h('button', { type: 'button', class: 'btn small', disabled: !edit, onclick: () => heaterCmd('truma set timer=off', 'Timer off…') }, 'Timer off') : null));
+
+  // schedules: every week, run by the Pi
+  const r = await api('/api/truma_schedules');
+  const list = r.ok ? r.data.schedules : [];
+  const act = r.ok ? r.data.active || {} : {};
+  const save = async (next, label) => {
+    const x = await api('/api/truma_schedules', { schedules: JSON.stringify(next) });
+    if (!x.ok) { toast(x.data.error || 'Not saved', true); return false; }
+    toast(label); S.schedDraft = null; await renderTab(); return true;
+  };
+  card.append(h('div', { class: 'row', style: 'justify-content:space-between;align-items:center;margin:18px 0 0;padding-top:12px;border-top:1px solid var(--line-soft)' },
+      h('h3', { style: 'margin:0' }, 'Schedules'),
+      act.active ? h('span', { class: 'chip ok' }, 'running · ' + act.set + ' °C until ' + act.until) : null),
+    h('div', { class: 'muted', style: 'margin:4px 0 8px' }, 'Every week: the Pi switches the heater on at the start and off at the end (only if it switched it on itself).'));
+  if (!r.ok) card.append(h('div', { class: 'muted' }, r.data.error || 'Could not read the schedules'));
+  if (r.ok && !list.length) card.append(h('div', { class: 'muted', style: 'margin:6px 0' }, 'No schedule yet.'));
+  list.forEach((sc, i) => {
+    const on = h('input', { type: 'checkbox', checked: sc.on, disabled: !canEdit(), onchange: ev =>
+      save(list.map((x, j) => j === i ? Object.assign({}, x, { on: ev.target.checked }) : x), ev.target.checked ? 'Schedule on' : 'Schedule paused') });
+    card.append(h('div', { class: 'schedrow' + (sc.on ? '' : ' off') },
+      h('label', { class: 'switch' }, on, h('span', {}, '')),
+      h('div', { class: 'grow' }, h('b', {}, sc.start + ' – ' + sc.end), h('div', { class: 'muted' }, daysText(sc.days) + ' · ' + sc.room + ' °C')),
+      h('button', { type: 'button', class: 'btn small', disabled: !canEdit(), onclick: () => { S.schedDraft = Object.assign({ i }, JSON.parse(JSON.stringify(sc))); renderTab(); } }, 'Edit'),
+      h('button', { type: 'button', class: 'btn small', disabled: !canEdit(), onclick: () => confirmThen('Delete the schedule ' + sc.start + ' – ' + sc.end + '?',
+        () => save(list.filter((x, j) => j !== i), 'Schedule deleted')) }, 'Delete')));
+  });
+  const d = S.schedDraft;
+  if (d) {                                         // adding or changing one
+    const st = h('input', { type: 'time', value: d.start, oninput: ev => { d.start = ev.target.value; } });
+    const en = h('input', { type: 'time', value: d.end, oninput: ev => { d.end = ev.target.value; } });
+    const rm = h('input', { type: 'number', min: 5, max: 30, step: 1, value: d.room, oninput: ev => { d.room = +ev.target.value; } });
+    const dayBtns = h('div', { class: 'seg', role: 'group', 'aria-label': 'Days', style: 'display:flex' }, DAYS.map((l, n) =>
+      h('button', { type: 'button', 'aria-pressed': d.days.includes(n), style: 'flex:1', onclick: ev => {
+        d.days = d.days.includes(n) ? d.days.filter(x => x !== n) : d.days.concat(n).sort();
+        ev.currentTarget.setAttribute('aria-pressed', d.days.includes(n)); } }, l)));
+    card.append(h('div', { class: 'scheddraft' },
+      h('div', { class: 'tline' }, h('span', { class: 'muted' }, 'from'), st, h('span', { class: 'muted' }, 'to'), en),
+      h('div', { class: 'tline' }, h('span', { class: 'muted' }, 'room'), rm, h('span', { class: 'muted' }, '°C')),
+      dayBtns,
+      h('div', { class: 'row', style: 'margin-top:8px' },
+        h('button', { type: 'button', class: 'btn small primary', onclick: () => {
+          const item = { days: d.days, start: d.start, end: d.end, room: d.room, on: d.on !== false };
+          const next = d.i == null ? list.concat(item) : list.map((x, j) => j === d.i ? item : x);
+          save(next, d.i == null ? 'Schedule added' : 'Schedule changed');
+        } }, d.i == null ? 'Add' : 'Save'),
+        h('button', { type: 'button', class: 'btn small', onclick: () => { S.schedDraft = null; renderTab(); } }, 'Cancel'))));
+  } else if (list.length < 8) card.append(h('div', { class: 'row', style: 'margin-top:8px' },
+    h('button', { type: 'button', class: 'btn small', disabled: !canEdit(), onclick: () => {
+      S.schedDraft = { start: '06:30', end: '08:30', days: [0, 1, 2, 3, 4], room: 21, on: true }; renderTab(); } }, '+ Add schedule')));
+  return card;
 }
 
 // A folded section: a card whose title opens it (the settings live below the main view)
@@ -4321,7 +4402,7 @@ async function boot() {
     refreshDeviceTop();
     // the heater tab follows the heater (dial, status), unless the dial is being turned or a field is in use
     const busy = S.heatTimer || (document.activeElement && ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName));
-    if (S.tab === 'heater' && !onSettings() && heaterOn() && !busy && !$('#dlg').open && !$('#savebar:not([hidden])')) {
+    if (S.tab === 'heater' && !onSettings() && !S.schedDraft && heaterOn() && !busy && !$('#dlg').open && !$('#savebar:not([hidden])')) {
       const next = h('div', {}, tabHead());
       await tabHeater(next);
       if (S.tab === 'heater' && !onSettings()) clear($('#main')).append(...next.childNodes);

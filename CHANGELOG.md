@@ -4,6 +4,12 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.23.2 – 2026-12-09
+- **Mods page, Heater:** the **Timer** and the **Schedules** are on the Info screen now, next to the dial. The timer
+  (once, kept in the heater) shows whether it is on; the week schedules (run by the Pi, the same ones as on the
+  dashboard) are listed with an on/off switch, *Edit* and *Delete*, and *+ Add schedule* (times, room °C, days).
+  Settings keeps the simulation, the heater setup and the frost guard.
+
 ## 2.23.1 – 2026-12-09
 - **Dashboard: taps no longer get lost.** The page redraws every 3 seconds; a redraw while a finger is down replaced
   the button and swallowed the tap. Redraws now wait until the finger lifts. *‹ Home* is bigger (44 px).
