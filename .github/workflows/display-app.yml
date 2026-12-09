@@ -57,7 +57,8 @@ jobs:
           echo "::add-mask::$PW"
           test -n "$PW" || { echo "::error::Secret DISPLAY_KEYSTORE_PASSWORD is missing"; exit 1; }
           keytool -list -keystore "$RUNNER_TEMP/display.jks" -storepass "$PW" > /dev/null 2>&1 \
-            || { echo "::error::The keystore does not open with DISPLAY_KEYSTORE_PASSWORD (it has ${#PW} characters after trimming; the right one has 32)"; exit 1; }
+            || { size=$(wc -c < "$RUNNER_TEMP/display.jks"); n=$(printf '%s' "$KS" | tr -d ' \t\r\n' | wc -c)
+                 echo "::error::The keystore does not open. DISPLAY_KEYSTORE_B64 has $n characters (the right one: 5740) and gives a $size-byte keystore (the right one: 4304 bytes); DISPLAY_KEYSTORE_PASSWORD has ${#PW} characters (the right one: 32). If the sizes are wrong, the two secrets were mixed up."; exit 1; }
           keytool -list -keystore "$RUNNER_TEMP/display.jks" -storepass "$PW" -alias vandisplay > /dev/null 2>&1 \
             || { echo "::error::The keystore opens, but has no key 'vandisplay'"; exit 1; }
           # only the key the phones know: they refuse updates signed with any other
