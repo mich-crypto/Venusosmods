@@ -599,12 +599,16 @@ async function renderTab() {
     main.append(lockedNotice());
     return;
   }
-  const f = { overview: tabOverview, fridge: () => tabDevice('fridge'), gas: () => tabDevice('mopeka'),
-              water: () => tabDevice('esp32'), heater: tabHeater, ioboard: tabIoBoard, sensors: tabSensors, battery: tabBattery, starlink: tabStarlink, geofence: tabGeofence, notify: tabNotify, debug: tabDebug, update: tabUpdate }[S.tab];
+  const f = { overview: tabOverview, fridge: el => tabDevice('fridge', el), gas: el => tabDevice('mopeka', el),
+              water: el => tabDevice('esp32', el), heater: tabHeater, ioboard: tabIoBoard, sensors: tabSensors, battery: tabBattery, starlink: tabStarlink, geofence: tabGeofence, notify: tabNotify, debug: tabDebug, update: tabUpdate }[S.tab];
   // a tab that waits for the Pi (battery history, logs) says so instead of staying blank
+  // Each draw gets its own box: a tab that is still waiting for the Pi when you switch away then fills its old,
+  // detached box, and nothing of it lands on the tab you are on now.
+  const box = h('div', {});
+  main.append(box);
   const loading = h('div', { class: 'muted', style: 'padding:24px 4px' }, 'Loading…');
-  const slow = setTimeout(() => { if (main.childElementCount < 2) main.append(loading); }, 300);
-  try { await f(main); } finally { clearTimeout(slow); loading.remove(); }
+  const slow = setTimeout(() => { if (!box.childElementCount && box.isConnected) box.append(loading); }, 300);
+  try { await f(box); } finally { clearTimeout(slow); loading.remove(); }
 }
 
 // ------------------------------------------------------- I/O board (io_board.py): 12 V, outputs, USB, inputs, climate, tilt
@@ -1586,8 +1590,8 @@ function deviceHeader(kind, section) {
   return card;
 }
 
-async function tabDevice(kind) {
-  const main = $('#main'), spec = DEV[kind];
+async function tabDevice(kind, main) {
+  const spec = DEV[kind];
   S.forms = {};
   if (!canEdit() && S.state.password_set) {          // (Settings while locked never get here: renderTab shows the notice)
     main.append(lockedNotice());

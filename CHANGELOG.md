@@ -4,6 +4,11 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.23.3 – 2026-12-09
+- **Mods page: no more stray cards.** A tab that was still waiting for the Pi when you opened another one drew its
+  cards into the new tab (heater setup and the water levels on *Update*), and two overlapping draws showed the
+  Update log twice. Every draw now fills its own box; a late answer from a tab you left goes nowhere.
+
 ## 2.23.2 – 2026-12-09
 - **Mods page, Heater:** the **Timer** and the **Schedules** are on the Info screen now, next to the dial. The timer
   (once, kept in the heater) shows whether it is on; the week schedules (run by the Pi, the same ones as on the
