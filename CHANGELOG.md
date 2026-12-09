@@ -4,6 +4,11 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## Van Display app, next release
+- **Settings buttons respond to a touch:** lighter while the finger is on them, a ripple, a slight shrink and a
+  tick; disabled buttons look disabled. Slow ones say what they do until they are done (*Searching •••*,
+  *Testing •••*, *Checking •••*). The Wi-Fi networks and the dropdowns react the same way; dropdowns show ▾.
+
 ## 2.23.4 – 2026-12-09
 - **Mods page and dashboard: faster.** The Pi's page server answers one request at a time. Victron values older
   than 4 s were asked from D-Bus again during a request, one service after another (up to 2 s each), and every

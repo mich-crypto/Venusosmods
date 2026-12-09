@@ -8,7 +8,12 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.content.res.ColorStateList;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
+import android.graphics.drawable.StateListDrawable;
+import android.view.HapticFeedbackConstants;
+import android.view.MotionEvent;
 import android.net.wifi.ScanResult;
 import android.net.wifi.WifiInfo;
 import android.net.wifi.WifiManager;
@@ -66,6 +71,7 @@ public class SettingsActivity extends Activity {
     static final String[] NIGHT_LABELS = { "Never", "When it is very dark (2 lux)", "When it is dark (5 lux)", "Already at dusk (20 lux)" };
     static final String[] FLIP_LABELS = { "As taken", "Turned 180° (when they come out upside down)" };
     private TextView venusDot, venusState, venusDetail;
+    private TextView searchBtn, testBtn;
     private TextView wifiName, wifiDetail;
     private LinearLayout wifiList;
     private BroadcastReceiver scanReceiver;
@@ -182,9 +188,11 @@ public class SettingsActivity extends Activity {
         ipBlock.addView(address);
         LinearLayout r = row();
         r.setPadding(0, dp(8), 0, 0);
-        r.addView(button("Search the Wi-Fi", true, v -> search()));
+        searchBtn = button("Search the Wi-Fi", true, v -> search());
+        r.addView(searchBtn);
         r.addView(space(dp(8)));
-        r.addView(button("Test", false, v -> testVenus(currentAddress(), true)));
+        testBtn = button("Test", false, v -> testVenus(currentAddress(), true));
+        r.addView(testBtn);
         ipBlock.addView(r);
         ipBlock.setVisibility(demo ? View.GONE : View.VISIBLE);
         c.addView(ipBlock);
@@ -242,7 +250,9 @@ public class SettingsActivity extends Activity {
     private View phoneCard() {
         LinearLayout c = card("Phone");
         LinearLayout r = row();
-        r.addView(button("Check for update", false, v -> Updater.check(this, true)));
+        TextView upd = button("Check for update", false, null);
+        upd.setOnClickListener(v -> { busy(upd, "Checking"); Updater.check(this, true, () -> done(upd)); });
+        r.addView(upd);
         r.addView(space(dp(8)));
         r.addView(button("Reload dashboard", false, v -> { MainActivity.reloadNext = true; finish(); }));
         c.addView(r);
@@ -266,9 +276,11 @@ public class SettingsActivity extends Activity {
         if (a.equalsIgnoreCase("demo")) { venus(BLUE, "Demo", "Made-up values, no Pi needed"); return; }
         final String hp = ipOnly(a) + ":8088";
         venus(DIM, "Checking …", hp);
+        if (loud) busy(testBtn, "Testing");
         new Thread(() -> {
             boolean ok = isDashboard(hp);
             ui.post(() -> {
+                if (loud) done(testBtn);
                 if (ok) venus(BLUE, "Connected", "Venus OS at " + hp);
                 else venus(RED, "Not connected", "No answer from " + hp + (loud ? ". Is the Pi on and on this Wi-Fi?" : ""));
             });
@@ -289,6 +301,7 @@ public class SettingsActivity extends Activity {
         if (ip == 0) { venus(RED, "No Wi-Fi", "Connect the phone to the van's Wi-Fi first"); return; }
         final String prefix = (ip & 0xff) + "." + ((ip >> 8) & 0xff) + "." + ((ip >> 16) & 0xff) + ".";
         venus(DIM, "Searching …", prefix + "1 – 254");
+        busy(searchBtn, "Searching");
         new Thread(() -> {
             AtomicReference<String> found = new AtomicReference<>();
             ExecutorService pool = Executors.newFixedThreadPool(32);
@@ -299,6 +312,7 @@ public class SettingsActivity extends Activity {
             pool.shutdown();
             try { pool.awaitTermination(30, TimeUnit.SECONDS); } catch (InterruptedException ignored) { }
             ui.post(() -> {
+                done(searchBtn);
                 if (found.get() != null) { address.setText(ipOnly(found.get())); venus(BLUE, "Connected", "Venus OS found at " + ipOnly(found.get())); }
                 else venus(RED, "Not found", "Is the mods page running on the Pi? Enter the address by hand.");
             });
@@ -394,7 +408,7 @@ public class SettingsActivity extends Activity {
             LinearLayout r = row();
             r.setGravity(Gravity.CENTER_VERTICAL);
             r.setPadding(dp(12), dp(10), dp(12), dp(10));
-            r.setBackground(round(FIELD, 10));
+            if (here) r.setBackground(round(FIELD, 10)); else pressable(r, FIELD, 10);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
             lp.topMargin = dp(6);
             LinearLayout t = column();
@@ -468,6 +482,7 @@ public class SettingsActivity extends Activity {
             .putBoolean("sleep", night > 0).putBoolean("photo_flip", flipBox.getSelectedItemPosition() == 1).putString("rotation", rotation);
         if (night > 0) ed.putFloat("dark_lux", NIGHT_LUX[night]);
         ed.apply();
+        toast(setup ? "Starting the dashboard …" : "Saved");
         MainActivity.reloadNext = true;                   // Save always loads the dashboard again (e.g. after a Pi update)
         startActivity(new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP));
         finish();
@@ -513,12 +528,20 @@ public class SettingsActivity extends Activity {
     private Spinner dropdown(String[] labels, int selected, Picked onPick) {
         Spinner sp = new Spinner(this, Spinner.MODE_DROPDOWN);
         ArrayAdapter<String> ad = new ArrayAdapter<String>(this, android.R.layout.simple_spinner_item, labels) {
-            @Override public View getView(int i, View v, ViewGroup parent) { return item(labels[i], false); }
+            @Override public View getView(int i, View v, ViewGroup parent) {      // the closed box: the choice and ▾
+                LinearLayout r = row();
+                r.setGravity(Gravity.CENTER_VERTICAL);
+                r.addView(item(labels[i], false), new LinearLayout.LayoutParams(0, -2, 1));
+                TextView arrow = label("▾", 16, MUTED);
+                arrow.setPadding(0, 0, dp(12), 0);
+                r.addView(arrow);
+                return r;
+            }
             @Override public View getDropDownView(int i, View v, ViewGroup parent) { return item(labels[i], i == sp.getSelectedItemPosition()); }
         };
         sp.setAdapter(ad);
         sp.setSelection(selected, false);
-        sp.setBackground(round(FIELD, 10));
+        pressable(sp, FIELD, 10);
         sp.setPopupBackgroundDrawable(round(CARD, 10));
         if (onPick != null) sp.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override public void onItemSelected(AdapterView<?> p, View v, int i, long id) { onPick.at(i); }
@@ -550,10 +573,65 @@ public class SettingsActivity extends Activity {
     private TextView button(String text, boolean primary, View.OnClickListener on) {
         TextView t = label(text, 14, primary ? TEXT : MUTED);
         t.setGravity(Gravity.CENTER);
-        t.setPadding(dp(16), dp(10), dp(16), dp(10));
-        t.setBackground(round(primary ? BLUE : FIELD, 10));
-        t.setOnClickListener(on);
+        t.setPadding(dp(16), dp(12), dp(16), dp(12));
+        t.setMinHeight(dp(44));
+        pressable(t, primary ? BLUE : FIELD, 10);
+        if (on != null) t.setOnClickListener(on);
         return t;
+    }
+
+    /**
+     * A touch you can see and feel: lighter while the finger is on it, a ripple, a little smaller, and a tick.
+     * Disabled looks disabled.
+     */
+    private void pressable(View v, int colour, int radiusDp) {
+        StateListDrawable states = new StateListDrawable();
+        states.addState(new int[] { -android.R.attr.state_enabled }, round(Color.argb(100, Color.red(colour), Color.green(colour), Color.blue(colour)), radiusDp));
+        states.addState(new int[] { android.R.attr.state_pressed }, round(lighter(colour), radiusDp));
+        states.addState(new int[] {}, round(colour, radiusDp));
+        v.setBackground(new RippleDrawable(ColorStateList.valueOf(Color.argb(90, 255, 255, 255)), states, round(Color.WHITE, radiusDp)));
+        v.setClickable(true);
+        v.setHapticFeedbackEnabled(true);
+        v.setOnTouchListener((x, e) -> {
+            if (!x.isEnabled()) return false;
+            if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                x.animate().scaleX(0.95f).scaleY(0.95f).setDuration(70).start();
+                x.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+            } else if (e.getActionMasked() == MotionEvent.ACTION_UP || e.getActionMasked() == MotionEvent.ACTION_CANCEL) {
+                x.animate().scaleX(1f).scaleY(1f).setDuration(120).start();
+            }
+            return false;                                  // the click itself still happens
+        });
+    }
+
+    private static int lighter(int c) {
+        return Color.rgb(Math.min(255, Color.red(c) + 40), Math.min(255, Color.green(c) + 40), Math.min(255, Color.blue(c) + 40));
+    }
+
+    /** A button that started something slow: "Searching …" with moving dots, not pressable, until done(). */
+    private void busy(TextView b, String text) {
+        if (b == null) return;
+        if (b.getTag() == null) b.setTag(b.getText().toString());
+        b.setEnabled(false);
+        b.setAlpha(0.85f);
+        final int[] n = { 0 };
+        Runnable dots = new Runnable() {
+            @Override public void run() {
+                if (b.isEnabled()) return;                 // done() was called
+                b.setText(text + " " + "•••".substring(0, n[0] % 3 + 1));
+                n[0]++;
+                ui.postDelayed(this, 350);
+            }
+        };
+        dots.run();
+    }
+
+    private void done(TextView b) {
+        if (b == null || b.getTag() == null) return;
+        b.setText((String) b.getTag());
+        b.setTag(null);
+        b.setAlpha(1f);
+        b.setEnabled(true);
     }
 
     private TextView hint(String s) {

@@ -55,8 +55,12 @@ final class Updater {
     }
 
     /** Check in the background; `loud` shows the result (from the settings screen). */
-    static void check(final Context ctx, final boolean loud) {
-        if (running) return;
+    static void check(final Context ctx, final boolean loud) { check(ctx, loud, null); }
+
+    /** done runs on the main thread when the check has finished (the Settings button shows it is busy until then). */
+    static void check(final Context ctx, final boolean loud, final Runnable done) {
+        final Handler main = new Handler(Looper.getMainLooper());
+        if (running) { if (done != null) main.post(done); return; }
         running = true;
         final Context c = ctx.getApplicationContext();
         new Thread(() -> {
@@ -71,8 +75,9 @@ final class Updater {
             }
             if (loud) {
                 final String m = msg;
-                new Handler(Looper.getMainLooper()).post(() -> Toast.makeText(c, m, Toast.LENGTH_LONG).show());
+                main.post(() -> Toast.makeText(c, m, Toast.LENGTH_LONG).show());
             }
+            if (done != null) main.post(done);
         }).start();
     }
 
