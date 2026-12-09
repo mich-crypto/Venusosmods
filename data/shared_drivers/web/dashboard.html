@@ -236,7 +236,7 @@ button:disabled { opacity:.35; cursor:default; }
 .ph { display:flex; align-items:center; gap:10px; margin:0 2px 8px; }
 .ph h2 { margin:0; font-size:.8rem; font-weight:500; letter-spacing:.1em; text-transform:uppercase; color:var(--ink-2); }
 .ph .r { margin-left:auto; color:var(--ink-3); font-size:.8rem; }
-.back { height:34px; padding:0 12px; border-radius:17px; background:var(--panel); color:var(--ink-2); font-size:.8rem; }
+.back { height:44px; min-width:96px; padding:0 16px; border-radius:22px; touch-action:manipulation; background:var(--panel); color:var(--ink-2); font-size:.8rem; }
 .tap { cursor:pointer; } .tap .more { margin-left:auto; color:var(--blue); letter-spacing:0; text-transform:none; font-size:.75rem; }
 
 /* battery (BMS) page */
@@ -480,7 +480,7 @@ async function refresh() {
     if (armedNow && !S.wasArmed && !DEMO) { if (APP) APP.sleep(); else sleep(true); }
     S.wasArmed = armedNow;
   }
-  render();
+  renderSoon();
 }
 
 // ------------------------------------------------------------------ inside the Van Display app (window.VanApp)
@@ -508,7 +508,20 @@ const PAGES = [['home', 'Home', 'home'], ['energy', 'Energy', 'energy'], ['level
 const WIDE = ['energy', 'bms', 'climate', 'weather', 'levels', 'tilt', 'heater', 'fridge', 'switches', 'venus'];   // without the left column (only Home has it)
 const PARENT = { bms: 'energy', weather: 'home' };                                         // the rail item a sub-page belongs to
 
+// A redraw replaces the buttons: one that lands between finger down and up loses the tap.
+// So the 3-second refresh waits while a finger is on the screen, and a moment after it lifts.
+let touchDown = false, touchUpAt = 0, renderLater = false;
+document.addEventListener('pointerdown', () => { touchDown = true; }, true);
+const touchEnd = () => { touchDown = false; touchUpAt = Date.now(); if (renderLater) setTimeout(() => { if (renderLater && !touchDown) render(); }, 400); };
+document.addEventListener('pointerup', touchEnd, true);
+document.addEventListener('pointercancel', touchEnd, true);
+function renderSoon() {
+  if (touchDown || Date.now() - touchUpAt < 350) { renderLater = true; return; }
+  render();
+}
+
 function render() {
+  renderLater = false;
   const d = S.data;
   $('app').classList.add('calm');
   $('rail').innerHTML = '';

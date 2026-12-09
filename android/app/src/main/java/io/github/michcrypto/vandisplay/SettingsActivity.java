@@ -16,15 +16,18 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.content.pm.ActivityInfo;
 import android.provider.Settings;
 import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.AdapterView;
+import android.widget.ArrayAdapter;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
-import android.widget.Switch;
+import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -51,10 +54,17 @@ public class SettingsActivity extends Activity {
     static final int BLUE = Color.rgb(56, 125, 197), GREEN = Color.rgb(114, 184, 76), RED = Color.rgb(243, 92, 88);
 
     private final Handler ui = new Handler(Looper.getMainLooper());
-    private EditText address, pin, lux;
-    private Switch sleep, flip;
+    private EditText address, pin;
+    private Spinner source, rotationBox, nightBox, flipBox;
+    private LinearLayout ipBlock;
     private String rotation;
-    private final List<TextView> rotationButtons = new ArrayList<>();
+    // the choices of the dropdowns
+    static final String[] SOURCES = { "Raspberry Pi (Venus OS)", "Demo: made-up values, no Pi" };
+    static final String[] ROTATIONS = { "right", "left", "auto" };
+    static final String[] ROTATION_LABELS = { "Camera on the right", "Camera on the left", "Turn with the phone" };
+    static final float[] NIGHT_LUX = { 0f, 2f, 5f, 20f };
+    static final String[] NIGHT_LABELS = { "Never", "When it is very dark (2 lux)", "When it is dark (5 lux)", "Already at dusk (20 lux)" };
+    static final String[] FLIP_LABELS = { "As taken", "Turned 180° (when they come out upside down)" };
     private TextView venusDot, venusState, venusDetail;
     private TextView wifiName, wifiDetail;
     private LinearLayout wifiList;
@@ -114,7 +124,28 @@ public class SettingsActivity extends Activity {
     protected void onResume() {
         super.onResume();
         showWifi();
-        testVenus(address.getText().toString().trim(), false);
+        applyRotation();
+        testVenus(currentAddress(), false);
+    }
+
+    /** The settings keep the dashboard's position instead of turning with the phone. */
+    private void applyRotation() {
+        setRequestedOrientation("right".equals(rotation) ? ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE
+            : "left".equals(rotation) ? ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE : ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+    }
+
+    /** "demo", or the Pi's IP as typed (without port or http://). */
+    private String currentAddress() {
+        return source.getSelectedItemPosition() == 1 ? "demo" : ipOnly(address.getText().toString());
+    }
+
+    /** "http://192.168.1.20:8088/" → "192.168.1.20": the port is always 8088. */
+    static String ipOnly(String a) {
+        a = a.trim().replaceFirst("(?i)^https?://", "");
+        int slash = a.indexOf('/');
+        if (slash >= 0) a = a.substring(0, slash);
+        int colon = a.indexOf(':');
+        return colon >= 0 ? a.substring(0, colon) : a;
     }
 
     @Override
@@ -140,18 +171,23 @@ public class SettingsActivity extends Activity {
         st.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
         c.addView(st);
 
-        c.addView(hint("Address of the Pi (port 8088), or \"demo\" for made-up values"));
-        address = field(Prefs.address(this), "192.168.1.20:8088", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
-        address.setOnFocusChangeListener((v, has) -> { if (!has) testVenus(address.getText().toString().trim(), false); });
-        c.addView(address);
+        boolean demo = Prefs.address(this).equalsIgnoreCase("demo");
+        c.addView(hint("Show the data of"));
+        source = dropdown(SOURCES, demo ? 1 : 0, i -> { ipBlock.setVisibility(i == 0 ? View.VISIBLE : View.GONE); testVenus(currentAddress(), false); });
+        c.addView(source);
+        ipBlock = column();
+        ipBlock.addView(hint("IP address of the Raspberry Pi (only the address, e.g. 192.168.1.20)"));
+        address = field(demo ? "" : ipOnly(Prefs.address(this)), "192.168.1.20", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        address.setOnFocusChangeListener((v, has) -> { if (!has) testVenus(currentAddress(), false); });
+        ipBlock.addView(address);
         LinearLayout r = row();
         r.setPadding(0, dp(8), 0, 0);
-        r.addView(button("Search", true, v -> search()));
+        r.addView(button("Search the Wi-Fi", true, v -> search()));
         r.addView(space(dp(8)));
-        r.addView(button("Test", false, v -> testVenus(address.getText().toString().trim(), true)));
-        r.addView(space(dp(8)));
-        r.addView(button("Demo", false, v -> { address.setText("demo"); testVenus("demo", false); }));
-        c.addView(r);
+        r.addView(button("Test", false, v -> testVenus(currentAddress(), true)));
+        ipBlock.addView(r);
+        ipBlock.setVisibility(demo ? View.GONE : View.VISIBLE);
+        c.addView(ipBlock);
         return c;
     }
 
@@ -175,23 +211,28 @@ public class SettingsActivity extends Activity {
     private View screenCard() {
         LinearLayout c = card("Screen");
         c.addView(hint("Phone position (where the front camera is)"));
-        LinearLayout seg = row();
-        seg.addView(segment("Camera right", "right"), new LinearLayout.LayoutParams(0, -2, 1));
-        seg.addView(segment("Camera left", "left"), new LinearLayout.LayoutParams(0, -2, 1));
-        seg.addView(segment("Turn with phone", "auto"), new LinearLayout.LayoutParams(0, -2, 1));
-        c.addView(seg);
-        paintSegments();
+        int ri = 0;
+        for (int i = 0; i < ROTATIONS.length; i++) if (ROTATIONS[i].equals(rotation)) ri = i;
+        rotationBox = dropdown(ROTATION_LABELS, ri, i -> { rotation = ROTATIONS[i]; applyRotation(); });
+        c.addView(rotationBox);
 
-        sleep = toggle(c, "Black screen at night", "When the van is dark after sunset; a touch or the lights wake it", Prefs.sleepOn(this));
-        c.addView(hint("Dark below (lux) · now " + (MainActivity.lastLux < 0 ? "no reading" : Math.round(MainActivity.lastLux) + " lux")));
-        lux = field(trim(Prefs.darkLux(this)), "5", InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
-        c.addView(lux);
+        c.addView(hint("Black screen at night (after sunset; a touch or the lights wake it) · light now: "
+            + (MainActivity.lastLux < 0 ? "no reading" : Math.round(MainActivity.lastLux) + " lux")));
+        int ni = 0;
+        if (Prefs.sleepOn(this)) {                          // the nearest choice to the stored level
+            float want = Prefs.darkLux(this), best = Float.MAX_VALUE;
+            for (int i = 1; i < NIGHT_LUX.length; i++) if (Math.abs(NIGHT_LUX[i] - want) < best) { best = Math.abs(NIGHT_LUX[i] - want); ni = i; }
+        }
+        nightBox = dropdown(NIGHT_LABELS, ni, null);
+        c.addView(nightBox);
         return c;
     }
 
     private View securityCard() {
         LinearLayout c = card("Alarm camera & PIN");
-        flip = toggle(c, "Turn alarm photos 180°", "When the photos come out upside down", Prefs.of(this).getBoolean("photo_flip", false));
+        c.addView(hint("Alarm photos"));
+        flipBox = dropdown(FLIP_LABELS, Prefs.of(this).getBoolean("photo_flip", false) ? 1 : 0, null);
+        c.addView(flipBox);
         c.addView(hint("PIN for these settings (hold the top left corner of the dashboard for 5 s). Empty = no PIN"));
         pin = field(Prefs.pin(this), "no PIN", InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
         c.addView(pin);
@@ -221,9 +262,9 @@ public class SettingsActivity extends Activity {
     // ------------------------------------------------------------------ Venus OS
     /** Checks the address and shows connected / not connected. */
     private void testVenus(String a, boolean loud) {
-        if (a.isEmpty()) { venus(DIM, "Not set up", "Press Search to find the Pi"); return; }
+        if (a.isEmpty()) { venus(DIM, "Not set up", "Enter the Pi's IP address, or press Search the Wi-Fi"); return; }
         if (a.equalsIgnoreCase("demo")) { venus(BLUE, "Demo", "Made-up values, no Pi needed"); return; }
-        final String hp = a.contains(":") ? a : a + ":8088";
+        final String hp = ipOnly(a) + ":8088";
         venus(DIM, "Checking …", hp);
         new Thread(() -> {
             boolean ok = isDashboard(hp);
@@ -258,7 +299,7 @@ public class SettingsActivity extends Activity {
             pool.shutdown();
             try { pool.awaitTermination(30, TimeUnit.SECONDS); } catch (InterruptedException ignored) { }
             ui.post(() -> {
-                if (found.get() != null) { address.setText(found.get()); venus(BLUE, "Connected", "Venus OS found at " + found.get()); }
+                if (found.get() != null) { address.setText(ipOnly(found.get())); venus(BLUE, "Connected", "Venus OS found at " + ipOnly(found.get())); }
                 else venus(RED, "Not found", "Is the mods page running on the Pi? Enter the address by hand.");
             });
         }).start();
@@ -412,19 +453,21 @@ public class SettingsActivity extends Activity {
         wifiList.removeAllViews();
         stopScan();
         // after the network is up: show it and look for the Pi on it
-        ui.postDelayed(() -> { showWifi(); testVenus(address.getText().toString().trim(), false); }, 8000);
+        ui.postDelayed(() -> { showWifi(); testVenus(currentAddress(), false); }, 8000);
     }
 
     // ------------------------------------------------------------------ save, leave, factory phone
     private void save() {
-        String a = address.getText().toString().trim();
+        String a = currentAddress();
         String p = pin.getText().toString().trim();
-        if (a.isEmpty()) { toast("Enter the address of the Pi, or press Search."); return; }
+        if (a.isEmpty()) { toast("Enter the IP address of the Pi, or press Search the Wi-Fi."); return; }
+        if (!a.equals("demo") && !a.matches("[0-9A-Za-z.\\-]+")) { toast("Only the IP address, e.g. 192.168.1.20"); return; }
         if (!p.isEmpty() && p.length() < 4) { toast("A PIN needs at least 4 digits (or leave it empty: no PIN)."); return; }
-        float darkLux;
-        try { darkLux = Float.parseFloat(lux.getText().toString()); } catch (NumberFormatException e) { darkLux = 5f; }
-        Prefs.of(this).edit().putString("address", a).putString("pin", p).putBoolean("sleep", sleep.isChecked())
-            .putFloat("dark_lux", darkLux).putBoolean("photo_flip", flip.isChecked()).putString("rotation", rotation).apply();
+        int night = nightBox.getSelectedItemPosition();
+        android.content.SharedPreferences.Editor ed = Prefs.of(this).edit().putString("address", a).putString("pin", p)
+            .putBoolean("sleep", night > 0).putBoolean("photo_flip", flipBox.getSelectedItemPosition() == 1).putString("rotation", rotation);
+        if (night > 0) ed.putFloat("dark_lux", NIGHT_LUX[night]);
+        ed.apply();
         MainActivity.reloadNext = true;                   // Save always loads the dashboard again (e.g. after a Pi update)
         startActivity(new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP));
         finish();
@@ -464,40 +507,30 @@ public class SettingsActivity extends Activity {
         return c;
     }
 
-    private TextView segment(String text, String value) {
-        TextView t = label(text, 13, MUTED);
-        t.setGravity(Gravity.CENTER);
-        t.setPadding(dp(6), dp(10), dp(6), dp(10));
-        t.setTag(value);
-        t.setOnClickListener(v -> { rotation = value; paintSegments(); });
-        rotationButtons.add(t);
+    interface Picked { void at(int i); }
+
+    /** A dropdown in the dashboard's colours. */
+    private Spinner dropdown(String[] labels, int selected, Picked onPick) {
+        Spinner sp = new Spinner(this, Spinner.MODE_DROPDOWN);
+        ArrayAdapter<String> ad = new ArrayAdapter<String>(this, android.R.layout.simple_spinner_item, labels) {
+            @Override public View getView(int i, View v, ViewGroup parent) { return item(labels[i], false); }
+            @Override public View getDropDownView(int i, View v, ViewGroup parent) { return item(labels[i], i == sp.getSelectedItemPosition()); }
+        };
+        sp.setAdapter(ad);
+        sp.setSelection(selected, false);
+        sp.setBackground(round(FIELD, 10));
+        sp.setPopupBackgroundDrawable(round(CARD, 10));
+        if (onPick != null) sp.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> p, View v, int i, long id) { onPick.at(i); }
+            @Override public void onNothingSelected(AdapterView<?> p) { }
+        });
+        return sp;
+    }
+
+    private TextView item(String text, boolean on) {
+        TextView t = label(text + "", 15, on ? BLUE : TEXT);
+        t.setPadding(dp(12), dp(12), dp(12), dp(12));
         return t;
-    }
-
-    private void paintSegments() {
-        for (TextView t : rotationButtons) {
-            boolean on = rotation.equals(t.getTag());
-            t.setBackground(round(on ? BLUE : FIELD, 10));
-            t.setTextColor(on ? TEXT : MUTED);
-            ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) t.getLayoutParams();
-            if (lp != null) { lp.setMarginEnd(dp(6)); t.setLayoutParams(lp); }
-        }
-    }
-
-    private Switch toggle(LinearLayout parent, String title, String sub, boolean on) {
-        LinearLayout r = row();
-        r.setGravity(Gravity.CENTER_VERTICAL);
-        r.setPadding(0, dp(10), 0, dp(2));
-        LinearLayout t = column();
-        t.addView(label(title, 15, TEXT));
-        t.addView(label(sub, 12, DIM));
-        r.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
-        Switch s = new Switch(this);
-        s.setChecked(on);
-        r.addView(s);
-        r.setOnClickListener(v -> s.toggle());
-        parent.addView(r);
-        return s;
     }
 
     private EditText field(String value, String hint, int type) {
@@ -558,7 +591,6 @@ public class SettingsActivity extends Activity {
         return rssi >= -55 ? "▂▄▆█ strong" : rssi >= -67 ? "▂▄▆ good" : rssi >= -77 ? "▂▄ weak" : "▂ very weak";
     }
 
-    private static String trim(float f) { return f == Math.round(f) ? String.valueOf(Math.round(f)) : String.valueOf(f); }
 
     private String version() {
         try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception e) { return "?"; }

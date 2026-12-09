@@ -79,7 +79,7 @@ page PIN, also to look at them.
 * Testing: the *Phone camera:* line on Switches shows the live movement level ("movement 2 % (alarm from 4 %)").
   Walk in front of the phone: it should jump above 4 %.
 * In the dark the photos are dark: switching the light on is itself "movement".
-* A photo upside down: app settings → *Turn alarm photos 180°*.
+* A photo upside down: app settings → *Alarm photos* → *Turned 180°*.
 * As a dedicated device the app has the camera permission by itself; a phone set up otherwise asks once.
 * Android shows a small green camera dot while the camera is on.
 
@@ -93,8 +93,8 @@ This **erases the phone**.
 3. Scan **`VanDisplay-setup-QR.png`** from the newest *Van Display* release on GitHub
    (Releases → `display-v…` → the QR image), shown on another screen or printed.
 4. Android downloads the app and sets the phone up as a dedicated device. Accept the questions.
-5. The app opens its **set-up**: press **Search** (finds the Pi on the Wi-Fi) or type the address
-   (e.g. `192.168.1.20:8088`), choose where the camera is, optionally set an app **PIN**, press **Save**.
+5. The app opens its **set-up**: press **Search the Wi-Fi** (finds the Pi) or type only the Pi's
+   **IP address** (e.g. `192.168.1.20`, no port: the app always uses 8088), choose where the camera is, optionally set an app **PIN**, press **Save**.
 6. With the PIN login on (`[web] login = yes`), the dashboard asks for the PIN of the mods page once (it is remembered).
 
 On Xiaomi phones (MIUI/HyperOS): if the 6 taps do nothing, the build does not support QR set-up; use the
@@ -118,15 +118,18 @@ On Xiaomi phones (MIUI/HyperOS): if the 6 taps do nothing, the build does not su
 
 ## Settings and the way out
 
-Hold the **top left corner** of the dashboard (above the clock) for **5 seconds** (then the app PIN, if you set one).
-The settings use the dashboard's dark style, in cards:
+Hold the **top left corner** of the dashboard for **5 seconds** (then the app PIN, if you set one); a short tap
+there still works as the *‹ Home* button. The settings keep the phone position you chose (they no longer turn with
+the phone), use dropdowns for every choice, and come in cards:
 
-* **Venus OS**: the Pi address with **Search** (finds the Pi on the network), **Test** and **Demo**. The dot shows
+* **Venus OS**: *Show the data of*: **Raspberry Pi** or **Demo** (made-up values, the dashboard built into the
+  app). For the Pi: its **IP address** only, **Search the Wi-Fi** (finds it) and **Test**. The dot shows
   *Connected · Venus OS at …* in blue, or *Not connected* in red.
 * **Wi-Fi**: the current network, signal and IP. **Choose network** lists the networks nearby; tap one, type the
   password, and the phone connects (as a dedicated phone; otherwise it opens the Android Wi-Fi panel).
-* **Screen**: camera side, black screen at night and its light level (the current reading is shown).
-* **Alarm camera & PIN**: turn alarm photos 180°, app PIN.
+* **Screen**: phone position (camera right, camera left, turn with the phone) and black screen at night
+  (never, very dark, dark, dusk; the current light reading is shown).
+* **Alarm camera & PIN**: alarm photos as taken or turned 180°, app PIN.
 * **Phone**: **Check for update**, **Reload dashboard** (after a Pi update; Save does the same), **Android settings**
   (the home button brings the dashboard back) and **Factory phone**: ends the dedicated mode, so the home screen,
   status bar and lock screen come back (nothing is erased; then the app can be uninstalled).

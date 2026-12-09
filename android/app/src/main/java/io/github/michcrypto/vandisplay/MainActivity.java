@@ -130,16 +130,6 @@ public class MainActivity extends Activity implements SensorEventListener {
         ol.setMargins(0, 0, 0, dp(28));
         root.addView(offlineSettings, ol);
 
-        // hidden way out: hold the top left corner for 5 seconds, then the PIN
-        View corner = new View(this);
-        final Runnable askPin = this::askPin;
-        corner.setOnTouchListener((v, e) -> {
-            if (e.getAction() == MotionEvent.ACTION_DOWN) ui.postDelayed(askPin, 5000);
-            else if (e.getAction() == MotionEvent.ACTION_UP || e.getAction() == MotionEvent.ACTION_CANCEL) ui.removeCallbacks(askPin);
-            return true;
-        });
-        root.addView(corner, new FrameLayout.LayoutParams(dp(56), dp(40), Gravity.TOP | Gravity.START));
-
         // sleep: black (AMOLED pixels off), a touch wakes it
         black = new View(this);
         black.setBackgroundColor(Color.BLACK);
@@ -288,7 +278,21 @@ public class MainActivity extends Activity implements SensorEventListener {
             if (e.getAction() == MotionEvent.ACTION_DOWN) wake();
             return true;                                   // the touch that wakes does not press a button
         }
+        cornerHold(e);
         return super.dispatchTouchEvent(e);
+    }
+
+    /**
+     * Hidden way out: hold the top left corner for 5 seconds, then the PIN. Only watched here, never taken:
+     * the dashboard's "‹ Home" button sits in that corner and must get every tap (an invisible view on top
+     * of it used to swallow most of them).
+     */
+    private final Runnable cornerPin = this::askPin;
+    private void cornerHold(MotionEvent e) {
+        int a = e.getActionMasked();
+        boolean inCorner = e.getPointerCount() == 1 && e.getX() < dp(64) && e.getY() < dp(48);
+        if (a == MotionEvent.ACTION_DOWN && inCorner) ui.postDelayed(cornerPin, 5000);
+        else if (a != MotionEvent.ACTION_MOVE || !inCorner) ui.removeCallbacks(cornerPin);
     }
 
     @Override
