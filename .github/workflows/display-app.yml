@@ -52,22 +52,30 @@ jobs:
             || { c=$(printf '%s' "$KS" | tr -d ' \t\r\n'); bad=$(printf '%s' "$c" | tr -d 'A-Za-z0-9+/=' | wc -c)
                  case "$c" in MII*|/u3+7*) look="starts like a keystore";; *) look="does NOT start like a keystore (MII… or /u3+7…)";; esac
                  echo "::error::Secret DISPLAY_KEYSTORE_B64 is not valid base64: ${#c} characters, $bad of them not base64, $look. Make it with: base64 -w0 display.jks"; exit 1; }
-          keytool -list -keystore "$RUNNER_TEMP/display.jks" -storepass "$PW" -alias vandisplay > /dev/null \
-            || { echo "::error::The keystore does not open with DISPLAY_KEYSTORE_PASSWORD, or has no key 'vandisplay'"; exit 1; }
+          # the password too: a line break or spaces copied along around it
+          PW=$(printf '%s' "$PW" | tr -d '\r\n' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')
+          echo "::add-mask::$PW"
+          test -n "$PW" || { echo "::error::Secret DISPLAY_KEYSTORE_PASSWORD is missing"; exit 1; }
+          keytool -list -keystore "$RUNNER_TEMP/display.jks" -storepass "$PW" > /dev/null 2>&1 \
+            || { echo "::error::The keystore does not open with DISPLAY_KEYSTORE_PASSWORD (it has ${#PW} characters after trimming; the right one has 32)"; exit 1; }
+          keytool -list -keystore "$RUNNER_TEMP/display.jks" -storepass "$PW" -alias vandisplay > /dev/null 2>&1 \
+            || { echo "::error::The keystore opens, but has no key 'vandisplay'"; exit 1; }
+          # only the key the phones know: they refuse updates signed with any other
+          keytool -exportcert -alias vandisplay -keystore "$RUNNER_TEMP/display.jks" -storepass "$PW" > "$RUNNER_TEMP/cert.der"
+          fp=$(sha256sum "$RUNNER_TEMP/cert.der" | cut -d' ' -f1)
+          test "$fp" = 8110f87d929cd794e2b31a9e03d60682f20c9fa60a4f0273e8d679cf836c4461 \
+            || { echo "::error::This keystore is not the Van Display key the phones know (certificate $fp)"; exit 1; }
           echo "DISPLAY_KEYSTORE=$RUNNER_TEMP/display.jks" >> "$GITHUB_ENV"
+          echo "DISPLAY_KEYSTORE_PASSWORD=$PW" >> "$GITHUB_ENV"
 
       - name: Build
         working-directory: android
-        env:
-          DISPLAY_KEYSTORE_PASSWORD: ${{ secrets.DISPLAY_KEYSTORE_PASSWORD }}
         run: |
           echo "sdk.dir=$ANDROID_HOME" > local.properties
           gradle --no-daemon assembleRelease
           cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/VanDisplay-$DISPLAY_VERSION.apk"
 
       - name: Set-up QR code
-        env:
-          DISPLAY_KEYSTORE_PASSWORD: ${{ secrets.DISPLAY_KEYSTORE_PASSWORD }}
         run: |
           python3 -m pip install --quiet 'qrcode[pil]==7.4.2'
           keytool -exportcert -alias vandisplay -keystore "$DISPLAY_KEYSTORE" -storepass "$DISPLAY_KEYSTORE_PASSWORD" > "$RUNNER_TEMP/cert.der"
