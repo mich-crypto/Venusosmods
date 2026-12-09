@@ -1399,6 +1399,26 @@ class NotificationTests(AppTestCase):
         app._dumped('com.victronenergy.gps.ttyUSB1', [1, 2])                   # a later poll must not wipe them
         self.assertEqual(app.dbus_dump('com.victronenergy.gps.ttyUSB1', max_age=100)['/Position/Longitude'], 5.2)
 
+    def test_a_page_never_waits_on_dbus_when_the_poll_has_values(self):
+        asked = []
+
+        class Bus(object):
+            def get_object(self, name, path, introspect=False):
+                asked.append(name)
+                raise web_ui.dbus.exceptions.DBusException('slow service')
+        app = web_ui.App.__new__(web_ui.App)
+        app._bus, app._pending = Bus(), set()
+        app._dumps = {'com.victronenergy.tank.a': (time.time() - 30, {'/Level': 50})}
+        self.assertEqual(app.dbus_dump('com.victronenergy.tank.a'), {'/Level': 50})   # 30 s old: still from the poll
+        self.assertEqual(asked, [])
+        with self.assertRaises(web_ui.dbus.exceptions.DBusException):
+            app.dbus_dump('com.victronenergy.tank.b')                                # not polled yet: asked once
+        with self.assertRaises(web_ui.dbus.exceptions.DBusException):
+            app.dbus_dump('com.victronenergy.tank.b')                                # failed a moment ago: not again
+        self.assertEqual(asked, ['com.victronenergy.tank.b'])
+        self.assertEqual(app.dbus_dump('com.victronenergy.tank.a', max_age=2), {'/Level': 50})  # a "right now" ask tries
+        self.assertEqual(asked[-1], 'com.victronenergy.tank.a')
+
     def test_snapshot_reads_the_victron_devices(self):
         snap = self.app.notify_snapshot()
         self.assertEqual(snap['batteries'], [{'name': 'JK BMS', 'soc': 17.0}])

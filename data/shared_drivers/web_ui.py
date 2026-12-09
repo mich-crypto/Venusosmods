@@ -55,7 +55,7 @@ from web_core import (  # noqa: E402,F401  re-exported: other modules and the te
 
 log = logging.getLogger('web_ui')
 
-VERSION = '2.23.3'   # Venus OS mods version, shown at the top of the page
+VERSION = '2.23.4'   # Venus OS mods version, shown at the top of the page
 # digitalinput /State as Venus OS shows it; DI_ACTIVE: the states that mean "on" / "active"
 DI_STATES = {0: 'low', 1: 'high', 2: 'off', 3: 'on', 4: 'no', 5: 'yes', 6: 'open', 7: 'closed',
              8: 'ok', 9: 'alarm', 10: 'running', 11: 'stopped'}
@@ -536,6 +536,7 @@ class App(routes_system.SystemRoutes, routes_truma.TrumaRoutes):
         self.starlink = starlink_hub.Hub(opts.get('starlink') or {}, opts.get('telegram') or {},
                                          netmon.Store(os.path.join(self.state_dir, 'starlink.json')))
         self._dumps = {}                   # service -> (time, values), filled by poll_dumps
+        self._dump_failed = {}             # service -> when it last failed to answer a direct ask
         self._pending = set()
         self.gps_info = None               # the last GPS service seen: for telling "no GPS" from "no fix"
         self._weather = None               # {'time', 'lat', 'lon', 'result'}
@@ -777,8 +778,10 @@ class App(routes_system.SystemRoutes, routes_truma.TrumaRoutes):
     def link(self, name):
         return os.path.join(self.service_dir, name)
 
+    STATES_S = 8                # svstat is a process start: asked at most this often (a start/stop clears it)
+
     def service_states(self):
-        if self._states and time.time() - self._states[0] < 2.0:
+        if self._states and time.time() - self._states[0] < self.STATES_S:
             return [dict(x) for x in self._states[1]]
         result = self._service_states()
         self._states = (time.time(), result)
@@ -813,8 +816,8 @@ class App(routes_system.SystemRoutes, routes_truma.TrumaRoutes):
         except (OSError, ValueError):
             return None
 
-    DUMP_FRESH_S = 4            # a dump this young is used as it is (the device tabs refresh every 5 s)
-    DUMP_KEEP_S = 90            # a busy service that does not answer keeps its last values this long
+    DUMP_KEEP_S = 90            # the poll's values are used up to this age (they are renewed every 5 s)
+    DUMP_RETRY_S = 30           # a service that did not answer is not waited for again for this long
 
     @staticmethod
     def _flatten(raw):
@@ -824,18 +827,26 @@ class App(routes_system.SystemRoutes, routes_truma.TrumaRoutes):
         return dict(('/' + str(k).lstrip('/'), unwrap(v)) for k, v in raw.items())
 
     def dbus_dump(self, name, max_age=None):
-        """All values of a service. Served from the background poll when it is fresh, so the page never waits on D-Bus."""
-        age = self.DUMP_FRESH_S if max_age is None else max_age
+        """All values of a service. Served from the background poll (every 5 s), so a page never waits on D-Bus:
+        the server answers one request at a time, and one service that is slow to answer held up every page.
+        Only a caller that needs the value of right now (after a command) passes max_age and may wait."""
+        age = self.DUMP_KEEP_S if max_age is None else max_age
         hit = self._dumps.get(name)
         if hit and hit[1] and time.time() - hit[0] <= age:
             return dict(hit[1])
+        fails = self.__dict__.setdefault('_dump_failed', {})
+        failed = fails.get(name)
+        if max_age is None and failed and time.time() - failed < self.DUMP_RETRY_S:
+            raise dbus.exceptions.DBusException('%s did not answer a moment ago' % name)
         try:
             obj = self.bus.get_object(name, '/', introspect=False)
             raw = obj.GetValue(dbus_interface=BUS_ITEM, timeout=2)
         except dbus.exceptions.DBusException:
+            fails[name] = time.time()
             if hit and hit[1] and time.time() - hit[0] <= self.DUMP_KEEP_S:
                 return dict(hit[1])                # not a card that vanishes for one slow answer
             raise
+        fails.pop(name, None)
         values = self._flatten(raw) or self._probe(name)
         self._dumps[name] = (time.time(), values)
         return dict(values)
@@ -3400,7 +3411,15 @@ class Client(object):
         if request is None:
             return True                           # need more data
         self.in_id = None                         # this watch ends by returning False
-        self.respond(request if isinstance(request, Response) else self.app.handle(request))
+        if isinstance(request, Response):
+            self.respond(request)
+            return False
+        t0 = time.time()
+        answer = self.app.handle(request)
+        ms = (time.time() - t0) * 1000
+        if ms > 500:                               # the server answers one at a time: a slow one holds up all pages
+            log.warning('slow request: %s %s took %d ms', request.method, request.path, ms)
+        self.respond(answer)
         return False
 
     def parse(self):

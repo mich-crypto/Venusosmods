@@ -4,6 +4,14 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.23.4 – 2026-12-09
+- **Mods page and dashboard: faster.** The Pi's page server answers one request at a time. Victron values older
+  than 4 s were asked from D-Bus again during a request, one service after another (up to 2 s each), and every
+  other page waited behind it; with the phone's dashboard asking every 3 s this happened all the time. Pages now
+  always use the values the background poll renews every 5 s; a service that does not answer is not waited for
+  again for 30 s; the driver list (svstat) is asked at most every 8 s. A request that still takes over half a
+  second is written to the log (*slow request: … ms*), so the next slow spot shows itself.
+
 ## 2.23.3 – 2026-12-09
 - **Mods page: no more stray cards.** A tab that was still waiting for the Pi when you opened another one drew its
   cards into the new tab (heater setup and the water levels on *Update*), and two overlapping draws showed the
