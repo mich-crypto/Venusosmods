@@ -14,6 +14,7 @@ on:
     tags: ['display-v*']
     branches: [master]
     paths: ['android/VERSION']
+  workflow_dispatch:          # build the release of android/VERSION again by hand (Actions → Van Display app → Run)
 
 permissions:
   contents: write
@@ -43,9 +44,14 @@ jobs:
       - name: Keystore
         env:
           KS: ${{ secrets.DISPLAY_KEYSTORE_B64 }}
+          PW: ${{ secrets.DISPLAY_KEYSTORE_PASSWORD }}
         run: |
           test -n "$KS" || { echo "::error::Secret DISPLAY_KEYSTORE_B64 is missing"; exit 1; }
-          echo "$KS" | base64 -d > "$RUNNER_TEMP/display.jks"
+          # tolerate what copying adds: spaces, line breaks, Windows line ends, a data: prefix
+          printf '%s' "$KS" | sed 's/^data:[^,]*,//' | tr -d ' \t\r\n' | base64 -d > "$RUNNER_TEMP/display.jks" \
+            || { echo "::error::Secret DISPLAY_KEYSTORE_B64 is not valid base64 (make it with: base64 -w0 display.jks)"; exit 1; }
+          keytool -list -keystore "$RUNNER_TEMP/display.jks" -storepass "$PW" -alias vandisplay > /dev/null \
+            || { echo "::error::The keystore does not open with DISPLAY_KEYSTORE_PASSWORD, or has no key 'vandisplay'"; exit 1; }
           echo "DISPLAY_KEYSTORE=$RUNNER_TEMP/display.jks" >> "$GITHUB_ENV"
 
       - name: Build
