@@ -4,7 +4,7 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
-## Van Display app, next release
+## Van Display app 1.3.1 – 2026-12-09
 - **Settings buttons respond to a touch:** lighter while the finger is on them, a ripple, a slight shrink and a
   tick; disabled buttons look disabled. Slow ones say what they do until they are done (*Searching •••*,
   *Testing •••*, *Checking •••*). The Wi-Fi networks and the dropdowns react the same way; dropdowns show ▾.
