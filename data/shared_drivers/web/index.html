@@ -334,10 +334,10 @@ const TABS = [['overview', 'Overview', '', false],
   ['starlink', 'Starlink', 'Systems', true], ['battery', 'Battery', 'Systems', false], ['geofence', 'Alarm & geofence', 'Systems', true],
   ['io', 'Inputs & outputs', 'Systems', false],
   // Devices: the hardware (connection, firmware, status)
-  ['ioboard', 'I/O extender', 'Devices', true], ['sensors', 'Micro sensors', 'Devices', true], ['venus', 'Venus OS', 'Devices', false],
+  ['ioboard', 'I/O extender', 'Devices', true], ['sensors', 'Micro sensors', 'Devices', false], ['venus', 'Venus OS', 'Devices', false],
   ['bms', 'JK BMS', 'Devices', true],
-  // System: this page itself
-  ['settings', 'Settings', 'System', false], ['notify', 'Notifications', 'System', false], ['debug', 'Debug', 'System', false], ['update', 'Update', 'System', false]];
+  // System: the Pi and this page itself
+  ['pi', 'Raspberry Pi', 'System', false], ['settings', 'Settings', 'System', false], ['notify', 'Notifications', 'System', false], ['debug', 'Debug', 'System', false], ['update', 'Update', 'System', false]];
 S.view = 'info';                                    // 'info' | 'settings': the two screens of a tab
 const tabInfo = id => TABS.find(t => t[0] === id) || TABS[0];
 const onSettings = () => S.view === 'settings' && tabInfo(S.tab)[3];
@@ -608,7 +608,7 @@ async function renderTab() {
   }
   const f = { overview: tabOverview, fridge: el => tabDevice('fridge', el), gas: el => tabDevice('mopeka', el),
               water: el => tabDevice('esp32', el, 'fresh'), grey: el => tabDevice('esp32', el, 'grey'), climate: tabClimate,
-              heater: tabHeater, ioboard: tabIoBoard, io: el => { el.append(ioBoardControls()); }, sensors: tabSensors, battery: tabBattery, bms: tabBms, venus: tabVenus,
+              heater: tabHeater, ioboard: tabIoBoard, io: el => { el.append(ioBoardControls()); }, sensors: tabSensors, battery: tabBattery, bms: tabBms, venus: tabVenus, pi: async el => { el.append(await systemCard(S.state)); },
               starlink: tabStarlink, geofence: tabGeofence, settings: tabSettings, notify: tabNotify, debug: tabDebug, update: tabUpdate }[S.tab];
   // a tab that waits for the Pi (battery history, logs) says so instead of staying blank
   // Each draw gets its own box: a tab that is still waiting for the Pi when you switch away then fills its old,
@@ -860,7 +860,7 @@ async function tabOverview(main) {
   if (!canEdit()) main.append(lockedNotice());
 }
 
-// Devices → Venus OS: the Pi itself (its drivers, power, reboot)
+// Devices → Venus OS: the drivers (the Pi itself: System → Raspberry Pi)
 async function tabVenus(main) {
   const st = S.state;
   main.append(h('h2', {}, 'Drivers'));
@@ -884,8 +884,6 @@ async function tabVenus(main) {
       h('button', { class: 'btn small', disabled: !canEdit(), onclick: () => confirmThen('Restart dbus-serialbattery?', () => post('/api/restart', { target: 'serialbattery' })) }, 'Restart')));
   }
   if (!canEdit()) main.append(lockedNotice());
-  main.append(h('h2', {}, 'System'));
-  main.append(await systemCard(st));
 }
 
 // System → Settings: this page's PIN and login, the setup guide
@@ -2212,8 +2210,8 @@ function sbEntry(e, ro) {
   const reset = h('button', { type: 'button', class: 'link', hidden: true, onclick: () => { ctl.set(e.default); updateSbBar(); } }, 'Reset to default');
   const help = e.help ? h('pre', { hidden: true }, e.help) : null;
   const more = e.help ? h('button', { type: 'button', class: 'link', onclick: () => { help.hidden = !help.hidden; more.textContent = help.hidden ? 'About this setting' : 'Hide'; } }, 'About this setting') : null;
-  row.append(h('div', { class: 'top' }, h('span', { class: 'name' }, e.label), h('code', {}, e.key)), ctl.node,
-    h('div', { class: 'meta' }, h('span', {}, 'Default: ' + (e.secret ? '–' : (e.default === '' ? '(empty)' : e.default))), reset, more), help, err);
+  row.append(...[h('div', { class: 'top' }, h('span', { class: 'name' }, e.label), h('code', {}, e.key)), ctl.node,
+    h('div', { class: 'meta' }, h('span', {}, 'Default: ' + (e.secret ? '–' : (e.default === '' ? '(empty)' : e.default))), reset, more), help, err].filter(Boolean));
   S.sbCtl[e.key] = { entry: e, get: ctl.get, set: ctl.set, orig: sbEffective(e), row, reset, err };
   return row;
 }
@@ -3569,7 +3567,10 @@ async function tabUpdate(main) {
   if (deviceOf(S.state, 'water') || (S.driver && S.driver.sections.some(x => x.kind === 'esp32')))
     main.append(h('div', { id: 'sendercard' }, senderCard()));
   const ms = await api('/api/microsensors');
-  if (ms.ok && ms.data.nodes.length) main.append(msFwCard(ms.data));
+  if (ms.ok && ms.data.nodes.length) {
+    main.append(msFwCard(ms.data));
+    if (!ms.data.fw_latest && !ms.data.fw_error) api('/api/microsensor_fw');   // look up the newest firmware
+  }
 }
 
 async function updatePanel() {
@@ -4348,7 +4349,7 @@ async function msSettings(n) {
     nav(plain('Cancel', w.close), primary('Save', save))));
 }
 
-// The micro sensors' firmware: on the Micro sensors tab and on Update
+// The micro sensors' firmware: on Update
 function msFwCard(d) {
   const behind = d.nodes.filter(n => n.update).length;
   return h('div', { class: 'card' }, h('h3', {}, 'Micro sensors', ' ', behind ? h('span', { class: 'chip warn' }, behind + ' to update') : d.fw_latest ? h('span', { class: 'chip ok' }, 'up to date') : null),
@@ -4378,13 +4379,8 @@ async function tabSensors(main) {
   if (!r.ok) { main.append(h('div', { class: 'banner bad' }, r.data.error || 'Not available')); return; }
   const d = r.data;
   clearInterval(S.msTimer);
-  if (onSettings()) {
-    if (d.nodes.some(n => n.type === 'presence') && !d.trigger) main.append(h('div', { class: 'banner warn' }, 'The alarm trigger "Presence sensor" is off (Alarm & geofence → Settings): the radar does not raise the alarm.'));
-    main.append(h('h2', {}, 'Updates'), msFwCard(d));
-    main.append(h('div', { class: 'muted', style: 'margin-top:8px' }, 'The settings of each sensor (name, place, LED) are in its card on the Info screen.'));
-    if (!d.fw_latest && !d.fw_error) api('/api/microsensor_fw');
-    return;
-  }
+  // their firmware is on Update; each sensor's settings (name, place, LED) are in its card here
+  if (d.nodes.some(n => n.type === 'presence') && !d.trigger) main.append(h('div', { class: 'banner warn' }, 'The alarm trigger "Presence sensor" is off (Alarm & geofence → Settings): the radar does not raise the alarm.'));
   if (d.listening !== true) main.append(h('div', { class: 'banner warn' }, 'Not listening for new sensors: ' + (d.listening || 'starting') + '.'));
   // a sensor on the network that is not added yet: one bar each, Add opens the popup
   d.found.forEach(n => main.append(h('div', { class: 'banner msfound' }, msLedDot(n.type, 'good'),
@@ -4435,9 +4431,9 @@ async function boot() {
       await tabHeater(next);
       if (S.tab === 'heater' && !onSettings()) clear($('#main')).append(...next.childNodes);
     }
-    if ((S.tab === 'overview' || S.tab === 'venus') && !$('#dlg').open) {   // build off-screen and swap, so the page never goes blank
+    if (['overview', 'venus', 'pi'].includes(S.tab) && !$('#dlg').open) {   // build off-screen and swap, so the page never goes blank
       const tab = S.tab, next = h('div', {}, tabHead());
-      await (tab === 'venus' ? tabVenus : tabOverview)(next);
+      await (tab === 'venus' ? tabVenus : tab === 'pi' ? async el => { el.append(await systemCard(S.state)); } : tabOverview)(next);
       if (S.tab === tab && !$('#dlg').open) $('#main').replaceChildren(...next.childNodes);
     }
   }, 5000);

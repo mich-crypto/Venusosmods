@@ -39,9 +39,9 @@ controls); where it has settings, they are on the **Settings** screen next to it
   (temperatures and humidity), Heater (dial and week schedule; Settings: name, frost guard, LIN bus log), Fridge,
   Gas, Starlink, Battery, Alarm & geofence (the alarm: Off / Auto / On, Telegram `disarm`), **Inputs & outputs**
   (the I/O board's switches and inputs).
-* **Devices** (the hardware): I/O extender (the I/O board), Micro sensors, Venus OS (drivers, Pi power, reboot),
+* **Devices** (the hardware): I/O extender (the I/O board), Micro sensors, Venus OS (the drivers),
   JK BMS (dbus-serialbattery limits, curves and all settings).
-* **System**: Settings (PIN, login, setup guide), Notifications (Telegram), Debug (raw data, ping, logs), Update (Venus
+* **System**: Raspberry Pi (processor, temperature, memory, storage, power, status messages, reboot), Settings (PIN, login, setup guide), Notifications (Telegram), Debug (raw data, ping, logs), Update (Venus
   OS mods, the I/O board firmware over Wi-Fi or Bluetooth, the micro sensors' firmware).
 
 ## The dashboard (`http://<pi>:8088/dashboard`)

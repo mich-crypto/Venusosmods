@@ -4,6 +4,11 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.25.1 – 2026-12-09
+- Mods page: the Pi's status and Reboot moved from Venus OS to its own page **System → Raspberry Pi**; Venus OS keeps
+  the drivers. The micro sensors' firmware is only on **Update** (Micro sensors has no Settings screen any more).
+- JK BMS settings: a setting without a description no longer shows "null" under it.
+
 ## 2.25.0 – 2026-12-09
 - **Dashboard Home:** the battery tile shows the battery current (A) and, while the sun charges, the solar current;
   the levels tile shows fresh, grey and gas; the water pump quick switch is replaced by **230 V** (the MultiPlus
