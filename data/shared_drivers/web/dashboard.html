@@ -45,6 +45,10 @@ button:disabled { opacity:.35; cursor:default; }
 .calm-home .tile .lb svg { width:20px; height:20px; }
 .calm-home .tile .big { font-size:clamp(2.6rem, 7.5vw, 4.8rem); font-weight:300; line-height:1; margin-top:auto; letter-spacing:-.02em; white-space:nowrap; }
 .calm-home .tile .big small { font-size:1.1rem; color:var(--ink-2); margin-left:4px; letter-spacing:0; }
+.calm-home .tile .lv { margin-top:auto; display:grid; gap:4px; }
+.calm-home .tile .lv div { display:flex; align-items:baseline; justify-content:space-between; gap:8px; font-size:.95rem; color:var(--ink-2); }
+.calm-home .tile .lv b { font-size:clamp(1.4rem, 3.4vw, 2.2rem); font-weight:300; color:var(--ink); }
+.calm-home .tile .lv b small { font-size:.8rem; color:var(--ink-2); margin-left:2px; }
 .calm-home .tile .sm { color:var(--ink-2); font-size:.9rem; margin-top:6px; min-height:1.2em; }
 .calm-home .foot { display:flex; align-items:center; gap:8px; min-height:52px; }
 .calm-home .al { display:flex; align-items:center; gap:8px; color:var(--orange); background:rgba(240,150,46,.12); border-radius:24px; padding:10px 16px; font-size:.9rem; min-width:0; }
@@ -380,7 +384,7 @@ const I = {
   levels: '<rect x="4" y="4" width="5" height="16" rx="1.5"/><rect x="15" y="4" width="5" height="16" rx="1.5"/><path d="M4 13h5M15 9h5"/>',
   flame: '<path d="M12 3c1 3.5 5 5.5 5 10a5 5 0 0 1-10 0c0-2.5 1.5-4 2.5-5 .3 1.6 1 2.5 2 3 .3-3-1-5.5.5-8z"/>',
   switches: '<rect x="2" y="7" width="20" height="10" rx="5"/><circle cx="16" cy="12" r="3"/>',
-  venus: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/>',
+  venus: '<rect x="3" y="3" width="18" height="18" rx="4"/><path d="M7.5 8l4.5 9 4.5-9"/>',
   moon: '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
   car: '<path d="M5 16V11l2-5h10l2 5v5"/><path d="M3 16h18v3H3z"/><circle cx="7.5" cy="13.5" r="1"/><circle cx="16.5" cy="13.5" r="1"/>',
@@ -399,6 +403,7 @@ const I = {
   alert: '<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>',
   lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+  unlock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.5-2"/>',
   ext: '<path d="M14 4h6v6"/><path d="M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
   camera: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
   wsun: '<circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.5M12 19.5V22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M2 12h2.5M19.5 12H22M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/>',
@@ -598,11 +603,16 @@ function acLine(m) {
 const vosDot = () => '<span class="vos' + (S.link ? '' : ' bad') + '"><i></i>' + (S.link ? 'Venus OS' : 'Venus OS not connected') + '</span>';
 // Home: four tiles with one number each, a line only when something needs attention, quick switches.
 // Everything else is one tap away (the tile's page, or "All" for the switches).
-const QUICK = ['out1', 'out2', 'ebl'];
+const QUICK = ['out1', 'ebl'];   // + the 230 V (MultiPlus) button
 function pHome(d) {
   const b = d.battery || {}, t = d.truma, live = t && t.live, al = alarms(d).filter(a => a.lvl !== 'i');
-  const tanks = mainTanks(d), fresh = tanks.find(x => x.fluid === 'fresh') || tanks[0], gas = tanks.find(x => x.fluid === 'lpg');
+  const tanks = mainTanks(d), fresh = tanks.find(x => x.fluid === 'fresh'), grey = tanks.find(x => x.fluid === 'waste'), gas = tanks.find(x => x.fluid === 'lpg');
   const chg = ok(b.a) && b.a > .3, dis = ok(b.a) && b.a < -.3;
+  const lvl = (n, tk) => '<div><span>' + n + '</span><b>' + (tk && ok(tk.level) ? Math.round(tk.level) + '<small>%</small>' : '–') + '</b></div>';
+  const solA = d.sources.filter(s => s.kind === 'solar').reduce((s, x) => s + (ok(x.a) && x.a > 0 ? x.a : 0), 0);
+  const batSmall = !d.battery ? 'no battery' : (ok(b.a) ? signed(b.a) + ' A · ' : '') + (chg ? 'charging' : dis ? (ttg(b.ttg) ? ttg(b.ttg) + ' left' : 'discharging') : 'idle') +
+    (solA > .1 ? '<br><span style="color:' + css('--green') + '">solar ' + f(solA) + ' A</span>' : '');
+  const m = d.multi;
   const num = (v, dec, unit) => (ok(v) ? f(v, dec) : '–') + '<small>' + unit + '</small>';
   const tile = (page, ic, col, label, big, small) => '<button class="tile" data-page="' + page + '"><div class="lb">' + icon(ic, col) + label + '</div>' +
     '<div class="big">' + big + '</div><div class="sm">' + small + '</div></button>';
@@ -614,28 +624,21 @@ function pHome(d) {
     '<div class="top">' + (DEMO ? '<span class="sub" style="color:var(--orange);font-size:.6rem;letter-spacing:.1em">DEMO</span>' : '') + wxNow(d) +
       (S.link ? '' : '<span class="vos bad"><i></i>Venus OS not connected</span>') + '<span class="sp" style="flex:1"></span>' +
       '<button class="ib" data-page="fridge" title="Fridge">' + icon('fridge') + '</button><button class="ib" data-page="tilt" title="Van level">' + icon('tilt') + '</button>' +
-      '<button class="ib" data-page="venus" title="Venus OS">' + icon('venus') + '</button><button class="ib" data-page="switches" title="Alarm">' + icon('lock', armed ? css('--red') : null) + '</button>' +
+      '<button class="ib" data-page="venus" title="Venus OS">' + icon('venus', css('--blue')) + '</button><button class="ib" data-act="homealarm" title="' + (armed ? 'Alarm armed: tap to disarm' : 'Alarm off: tap to arm') + '">' + icon(armed ? 'lock' : 'unlock', armed ? css('--red') : null) + '</button>' +
       '<button class="ib" data-act="goodnight" title="Night">' + icon('moon') + '</button><span class="clock" id="clock">' + clock() + '</span></div>' +
     '<div class="tiles">' +
-      tile('energy', 'energy', socColor(b.soc), 'Battery', num(b.soc, 0, '%'), !d.battery ? 'no battery' : chg ? 'charging' : dis ? (ttg(b.ttg) ? ttg(b.ttg) + ' left' : 'discharging') : 'idle') +
-      tile('levels', 'levels', css('--blue'), gas ? 'Water · Gas' : 'Water', fresh ? num(fresh.level, 0, '%') : '–', gas && ok(gas.level) ? 'gas ' + Math.round(gas.level) + ' %' : '') +
+      tile('energy', 'energy', socColor(b.soc), 'Battery', num(b.soc, 0, '%'), batSmall) +
+      '<button class="tile" data-page="levels"><div class="lb">' + icon('levels', css('--blue')) + 'Levels</div><div class="lv">' + lvl('Fresh', fresh) + lvl('Grey', grey) + lvl('Gas', gas) + '</div></button>' +
       tile('heater', 'flame', live && t.heat ? css('--orange') : null, 'Heater', heatBig, heatSmall) +
       tile('climate', 'home', null, 'Inside', d.inside ? num(d.inside.c, 1, '°C') : '–', d.outside && ok(d.outside.c) ? 'outside ' + f(d.outside.c, 0) + '°' : '') +
     '</div>' +
     '<div class="foot">' + (al.length ? '<div class="al' + (al.some(a => a.lvl === 'e') ? ' e' : '') + '">' + icon('alert') + '<span>' + esc(al[0].text) +
       (al.length > 1 ? ' (+' + (al.length - 1) + ')' : '') + '</span></div>' : '') + '<span class="sp"></span>' +
+      (m ? '<button class="qs' + (acOn(m) ? ' on' : '') + '" data-act="ac"' + (m.mode_ok ? '' : ' disabled') + '>' + icon('plug') + '230 V</button>' : '') +
       quick.map(x => '<button class="qs' + (x.state ? ' on' : '') + '" data-act="switch" data-o="' + esc(x.output) + '"' + (x.available ? '' : ' disabled') + '>' +
         icon(SW_ICON[x.output] || 'switches') + esc(x.output === 'ebl' ? '12 V' : x.name) + '</button>').join('') +
       '<button class="qs more" data-page="switches">All ›</button></div>' +
     '</div>';
-}
-// the alarm on the home screen: arm and disarm, always with the code (the keypad)
-function homeAlarm(d) {
-  const sec = d.security;
-  if (!sec) return tog('homealarm', 'Alarm', 'needs the mods 2.13 or newer', false, 'lock', '', true).replace('class="tog', 'class="tog homealarm');
-  const sub = sec.alarm ? 'ALARM: ' + (sec.reason_text || '') : sec.mode === 'on' ? 'Armed' : sec.mode === 'auto' ? (sec.armed ? 'Armed (iPhone away)' : 'Auto: iPhone here') : 'Off';
-  return tog('homealarm', 'Alarm', sub, sec.alarm || sec.mode === 'on' ? true : sec.mode === 'auto' ? 'auto' : false, 'lock',
-    sec.alarm ? ' style="box-shadow:inset 0 0 0 2px var(--red)"' : '').replace('class="tog', 'class="tog homealarm' + (sec.armed || sec.alarm ? ' armed' : ''));
 }
 const qb = (act, label, ic, on, en) => '<button class="qb' + (on ? ' on' : '') + '" data-act="' + act + '"' + (en ? '' : ' disabled') + '>' + icon(ic) + label + '</button>';
 function trumaLine(t) {
@@ -1045,47 +1048,10 @@ function pSwitches(d) {
       : '<div class="panel sub">No other switches in Venus OS. Switches of the Venus OS switch pane (relays, GX IO, smart switches) appear here by themselves.</div>') +
     (ins.length ? '<div class="label" style="margin:12px 2px 6px">' + icon('info') + 'Inputs</div><div class="ins">' + ins.map(x =>
       '<div><span>' + esc(x.name) + '<span class="sub"> · ' + esc(x.group) + '</span></span><span class="st' + (x.alarm ? ' al' : x.on ? ' on' : '') + '">' +
-      (x.alarm ? 'ALARM' : esc(x.state)) + '</span></div>').join('') + '</div>' : '') +
-    alarmPanel(d);
-  showPhoto();
+      (x.alarm ? 'ALARM' : esc(x.state)) + '</span></div>').join('') + '</div>' : '');
 }
 
 // ---- the alarm: the display phone's front camera; movement while armed -> photo to Telegram
-function alarmPanel(d) {
-  const cam = d.camera || {}, last = cam.latest, sec = d.security || { mode: cam.armed ? 'on' : 'off', armed: cam.armed };
-  // while the alarm runs it is stopped on the mods page or with "disarm" to the Telegram bot, not here in the van
-  const head = sec.alarm ? '<div class="sub" style="color:var(--red);font-weight:700">🚨 ALARM since ' + esc(sec.since_text || '') + ': ' + esc(sec.reason_text || '') +
-      '</div><div><button class="btn2" data-act="disarm">Disarm (code)</button></div>'
-    : seg('secmode', [['off', 'Off'], ['auto', 'Auto'], ['on', 'On']], sec.mode, sec.mode === 'off' ? '' : 'red') +
-      '<div class="sub">' + (sec.mode === 'auto' ? (sec.armed ? 'Armed: your iPhone is away' : !(sec.phone_set || sec.phone_mac) ? 'Pair the iPhone on the mods page' : sec.phone_here === false ? 'iPhone gone: arms after ' + sec.away_min + ' min away' : 'Not armed: your iPhone is here')
-        : sec.armed ? 'Armed: movement or engine start raises the alarm' : 'The alarm is off') + '</div>';
-  return '<div class="label" style="margin:12px 2px 6px">' + icon('camera') + 'Alarm</div><div class="panel cam">' +
-    '<div class="photo" id="photo">' + (last ? 'Loading…' : 'No photo yet') + '</div><div class="stack" style="display:grid;gap:8px">' + head +
-    '<div class="sub" id="camstate">' + esc(cameraState(d)) + '</div>' +
-    '<div class="sub">' + (last ? 'Last photo ' + new Date(last.time * 1000).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' }) +
-      ' · ' + (last.reason === 'motion' ? 'movement' : 'taken by hand') : '') + (cam.request ? (last ? ' · ' : '') + 'taking a photo…' : '') + '</div>' +
-    '<div><button class="btn2" data-act="photo"' + (cam.request ? ' disabled' : '') + '>' + icon('camera') + 'Take photo</button></div></div></div>';
-}
-// what the display phone's camera is doing: from the app itself, or (looking from far away) its last report to the Pi
-function cameraState(d) {
-  if (APP) return 'Phone camera: ' + (APP.cameraStatus ? APP.cameraStatus() : APP.setAlarm ? 'ready' : 'this app is too old: app settings → Check for update');
-  return d.phone && d.phone.camera ? 'Phone camera: ' + d.phone.camera + (d.phone.age > 180 ? ' (' + Math.round(d.phone.age / 60) + ' min ago)' : '') : '';
-}
-// photos need the PIN, so they come through fetch (with the login) as a blob, not as a plain <img src>
-async function showPhoto() {
-  const box = $('photo'), last = S.data && S.data.camera && S.data.camera.latest;
-  if (!box || !last) return;
-  if (S.photoId === last.id && S.photoUrl) { box.innerHTML = '<img alt="" src="' + S.photoUrl + '">'; return; }
-  if (DEMO) { box.textContent = 'Photo (demo)'; return; }
-  try {
-    const r = await fetch('/api/camera_image?id=' + encodeURIComponent(last.id), { headers: S.auth ? { Authorization: S.auth } : {} });
-    if (!r.ok) return;
-    if (S.photoUrl) URL.revokeObjectURL(S.photoUrl);
-    S.photoUrl = URL.createObjectURL(await r.blob()); S.photoId = last.id;
-    const b = $('photo'); if (b) b.innerHTML = '<img alt="" src="' + S.photoUrl + '">';
-  } catch (e) { /* no photo now */ }
-}
-
 // ---- Venus OS: the full Venus OS screen for everything else
 function pVenus(d) {
   $('page').innerHTML = pageHead('Venus OS', '') + '<div class="venus panel" style="height:calc(100% - 42px)">' + icon('venus', css('--blue')).replace('<svg ', '<svg style="width:48px;height:48px" ') +
@@ -1166,21 +1132,6 @@ document.addEventListener('click', ev => {
     const go = code => post('/api/security', { mode: m, by: 'dashboard', code }, label,
       () => { d.security = Object.assign({}, sec, { mode: m, armed: m === 'on', alarm: m === 'off' ? null : sec.alarm }); });
     return askCode(go, label);                         // on the dashboard always with the code
-  }
-  if (act === 'photo') {
-    return post('/api/camera_request', {}, 'Taking a photo', () => { d.camera = Object.assign({}, d.camera, { request: 'pending' }); }).then(okd => {
-      if (!okd) return;
-      // the display phone sees the request at its next refresh and sends the photo; show it when it is there
-      const before = d.camera && d.camera.latest ? d.camera.latest.id : null;
-      let n = 0;
-      const look = setInterval(async () => {
-        const r = await api('/api/camera');
-        const cs = $('camstate'); if (cs && S.data) cs.textContent = cameraState(S.data);
-        if (APP) reportPhone();
-        if (r.ok && r.data.latest && r.data.latest.id !== before) { clearInterval(look); if (S.data) S.data.camera = r.data; render(); toast('Photo ✓'); }
-        else if (++n > 12) { clearInterval(look); toast('No photo. ' + (cameraState(S.data) || 'Is the display phone running the Van Display app 1.1 or newer?'), true); }
-      }, 2500);
-    });
   }
   if (act === 'vswitch') {
     const x = (d.vswitches || []).find(y => y.service === b.dataset.s && y.output === b.dataset.o), v = x.state ? 0 : 1;
