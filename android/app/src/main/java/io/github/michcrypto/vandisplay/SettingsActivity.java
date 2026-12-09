@@ -83,47 +83,38 @@ public class SettingsActivity extends Activity {
         setup = getIntent().getBooleanExtra("setup", false);
         rotation = Prefs.rotation(this);
 
-        LinearLayout page = new LinearLayout(this);
-        page.setOrientation(LinearLayout.VERTICAL);
-        page.setPadding(dp(16), dp(12), dp(16), dp(16));
-
-        // header
+        // fixed top bar: title, Cancel and Save always visible
         LinearLayout head = row();
-        TextView title = label(setup ? "Set up the Van Display" : "Settings", 22, TEXT);
+        head.setPadding(dp(16), dp(10), dp(16), dp(10));
+        head.setBackgroundColor(BG);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        TextView title = label(setup ? "Set up the Dashboard" : "Dashboard settings", 22, TEXT);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         head.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
-        head.addView(label("Van Display " + version() + (Kiosk.isOwner(this) ? " · dedicated phone" : " · normal app"), 13, DIM));
-        page.addView(head);
+        if (!setup) head.addView(button("Cancel", false, v -> finish()));
+        head.addView(space(dp(8)));
+        head.addView(button(setup ? "Start the dashboard" : "Save", true, v -> save()));
 
-        // two columns: connections on the left, the screen and the phone on the right
-        LinearLayout cols = row();
-        cols.setBaselineAligned(false);
-        LinearLayout left = column(), right = column();
-        cols.addView(left, new LinearLayout.LayoutParams(0, -2, 1));
-        View gap = new View(this);
-        cols.addView(gap, new LinearLayout.LayoutParams(dp(12), 1));
-        cols.addView(right, new LinearLayout.LayoutParams(0, -2, 1));
-        page.addView(cols);
-
-        left.addView(venusCard());
-        left.addView(wifiCard());
-        right.addView(screenCard());
-        right.addView(securityCard());
-        if (!setup) right.addView(phoneCard());
-
-        // bottom bar
-        LinearLayout bar = row();
-        bar.setPadding(0, dp(12), 0, 0);
-        bar.setGravity(Gravity.END);
-        if (!setup) bar.addView(button("Cancel", false, v -> finish()));
-        bar.addView(space(dp(8)));
-        bar.addView(button(setup ? "Start the dashboard" : "Save", true, v -> save()));
-        page.addView(bar);
+        // one column of cards
+        LinearLayout page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.setPadding(dp(16), 0, dp(16), dp(16));
+        page.addView(venusCard());
+        page.addView(wifiCard());
+        page.addView(screenCard());
+        page.addView(securityCard());
+        if (!setup) page.addView(phoneCard());
 
         ScrollView sv = new ScrollView(this);
         sv.setBackgroundColor(BG);
         sv.addView(page);
-        setContentView(sv);
+
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(BG);
+        root.addView(head);
+        root.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
+        setContentView(root);
     }
 
     @Override
@@ -163,7 +154,7 @@ public class SettingsActivity extends Activity {
 
     // ------------------------------------------------------------------ cards
     private View venusCard() {
-        LinearLayout c = card("Venus OS");
+        LinearLayout c = card("Raspberry Pi (Venus OS)");
         LinearLayout st = row();
         st.setGravity(Gravity.CENTER_VERTICAL);
         venusDot = label("●", 16, DIM);
@@ -188,7 +179,7 @@ public class SettingsActivity extends Activity {
         ipBlock.addView(address);
         LinearLayout r = row();
         r.setPadding(0, dp(8), 0, 0);
-        searchBtn = button("Search the Wi-Fi", true, v -> search());
+        searchBtn = button("Search for the Raspberry Pi", true, v -> search());
         r.addView(searchBtn);
         r.addView(space(dp(8)));
         testBtn = button("Test", false, v -> testVenus(currentAddress(), true));
@@ -249,6 +240,7 @@ public class SettingsActivity extends Activity {
 
     private View phoneCard() {
         LinearLayout c = card("Phone");
+        c.addView(hint("Dashboard " + version() + (Kiosk.isOwner(this) ? " · dedicated phone (kiosk)" : " · normal app")));
         LinearLayout r = row();
         TextView upd = button("Check for update", false, null);
         upd.setOnClickListener(v -> { busy(upd, "Checking"); Updater.check(this, true, () -> done(upd)); });
@@ -272,7 +264,7 @@ public class SettingsActivity extends Activity {
     // ------------------------------------------------------------------ Venus OS
     /** Checks the address and shows connected / not connected. */
     private void testVenus(String a, boolean loud) {
-        if (a.isEmpty()) { venus(DIM, "Not set up", "Enter the Pi's IP address, or press Search the Wi-Fi"); return; }
+        if (a.isEmpty()) { venus(DIM, "Not set up", "Enter the Pi's IP address, or press Search for the Raspberry Pi"); return; }
         if (a.equalsIgnoreCase("demo")) { venus(BLUE, "Demo", "Made-up values, no Pi needed"); return; }
         final String hp = ipOnly(a) + ":8088";
         venus(DIM, "Checking …", hp);
@@ -474,7 +466,7 @@ public class SettingsActivity extends Activity {
     private void save() {
         String a = currentAddress();
         String p = pin.getText().toString().trim();
-        if (a.isEmpty()) { toast("Enter the IP address of the Pi, or press Search the Wi-Fi."); return; }
+        if (a.isEmpty()) { toast("Enter the IP address of the Pi, or press Search for the Raspberry Pi."); return; }
         if (!a.equals("demo") && !a.matches("[0-9A-Za-z.\\-]+")) { toast("Only the IP address, e.g. 192.168.1.20"); return; }
         if (!p.isEmpty() && p.length() < 4) { toast("A PIN needs at least 4 digits (or leave it empty: no PIN)."); return; }
         int night = nightBox.getSelectedItemPosition();
