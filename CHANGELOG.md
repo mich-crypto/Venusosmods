@@ -28,7 +28,8 @@ The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van
   - **Alarm settings** cut down: four triggers in a few words, the iPhone's Wi-Fi address, away time, photo interval,
     *Change the code*. The iPhone Bluetooth pairing and the Shortcuts links are gone from the page.
 
-## Van Display app (next) – settings
+## Van Display app 1.3.2 – 2026-12-10
+- The Demo mode shows the new dashboard Home (battery and solar amps, three levels, 230 V, the lock arms the alarm).
 - One column of cards; **Cancel** and **Save** in a top bar that stays in view. *Search for the Raspberry Pi*
   instead of *Search the Wi-Fi*; the title says Dashboard; *dedicated phone* moved into the Phone card.
 
