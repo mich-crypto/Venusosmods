@@ -59,6 +59,8 @@ What it does on its own:
 
 **Without a Pi:** in the app's set-up press **Demo** (address `demo`): the dashboard built into the app, with made-up values.
 Opened as a file in any browser, `data/shared_drivers/web/dashboard.html` shows the same demo.
+**Demo on the Pi:** with **Demo mode** on in the mods page (System → Settings), the Pi itself serves a simulated
+van; the app and the dashboard show it with an orange **DEMO** label, and switching in the app shows on the mods page.
 
 ### Alarm camera (app 1.1 and newer)
 

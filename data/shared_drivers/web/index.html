@@ -295,6 +295,12 @@ dialog#wiz { max-width:min(680px,96vw); max-height:92vh; padding:0; overflow:hid
 .devdot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--water);margin-right:7px;vertical-align:1px;flex:none}.devdot.bad{background:var(--bad)}
 .devmenu{min-width:270px}.devrow{display:flex;align-items:center;gap:4px;padding:6px 6px;font-size:.85rem}.devrow .devname{flex:1}.devrow .muted{font-size:.75rem;white-space:nowrap}
 .banner.msfound{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.banner.msfound .nm{flex:1;min-width:200px}
+.fwtable { margin-top:6px; }
+.fwrow { display:grid; grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr) 130px; gap:10px; align-items:center; padding:8px 0; border-top:1px solid var(--line); }
+.fwrow.head { border-top:0; font-size:.66rem; letter-spacing:.12em; text-transform:uppercase; color:var(--muted, #888); padding-top:0; }
+.fwrow b { display:block; font-weight:600; } .fwrow small { display:block; font-size:.74rem; } .fwrow > span:last-child { text-align:right; }
+.fwrow .mono { font-family:ui-monospace,Menlo,Consolas,monospace; font-size:.82rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+@media (max-width:600px) { .fwrow { grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) 120px; } .fwrow > span:nth-child(3) { display:none; } }
 </style>
 </head>
 <body>
@@ -529,6 +535,8 @@ function renderDevices() {
 function renderLock() {
   const st = S.state, box = clear($('#lockchip'));
   if (!st) return;
+  if (st.demo) box.append(h('button', { type: 'button', class: 'chip chipbtn', style: 'background:#f59e0b;color:#111;border-color:#f59e0b;font-weight:700',
+    title: 'Demo mode: all values are simulated. Tap to turn it off in Settings.', onclick: () => selectTab('settings') }, 'DEMO'));
   if (st.login === false) {                          // [web] login = no: nothing to unlock
     // nothing to show
   } else if (!st.password_set) {
@@ -897,6 +905,16 @@ async function tabSettings(main) {
       !canEdit() && st.password_set ? primary('Unlock', unlock) : null,
       canEdit() && st.login !== false ? plain(st.pin_login ? 'Change PIN' : 'Set a PIN', changePin) : null,
       canEdit() && S.auth ? plain('Lock this page', lock) : null)));
+  const demoBox = h('input', { type: 'checkbox', checked: !!st.demo, disabled: !canEdit() });
+  demoBox.onchange = async () => {
+    demoBox.disabled = true;
+    const r = await api('/api/demo', { demo: demoBox.checked ? 'on' : 'off' });
+    toast(r.ok ? r.data.message : (r.data.error || 'Could not change demo mode'));
+    await refreshState(); renderTab();
+  };
+  main.append(h('div', { class: 'card' }, h('h3', {}, 'Demo mode'),
+    h('div', { class: 'muted', style: 'margin:4px 0 10px' }, 'All values simulated, on this page and the dashboard. Nothing is switched for real, no alarms or Telegram.'),
+    h('label', { class: 'switch' }, demoBox, h('span', {}, 'Demo mode'))));
   main.append(h('div', { class: 'card' }, h('h3', {}, 'Setup guide'),
     h('div', { class: 'muted', style: 'margin:4px 0 10px' }, 'Finds the gas sensor, fridge, I/O extension, Starlink and battery and adds them to Venus OS.'),
     h('div', { class: 'row' }, primary('Open the setup guide', () => openSetup(), !canEdit()))));
@@ -913,7 +931,8 @@ async function tabClimate(main) {
     const w = deviceOf(S.state, 'water'), wv = w ? w.values : {};
     if (wv['/Temperature'] != null) tiles.push(metric('Temperature 1', fix(wv['/Temperature'], 1), '°C', 'I/O extension probe'));
     if (wv['/Hydro/Temperature2'] != null) tiles.push(metric('Temperature 2', fix(wv['/Hydro/Temperature2'], 1), '°C', 'I/O extension probe'));
-    (S.state.devices || []).filter(d => d.kind === 'temperature' && !('/Fridge/PoweredOn' in d.values) && d.values['/Temperature'] != null && !/microsensor_/.test(d.service))
+    const notBoard = d => !(cl && /_climate$/.test(d.service) && /io_board/.test(d.values['/Mgmt/ProcessName'] || d.service));   // the I/O board's climate sensor is shown above
+    (S.state.devices || []).filter(d => d.kind === 'temperature' && !('/Fridge/PoweredOn' in d.values) && d.values['/Temperature'] != null && !/microsensor_/.test(d.service) && notBoard(d))
       .forEach(d => tiles.push(metric(d.values['/CustomName'] || d.values['/ProductName'] || 'Temperature', fix(d.values['/Temperature'], 1), '°C', d.values['/Humidity'] == null ? '' : fix(d.values['/Humidity'], 0, ' %'))));
     main.append(h('div', { class: 'card' }, h('h3', {}, 'Temperatures'),
       tiles.length ? h('div', { class: 'hero', style: 'grid-template-columns:repeat(auto-fill,minmax(180px,1fr));margin:8px 0 0' }, tiles)
@@ -921,7 +940,7 @@ async function tabClimate(main) {
     // humidity: the I/O board's climate sensor and every sensor that reports one (micro sensors too)
     const hum = [];
     if (cl && cl.rh != null) hum.push(metric(cl.name || 'Living area', fix(cl.rh, 0), '%', 'dew point ' + fix(cl.dew, 1, ' °C')));
-    (S.state.devices || []).filter(d => d.kind === 'temperature' && d.values['/Humidity'] != null)
+    (S.state.devices || []).filter(d => d.kind === 'temperature' && d.values['/Humidity'] != null && notBoard(d))
       .forEach(d => hum.push(metric(d.values['/CustomName'] || d.values['/ProductName'] || 'Sensor', fix(d.values['/Humidity'], 0), '%', d.values['/Temperature'] == null ? '' : fix(d.values['/Temperature'], 1, ' °C'))));
     main.append(h('div', { class: 'card' }, h('h3', {}, 'Humidity'),
       hum.length ? h('div', { class: 'hero', style: 'grid-template-columns:repeat(auto-fill,minmax(180px,1fr));margin:8px 0 0' }, hum)
@@ -3197,7 +3216,6 @@ function senderCard() {
   const inst = v['/FirmwareVersion'], latest = S.senderFw && S.senderFw.latest, newer = senderUpdate();
   const link = v['/Hydro/LinkStatus'];
   const sec = S.driver && (S.driver.sections || []).find(x => x.kind === 'esp32');
-  const svc = (S.state.services || []).find(x => x.name === 'esp32_hydro');
   const noData = !dev || (link || '').indexOf('no broadcast') === 0;
   // over Wi-Fi when the I/O extension knows a network (its own, 4.5+, or the one in the Pi's settings)
   const ssid = v['/Hydro/WifiSsid'] || (sec && (sec.values.wifi_ssid || '').trim()) || '';
@@ -3217,7 +3235,7 @@ function senderCard() {
     h('div', { class: 'stats' },
       stat('Installed', inst || '–', '', true),
       stat('Latest', latest || '–', newer ? 'newer than installed' : latest && inst ? 'up to date' : '', true)),
-    noData ? noDataHelp(svc) : link && link !== 'ok' && dev && val(dev, '/Connected') === 1 ? linkHelp(link, inst) : !inst ? firstInstallHelp(link) : null,
+    noData ? h('div', { class: 'muted', style: 'margin-top:8px' }, 'Not connected.') : null,
     h('div', { class: 'row', style: 'margin-top:10px' },
       h('button', { type: 'button', class: 'btn small' + (newer || !inst ? ' primary' : ''), disabled: !canEdit(), onclick: () => go('bluetooth') }, label + (overWifi ? '' : ' over Bluetooth')),
       overWifi ? null : h('button', { type: 'button', class: 'btn small', disabled: !canEdit() || !ssid, title: ssid ? 'via “' + ssid + '”' : 'Connect the I/O extension to a Wi-Fi network first (Settings → Connection)',
@@ -3377,53 +3395,6 @@ function sensorBtSwitch(v, off) {
     sw.btWant ? h('div', { class: 'help' }, 'I/O extension restarting…') : null);
 }
 
-// Readings arrive (broadcast) but the two-way connection fails: explain the difference
-function linkHelp(link, inst) {
-  if (link.indexOf('older than 2.7') >= 0) return firstInstallHelp(link);
-  const raw = 'https://github.com/mich-crypto/Venusosmods/raw/refs/heads/master/firmware/bin/';
-  return h('div', { class: 'banner warn', style: 'margin-top:10px' },
-    h('b', {}, 'Readings arrive, but the Pi can\'t connect to the I/O extension: ' + link),
-    h('div', { class: 'muted', style: 'margin-top:4px' },
-      '"Connected" means the level arrives (the I/O extension broadcasts it). For settings, the firmware version and updates the Pi also connects to the I/O extension every 5 minutes; '
-      + 'that fails now. Meanwhile the I/O extension keeps its own Wi-Fi on (fallback). The Pi tries again in a minute.'),
-    h('ol', { style: 'margin:6px 0 0 18px;padding:0' },
-      h('li', {}, 'I/O extension firmware 4.0 or newer fixes dropped links with the Raspberry Pi\'s built-in Bluetooth: install ',
-        h('a', { href: raw + 'WEBPAGE-UPDATE-ONLY_io_board.bin' }, 'WEBPAGE-UPDATE-ONLY_io_board.bin'),
-        ' on the I/O extension\'s own page (join IOextension-1, http://192.168.4.1, System → Firmware).'),
-      h('li', {}, '"refused: wrong PIN or password": the PIN in Settings → Page must be the I/O extension\'s PIN (the Pi sets it there itself while the extension has none), and Settings → Connection → I/O extension password its Wi-Fi password.'),
-      h('li', {}, 'Close phone apps that may be connected to the I/O extension (e.g. nRF Connect).')));
-}
-
-// Nothing arrives from the I/O extension at all: say what to check, before anything about firmware
-function noDataHelp(svc) {
-  const running = svc && svc.state === 'up';
-  return h('div', { class: 'banner bad', style: 'margin-top:10px' },
-    h('b', {}, !svc || !svc.enabled ? 'The water driver is switched off.' : !running ? 'The water driver is not running.' : 'The Pi receives nothing from the I/O extension.'),
-    h('div', { class: 'muted', style: 'margin-top:4px' }, running
-      ? 'No reading from the I/O extension has arrived since the driver started (neither over the Wi-Fi network nor as a Bluetooth broadcast). Check:' : 'Start it under Devices → Venus OS, then check:'),
-    h('ol', { style: 'margin:6px 0 0 18px;padding:0' },
-      h('li', {}, 'Is the I/O extension on the same Wi-Fi network as the Pi? Its page (press BOOT, join IOextension-1, http://192.168.4.1) shows the network on the System tab; set its address under Settings → Connection if the Pi does not find it.'),
-      h('li', {}, 'For Bluetooth (the fallback): is the Pi\'s Bluetooth on (Venus OS: Settings → Bluetooth) and the I/O extension in range?'),
-      h('li', {}, 'Does the I/O extension ID match? DEVICE_ID in the firmware (default 1) and "I/O extension ID" here.'),
-      h('li', {}, 'Fresh water → Settings → Connection log shows every attempt, over Wi-Fi and Bluetooth; the driver log is under Devices → Venus OS (Log).')));
-}
-
-// The Pi can only update a sender that already runs 2.7+ (its Bluetooth update service)
-function firstInstallHelp(link) {
-  const raw = 'https://github.com/mich-crypto/Venusosmods/raw/refs/heads/master/firmware/bin/';
-  const old = link && link.indexOf('older than 2.7') >= 0;
-  return h('div', { class: 'banner warn', style: 'margin-top:10px' },
-    h('b', {}, old ? 'The I/O extension runs firmware older than 2.7.' : 'The Pi has not reached the I/O extension yet.'),
-    h('div', { class: 'muted', style: 'margin-top:4px' }, old
-      ? 'Older firmware can\'t be updated from here. Install 2.7 or newer once, then updates come from this page:'
-      : 'It checks every 5 minutes. If it never shows a version, the I/O extension probably runs firmware older than 2.7: install the new one once, then updates come from this page:'),
-    h('ol', { style: 'margin:6px 0 0 18px;padding:0' },
-      h('li', {}, 'On the I/O extension\'s own page: join the Wi-Fi IOextension-1 (press BOOT on the board if it is off), open http://192.168.4.1, System → Firmware, upload ',
-        h('a', { href: raw + 'WEBPAGE-UPDATE-ONLY_io_board.bin' }, 'WEBPAGE-UPDATE-ONLY_io_board.bin'), '.'),
-      h('li', {}, 'Or over USB with the browser flasher (Chrome/Edge on a computer): Erase Flash, then ',
-        h('a', { href: raw + 'FLASH-AT-0x0_io_board_full.bin' }, 'FLASH-AT-0x0_io_board_full.bin'), ' at address 0x0 (the board\'s USB-C programming socket).')));
-}
-
 // Live view: the Pi switches the sender's smoothing off and reads the raw signal twice a second
 function liveCard() {
   const dev = deviceOf(S.state, 'water'), v = dev ? dev.values : {};
@@ -3562,6 +3533,7 @@ function renderUpdateBanner() {
 
 async function tabUpdate(main) {
   main.append(await updatePanel());
+  main.append(await firmwareListCard());
   // every board's firmware lives here: the I/O board (I/O extension) and the micro sensors
   if (canEdit() && !S.driver) await loadDriver();
   if (deviceOf(S.state, 'water') || (S.driver && S.driver.sections.some(x => x.kind === 'esp32')))
@@ -3571,6 +3543,27 @@ async function tabUpdate(main) {
     main.append(msFwCard(ms.data));
     if (!ms.data.fw_latest && !ms.data.fw_error) api('/api/microsensor_fw');   // look up the newest firmware
   }
+}
+
+// Every device with its firmware: installed, latest and whether it is up to date
+async function firmwareListCard(again) {
+  if (!again) await Promise.all([api('/api/sender_fw'), api('/api/microsensor_fw')]);   // starts the checks of GitHub (every 6 h)
+  const r = await api('/api/firmware');
+  const card = h('div', { class: 'card', id: 'fwlist' }, h('h3', {}, 'Devices'));
+  if (!again && r.ok && r.data.devices.some(x => x.state === 'unknown' && x.installed))   // a check is running: show its answer
+    setTimeout(async () => { const old = $('#fwlist'); if (S.tab === 'update' && old) old.replaceWith(await firmwareListCard(true)); }, 5000);
+  if (!r.ok) { card.append(h('div', { class: 'muted' }, r.data.error || 'Could not read the devices')); return card; }
+  const chip = x => x.state === 'update' ? h('span', { class: 'chip warn' }, 'update available')
+    : x.state === 'ok' ? h('span', { class: 'chip ok' }, 'up to date')
+    : x.state === 'unknown' ? h('span', { class: 'chip' }, x.installed ? 'not checked' : 'no version') : h('small', { class: 'muted' }, x.note || '–');
+  card.append(h('div', { class: 'fwtable' },
+    h('div', { class: 'fwrow head' }, h('span', {}, 'Device'), h('span', {}, 'Installed'), h('span', {}, 'Latest'), h('span', {}, '')),
+    r.data.devices.map(x => h('div', { class: 'fwrow' },
+      h('span', {}, h('b', {}, x.name), h('small', { class: 'muted' }, x.kind)),
+      h('span', { class: 'mono' }, x.installed || '–'),
+      h('span', { class: 'mono' }, x.latest || '–'),
+      h('span', {}, chip(x))))));
+  return card;
 }
 
 async function updatePanel() {

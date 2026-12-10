@@ -43,6 +43,7 @@ import config_tools as ct  # noqa: E402
 import devices  # noqa: E402
 import microsensor_link as ms  # noqa: E402
 import rawlog  # noqa: E402
+import demo_bus  # noqa: E402
 import security  # noqa: E402
 import netmon  # noqa: E402
 import notifier  # noqa: E402
@@ -55,7 +56,7 @@ from web_core import (  # noqa: E402,F401  re-exported: other modules and the te
 
 log = logging.getLogger('web_ui')
 
-VERSION = '2.25.1'   # Venus OS mods version, shown at the top of the page
+VERSION = '2.26.0'   # Venus OS mods version, shown at the top of the page
 # digitalinput /State as Venus OS shows it; DI_ACTIVE: the states that mean "on" / "active"
 DI_STATES = {0: 'low', 1: 'high', 2: 'off', 3: 'on', 4: 'no', 5: 'yes', 6: 'open', 7: 'closed',
              8: 'ok', 9: 'alarm', 10: 'running', 11: 'stopped'}
@@ -509,7 +510,66 @@ def starlink_view(summary, stats):
 ROUTE_MODULES = (routes_system, routes_truma)
 
 
+FW_SKIP = ('com.victronenergy.system', 'com.victronenergy.settings', 'com.victronenergy.platform',
+           'com.victronenergy.logger', 'com.victronenergy.hub4')
+
+
+def victron_fw(v):
+    """Victron's /FirmwareVersion is a number such as 0x0163 (v1.63); anything else is shown as it is."""
+    if isinstance(v, bool) or v in (None, '', []):
+        return None
+    if isinstance(v, int):
+        return '%d.%02x' % (v >> 8, v & 0xff) if 0 < v < 0x10000 else str(v)
+    return str(v)
+
+
+def firmware_list(services, venus, mods, io_latest, ms_nodes, ms_latest):
+    """The Update page's list: every device with its firmware and whether a newer one is known.
+    services: {name: {path: value}} (the D-Bus poll); mods: the update check ({installed, latest, available});
+    ms_nodes: [{name, fw}] of the micro sensors. Each row: name, kind, installed, latest, state
+    ('update', 'ok', 'unknown' = no newer version known, 'none' = updated elsewhere)."""
+    rows = [{'name': 'Venus OS', 'kind': 'Raspberry Pi', 'installed': venus, 'latest': None, 'state': 'none',
+             'note': 'in Venus OS'},
+            {'name': 'Venus OS mods', 'kind': 'this page and the drivers', 'installed': VERSION + (
+                ' (' + mods['installed'][:7] + ')' if mods.get('installed') else ''),
+             'latest': (mods.get('latest') or '')[:7] or None,
+             'state': 'update' if mods.get('available') else 'ok' if mods.get('latest') else 'unknown', 'note': ''}]
+    io = None
+    for name in sorted(services):
+        v = services[name] or {}
+        if name in FW_SKIP or not name.startswith('com.victronenergy.'):
+            continue
+        fw = v.get('/FirmwareVersion')
+        proc = str(v.get('/Mgmt/ProcessName') or '')
+        if proc == 'esp32_hydro_tank.py':
+            if io is None or (fw and not io['installed']):           # one row for the board, not one per tank
+                io = {'name': 'I/O board', 'kind': 'I/O extension (ESP32)', 'installed': fw or None,
+                      'latest': io_latest, 'note': ''}
+            continue
+        if proc in OUR_PROCESSES:
+            continue
+        fw = victron_fw(fw)
+        if not fw:
+            continue
+        rows.append({'name': str(v.get('/CustomName') or v.get('/ProductName') or name.split('.')[-1]),
+                     'kind': str(v.get('/ProductName') or name.split('.')[2]), 'installed': fw, 'latest': None,
+                     'state': 'none', 'note': 'with the mods' if 'serialbattery' in proc else 'VictronConnect'})
+    if io:
+        io['state'] = ('update' if io['installed'] and ms.newer(io_latest, io['installed']) else
+                       'ok' if io['installed'] and io_latest else 'unknown')
+        rows.insert(2, io)
+    for i, n in enumerate(ms_nodes):
+        fw = n.get('fw')
+        rows.insert(3 + i if io else 2 + i, {
+            'name': n.get('name') or 'Micro sensor', 'kind': 'micro sensor', 'installed': fw, 'latest': ms_latest,
+            'state': 'update' if fw and ms.newer(ms_latest, fw) else 'ok' if fw and ms_latest else 'unknown', 'note': ''})
+    return rows
+
+
 class App(routes_system.SystemRoutes, routes_truma.TrumaRoutes):
+    demo = False                          # demo mode (see api_demo); set from state/demo in __init__
+    _demo_bus = None
+    _demo_recorder = None
     def __init__(self, opts):
         self.driver_config = opts['driver_config']
         self.init_dir = opts['init_dir']
@@ -529,6 +589,7 @@ class App(routes_system.SystemRoutes, routes_truma.TrumaRoutes):
         self.failures = {}                  # ip -> [count, first time]
         self.bad_headers = {}               # ip -> wrong Authorization headers seen in the current minute
         self._bus = None
+        self._demo_bus = None               # demo mode: the simulated van (demo_bus.py) instead of D-Bus
         self.recorder = battery_debug.Recorder(interval=opts.get('sample_s', 10))
         self.state_dir = opts.get('state_dir') or os.path.join(HERE, 'state')
         self.http_port = int(opts.get('port') or 8088)
@@ -567,14 +628,56 @@ class App(routes_system.SystemRoutes, routes_truma.TrumaRoutes):
         self._ms_seen_saved = 0
         self._ms_armed = None             # the arm state the presence nodes were last told
         self._ms_co2_alert = {}           # id -> last "CO2 high" Telegram message
+        self.demo = os.path.exists(self.demo_flag())
 
     # ---------------------------------------------------------- plumbing
 
     @property
     def bus(self):
+        if self.demo:                     # every read of the pages goes to the simulated van
+            if self._demo_bus is None:
+                self._demo_recorder = battery_debug.Recorder(interval=self.recorder.interval)
+                van = demo_bus.van_with_history(self._demo_recorder)
+                self._demo_bus = demo_bus.DemoBus(self.real_bus, van=van, water_service=self.water_service_name())
+            return self._demo_bus
+        return self.real_bus()
+
+    def real_bus(self):
         if self._bus is None:
             self._bus = dbus.SystemBus()
         return self._bus
+
+    # ---------------------------------------------------------- demo mode
+    def demo_flag(self):
+        return os.path.join(self.state_dir, 'demo')
+
+    def water_service_name(self):
+        sec = self.sender_section() or {}
+        return 'com.victronenergy.tank.%s' % (sec.get('service') or 'esp32_hydro')
+
+    def api_demo(self, req):
+        """Demo mode on or off: every value simulated on the mods page and the dashboard, nothing switched for real,
+        no alarm and no Telegram while it is on. Kept across restarts (state/demo)."""
+        on = (req.form.get('demo') or '').strip().lower()
+        if on not in ('on', 'off'):
+            return jsonr({'ok': False, 'error': 'demo must be on or off'}, 400)
+        try:
+            if on == 'on':
+                os.makedirs(self.state_dir, exist_ok=True)
+                with open(self.demo_flag(), 'w') as f:
+                    f.write('on\n')
+            elif os.path.exists(self.demo_flag()):
+                os.remove(self.demo_flag())
+        except OSError as e:
+            return jsonr({'ok': False, 'error': 'could not save: %s' % e}, 500)
+        self.demo = on == 'on'
+        self._demo_bus = None
+        self._dumps.clear()                # the pages show the other source at once
+        self._dump_failed.clear()
+        self._pending.clear()
+        log.info('demo mode %s', on)
+        return jsonr({'ok': True, 'demo': self.demo,
+                      'message': 'Demo mode on: all values are simulated' if self.demo else 'Demo mode off: real values again'})
 
     def authed(self, req):
         if not self.login:
@@ -684,6 +787,8 @@ class App(routes_system.SystemRoutes, routes_truma.TrumaRoutes):
             'POST /api/driver_config': self.api_driver_config_save,
             'GET /api/battery': self.api_battery,
             'GET /api/dashboard': self.api_dashboard,
+            'POST /api/demo': self.api_demo,
+            'GET /api/firmware': self.api_firmware,
             'GET /api/dashboard_climate': self.api_dashboard_climate,
             'POST /api/dashboard_set': self.api_dashboard_set,
             'POST /api/phone': self.api_phone,
@@ -934,33 +1039,42 @@ class App(routes_system.SystemRoutes, routes_truma.TrumaRoutes):
         except dbus.exceptions.DBusException:
             return []
 
+    def battery_recorder(self):
+        """The Battery tab's history: the simulated battery's own while demo mode is on, the real one stays untouched."""
+        if self.demo:
+            self.bus                                     # makes the simulated van with an hour of history
+            return self._demo_recorder
+        return self.recorder
+
     def sample_batteries(self):
         """Timer: remember what every battery reports, for the graphs on the Battery tab."""
         names = self.battery_names()
+        rec = self.battery_recorder()
         for name in names:
             try:
-                self.recorder.add(name, self.dbus_dump(name))
+                rec.add(name, self.dbus_dump(name))
             except dbus.exceptions.DBusException as e:
                 log.debug('battery %s: %s', name, e)
-        self.recorder.forget_missing(names)
+        rec.forget_missing(names)
         return True
 
     def api_battery(self, req):
         q = req.query
         raw = q.get('window', '')
         window = max(60, min(6 * 3600, int(raw))) if raw.isdigit() else 3600
-        names = self.recorder.services()
+        rec = self.battery_recorder()
+        names = rec.services()
         service = q.get('service') or ''
         if service not in names:
             service = names[0] if names else ''
-        batteries = [{'service': n, 'name': (self.recorder.latest[n][1].get('/CustomName') or
-                                             self.recorder.latest[n][1].get('/ProductName') or n)}
+        batteries = [{'service': n, 'name': (rec.latest[n][1].get('/CustomName') or
+                                             rec.latest[n][1].get('/ProductName') or n)}
                      for n in names]
-        out = {'ok': True, 'batteries': batteries, 'service': service, 'interval': self.recorder.interval,
+        out = {'ok': True, 'batteries': batteries, 'service': service, 'interval': rec.interval,
                'window': window}
         if service:
-            out['info'] = self.recorder.info(service)
-            out['history'] = self.recorder.history(service, window)
+            out['info'] = rec.info(service)
+            out['history'] = rec.history(service, window)
         return jsonr(out)
 
     def api_rawlog(self, req):
@@ -1061,6 +1175,8 @@ class App(routes_system.SystemRoutes, routes_truma.TrumaRoutes):
 
     def record_mopeka(self):
         """Timer: remember the gas sensor's battery, and warn when it runs low."""
+        if self.demo:
+            return True                    # demo mode: no alarms, no Telegram, no history from made-up values
         v = self.mopeka_values()
         if v is None:
             return True
@@ -1292,6 +1408,8 @@ class App(routes_system.SystemRoutes, routes_truma.TrumaRoutes):
 
     def record_climate(self):
         """Timer: inside/outside temperature, humidity and CO2 for the dashboard's 7-day graph."""
+        if self.demo:
+            return True                    # demo mode: no alarms, no Telegram, no history from made-up values
         try:
             row = climate_row(dashboard_data(self.dashboard_services(), self.relay_settings()), time.time())
         except Exception:                                   # noqa: BLE001 - a graph is no reason to stop
@@ -1335,7 +1453,7 @@ class App(routes_system.SystemRoutes, routes_truma.TrumaRoutes):
         phone = None
         if self.phone:
             phone = dict(self.phone, age=int(time.time() - self.phone['time']), min=PHONE_MIN, max=PHONE_MAX)
-        return jsonr(dict(out, starlink=sl, sun=sun, phone=phone, weather=self.weather(), camera=self.camera.summary(), security=self.security_view(), version=VERSION, ok=True, time=int(time.time()),
+        return jsonr(dict(out, starlink=sl, sun=sun, phone=phone, weather=self.weather(), camera=self.camera.summary(), security=self.security_view(), version=VERSION, ok=True, time=int(time.time()), demo=self.demo,
                           authed=self.authed(req), password_set=bool(self.password) or not self.login, login=self.login))
 
     def _dashboard_switch(self, what, service, output, raw):
@@ -1627,6 +1745,8 @@ class App(routes_system.SystemRoutes, routes_truma.TrumaRoutes):
 
     def security_tick(self):
         """Timer: keep the camera in step, report while the alarm runs, tell when auto arms or disarms."""
+        if self.demo:
+            return True                    # demo mode: no alarms, no Telegram, no history from made-up values
         try:
             sec = self.security
             armed = sec.armed()
@@ -2109,6 +2229,8 @@ class App(routes_system.SystemRoutes, routes_truma.TrumaRoutes):
 
     def notify_check(self):
         """Timer: look at the camper and send what changed."""
+        if self.demo:
+            return True                    # demo mode: no alarms, no Telegram, no history from made-up values
         try:
             snap = self.notify_snapshot()
             self.notifier.check(snap)
@@ -2281,6 +2403,21 @@ class App(routes_system.SystemRoutes, routes_truma.TrumaRoutes):
                 return f.read().strip()[:40] or None
         except OSError:
             return None
+
+    def api_firmware(self, req):
+        """Every device's firmware for the Update page (the checks of GitHub are made by their own routes)."""
+        services = {n: d for n, (t, d) in list(self._dumps.items()) if d}
+        info = self.update_info or {}
+        installed = self.installed_version()
+        mods = {'installed': installed, 'latest': info.get('latest'),
+                'available': bool(info.get('latest') and installed and installed != info.get('latest'))}
+        nodes = []
+        for nid, v in sorted(self.ms_configured().items()):
+            st = ms.read_json(ms.state_path(self.state_dir, nid), {}) or {}
+            nodes.append({'name': v.get('custom_name') or nid, 'fw': (st.get('status') or {}).get('fw')})
+        rows = firmware_list(services, self.venus_version(), mods, (getattr(self, 'sender_fw_info', None) or {}).get('latest'),
+                             nodes, (self.ms_fw_info or {}).get('latest'))
+        return jsonr({'ok': True, 'devices': rows})
 
     def api_update_check(self, req):
         info = self.update_info or {}
@@ -3089,6 +3226,7 @@ class App(routes_system.SystemRoutes, routes_truma.TrumaRoutes):
             'power': self.pi_power(),
             'microsensors_new': self.ms_new(),
             'device_list': self.device_list(),
+            'demo': self.demo,
         })
 
     def device_list(self):

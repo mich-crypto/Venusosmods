@@ -1986,3 +1986,107 @@ class DashboardDataTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class DemoModeTests(AppTestCase):
+    """Demo mode: a simulated van for the mods page and the dashboard, nothing real is switched or sent."""
+
+    def test_demo_on_shows_a_whole_van_and_switches_work(self):
+        self.assertFalse(body_of(self.get('/api/state'))['demo'])
+        self.assertEqual(self.post('/api/demo', {'demo': 'maybe'}).status, 400)
+        self.assertEqual(self.post('/api/demo', {'demo': 'on'}, auth=False).status, 401)
+        self.assertTrue(body_of(self.post('/api/demo', {'demo': 'on'}))['demo'])
+        d = body_of(self.get('/api/dashboard'))
+        self.assertTrue(d['demo'])
+        self.assertIsNotNone(d['battery']['soc'])
+        self.assertIn('solar', [x['kind'] for x in d['sources']])
+        self.assertEqual([t['fluid'] for t in d['tanks']], ['fresh', 'waste', 'lpg'])
+        self.assertEqual(d['multi']['mode'], 3)
+        self.assertEqual(len(d['bms']['cells']), 4)
+        self.assertTrue(d['truma']['live'])
+        self.assertEqual(d['inside']['rh'], 54.0)
+        st = body_of(self.get('/api/state'))
+        self.assertTrue(st['demo'])
+        self.assertTrue(any('/Hydro/HeightMm' in x['values'] for x in st['devices']))
+        # a switch on the dashboard: the simulation follows, and the mods page sees it too
+        self.assertEqual(self.post('/api/ioboard_set', {'output': 'out1', 'value': '1'}).status, 200)
+        self.app._dumps.clear()
+        io = body_of(self.get('/api/ioboard'))
+        self.assertEqual([o['state'] for o in io['outputs'] if o['output'] == 'out1'], [1])
+        # a command to the board: answered by the simulation
+        self.assertEqual(self.post('/api/sender_cmd', {'c': 'grey threshold 800'}).status, 200)
+        self.assertEqual(body_of(self.get('/api/sender_cmd'))['result'], 'ok grey threshold 800 mV')
+        # no alarm and no Telegram from made-up values
+        sent = []
+        self.app.notifier.check = lambda snap: sent.append(snap)
+        self.assertTrue(self.app.notify_check())
+        self.assertEqual(sent, [])
+        # off again: kept across a restart until then
+        self.assertTrue(self.make_app(self.PASSWORD).demo)
+        self.assertFalse(body_of(self.post('/api/demo', {'demo': 'off'}))['demo'])
+        self.assertFalse(self.make_app(self.PASSWORD).demo)
+
+
+class DemoVanTests(unittest.TestCase):
+    def test_values_move_and_commands_change_the_van(self):
+        import demo_bus
+        van = demo_bus.DemoVan(now=1000.0)
+        soc = van.soc
+        van.state[demo_bus.SOLAR]['/Mode'] = 4                     # no sun: the battery only discharges
+        van.step(now=1000.0 + 3600)
+        self.assertLess(van.soc, soc)
+        bus = demo_bus.DemoBus(van=van, water_service='com.victronenergy.tank.water1')
+        self.assertIn('com.victronenergy.tank.water1', bus.list_names())
+        self.assertIn('com.victronenergy.tank.water1_grey', bus.list_names())
+        self.assertEqual(bus.call_blocking('com.victronenergy.tank.water1', '/Hydro/Command', None, 'SetValue', 'v',
+                                           ['truma set heat=off room=18']), 0)
+        self.assertEqual((van.heat['heat'], van.heat['set']), (0, 18))
+        self.assertEqual(bus.call_blocking(demo_bus.MULTI, '/Mode', None, 'SetValue', 'v', [1]), 0)
+        self.assertEqual(bus.get_object(demo_bus.MULTI, '/Mode').GetValue(), 1)
+        self.assertEqual(bus.call_blocking(demo_bus.MULTI, '/Nonsense', None, 'SetValue', 'v', [1]), -1)
+        got = []
+        bus.get_object(demo_bus.BAT, '/').GetValue(reply_handler=got.append)
+        self.assertEqual(got[0]['/ProductName'], 'JK BMS')
+
+
+class DemoBatteryTests(AppTestCase):
+    def test_battery_page_has_an_hour_of_simulated_history(self):
+        self.post('/api/demo', {'demo': 'on'})
+        d = body_of(self.get('/api/battery'))
+        self.assertTrue(d['service'].startswith('com.victronenergy.battery.'))
+        self.assertGreater(len(d['history']['t']), 300)                # an hour at 10 s
+        self.assertEqual(len(d['history']['cells']), 4)
+        self.assertEqual(self.app.recorder.services(), [])      # the real history stays untouched
+
+
+class FirmwareListTests(unittest.TestCase):
+    def test_one_row_per_device_with_its_state(self):
+        services = {
+            'com.victronenergy.tank.esp32_hydro': {'/Mgmt/ProcessName': 'esp32_hydro_tank.py', '/FirmwareVersion': '5.6'},
+            'com.victronenergy.tank.esp32_hydro_grey': {'/Mgmt/ProcessName': 'esp32_hydro_tank.py', '/FirmwareVersion': '5.6'},
+            'com.victronenergy.solarcharger.ttyS1': {'/ProductName': 'SmartSolar', '/CustomName': 'Solar', '/FirmwareVersion': 0x0163},
+            'com.victronenergy.settings': {'/FirmwareVersion': 1},
+            'com.victronenergy.tank.mopeka_1': {'/Mgmt/ProcessName': 'mopeka_venus.py', '/FirmwareVersion': '1'},
+        }
+        rows = web_ui.firmware_list(services, 'v3.55', {'installed': 'a' * 40, 'latest': 'b' * 40, 'available': True},
+                                    '5.8', [{'name': 'Bedroom', 'fw': '1.2'}], '1.2')
+        by = {r['name']: r for r in rows}
+        self.assertEqual([r['name'] for r in rows], ['Venus OS', 'Venus OS mods', 'I/O board', 'Bedroom', 'Solar'])
+        self.assertEqual(by['I/O board']['state'], 'update')
+        self.assertEqual(by['Bedroom']['state'], 'ok')
+        self.assertEqual(by['Venus OS mods']['state'], 'update')
+        self.assertEqual(by['Solar']['installed'], '1.63')
+        self.assertEqual(by['Solar']['state'], 'none')
+
+    def test_unknown_latest_and_no_board(self):
+        rows = web_ui.firmware_list({}, None, {}, None, [{'name': 'Air', 'fw': None}], None)
+        self.assertEqual([r['state'] for r in rows], ['none', 'unknown', 'unknown'])
+
+
+class FirmwareRouteTests(AppTestCase):
+    def test_demo_van_lists_its_devices(self):
+        self.post('/api/demo', {'demo': 'on'})
+        self.app.poll_dumps()
+        names = [r['name'] for r in body_of(self.get('/api/firmware'))['devices']]
+        self.assertIn('I/O board', names)
+        self.assertIn('Venus OS mods', names)

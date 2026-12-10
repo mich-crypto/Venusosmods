@@ -559,7 +559,7 @@ function renderSide(d) {
   const sl = d.starlink, slCol = !sl ? null : sl.state === 'online' ? css('--green') : sl.state === 'asleep' ? css('--blue') : css('--red');
   $('side').innerHTML =
     // the time on the right; a red dot only when the Pi does not answer
-    '<div class="status">' + (DEMO ? '<span class="sub" style="color:var(--orange);font-size:.6rem;letter-spacing:.1em">DEMO</span>' : '') +
+    '<div class="status">' + (DEMO || d.demo ? '<span class="sub" style="color:var(--orange);font-size:.6rem;letter-spacing:.1em">DEMO</span>' : '') +
       wxNow(d) + '<span class="sp"></span><span class="clock" id="clock">' + clock() + '</span></div>' +
     '<div class="batt"><div class="ring">' + gauge(112, 10, b.soc / 100, socColor(b.soc)) + '<div class="c"><div class="soc">' + (ok(b.soc) ? Math.round(b.soc) : '–') +
       '<small>%</small></div><div class="st" style="color:' + (chg ? css('--green') : css('--ink-3')) + '">' + st + '</div></div></div>' +
@@ -621,7 +621,7 @@ function pHome(d) {
   const heatSmall = !t ? 'not set up' : !live ? 'no data' : (t.heat ? 'heating' : t.water && t.water !== 'off' ? 'water heating' : 'room ' + f(t.room) + ' °C') + (schedText(t) ? ' · ' + schedText(t) : '');
   const quick = (d.switches || []).filter(x => QUICK.includes(x.output)).sort((x, y) => QUICK.indexOf(x.output) - QUICK.indexOf(y.output));
   $('page').innerHTML = '<div class="calm-home">' +
-    '<div class="top">' + (DEMO ? '<span class="sub" style="color:var(--orange);font-size:.6rem;letter-spacing:.1em">DEMO</span>' : '') + wxNow(d) +
+    '<div class="top">' + (DEMO || d.demo ? '<span class="sub" style="color:var(--orange);font-size:.6rem;letter-spacing:.1em">DEMO</span>' : '') + wxNow(d) +
       (S.link ? '' : '<span class="vos bad"><i></i>Venus OS not connected</span>') + '<span class="sp" style="flex:1"></span>' +
       '<button class="ib" data-page="fridge" title="Fridge">' + icon('fridge') + '</button><button class="ib" data-page="tilt" title="Van level">' + icon('tilt') + '</button>' +
       '<button class="ib" data-page="venus" title="Venus OS">' + icon('venus', css('--blue')) + '</button><button class="ib" data-act="homealarm" title="' + (armed ? 'Alarm armed: tap to disarm' : 'Alarm off: tap to arm') + '">' + icon(armed ? 'lock' : 'unlock', armed ? css('--red') : null) + '</button>' +

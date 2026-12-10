@@ -41,8 +41,17 @@ controls); where it has settings, they are on the **Settings** screen next to it
   (the I/O board's switches and inputs).
 * **Devices** (the hardware): I/O extender (the I/O board), Micro sensors, Venus OS (the drivers),
   JK BMS (dbus-serialbattery limits, curves and all settings).
-* **System**: Raspberry Pi (processor, temperature, memory, storage, power, status messages, reboot), Settings (PIN, login, setup guide), Notifications (Telegram), Debug (raw data, ping, logs), Update (Venus
-  OS mods, the I/O board firmware over Wi-Fi or Bluetooth, the micro sensors' firmware).
+* **System**: Raspberry Pi (processor, temperature, memory, storage, power, status messages, reboot), Settings (PIN, login, setup guide, demo mode), Notifications (Telegram), Debug (raw data, ping, logs), Update (every device's
+  firmware with its latest version, Venus OS mods, the I/O board firmware over Wi-Fi or Bluetooth, the micro sensors' firmware).
+
+### Demo mode
+
+**System → Settings → Demo mode** shows a whole simulated van: battery (JK BMS with cells), solar by the time of
+day, Orion, MultiPlus, fresh, grey and gas tanks, fridge, I/O board, climate, Truma heater, micro sensor, GPS.
+The mods page, the dashboard and the Van Display app (pointed at this Pi) all show the same values, and switches,
+the heater set point, the MultiPlus mode and the fridge can be changed in the demo. Nothing is switched for real,
+the alarm does not trigger, no Telegram messages are sent and no history is recorded. An orange **DEMO** chip in the
+header shows it is on. It stays on after a restart (the file `state/demo`) until it is turned off again.
 
 ## The dashboard (`http://<pi>:8088/dashboard`)
 

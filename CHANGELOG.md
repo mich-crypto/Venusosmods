@@ -4,6 +4,16 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.26.0 – 2026-12-10
+- **Demo mode** (System → Settings): the Pi serves a whole simulated van, so the mods page, the dashboard and the Van
+  Display app all show the same made-up values (battery and cells, solar by the time of day, MultiPlus, tanks,
+  fridge, I/O board, climate, heater, micro sensor). Switches and settings change the simulated van, nothing real.
+  No alarms, no Telegram, no history while it is on. An orange DEMO chip (mods page) and label (dashboard) show it.
+- **Update → Devices:** every device with its firmware: Venus OS, Venus OS mods, the I/O board, each micro sensor
+  and the Victron devices (MPPT, Orion, MultiPlus, BMS), with the latest version and *up to date* / *update available*
+  where the Pi can check (Victron devices: VictronConnect). The I/O board card no longer shows the long help text.
+- Climate: the I/O board's climate sensor is no longer shown twice.
+
 ## 2.25.1 – 2026-12-09
 - Mods page: the Pi's status and Reboot moved from Venus OS to its own page **System → Raspberry Pi**; Venus OS keeps
   the drivers. The micro sensors' firmware is only on **Update** (Micro sensors has no Settings screen any more).

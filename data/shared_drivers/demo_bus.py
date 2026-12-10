@@ -1,0 +1,335 @@
+"""
+Demo mode: a simulated van in place of Venus OS.
+
+DemoBus stands in for the D-Bus connection of the page server (web_ui.App.bus) while the demo is on
+(mods page -> Settings -> Demo mode). It answers for a set of Venus OS services with their real paths, so the
+mods page, the dashboard in a browser and the Android app all show the same made-up values through the same
+code as with the real van, and switching something on one shows on the other. Values drift slowly over time
+(the sun by the clock, the battery with its current, the room with the heater). Commands only change the
+simulation; nothing reaches a real device. What the server does with names it does not simulate (Bluetooth,
+connman, Venus OS settings, publishing its own services) goes to the real bus.
+"""
+
+import json
+import math
+import time
+
+ROOT = 'com.victronenergy.'
+BAT = ROOT + 'battery.ttyUSB0'
+SOLAR = ROOT + 'solarcharger.ttyS1'
+ORION = ROOT + 'dcdc.ttyS2'
+MULTI = ROOT + 'vebus.ttyS3'
+SYSTEM = ROOT + 'system'
+FRESH = ROOT + 'tank.esp32_hydro'
+GREY = ROOT + 'tank.esp32_hydro_grey'
+GAS = ROOT + 'tank.mopeka_1'
+FRIDGE_SW = ROOT + 'switch.fridge'
+FRIDGE_T1 = ROOT + 'temperature.fridge_1'
+FRIDGE_T2 = ROOT + 'temperature.fridge_2'
+IO = ROOT + 'switch.io_board'
+CLIMATE = ROOT + 'temperature.io_board_climate'
+OUTSIDE = ROOT + 'temperature.esp32_hydro_t2'
+MAINS = ROOT + 'digitalinput.io_board_mains'
+GAS_ALARM = ROOT + 'digitalinput.io_board_in1'
+AIR = ROOT + 'temperature.microsensor_a1b2c3'
+GPS = ROOT + 'gps.demo'
+
+CELLS = 4
+CAPACITY_AH = 280.0
+FRESH_L, GREY_L, GAS_L = 100.0, 80.0, 11.0
+
+
+def _sun(now):
+    """0..1: how much the sun gives now (local clock), 0 at night."""
+    lt = time.localtime(now)
+    h = lt.tm_hour + lt.tm_min / 60.0
+    return max(0.0, math.sin((h - 7.0) / 12.0 * math.pi)) if 7 <= h <= 19 else 0.0
+
+
+class DemoVan(object):
+    """The simulated van: its state and the Venus OS values made from it."""
+
+    def __init__(self, now=None):
+        now = time.time() if now is None else now
+        self.t = now
+        self.soc = 78.0
+        self.fresh = 64.0             # %
+        self.grey_rods = 1            # wet rods of 4
+        self.gas = 46.0               # %
+        self.room = 19.4
+        self.outside = 6.0
+        self.heat = {'heat': 1, 'set': 21, 'fan': 'eco', 'water': 'off'}
+        self.grey_thr = 400
+        self.state = {
+            MULTI: {'/Mode': 3, '/Ac/ActiveIn/CurrentLimit': 16.0},
+            SOLAR: {'/Mode': 1}, ORION: {'/Mode': 1},
+            IO: {'/SwitchableOutput/ebl/State': 1, '/SwitchableOutput/out1/State': 0,
+                 '/SwitchableOutput/out2/State': 1, '/SwitchableOutput/usb/State': 1},
+            FRIDGE_SW: {'/SwitchableOutput/power/State': 1, '/SwitchableOutput/eco/State': 0,
+                        '/SwitchableOutput/setpoint/Dimming': 4.0, '/SwitchableOutput/setpoint2/Dimming': -18.0},
+            FRESH: {'/Hydro/Live': 0},
+        }
+        self.result = ''
+
+    # ------------------------------------------------------------ the clock
+    def step(self, now=None):
+        """Let the van live on to `now`: battery with its current, water used while the pump is on, the room."""
+        now = time.time() if now is None else now
+        dt = max(0.0, min(600.0, now - self.t))
+        self.t = now
+        if dt <= 0:
+            return
+        self.soc = max(5.0, min(100.0, self.soc + self.battery_a() * dt / 3600.0 / CAPACITY_AH * 100.0))
+        if self.state[IO]['/SwitchableOutput/out2/State']:
+            self.fresh = max(3.0, self.fresh - dt * 0.002)
+        target = self.heat['set'] if self.heat['heat'] else self.outside + 6
+        self.room += (target - self.room) * min(1.0, dt / 1800.0)
+
+    # ------------------------------------------------------------ derived numbers
+    def solar_a(self):
+        return round(14.0 * _sun(self.t) if self.state[SOLAR]['/Mode'] == 1 else 0.0, 1) if self.soc < 99.5 else 0.3
+
+    def multi_w(self):
+        return 35.0 if self.state[MULTI]['/Mode'] in (2, 3) else 0.0
+
+    def load_a(self):
+        io = self.state[IO]
+        a = 1.6 + (1.8 if self.state[FRIDGE_SW]['/SwitchableOutput/power/State'] else 0)
+        a += 0.6 * io['/SwitchableOutput/out1/State'] + (0.4 if io['/SwitchableOutput/out2/State'] else 0)
+        a += 0.4 if self.heat['heat'] else 0
+        return a + self.multi_w() / 12.5
+
+    def battery_a(self):
+        return round(self.solar_a() - self.load_a(), 1)
+
+    def volts(self):
+        return round(12.9 + (self.soc - 50) * 0.008 + self.battery_a() * 0.01, 2)
+
+    def cell(self, i):
+        return round(self.volts() / CELLS + (0.004, -0.003, 0.002, -0.001)[i % 4], 3)
+
+    def truma(self):
+        h = self.heat
+        burn = bool(h['heat']) and self.room < h['set'] - 0.2
+        return {'lin': 'ok', 'room': round(self.room, 1), 'set': h['set'], 'heat': h['heat'], 'water': h['water'],
+                'wt': 52.0 if h['water'] != 'off' else 18.0, 'fan': h['fan'], 'err': 0, 'ecls': '', 'sim': 0,
+                'pend': 0, 'energy': 'gas', 'burn': int(burn), 'op': 'on' if h['heat'] else 'off', 'v': self.volts(),
+                'ago': 3}
+
+    # ------------------------------------------------------------ Venus OS services
+    def services(self, now=None):
+        self.step(now)
+        s, now = {}, self.t
+        a, v, soc = self.battery_a(), self.volts(), round(self.soc, 1)
+        ttg = int(self.soc / 100.0 * CAPACITY_AH / -a * 3600) if a < -0.3 else None
+        s[SYSTEM] = {'/Dc/Battery/Soc': soc, '/Dc/Battery/Voltage': v, '/Dc/Battery/Current': a,
+                     '/Dc/Battery/Power': round(v * a, 1), '/Dc/Battery/TimeToGo': ttg, '/Dc/Battery/Temperature': 14.5,
+                     '/Dc/System/Power': round(self.load_a() * v, 1)}
+        bat = {'/Mgmt/ProcessName': 'dbus-serialbattery.py', '/ProductName': 'JK BMS', '/CustomName': 'House battery', '/FirmwareVersion': '1.10.0',
+               '/Connected': 1, '/Soc': soc, '/Soh': 100, '/Dc/0/Voltage': v, '/Dc/0/Current': a, '/Dc/0/Power': round(v * a, 1),
+               '/Dc/0/Temperature': 14.5, '/TimeToGo': ttg, '/Capacity': round(CAPACITY_AH * self.soc / 100, 1),
+               '/InstalledCapacity': CAPACITY_AH, '/ConsumedAmphours': round(CAPACITY_AH * (100 - self.soc) / 100, 1),
+               '/System/NrOfCells': CELLS, '/System/MOSTemperature': 18.0, '/Io/AllowToCharge': 1,
+               '/Io/AllowToDischarge': 1, '/Io/Heater': 0, '/History/ChargeCycles': 37,
+               '/Info/MaxChargeCurrent': 50.0, '/Info/MaxDischargeCurrent': 60.0, '/Info/MaxChargeVoltage': 13.8}
+        cells = [self.cell(i) for i in range(CELLS)]
+        for i, c in enumerate(cells):
+            bat['/Voltages/Cell%d' % (i + 1)] = c
+            bat['/Balances/Cell%d' % (i + 1)] = 0
+        bat['/System/MinCellVoltage'], bat['/System/MaxCellVoltage'] = min(cells), max(cells)
+        bat['/Voltages/Diff'] = round(max(cells) - min(cells), 3)
+        s[BAT] = bat
+        sol_a = self.solar_a()
+        s[SOLAR] = {'/ProductName': 'SmartSolar MPPT 100/30', '/CustomName': 'Solar', '/Connected': 1, '/FirmwareVersion': 0x0167,
+                    '/Mode': self.state[SOLAR]['/Mode'], '/State': (3 if sol_a > 0.5 else 0),
+                    '/Dc/0/Current': sol_a, '/Dc/0/Voltage': v, '/Yield/Power': round(sol_a * v, 1),
+                    '/Pv/V': 38.5 if sol_a > 0 else 2.0, '/History/Daily/0/Yield': 0.84}
+        s[ORION] = {'/ProductName': 'Orion XS 12/12-50A', '/CustomName': 'Orion XS', '/Connected': 1, '/FirmwareVersion': 0x0124,
+                    '/Mode': self.state[ORION]['/Mode'], '/State': 0, '/Dc/0/Current': 0.0, '/Dc/0/Voltage': v,
+                    '/Dc/In/V': 12.6}
+        m = self.state[MULTI]
+        s[MULTI] = {'/ProductName': 'MultiPlus-II 12/3000', '/CustomName': 'MultiPlus', '/Connected': 1, '/FirmwareVersion': 1170556,
+                    '/Mode': m['/Mode'], '/ModeIsAdjustable': 1, '/State': 9 if m['/Mode'] in (2, 3) else 0,
+                    '/Ac/ActiveIn/Connected': 0, '/Ac/ActiveIn/P': 0, '/Ac/Out/P': self.multi_w(),
+                    '/Ac/ActiveIn/CurrentLimit': m['/Ac/ActiveIn/CurrentLimit'], '/Ac/ActiveIn/CurrentLimitIsAdjustable': 1,
+                    '/Dc/0/Current': round(-self.multi_w() / 12.5, 1)}
+        height = self.fresh * 5.6
+        s[FRESH] = {'/Mgmt/ProcessName': 'esp32_hydro_tank.py', '/ProductName': 'I/O Extension Water Tank',
+                    '/CustomName': 'Fresh water', '/Connected': 1, '/FluidType': 1, '/Level': round(self.fresh, 1),
+                    '/Capacity': FRESH_L / 1000, '/Remaining': round(FRESH_L * self.fresh / 100) / 1000,
+                    '/Temperature': 9.5, '/FirmwareVersion': '5.8', '/Hydro/HeightMm': int(height),
+                    '/Hydro/Temperature2': round(self.outside, 1), '/Hydro/Transport': 'wifi', '/Hydro/LinkStatus': 'ok',
+                    '/Hydro/ReadTime': int(now) - 2, '/Hydro/LinkTime': int(now) - 2, '/Hydro/WifiIp': '192.168.1.41',
+                    '/Hydro/WifiSsid': 'Van', '/Hydro/WifiMode': 'van', '/Hydro/AccessPoint': 0, '/Hydro/Fault': 0,
+                    '/Hydro/Live': self.state[FRESH]['/Hydro/Live'], '/Hydro/Truma': json.dumps(self.truma()),
+                    '/Hydro/CommandResult': self.result}
+        mask = (1 << self.grey_rods) - 1
+        s[GREY] = {'/Mgmt/ProcessName': 'esp32_hydro_tank.py', '/ProductName': 'I/O Extension Grey Water Tank',
+                   '/CustomName': 'Grey water', '/Connected': 1, '/FluidType': 2, '/Level': 25.0 * self.grey_rods,
+                   '/Capacity': GREY_L / 1000, '/Remaining': GREY_L * self.grey_rods / 4 / 1000,
+                   '/Grey/Rods': 4, '/Grey/Wet': self.grey_rods, '/Grey/Mask': mask, '/Grey/Fault': 0,
+                   '/Grey/ThresholdMv': self.grey_thr,
+                   '/Grey/RodMv': ','.join(str(x) for x in (2100 if i < self.grey_rods else 40 for i in range(4)))}
+        s[GAS] = {'/Mgmt/ProcessName': 'mopeka_venus.py', '/ProductName': 'Mopeka Pro Check', '/CustomName': 'Gas bottle',
+                  '/Connected': 1, '/FluidType': 8, '/Level': round(self.gas, 1), '/Capacity': GAS_L / 1000,
+                  '/Remaining': round(GAS_L * self.gas / 100, 1) / 1000, '/Temperature': round(self.outside + 1),
+                  '/BatteryVoltage': 2.95, '/Rssi': -71, '/Mopeka/DistanceMm': int(self.gas * 2.9),
+                  '/Mopeka/EchoQuality': 3, '/Mopeka/BatteryPercent': 82}
+        f = self.state[FRIDGE_SW]
+        on = f['/SwitchableOutput/power/State']
+        s[FRIDGE_SW] = {'/Mgmt/ProcessName': 'fridge_venus.py', '/ProductName': 'Fridge', '/Connected': 1}
+        for ch, name, lo, hi in (('power', 'Power', None, None), ('eco', 'Eco', None, None),
+                                 ('setpoint', 'Fridge', -20, 20), ('setpoint2', 'Freezer', -20, 20)):
+            base = '/SwitchableOutput/%s/' % ch
+            s[FRIDGE_SW][base + 'Name'] = name
+            if lo is None:
+                s[FRIDGE_SW][base + 'State'] = f[base + 'State']
+            else:
+                s[FRIDGE_SW][base + 'Dimming'] = f[base + 'Dimming']
+                s[FRIDGE_SW][base + 'Measurement'] = f[base + 'Dimming'] + (0.6 if on else 9)
+                s[FRIDGE_SW][base + 'Settings/DimmingMin'] = lo
+                s[FRIDGE_SW][base + 'Settings/DimmingMax'] = hi
+                s[FRIDGE_SW][base + 'Settings/StepSize'] = 1
+        for svc, ch, name, kind in ((FRIDGE_T1, 'setpoint', 'Fridge', 1), (FRIDGE_T2, 'setpoint2', 'Freezer', 6)):
+            base = '/SwitchableOutput/%s/' % ch
+            s[svc] = {'/Mgmt/ProcessName': 'fridge_venus.py', '/ProductName': name, '/CustomName': name, '/Connected': 1,
+                      '/TemperatureType': kind, '/Temperature': s[FRIDGE_SW][base + 'Measurement'],
+                      '/Fridge/PoweredOn': on, '/Fridge/TargetTemperature': f[base + 'Dimming'],
+                      '/Fridge/SupplyVoltage': v, '/Fridge/EcoMode': f['/SwitchableOutput/eco/State']}
+        io = self.state[IO]
+        s[IO] = {'/Mgmt/ProcessName': 'io_board.py', '/ProductName': 'I/O board', '/CustomName': 'I/O board',
+                 '/Connected': 1, '/IoBoard/BatteryVoltage': v, '/IoBoard/BatteryLow': 0, '/IoBoard/Mains': 0,
+                 '/IoBoard/Pitch': 0.8, '/IoBoard/Roll': -1.3, '/IoBoard/Moving': 0, '/IoBoard/RaiseMm': 22,
+                 '/IoBoard/UsbCharger': 'on', '/IoBoard/Firmware': '6.0.0', '/IoBoard/LastResult': 'ok'}
+        for ch, name in (('ebl', '12 V system'), ('out1', 'Awning light'), ('out2', 'Water pump'), ('usb', 'USB socket')):
+            base = '/SwitchableOutput/%s/' % ch
+            s[IO][base + 'Name'] = name
+            s[IO][base + 'State'] = io[base + 'State']
+            s[IO][base + 'Status'] = 0
+        dew = round(self.room - (100 - 54) / 5.0, 1)
+        s[CLIMATE] = {'/Mgmt/ProcessName': 'io_board.py', '/ProductName': 'I/O board climate', '/CustomName': 'Living area',
+                      '/Connected': 1, '/TemperatureType': 3, '/Temperature': round(self.room, 1), '/Humidity': 54.0,
+                      '/DewPoint': dew}
+        s[OUTSIDE] = {'/Mgmt/ProcessName': 'esp32_hydro_tank.py', '/ProductName': 'Temperature probe 2',
+                      '/CustomName': 'Outside', '/Connected': 1, '/TemperatureType': 4, '/Temperature': round(self.outside, 1)}
+        s[MAINS] = {'/Mgmt/ProcessName': 'io_board.py', '/ProductName': 'Mains', '/CustomName': 'Mains', '/Connected': 1,
+                    '/State': 2, '/Alarm': 0}
+        s[GAS_ALARM] = {'/Mgmt/ProcessName': 'io_board.py', '/ProductName': 'Input 1', '/CustomName': 'Gas alarm',
+                        '/Connected': 1, '/State': 8, '/Alarm': 0}
+        s[AIR] = {'/Mgmt/ProcessName': 'microsensor.py', '/ProductName': 'Micro sensor (air)', '/CustomName': 'Van air',
+                  '/Connected': 1, '/TemperatureType': 2, '/Temperature': round(self.room - 0.4, 1), '/Humidity': 56.0,
+                  '/CO2': 640 + int(40 * math.sin(now / 600.0))}
+        s[GPS] = {'/ProductName': 'GPS (demo)', '/Connected': 1, '/Fix': 1, '/Position/Latitude': 52.3731,
+                  '/Position/Longitude': 4.8922, '/Altitude': 2.0, '/Speed': 0.0, '/NrOfSatellites': 9}
+        return s
+
+    # ------------------------------------------------------------ commands
+    def set(self, name, path, value):
+        """A SetValue from the server: the simulation follows. True when the path can be set."""
+        if name in self.state and path in self.state[name]:
+            if path.endswith('/Hydro/Live'):
+                self.state[name][path] = int(value)
+            else:
+                self.state[name][path] = value
+            return True
+        if name == FRESH and path == '/Hydro/Command':
+            self.result = self.command(str(value))
+            return True
+        return False
+
+    def command(self, c):
+        """A command to the I/O extension (sender_cmd): the answer it would give."""
+        if c.startswith('truma set'):
+            for part in c.split()[2:]:
+                k, _, val = part.partition('=')
+                if k == 'heat':
+                    self.heat['heat'] = int(val == 'on')
+                elif k == 'room' and val.isdigit():
+                    self.heat['set'] = int(val)
+                elif k in ('fan', 'water'):
+                    self.heat[k] = val
+            return 'ok truma'
+        if c == 'truma':
+            return json.dumps(self.truma())
+        if c.startswith('grey threshold '):
+            self.grey_thr = int(c.split()[-1])
+            return 'ok grey threshold %d mV' % self.grey_thr
+        if c == 'reboot':
+            return 'ok reboot (demo)'
+        return 'ok (demo)'
+
+
+class _Obj(object):
+    def __init__(self, bus, name, path):
+        self.bus, self.name, self.path = bus, name, path
+
+    def GetValue(self, dbus_interface=None, timeout=None, reply_handler=None, error_handler=None):
+        values = self.bus.van.services().get(self.name, {})
+        value = values if self.path == '/' else values.get(self.path)
+        if reply_handler is not None:
+            reply_handler(value)
+            return None
+        return value
+
+    def SetValue(self, value, dbus_interface=None, timeout=None):
+        return 0 if self.bus.van.set(self.name, self.path, value) else -1
+
+
+def van_with_history(recorder, now=None, span=3600):
+    """A van that has already lived `span` seconds, its battery samples in `recorder` (the Battery page's graphs)."""
+    now = time.time() if now is None else now
+    van = DemoVan(now - span)
+    t = now - span
+    while t < now:
+        values = van.services(t)
+        for name in values:
+            if name.startswith(ROOT + 'battery.'):
+                recorder.add(name, values[name], now=t)
+        t += recorder.interval
+    return van
+
+
+class DemoBus(object):
+    """The bus as the page server uses it, answered by the simulated van for the services it has.
+    water_service: the name the mods page expects for the I/O extension's tank (config [esp32] service)."""
+
+    def __init__(self, real=None, van=None, water_service=FRESH):
+        self._real = real
+        self.van = van or DemoVan()
+        self.alias = {}                               # outside name -> the van's name
+        if water_service and water_service != FRESH:
+            self.alias = {water_service: FRESH, water_service + '_grey': GREY}
+        self._out = dict((v, k) for k, v in self.alias.items())
+
+    def real(self):
+        if callable(self._real):
+            self._real = self._real()
+        return self._real
+
+    def _ours(self, name):
+        name = self.alias.get(name, name)
+        return name if name in self.van.services() else None
+
+    def list_names(self):
+        return sorted(self._out.get(n, n) for n in self.van.services())
+
+    def get_object(self, name, path='/', introspect=True, **kw):
+        ours = self._ours(name)
+        if ours:
+            return _Obj(self, ours, path)
+        return self.real().get_object(name, path, introspect=introspect, **kw)
+
+    def call_blocking(self, name, path, iface, method, sig, args, timeout=None, **kw):
+        ours = self._ours(name)
+        if ours:
+            if method == 'SetValue':
+                return 0 if self.van.set(ours, path, args[0]) else -1
+            if method == 'GetValue':
+                return _Obj(self, ours, path).GetValue()
+            return None
+        return self.real().call_blocking(name, path, iface, method, sig, args, timeout=timeout, **kw)
+
+    def __getattr__(self, attr):                     # publishing a service, signals: the real bus
+        if attr.startswith('_') or attr in ('van', 'alias'):
+            raise AttributeError(attr)
+        return getattr(self.real(), attr)
