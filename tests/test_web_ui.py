@@ -1964,10 +1964,13 @@ class DashboardDataTests(unittest.TestCase):
               ('com.victronenergy.temperature.microsensor_a1', {'/Mgmt/ProcessName': 'microsensor.py', '/Connected': 1})]
         nodes = [{'id': 'a1b2c3', 'name': 'Van air', 'online': True, 'age': 4, 'fw': '1.0.1'}]
         d = web_ui.device_list(sv, nodes, 40)
-        self.assertEqual([e['name'] for e in d], ['I/O board', 'Android display', 'Van air', 'Fridge', 'Gas bottle', 'JK BMS'])
-        self.assertEqual((d[0]['ok'], d[0]['note']), (True, 'firmware 5.8'))
-        self.assertTrue(d[3]['ok'])                                             # one fridge zone answers
-        self.assertEqual((d[1]['ago'], d[2]['note']), (40, 'firmware 1.0.1'))
+        # the I/O extension (ESP32 at the tanks) and the I/O extender (io_board) are two boards
+        self.assertEqual([e['name'] for e in d], ['I/O extension', 'I/O extender', 'Android display', 'Van air', 'Fridge', 'Gas bottle', 'JK BMS'])
+        self.assertEqual([e['kind'] for e in d[:2]], ['ioext', 'io'])
+        self.assertFalse(d[0]['ok'])
+        self.assertEqual((d[1]['ok'], d[1]['note']), (True, 'firmware 5.8'))
+        self.assertTrue(d[4]['ok'])                                             # one fridge zone answers
+        self.assertEqual((d[2]['ago'], d[3]['note']), (40, 'firmware 1.0.1'))
         self.assertFalse(web_ui.device_list([], [], 600)[0]['ok'])               # the phone silent for 10 min
         self.assertEqual(web_ui.device_list([]), [])
 
@@ -2059,6 +2062,51 @@ class DemoBatteryTests(AppTestCase):
         self.assertEqual(self.app.recorder.services(), [])      # the real history stays untouched
 
 
+class TankHistoryTests(AppTestCase):
+    def test_tank_levels(self):
+        ours = [{'kind': 'tank', 'values': {'/Hydro/HeightMm': 300, '/Level': 57.04, '/Remaining': 0.057}},
+                {'kind': 'tank', 'values': {'/Grey/Rods': 4, '/Level': 25, '/Remaining': None}},
+                {'kind': 'tank', 'values': {'/Mopeka/DistanceMm': 100, '/Level': 40}},
+                {'kind': 'temperature', 'values': {'/Level': 1}}]
+        self.assertEqual(web_ui.tank_levels(ours), {'fresh': (57.0, 57.0), 'grey': (25, None)})
+
+    def test_demo_history_ends_at_now_and_stays_in_range(self):
+        for kind in ('fresh', 'grey', 'gas'):
+            rows = web_ui.demo_level_history(kind, 50, 1000000, 7 * 86400)
+            self.assertEqual(len(rows), 7 * 144)
+            self.assertEqual(rows[-1][0], 1000000)
+            self.assertAlmostEqual(rows[-1][1], 50, places=1)
+            lo, hi = web_ui.DEMO_LEVEL[kind][1:3]
+            self.assertTrue(all(lo <= r[1] <= hi for r in rows))
+        fresh = web_ui.demo_level_history('fresh', 50, 1000000, 86400)
+        self.assertGreater(fresh[0][1], fresh[-1][1])             # fresh water goes down over a day
+        grey = web_ui.demo_level_history('grey', 50, 1000000, 86400)
+        self.assertLess(grey[0][1], grey[-1][1])                  # grey water goes up
+
+    def test_route_and_recorder(self):
+        self.assertEqual(self.get('/api/tank_history', query='tank=black').status, 400)
+        self.app.devices = lambda: ([{'kind': 'tank', 'service': 'x', 'values': {'/Hydro/HeightMm': 1, '/Level': 60.0, '/Remaining': 0.06}}], [])
+        self.app.record_tanks()
+        d = body_of(self.get('/api/tank_history', query='tank=fresh'))
+        self.assertTrue(d['available'])
+        self.assertEqual(d['rows'][-1][1:], [60.0, 60.0])
+        g = body_of(self.get('/api/tank_history', query='tank=grey'))
+        self.assertFalse(g['available'])
+        self.assertEqual(g['rows'], [])
+
+    def test_demo_mode_gives_a_simulated_week(self):
+        self.post('/api/demo', {'demo': 'on'})
+        for tank in ('fresh', 'grey'):
+            d = body_of(self.get('/api/tank_history', query='tank=' + tank))
+            self.assertTrue(d['available'], tank)
+            self.assertGreater(len(d['rows']), 500)
+        g = body_of(self.get('/api/gas_history', query='window=604800'))
+        self.assertGreater(len(g['rows']), 500)
+        n = len(self.app.starlink.store.data.get('series', {}).get('fresh', []))
+        self.app.record_tanks()                                    # demo: nothing recorded
+        self.assertEqual(len(self.app.starlink.store.data.get('series', {}).get('fresh', [])), n)
+
+
 class FirmwareListTests(unittest.TestCase):
     def test_one_row_per_device_with_its_state(self):
         services = {
@@ -2071,8 +2119,9 @@ class FirmwareListTests(unittest.TestCase):
         rows = web_ui.firmware_list(services, 'v3.55', {'installed': 'a' * 40, 'latest': 'b' * 40, 'available': True},
                                     '5.8', [{'name': 'Bedroom', 'fw': '1.2'}], '1.2')
         by = {r['name']: r for r in rows}
-        self.assertEqual([r['name'] for r in rows], ['Venus OS', 'Venus OS mods', 'I/O board', 'Bedroom', 'Solar'])
-        self.assertEqual(by['I/O board']['state'], 'update')
+        self.assertEqual([r['name'] for r in rows], ['Venus OS', 'Venus OS mods', 'I/O extension', 'Bedroom', 'Solar'])
+        self.assertEqual(by['I/O extension']['state'], 'update')
+        self.assertEqual(by['I/O extension']['page'], 'ioext')
         self.assertEqual(by['Bedroom']['state'], 'ok')
         self.assertEqual(by['Venus OS mods']['state'], 'update')
         self.assertEqual(by['Solar']['installed'], '1.63')
@@ -2088,7 +2137,7 @@ class FirmwareRouteTests(AppTestCase):
         self.post('/api/demo', {'demo': 'on'})
         self.app.poll_dumps()
         names = [r['name'] for r in body_of(self.get('/api/firmware'))['devices']]
-        self.assertIn('I/O board', names)
+        self.assertIn('I/O extension', names)
         self.assertIn('Venus OS mods', names)
 
 

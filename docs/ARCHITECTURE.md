@@ -115,6 +115,7 @@ Rules for every route:
 | Dashboard | `GET /api/dashboard` (everything the display shows), `POST /api/dashboard_set` (only: MultiPlus mode and shore current limit, solar charger and DC-DC on/off, on/off outputs of other Venus OS switch services, GX relays set to manual; each value checked), `POST /api/phone` (the display phone's battery: the Pi switches the I/O board's USB socket to keep it at 40–80 %) |
 | Fridge | `GET /api/fridge`, `POST /api/fridge_set` (power, eco, set points within the fridge's range) |
 | Gas | `GET /api/mopeka_battery`, `GET /api/gas_history` |
+| Fresh and grey water | `GET /api/tank_history?tank=fresh\|grey` |
 | I/O board | `GET /api/ioboard`, `POST /api/ioboard_set` (ebl/out1/out2/usb on or off), `POST /api/ioboard_add` |
 | I/O extension link | `POST/GET /api/sender_cmd` (a fixed set of commands, regex `SENDER_CMD`: Wi-Fi, Bluetooth, reboot, Truma), `POST/GET /api/sender_live`, `GET /api/wifi_networks`, `POST /api/sender_use_pi_wifi` |
 | Firmware update | `GET /api/sender_fw`, `POST /api/sender_update`, `GET /api/sender_update_log`, `POST /api/sender_update_cancel` |

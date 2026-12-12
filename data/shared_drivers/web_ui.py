@@ -58,7 +58,7 @@ from web_core import (  # noqa: E402,F401  re-exported: other modules and the te
 
 log = logging.getLogger('web_ui')
 
-VERSION = '2.29.0'   # Venus OS mods version, shown at the top of the page
+VERSION = '2.30.0'   # Venus OS mods version, shown at the top of the page
 # digitalinput /State as Venus OS shows it; DI_ACTIVE: the states that mean "on" / "active"
 DI_STATES = {0: 'low', 1: 'high', 2: 'off', 3: 'on', 4: 'no', 5: 'yes', 6: 'open', 7: 'closed',
              8: 'ok', 9: 'alarm', 10: 'running', 11: 'stopped'}
@@ -426,7 +426,7 @@ PHONE_MIN, PHONE_MAX = 40, 80          # the phone's battery is kept between the
 PHONE_SILENT_S = 20 * 60               # no report this long: the socket goes back on, the phone must never run flat
 
 
-DEVICE_PROCESSES = (('io_board.py', 'I/O board', 'io'), ('esp32_hydro_tank.py', 'I/O board', 'io'),
+DEVICE_PROCESSES = (('io_board.py', 'I/O extender', 'io'), ('esp32_hydro_tank.py', 'I/O extension', 'ioext'),
                     ('fridge_venus.py', 'Fridge', 'fridge'), ('mopeka_venus.py', 'Gas', 'gas'))
 
 
@@ -439,7 +439,7 @@ def device_list(services, ms_nodes=(), phone_age=None):
         proc = v.get('/Mgmt/ProcessName') or ''
         hit = next((d for d in DEVICE_PROCESSES if d[0] == proc), None)
         if hit:
-            key = hit[2] if hit[2] != 'gas' else name             # one I/O board, one fridge; each gas bottle
+            key = hit[2] if hit[2] != 'gas' else name             # one of each board, one fridge; each gas bottle
             label = hit[1] if hit[2] != 'gas' else (v.get('/CustomName') or 'Gas')
             note = v.get('/IoBoard/Firmware') and 'firmware %s' % v.get('/IoBoard/Firmware')
         elif name.startswith('com.victronenergy.battery.') and 'serialbattery' in proc:
@@ -448,7 +448,7 @@ def device_list(services, ms_nodes=(), phone_age=None):
             continue
         e = seen.get(key)
         if e is None:
-            e = seen[key] = {'name': label, 'kind': key if key in ('io', 'fridge') else ('gas' if hit else 'bms'),
+            e = seen[key] = {'name': label, 'kind': key if key in ('io', 'ioext', 'fridge') else ('gas' if hit else 'bms'),
                              'ok': False, 'ago': None, 'note': None}
             out.append(e)
         e['ok'] = e['ok'] or v.get('/Connected') == 1
@@ -458,7 +458,7 @@ def device_list(services, ms_nodes=(), phone_age=None):
     for n in ms_nodes:
         out.append({'name': n.get('name') or n.get('id'), 'kind': 'micro', 'ok': bool(n.get('online')),
                     'ago': n.get('age'), 'note': 'firmware %s' % n['fw'] if n.get('fw') else None})
-    order = {'io': 0, 'phone': 1, 'micro': 2, 'fridge': 3, 'gas': 4, 'bms': 5}
+    order = {'ioext': 0, 'io': 1, 'phone': 2, 'micro': 3, 'fridge': 4, 'gas': 5, 'bms': 6}
     return sorted(out, key=lambda e: order.get(e['kind'], 9))
 
 
@@ -547,6 +547,39 @@ def victron_fw(v):
     return str(v)
 
 
+def tank_levels(ours):
+    """Our tank services -> {'fresh': (level %, litres), 'grey': (...)}; the graphs on Fresh and Grey water (pure)."""
+    out = {}
+    for d in ours:
+        if d.get('kind') != 'tank':
+            continue
+        v = d.get('values') or {}
+        key = 'grey' if '/Grey/Rods' in v else 'fresh' if '/Hydro/HeightMm' in v else None
+        level, left = v.get('/Level'), v.get('/Remaining')
+        if key and key not in out and isinstance(level, (int, float)):
+            out[key] = (round(level, 1), round(left * 1000, 1) if isinstance(left, (int, float)) else None)
+    return out
+
+
+# demo mode: a made-up week for the level graphs, ending at the simulated van's level now
+# kind -> (% per day, low end, high end, capacity in litres); positive: it empties, negative: it fills
+DEMO_LEVEL = {'fresh': (14.0, 18.0, 100.0, 100.0), 'grey': (-11.0, 4.0, 88.0, 80.0), 'gas': (3.0, 8.0, 95.0, 11.0)}
+
+
+def demo_level_history(kind, level_now, now, window, step=600):
+    """[[t, level, litres], ...] every `step` s over `window` s: a steady use with a refill (or an emptying) (pure)."""
+    rate, lo, hi, cap = DEMO_LEVEL[kind]
+    span = hi - lo
+    now_level = level_now if isinstance(level_now, (int, float)) else (lo + hi) / 2
+    rows = []
+    for k in range(int(window // step) - 1, -1, -1):        # the last row is now
+        t = now - k * step
+        x = now_level + rate * k * step / 86400.0           # going back in time: fuller (fresh, gas) or emptier (grey)
+        x = lo + (x - lo) % span if rate > 0 else hi - (hi - x) % span
+        rows.append([int(t), round(x, 1), round(cap * x / 100.0, 1)])
+    return rows
+
+
 def firmware_list(services, venus, mods, io_latest, ms_nodes, ms_latest):
     """The Update page's list: every device with its firmware and whether a newer one is known.
     services: {name: {path: value}} (the D-Bus poll); mods: the update check ({installed, latest, available});
@@ -567,8 +600,8 @@ def firmware_list(services, venus, mods, io_latest, ms_nodes, ms_latest):
         proc = str(v.get('/Mgmt/ProcessName') or '')
         if proc == 'esp32_hydro_tank.py':
             if io is None or (fw and not io['installed']):           # one row for the board, not one per tank
-                io = {'name': 'I/O board', 'kind': 'I/O extension (ESP32)', 'installed': fw or None,
-                      'latest': io_latest, 'note': ''}
+                io = {'name': 'I/O extension', 'kind': 'ESP32 at the tanks', 'installed': fw or None,
+                      'latest': io_latest, 'note': '', 'page': 'ioext'}    # updated on its own page
             continue
         if proc in OUR_PROCESSES:
             continue
@@ -878,6 +911,7 @@ class App(routes_system.SystemRoutes, routes_truma.TrumaRoutes):
             'POST /api/microsensor_update': self.api_microsensor_update,
             'GET /api/mopeka_battery': self.api_mopeka_battery,
             'GET /api/gas_history': self.api_gas_history,
+            'GET /api/tank_history': self.api_tank_history,
             'GET /api/starlink_dashboard': self.api_starlink_dashboard,
             'GET /api/starlink_energy': self.api_starlink_energy,
             'GET /api/starlink_log': self.api_starlink_log,
@@ -1276,8 +1310,36 @@ class App(routes_system.SystemRoutes, routes_truma.TrumaRoutes):
         rows = self.starlink.store.data.get('series', {}).get('gas', [])
         since = time.time() - window
         v = self.mopeka_values() or {}
+        if self.demo:                      # the simulated van: a made-up week, so the graph shows something
+            return jsonr({'ok': True, 'available': bool(v), 'window': window, 'level': v.get('/Level'),
+                          'rows': demo_level_history('gas', v.get('/Level'), int(time.time()), window)})
         return jsonr({'ok': True, 'available': bool(v), 'window': window, 'level': v.get('/Level'),
                       'rows': [r for r in rows if r[0] >= since]})
+
+    def record_tanks(self):
+        """Timer (10 min): fresh and grey water levels, for the graphs on their tabs."""
+        if self.demo:
+            return True                    # no history from made-up values
+        now = int(time.time())
+        for key, (level, litres) in tank_levels(self.devices()[0]).items():
+            self.starlink.store.add_series(key, [now, level, litres], keep=4500)     # about 4 weeks
+        self.starlink.store.save()
+        return True
+
+    def api_tank_history(self, req):
+        tank = req.query.get('tank', '')
+        if tank not in ('fresh', 'grey'):
+            return jsonr({'ok': False, 'error': 'tank must be fresh or grey'}, 400)
+        raw = req.query.get('window', '')
+        window = max(3600, min(60 * 86400, int(raw))) if raw.isdigit() else 7 * 86400
+        now = tank_levels(self.devices()[0]).get(tank)
+        if self.demo:
+            rows = demo_level_history(tank, now[0] if now else None, int(time.time()), window) if now else []
+        else:
+            since = time.time() - window
+            rows = [r for r in self.starlink.store.data.get('series', {}).get(tank, []) if r[0] >= since]
+        return jsonr({'ok': True, 'available': bool(now), 'window': window, 'level': now[0] if now else None,
+                      'rows': rows})
 
     # ------------------------------------------------------ setup guide
     # kind -> (service folder and config section, config kind, default name)
@@ -3831,6 +3893,7 @@ def main():
     GLib.timeout_add_seconds(app.recorder.interval, app.sample_batteries)
     GLib.timeout_add_seconds(5, app.publish_starlink)
     GLib.timeout_add_seconds(600, app.record_mopeka)
+    GLib.timeout_add_seconds(600, app.record_tanks)
     GLib.timeout_add_seconds(CLIMATE_STEP_S, app.record_climate)
     GLib.timeout_add_seconds(routes_truma.TICK_S, app.truma_sched_tick)
     GLib.timeout_add_seconds(30, lambda: (app.record_mopeka(), False)[1])

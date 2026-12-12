@@ -304,7 +304,7 @@ dialog#wiz { max-width:min(680px,96vw); max-height:92vh; padding:0; overflow:hid
 .sysm i{flex:none;width:8px;height:8px;border-radius:50%;margin-top:7px;background:var(--warn)}.sysm i.bad{background:var(--bad)}
 @media(max-width:560px){.sysgrid{grid-template-columns:1fr}}
 .devdot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--water);margin-right:7px;vertical-align:1px;flex:none}.devdot.bad{background:var(--bad)}
-.devmenu{min-width:270px}.devrow{display:flex;align-items:center;gap:4px;padding:6px 6px;font-size:.85rem}.devrow .devname{flex:1}.devrow .muted{font-size:.75rem;white-space:nowrap}
+.devmenu{min-width:270px}.devrow.pick{cursor:pointer;border-radius:3px}.devrow.pick:hover{background:var(--soft)}.devrow{display:flex;align-items:center;gap:4px;padding:6px 6px;font-size:.85rem}.devrow .devname{flex:1}.devrow .muted{font-size:.75rem;white-space:nowrap}
 .banner.msfound{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.banner.msfound .nm{flex:1;min-width:200px}
 .fwtable { margin-top:6px; }
 .fwrow { display:grid; grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr) 130px; gap:10px; align-items:center; padding:8px 0; border-top:1px solid var(--line); }
@@ -347,11 +347,12 @@ const S = { auth: null, tab: 'overview', state: null, driver: null, sb: null, fo
 const TABS = [['overview', 'Overview', '', false],
   // Systems: what the van does (data, controls, the settings of that function)
   ['water', 'Fresh water', 'Systems', true], ['grey', 'Grey water', 'Systems', true], ['climate', 'Climate', 'Systems', true],
-  ['heater', 'Heater', 'Systems', true], ['fridge', 'Fridge', 'Systems', true], ['gas', 'Gas', 'Systems', true],
+  ['heater', 'Heater', 'Systems', true], ['fridge', 'Fridge control', 'Systems', false], ['gas', 'Gas level', 'Systems', false],
   ['starlink', 'Starlink', 'Systems', true], ['battery', 'Battery', 'Systems', false], ['geofence', 'Alarm & geofence', 'Systems', true],
   ['io', 'Inputs & outputs', 'Systems', false],
-  // Devices: the hardware (connection, firmware, status)
-  ['ioboard', 'I/O extender', 'Devices', true], ['sensors', 'Micro sensors', 'Devices', false], ['venus', 'Venus OS', 'Devices', false],
+  // Devices: the hardware (connection, Wi-Fi, firmware, restart, logs, change the device, its own settings)
+  ['ioext', 'I/O extension', 'Devices', true], ['ioboard', 'I/O extender', 'Devices', true], ['fridgedev', 'Fridge', 'Devices', true],
+  ['gasdev', 'Gas sensor', 'Devices', true], ['sensors', 'Micro sensors', 'Devices', false], ['venus', 'Venus OS', 'Devices', false],
   ['bms', 'JK BMS', 'Devices', true],
   // System: the Pi and this page itself
   ['pi', 'Raspberry Pi', 'System', false], ['settings', 'Settings', 'System', false], ['notify', 'Notifications', 'System', false], ['debug', 'Debug', 'System', false], ['update', 'Update', 'System', false]];
@@ -506,14 +507,15 @@ function ago(sec) {
 }
 
 // ------------------------------------------------------------- shell, tabs
-const DEV_TAB = { io: 'ioboard', fridge: 'fridge', gas: 'gas', bms: 'bms', micro: 'sensors' };
+// a device (header Devices list) -> its page under Devices: the dot there says whether it answers
+const DEV_TAB = { ioext: 'ioext', io: 'ioboard', fridge: 'fridgedev', gas: 'gasdev', bms: 'bms', micro: 'sensors' };
 function renderTabs() {
   const nav = clear($('#tabs'));
   const list = (S.state && S.state.device_list) || [];
   let group = null;
   for (const [id, label, grp] of TABS) {
     if (grp !== group) { group = grp; if (grp) nav.append(h('div', { class: 'grp' }, grp)); }
-    const dot = id === 'update' ? !!(S.upd && S.upd.available && S.upd.installed) : id === 'water' && senderUpdate();
+    const dot = id === 'update' ? !!(S.upd && S.upd.available && S.upd.installed) : id === 'ioext' && senderUpdate();
     const devs = list.filter(d => DEV_TAB[d.kind] === id);
     const status = devs.length ? h('i', { class: 'sdot' + (devs.every(d => d.ok) ? '' : ' bad'), title: devs.every(d => d.ok) ? 'connected' : 'not answering' }) : null;
     nav.append(h('button', { type: 'button', 'aria-current': S.tab === id ? 'page' : null, onclick: () => selectTab(id) },
@@ -543,8 +545,12 @@ function renderDevices() {
   const bad = list.some(d => !d.ok);
   const seen = d => d.ok ? (d.ago == null ? 'connected' : d.ago < 90 ? 'now' : ago(d.ago) + ' ago') : d.ago == null ? 'not connected' : 'last seen ' + ago(d.ago) + ' ago';
   const menu = h('div', { class: 'lockmenu devmenu', hidden: !wasOpen },
-    list.map(d => h('div', { class: 'devrow' }, h('i', { class: 'devdot' + (d.ok ? '' : ' bad') }),
-      h('span', { class: 'devname' }, d.name), h('span', { class: 'muted' }, seen(d)))));
+    list.map(d => {
+      // a tap opens the device's page (Devices)
+      const page = DEV_TAB[d.kind];
+      return h('div', { class: 'devrow' + (page ? ' pick' : ''), role: page ? 'button' : null, onclick: page ? () => { menu.hidden = true; selectTab(page); } : null },
+        h('i', { class: 'devdot' + (d.ok ? '' : ' bad') }), h('span', { class: 'devname' }, d.name), h('span', { class: 'muted' }, seen(d)));
+    }));
   const chip = h('button', { type: 'button', class: 'chip chipbtn', 'aria-haspopup': 'true', title: bad ? 'A device is not answering' : 'All devices answer',
     onclick: ev => { ev.stopPropagation(); menu.hidden = !menu.hidden; } },
     h('i', { class: 'devdot' + (bad ? ' bad' : '') }), 'Devices ▾');
@@ -632,7 +638,8 @@ async function renderTab() {
     main.append(lockedNotice());
     return;
   }
-  const f = { overview: tabOverview, fridge: el => tabDevice('fridge', el), gas: el => tabDevice('mopeka', el),
+  const f = { overview: tabOverview, fridge: el => tabDevice('fridge', el, 'control'), fridgedev: el => tabDevice('fridge', el, 'device'),
+              gas: el => tabDevice('mopeka', el, 'level'), gasdev: el => tabDevice('mopeka', el, 'device'), ioext: el => tabDevice('esp32', el, 'device'),
               water: el => tabDevice('esp32', el, 'fresh'), grey: el => tabDevice('esp32', el, 'grey'), climate: tabClimate,
               heater: tabHeater, ioboard: tabIoBoard, io: el => { el.append(ioBoardControls()); }, sensors: tabSensors, battery: tabBattery, bms: tabBms, venus: tabVenus, pi: async el => { el.append(await systemCard(S.state)); },
               starlink: tabStarlink, geofence: tabGeofence, settings: tabSettings, notify: tabNotify, debug: tabDebug, update: tabUpdate }[S.tab];
@@ -763,20 +770,13 @@ function greyMissing() {
 function greyCard() {
   const dev = (S.state.devices || []).find(d => d.kind === 'tank' && '/Grey/Rods' in d.values);
   if (!dev) return null;
-  const v = dev.values, rods = v['/Grey/Rods'] || 0, mask = v['/Grey/Mask'] || 0;
-  const cap = v['/Capacity'] == null ? null : v['/Capacity'] * 1000;
-  const rodRow = h('div', { class: 'row', style: 'gap:6px;margin-top:10px;align-items:flex-end' },
-    Array.from({ length: rods }, (_, i) => h('div', { title: 'Rod ' + (i + 1) + ((mask >> i) & 1 ? ': wet' : ': dry'),
-      style: 'width:26px;height:' + (14 + i * 8) + 'px;border-radius:4px;border:1px solid var(--muted);background:' +
-        ((mask >> i) & 1 ? 'var(--muted)' : 'transparent') })));
+  const v = dev.values, cap = v['/Capacity'] == null ? null : v['/Capacity'] * 1000;
   return h('div', { class: 'card' },
     h('h3', {}, v['/CustomName'] || 'Grey water', ' ', statusChip(dev)),
     h('div', { class: 'row', style: 'align-items:baseline;gap:14px;margin:10px 0 2px;flex-wrap:wrap' },
       h('span', { class: 'levelbig' }, v['/Level'] == null ? '–' : Math.round(v['/Level']), h('small', { style: 'font-size:1.2rem;color:var(--muted)' }, ' %')),
       cap ? h('span', { class: 'muted' }, 'about ' + (v['/Remaining'] == null ? '–' : (v['/Remaining'] * 1000).toFixed(0)) + ' of ' + cap.toFixed(0) + ' L') : null),
-    levelBar(v['/Level']),
-    rodRow,
-    h('div', { class: 'muted', style: 'margin-top:8px' }, greyText(v)));
+    levelBar(v['/Level']));
 }
 
 // the voltage above which a rod counts as wet: set straight on the I/O extension (kept there), no save
@@ -1076,11 +1076,18 @@ function renderBusyBanner() {
     h('button', { type: 'button', class: 'btn small', disabled: !canEdit(), onclick: cancelSenderUpdate }, 'Cancel update')));
 }
 
-// Gas / Water / Fridge tab: swap in a fresh top card (level, height, drawing, temperatures)
+// the tabs of the I/O extension, the gas sensor and the fridge, as Systems (the function) and Devices (the hardware)
+const DEV_TABS = { water: 'esp32', grey: 'esp32', ioext: 'esp32', gas: 'mopeka', gasdev: 'mopeka', fridge: 'fridge', fridgedev: 'fridge' };
+// the live top card of such a tab, redrawn with the state every 5 s
+function devTopCard(kind, section, part) {
+  if (kind === 'esp32') return part === 'grey' ? (greyCard() || greyMissing()) : part === 'device' ? ioExtCard(section) : deviceHeader('esp32', section);
+  if (kind === 'mopeka') return part === 'device' ? gasSensorCard() : deviceHeader('mopeka', section);
+  return part === 'device' ? fridgeDeviceCard() : deviceHeader('fridge', section);
+}
 function refreshDeviceTop() {
-  const box = $('#devlive'), want = { water: 'esp32', grey: 'esp32', gas: 'mopeka', fridge: 'fridge' }[S.tab];
-  if (!box || !S.devTop || S.devTop.kind !== want || $('#dlg').open) return;
-  box.replaceChildren(S.devTop.part === 'grey' ? (greyCard() || greyMissing()) : deviceHeader(S.devTop.kind, S.devTop.section));
+  const box = $('#devlive');
+  if (!box || !S.devTop || S.devTop.kind !== DEV_TABS[S.tab] || $('#dlg').open) return;
+  box.replaceChildren(devTopCard(S.devTop.kind, S.devTop.section, S.devTop.part));
   const sw = $('#sensorwifi');
   if (sw && !sw.contains(document.activeElement)) drawSensorWifi(sw);
   // the Firmware card (status, help banners) follows the I/O extension too, except while an update log runs in it
@@ -1332,28 +1339,33 @@ async function mopekaBatteryCard() {
 }
 
 // the bottle's level over time, with what it is used per day
-async function gasHistoryCard() {
-  const win = S.gasWin || 7 * 86400;
-  const r = await api('/api/gas_history?window=' + win);
+// Level over time (Gas level, Fresh water, Grey water): 24 h / 7 d / 30 d, and what it means per day.
+// fills: a tank that fills up (grey water): rises count and "full in" instead of "lasts".
+async function levelHistoryCard(title, url, key, fills) {
+  S.histWin = S.histWin || {};
+  const win = S.histWin[key] || 7 * 86400;
+  const r = await api(url + (url.includes('?') ? '&' : '?') + 'window=' + win);
   if (!r.ok || !r.data.available) return null;
   const rows = r.data.rows.filter(x => x[1] != null);
-  const card = h('div', { class: 'card' }, h('h3', {}, 'Gas level over time'),
+  const card = h('div', { class: 'card' }, h('h3', {}, title),
     h('div', { class: 'pills', role: 'group' }, [[86400, '24 hours'], [7 * 86400, '7 days'], [30 * 86400, '30 days']].map(([sec, label]) =>
-      h('button', { type: 'button', 'aria-pressed': win === sec, onclick: () => { S.gasWin = sec; renderTab(); } }, label))));
+      h('button', { type: 'button', 'aria-pressed': win === sec, onclick: () => { S.histWin[key] = sec; renderTab(); } }, label))));
   if (rows.length < 3) { card.append(h('div', { class: 'muted' }, 'The graph fills in as the page records the level every 10 minutes.')); return card; }
   card.append(timeChart({ title: 'Level', unit: '%', t: rows.map(x => x[0]), dec: 0, min: 0, max: 100, height: 200,
     series: [{ id: 'level', name: 'Level', color: 'var(--ink)', vals: rows.map(x => x[1]) }] }));
-  // used per day: only the drops count, a refill (a rise) is skipped
+  // per day: only the steady change counts, a refill or an emptying (a jump) is skipped
   let used = 0;
-  for (let i = 1; i < rows.length; i++) { const d = rows[i][1] - rows[i - 1][1]; if (d < 0 && d > -15) used -= d; }
+  for (let i = 1; i < rows.length; i++) { const d = (rows[i][1] - rows[i - 1][1]) * (fills ? 1 : -1); if (d > 0 && d < 15) used += d; }
   const days = (rows[rows.length - 1][0] - rows[0][0]) / 86400, perDay = days >= 0.5 ? used / days : null, now = rows[rows.length - 1][1];
-  const litres = rows[rows.length - 1][2];
+  const litres = rows[rows.length - 1][2], room = fills ? 100 - now : now;
+  const span = x => x < 2 ? Math.round(x * 24) + ' hours' : Math.round(x) + ' days';
   card.append(h('div', { class: 'stats', style: 'margin-top:8px' },
-    stat('Now', Math.round(now) + ' %', litres == null ? '' : litres.toFixed(1) + ' L left', true),
-    stat('Used per day', perDay == null ? '–' : (perDay < 0.1 ? '< 0.1' : perDay.toFixed(1)) + ' %', perDay == null ? 'needs half a day of data' : 'over the last ' + (days < 2 ? Math.round(days * 24) + ' hours' : Math.round(days) + ' days'), true),
-    stat('Lasts about', perDay == null || perDay < 0.1 ? '–' : (now / perDay < 2 ? Math.round(now / perDay * 24) + ' hours' : Math.round(now / perDay) + ' days'), 'at this pace', true)));
+    stat('Now', Math.round(now) + ' %', litres == null ? '' : litres.toFixed(1) + ' L' + (fills ? '' : ' left'), true),
+    stat(fills ? 'Fills per day' : 'Used per day', perDay == null ? '–' : (perDay < 0.1 ? '< 0.1' : perDay.toFixed(1)) + ' %', perDay == null ? 'needs half a day of data' : 'over the last ' + span(days), true),
+    stat(fills ? 'Full in about' : 'Lasts about', perDay == null || perDay < 0.1 ? '–' : span(room / perDay), 'at this pace', true)));
   return card;
 }
+const gasHistoryCard = () => levelHistoryCard('Gas level over time', '/api/gas_history', 'gas');
 
 // ------------------------------------------------- Truma heater (LIN through the I/O extension, docs/io-extension/truma.md)
 // Through the I/O extension's ESP32 on the heater's LIN bus. The driver keeps the last status
@@ -1714,17 +1726,13 @@ function deviceHeader(kind, section) {
   const open = (fn, back) => () => { const w = wizOpen(spec.title); fn(w); w.back = () => openSetup(); };
   if (kind === 'mopeka') {
     card.append(h('h3', {}, 'Gas bottle ', dev ? statusChip(dev) : h('span', { class: 'chip' }, 'no data yet')),
-      h('div', { class: 'hero', style: 'grid-template-columns:repeat(3,1fr);margin:8px 0 0' },
-        metric('Level', v['/Level'] == null ? '–' : String(Math.round(v['/Level'])), '%', v['/Remaining'] == null ? '' : (v['/Remaining'] * 1000).toFixed(1) + ' L left'),
-        metric('Sensor reads', v['/Mopeka/DistanceMm'] == null ? '–' : String(Math.round(v['/Mopeka/DistanceMm'])), 'mm', 'echo quality ' + (v['/Mopeka/EchoQuality'] ?? '–')),
-        metric('Temperature', v['/Temperature'] == null ? '–' : v['/Temperature'].toFixed(0), '°C', 'at the sensor')));
-    actions.append(primary('Calibrate', () => flowGasCalibrate(), !canEdit()));   // change / add the sensor: Settings
+      h('div', { class: 'row', style: 'align-items:baseline;gap:14px;margin:14px 0 2px;flex-wrap:wrap' },
+        h('span', { class: 'levelbig' }, v['/Level'] == null ? '–' : Math.round(v['/Level']), h('small', { style: 'font-size:1.2rem;color:var(--muted)' }, ' %')),
+        v['/Remaining'] == null ? null : h('span', { class: 'muted' }, (v['/Remaining'] * 1000).toFixed(1) + ' L left')),
+      levelBar(v['/Level']));
+    actions.append(primary('Calibrate', () => flowGasCalibrate(), !canEdit()));   // the sensor itself: Devices → Gas sensor
   } else if (kind === 'esp32') {
-    const ip = v['/Hydro/WifiIp'];
-    card.append(h('div', { class: 'row', style: 'justify-content:space-between;align-items:center;gap:6px;margin:0' },
-        h('h3', { style: 'margin:0;white-space:nowrap' }, (section.values.custom_name || 'Fresh water') + ' ', dev ? statusChip(dev) : h('span', { class: 'chip' }, 'no data yet')),
-        h('span', { class: 'lights' }, dev ? sensorLights(dev) : null,
-          ip && sameNetwork(ip) ? h('a', { href: 'http://' + ip, target: '_blank', class: 'lpill', title: 'The I/O extension\'s own page' }, ip + ' ↗') : null)),
+    card.append(h('h3', { style: 'margin:0' }, (section.values.custom_name || 'Fresh water') + ' ', dev ? statusChip(dev) : h('span', { class: 'chip' }, 'no data yet')),
       h('div', { class: 'row', style: 'align-items:baseline;gap:14px;margin:14px 0 2px;flex-wrap:wrap' },
         h('span', { class: 'levelbig' }, v['/Remaining'] == null ? '–' : (v['/Remaining'] * 1000).toFixed(0), h('small', { style: 'font-size:1.2rem;color:var(--muted)' }, ' L')),
         h('span', { style: 'font-size:1.4rem;color:var(--muted)' }, (v['/Level'] == null ? '–' : Math.round(v['/Level'])) + ' %'),
@@ -1740,24 +1748,70 @@ function deviceHeader(kind, section) {
       zones.length ? h('div', { class: 'hero', style: 'grid-template-columns:repeat(' + Math.min(3, zones.length + 1) + ',1fr);margin:8px 0 0' },
         zones.map((z, i) => metric(i === 0 ? 'Fridge' : 'Freezer', z.values['/Temperature'] == null ? '–' : z.values['/Temperature'].toFixed(1), '°C', 'set to ' + (z.values['/Fridge/TargetTemperature'] == null ? '–' : z.values['/Fridge/TargetTemperature'].toFixed(0)) + ' °C')),
         metric('Supply', zones[0].values['/Fridge/SupplyVoltage'] == null ? '–' : zones[0].values['/Fridge/SupplyVoltage'].toFixed(1), 'V', zones[0].values['/Fridge/PoweredOn'] ? 'running' : 'off')) :
-        h('div', { class: 'muted' }, 'No reading yet. The first one can take a minute. If it never comes, close the phone app and press "Change the fridge" under Settings.'));
+        h('div', { class: 'muted' }, 'No reading yet. The first one can take a minute. If it never comes, close the phone app and use Devices → Fridge → Settings → Change the fridge.'));
   }
   if (!dev && kind !== 'fridge') card.append(h('div', { class: 'muted', style: 'margin-top:8px' }, 'Waiting for the first reading.' +
-    (kind === 'mopeka' ? ' If nothing arrives within a minute, press "Change / add gas sensor" under Settings.' : '')));
+    (kind === 'mopeka' ? ' If nothing arrives within a minute: Devices → Gas sensor → Settings → Change / add gas sensor.' : '')));
   card.append(actions);
   return card;
 }
 
-// part: for the I/O extension (esp32) 'fresh' = Fresh water, 'grey' = Grey water; both are one config section
-const ESP32_GROUPS = { fresh: ['Connection', 'Frost alarm'], grey: ['Grey water tank'] };
+// ---- Devices pages: the hardware itself (the function is on the Systems page)
+const kv = (k, v) => h('div', { class: 'stat' }, h('div', { class: 'k' }, k), h('div', { class: 'v', style: 'font-size:1.05rem' }, v == null || v === '' ? '–' : v));
+// Devices → I/O extension: connection, Wi-Fi, address, firmware, restart and log
+function ioExtCard(section) {
+  const dev = deviceOf(S.state, 'water'), v = dev ? dev.values : {}, ip = v['/Hydro/WifiIp'];
+  const wifi = v['/Hydro/Transport'] === 'wifi';
+  return h('div', { class: 'card' },
+    h('div', { class: 'row', style: 'justify-content:space-between;align-items:center;gap:6px;margin:0' },
+      h('h3', { style: 'margin:0;white-space:nowrap' }, 'I/O extension ', dev ? statusChip(dev) : h('span', { class: 'chip' }, 'no data yet')),
+      h('span', { class: 'lights' }, dev ? sensorLights(dev) : null,
+        ip && sameNetwork(ip) ? h('a', { href: 'http://' + ip, target: '_blank', class: 'lpill', title: 'The I/O extension\'s own page' }, ip + ' ↗') : null)),
+    h('div', { class: 'muted', style: 'margin:6px 0 10px' }, 'The ESP32 at the tanks: fresh water (pressure sensor), grey water (rods), two temperature probes and the Truma heater (LIN).'),
+    h('div', { class: 'stats' },
+      kv('Connection', dev ? (wifi ? 'Wi-Fi' : 'Bluetooth') : null),
+      kv('Wi-Fi network', v['/Hydro/WifiSsid'] || (v['/Hydro/AccessPoint'] ? 'own access point' : null)),
+      kv('Address', ip),
+      kv('Firmware', v['/FirmwareVersion'])),
+    h('div', { class: 'row', style: 'margin-top:12px' },
+      h('button', { type: 'button', class: 'btn', disabled: !canEdit() || !dev, onclick: ev => rebootSensor(ev.target) }, 'Restart'),
+      plain('Connection log', () => { S.dbgView = 'raw'; S.rawSource = 'link'; selectTab('debug'); })));
+}
+// Devices → Gas sensor: what the sensor itself reads
+function gasSensorCard() {
+  const dev = deviceOf(S.state, 'gas'), v = dev ? dev.values : {};
+  const n = (x, d) => x == null ? null : Number(x).toFixed(d);
+  return h('div', { class: 'card' }, h('h3', {}, (v['/CustomName'] || 'Gas sensor') + ' ', dev ? statusChip(dev) : h('span', { class: 'chip' }, 'no data yet')),
+    h('div', { class: 'muted', style: 'margin:6px 0 10px' }, 'Ultrasonic sensor under the bottle, read over Bluetooth.'),
+    h('div', { class: 'stats' },
+      kv('Sensor reads', n(v['/Mopeka/DistanceMm'], 0) && n(v['/Mopeka/DistanceMm'], 0) + ' mm'),
+      kv('Echo quality', v['/Mopeka/EchoQuality']),
+      kv('Temperature', n(v['/Temperature'], 0) && n(v['/Temperature'], 0) + ' °C'),
+      kv('Signal', v['/Rssi'] == null ? null : v['/Rssi'] + ' dBm')),
+    dev ? null : h('div', { class: 'muted', style: 'margin-top:8px' }, 'Waiting for the first reading. If nothing arrives within a minute: Settings → Change / add gas sensor.'));
+}
+// Devices → Fridge: the fridge's connection and supply (the temperatures and switches: Systems → Fridge control)
+function fridgeDeviceCard() {
+  const zones = (S.state.devices || []).filter(d => d.kind === 'temperature' && '/Fridge/PoweredOn' in d.values).sort((a, b) => a.service < b.service ? -1 : 1);
+  const z = zones[0], v = z ? z.values : {};
+  return h('div', { class: 'card' }, h('h3', {}, (v['/ProductName'] || 'Fridge') + ' ', z ? statusChip(z) : h('span', { class: 'chip' }, 'no data yet')),
+    h('div', { class: 'muted', style: 'margin:6px 0 10px' }, 'Compressor fridge, read and switched over Bluetooth.'),
+    h('div', { class: 'stats' },
+      kv('Supply', v['/Fridge/SupplyVoltage'] == null ? null : v['/Fridge/SupplyVoltage'].toFixed(1) + ' V'),
+      kv('Compressor', z ? (v['/Fridge/PoweredOn'] ? 'running' : 'off') : null),
+      kv('Zones', z ? (zones.length > 1 ? 'fridge and freezer' : 'one') : null)),
+    z ? null : h('div', { class: 'muted', style: 'margin-top:8px' }, 'No reading yet. The first one can take a minute. If it never comes, close the fridge\'s phone app and use Settings → Change the fridge.'));
+}
+
+// part: for the I/O extension (esp32) 'fresh' = Fresh water, 'grey' = Grey water, 'device' = the board; one config section
+const ESP32_GROUPS = { fresh: ['Frost alarm'], grey: ['Grey water tank'], device: ['Connection'] };
 async function tabDevice(kind, main, part) {
   const spec = DEV[kind];
   S.forms = {};
   if (!canEdit() && S.state.password_set) {          // (Settings while locked never get here: renderTab shows the notice)
     main.append(lockedNotice());
-    // the settings need the password; what the sender reports is public (from /api/state)
-    if (kind === 'esp32' && part === 'grey') main.append(greyCard() || greyMissing());
-    else if (kind === 'esp32' && deviceOf(S.state, 'water')) main.append(...waterFolds());
+    // the settings need the password; what the devices report is public (from /api/state)
+    main.append(devTopCard(kind, { values: {} }, part));
     return;
   }
   const r = await loadDriver();
@@ -1767,13 +1821,16 @@ async function tabDevice(kind, main, part) {
   if (!canEdit()) main.append(lockedNotice());
   S.devTop = null;
   if (!onSettings()) {
-  // the top card follows the I/O extension (refreshed with the state every 5 s); the form below is left alone
+  // the top card follows the device (refreshed with the state every 5 s); the rest is left alone
   S.devTop = { kind, section, part };
-  if (part === 'grey') { main.append(h('div', { id: 'devlive' }, greyCard() || greyMissing())); return; }
-  main.append(h('div', { id: 'devlive' }, deviceHeader(kind, section)));
-  if (kind === 'fridge') main.append(fridgeControls());
-  if (kind === 'esp32') main.append(...waterFolds());
-  if (kind === 'mopeka') { const g = await gasHistoryCard(); if (g) main.append(g); const b = await mopekaBatteryCard(); if (b) main.append(b); }
+  main.append(h('div', { id: 'devlive' }, devTopCard(kind, section, part)));
+  const add = c => { if (c) main.append(c); };
+  if (kind === 'esp32' && part === 'fresh') add(await levelHistoryCard('Fresh water over time', '/api/tank_history?tank=fresh', 'fresh'));
+  if (kind === 'esp32' && part === 'grey') add(await levelHistoryCard('Grey water over time', '/api/tank_history?tank=grey', 'grey', true));
+  if (kind === 'esp32' && part === 'device') main.append(h('div', { id: 'sendercard' }, senderCard()), ...waterFolds());
+  if (kind === 'fridge' && part === 'control') main.append(fridgeControls());
+  if (kind === 'mopeka' && part === 'level') add(await gasHistoryCard());
+  if (kind === 'mopeka' && part === 'device') add(await mopekaBatteryCard());
   return;
   }
 
@@ -1795,21 +1852,16 @@ async function tabDevice(kind, main, part) {
         card.append(h('h4', { class: 'group' }, title), sensorWifiBlock(), ...rows);
       } else card.append(h('h4', { class: 'group' }, title), ...rows);
     }
-    if (kind === 'esp32' && part === 'fresh') {
-      card.append(h('h4', { class: 'group' }, 'Calibration'), h('div', { class: 'row' },
-        primary('Calibrate', () => flowWaterCalibrate(), !canEdit()),
-        plain('Change the I/O extension', () => { const w = wizOpen(spec.title); flowWater(w); w.back = () => openSetup(); })),
-        h('h4', { class: 'group' }, 'I/O extension'), h('div', { class: 'row' },
-          h('button', { type: 'button', class: 'btn', disabled: !canEdit() || !deviceOf(S.state, 'water'), onclick: ev => rebootSensor(ev.target) }, 'Restart I/O extension'),
-          plain('Connection log', () => { S.dbgView = 'raw'; S.rawSource = 'link'; selectTab('debug'); })));
-    }
+    if (kind === 'esp32' && part === 'fresh')                     // the tank only: the I/O extension itself is under Devices
+      card.append(h('h4', { class: 'group' }, 'Calibration'), h('div', { class: 'row' }, primary('Calibrate', () => flowWaterCalibrate(), !canEdit())));
     if (kind === 'esp32' && part === 'grey') card.append(greyThresholdRow());
     card.querySelector('h3').remove();
     main.append(card);
   } else if (simple.length || forget) main.append(h('div', { class: 'card' }, simple.map(row), forget));
   // change the device: a new scan in the setup guide
-  const swap = { fridge: ['Change the fridge', flowFridge], mopeka: ['Change / add gas sensor', flowGas] }[kind];
-  if (swap) main.append(h('div', { class: 'card' }, h('div', { class: 'row', style: 'margin:0' },
+  const swap = { fridge: ['Change the fridge', flowFridge], mopeka: ['Change / add gas sensor', flowGas],
+    esp32: ['Change the I/O extension', flowWater] }[kind];
+  if (swap && part === 'device') main.append(h('div', { class: 'card' }, h('div', { class: 'row', style: 'margin:0' },
     h('button', { type: 'button', class: 'btn', disabled: !canEdit(), onclick: () => { const w = wizOpen(spec.title); swap[1](w); w.back = () => openSetup(); } }, swap[0]))));
 }
 
@@ -3280,7 +3332,7 @@ function senderUpdate() {
 // when something needs attention (no data, link trouble, an update or one running)
 function waterFolds() {
   const dev = deviceOf(S.state, 'water'), v = dev ? dev.values : {};
-  return [foldCard('Live reading', liveCard(), !!v['/Hydro/Live'], '')];   // the firmware is on Update
+  return [foldCard('Live reading', liveCard(), !!v['/Hydro/Live'], '')];   // on Devices → I/O extension, under its firmware
 }
 
 function senderCard() {
@@ -3303,7 +3355,7 @@ function senderCard() {
   if (senderBusy() && !S.fwWatching) setTimeout(watchSenderUpdate, 0);   // running (another tab, a reload): follow it
   const label = newer || !inst ? 'Update' : 'Reinstall';
   const overWifi = v['/Hydro/Transport'] === 'wifi';      // the Pi sends the file over the network itself
-  return h('div', { class: 'card' }, h('h3', {}, 'I/O board firmware ', newer ? h('span', { class: 'chip warn' }, 'update available') : null),
+  return h('div', { class: 'card' }, h('h3', {}, 'Firmware ', newer ? h('span', { class: 'chip warn' }, 'update available') : null),
     h('div', { class: 'stats' },
       stat('Installed', inst || '–', '', true),
       stat('Latest', latest || '–', newer ? 'newer than installed' : latest && inst ? 'up to date' : '', true)),
@@ -3606,10 +3658,7 @@ function renderUpdateBanner() {
 async function tabUpdate(main) {
   main.append(await updatePanel());
   main.append(await firmwareListCard());
-  // every board's firmware lives here: the I/O board (I/O extension) and the micro sensors
-  if (canEdit() && !S.driver) await loadDriver();
-  if (deviceOf(S.state, 'water') || (S.driver && S.driver.sections.some(x => x.kind === 'esp32')))
-    main.append(h('div', { id: 'sendercard' }, senderCard()));
+  // the I/O extension's firmware is updated on its own page (Devices → I/O extension): the list links there
   const ms = await api('/api/microsensors');
   if (ms.ok && ms.data.nodes.length) {
     main.append(msFwCard(ms.data));
@@ -3634,7 +3683,7 @@ async function firmwareListCard(again) {
       h('span', {}, h('b', {}, x.name), h('small', { class: 'muted' }, x.kind)),
       h('span', { class: 'mono' }, x.installed || '–'),
       h('span', { class: 'mono' }, x.latest || '–'),
-      h('span', {}, chip(x))))));
+      h('span', { style: 'white-space:nowrap' }, chip(x), x.page ? h('button', { type: 'button', class: 'btn small', style: 'margin-left:6px', onclick: () => selectTab(x.page) }, x.state === 'update' ? 'Update ›' : 'Open ›') : null)))));
   return card;
 }
 

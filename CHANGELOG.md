@@ -4,6 +4,23 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.30.0 – 2026-12-12
+Mods page: **Systems** show the function, **Devices** hold the hardware.
+- **Systems pages** keep only the function and its settings:
+  - Fresh water: level, graph, frost alarm, calibrate.
+  - Grey water: the level only (no rods), graph, tank settings.
+  - **Fridge control:** temperatures and switches.
+  - **Gas level:** level, graph, calibrate.
+- **New Devices pages:**
+  - **I/O extension:** connection, Wi-Fi network, address, firmware update, restart, connection log, live reading,
+    Wi-Fi settings, change the board.
+  - **Fridge:** supply, compressor, read interval, change the fridge.
+  - **Gas sensor:** reading, echo, signal, battery, forget or change the sensor.
+- **Level graphs over time** for fresh and grey water (24 h / 7 days / 30 days, use or fill per day, lasts / full in),
+  recorded every 10 minutes. In demo mode all three graphs (gas too) show a simulated week.
+- **Update page:** the I/O board firmware card is gone; its row in the Devices list opens the I/O extension page.
+- **Devices ▾ list:** the I/O extension and the I/O extender are two entries now, and a tap opens the device's page.
+
 ## 2.29.0 – 2026-12-12
 - **Wi-Fi power saving off:** the Pi's Wi-Fi saved power by sleeping between beacons. On a phone or MiFi hotspot
   that gave pings of 60–300 ms and lost packets, so the mods page and the Venus OS screen loaded very slowly over
