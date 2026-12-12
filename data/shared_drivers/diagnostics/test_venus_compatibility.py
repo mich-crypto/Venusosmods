@@ -135,7 +135,8 @@ def check_bluetooth(bus, names):
 
 def driver_of(section, cfg):
     kind = cfg.get('driver', '') or section
-    for prefix in ('mopeka', 'esp32', 'fridge', 'starlink', 'telegram', 'web'):
+    # the same names as config_tools.kind_of: a section the drivers know must not warn here
+    for prefix in ('mopeka', 'esp32', 'io_board', 'microsensor', 'fridge', 'starlink', 'telegram', 'security', 'web'):
         if kind.startswith(prefix):
             return prefix
     return None
@@ -161,8 +162,12 @@ def check_config(path):
         cfg = cp[name]
         kind = driver_of(name, cfg)
         if kind is None:
-            report('WARN', '[%s]' % name, 'unknown driver - name the section mopeka_*, '
-                   'esp32_*, fridge_* or web, or add driver = ...')
+            report('WARN', '[%s]' % name, 'unknown driver - name the section mopeka_*, esp32_*, io_board, '
+                   'microsensor, fridge_*, starlink, telegram, security or web, or add driver = ...')
+            continue
+        if kind in ('io_board', 'microsensor', 'security'):
+            report('PASS', '[%s]' % name, {'io_board': 'I/O board', 'microsensor': 'micro sensors',
+                                           'security': 'alarm and geofence'}[kind])
             continue
         if kind == 'telegram':
             if cfg.get('enabled', 'no').lower() in ('yes', 'true', '1', 'on') and not (cfg.get('token') and cfg.get('chat_id')):

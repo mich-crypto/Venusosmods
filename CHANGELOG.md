@@ -10,6 +10,8 @@ The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van
     histories) are compressed too.
   - The browser keeps the page and only asks whether it changed, so a reload is a few bytes.
   - A slow download is no longer cut off after 20 s while it is still moving; before, a page could stop half-loaded.
+- Self-check (`diagnostics/test_venus_compatibility.py`): `[io_board]`, `[security]` and `[microsensor]` no longer show
+  a false *unknown driver* warning.
 
 ## 2.28.2 – 2026-12-12
 - **Saving settings:** after *Save*, the save bar no longer stays on *1 unsaved change* (on Notifications, Heater,

@@ -686,3 +686,26 @@ class TimeZoneTests(unittest.TestCase):
             def get_object(self, name, path, introspect=True):
                 return Obj()
         self.assertIsNone(venus_service.use_venus_timezone(Bus()))
+
+
+class DiagnosticsConfigTests(unittest.TestCase):
+    """The on-Pi self-check knows every section the drivers know (no false 'unknown driver' warnings)."""
+
+    def test_known_sections_pass(self):
+        import io, contextlib, tempfile, importlib.util
+        path = os.path.join(HERE, '..', 'data', 'shared_drivers', 'diagnostics', 'test_venus_compatibility.py')
+        spec = importlib.util.spec_from_file_location('venus_diag', path)
+        diag = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(diag)
+        with tempfile.NamedTemporaryFile('w', suffix='.ini', delete=False) as f:
+            f.write('[io_board]\n[security]\n[microsensor]\n[web]\npassword = x\n[something]\n')
+        out = io.StringIO()
+        try:
+            with contextlib.redirect_stdout(out):
+                diag.check_config(f.name)
+        finally:
+            os.unlink(f.name)
+        lines = out.getvalue().splitlines()
+        for name in ('[io_board]', '[security]', '[microsensor]'):
+            self.assertTrue(any(l.startswith('PASS') and name in l for l in lines), out.getvalue())
+        self.assertTrue(any(l.startswith('WARN') and '[something]' in l for l in lines))
