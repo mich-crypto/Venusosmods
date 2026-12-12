@@ -351,7 +351,7 @@ const TABS = [['overview', 'Overview', '', false],
   ['water', 'Fresh water', 'Systems', true], ['grey', 'Grey water', 'Systems', true], ['climate', 'Climate', 'Systems', true],
   ['heater', 'Heater', 'Systems', true], ['fridge', 'Fridge control', 'Systems', false], ['gas', 'Gas level', 'Systems', false],
   ['starlink', 'Starlink', 'Systems', true], ['battery', 'Battery', 'Systems', false], ['geofence', 'Alarm & geofence', 'Systems', true],
-  ['io', 'Inputs & outputs', 'Systems', false],
+  ['io', 'Inputs & outputs', 'Systems', true],
   // Devices: the hardware (connection, Wi-Fi, firmware, restart, logs, change the device, its own settings)
   ['ioext', 'I/O extension', 'Devices', true], ['ioboard', 'I/O extender', 'Devices', true], ['fridgedev', 'Fridge', 'Devices', true],
   ['gasdev', 'Gas sensor', 'Devices', true], ['sensors', 'Micro sensors', 'Devices', false], ['venus', 'Venus OS', 'Devices', false],
@@ -643,7 +643,7 @@ async function renderTab() {
   const f = { overview: tabOverview, fridge: el => tabDevice('fridge', el, 'control'), fridgedev: el => tabDevice('fridge', el, 'device'),
               gas: el => tabDevice('mopeka', el, 'level'), gasdev: el => tabDevice('mopeka', el, 'device'), ioext: el => tabDevice('esp32', el, 'device'),
               water: el => tabDevice('esp32', el, 'fresh'), grey: el => tabDevice('esp32', el, 'grey'), climate: tabClimate,
-              heater: tabHeater, ioboard: tabIoBoard, io: el => { el.append(ioBoardControls()); }, sensors: tabSensors, battery: tabBattery, bms: tabBms, venus: tabVenus, pi: async el => { el.append(await systemCard(S.state)); },
+              heater: tabHeater, ioboard: tabIoBoard, io: tabIo, sensors: tabSensors, battery: tabBattery, bms: tabBms, venus: tabVenus, pi: async el => { el.append(await systemCard(S.state)); },
               starlink: tabStarlink, geofence: tabGeofence, settings: tabSettings, notify: tabNotify, debug: tabDebug, update: tabUpdate }[S.tab];
   // a tab that waits for the Pi (battery history, logs) says so instead of staying blank
   // Each draw gets its own box: a tab that is still waiting for the Pi when you switch away then fills its old,
@@ -656,33 +656,22 @@ async function renderTab() {
 }
 
 // ------------------------------------------------------- I/O board (io_board.py): 12 V, outputs, USB, inputs, climate, tilt
-const IOB_GROUPS = [['Connection', ['connection', 'sensor_host', 'device_id', 'sender_password']],
-  ['Inputs', ['in1_mode', 'in1_name', 'in2_mode', 'in2_name', 'in3_mode', 'in3_name']],
-];
+const IOB_GROUPS = [['Connection', ['connection', 'sensor_host', 'device_id', 'sender_password']]];
+// on Systems → Inputs & outputs, Settings: the names of the I/O extender's outputs and what its inputs do
+const IOB_NAMES = [['Outputs', ['ebl_name', 'out1_name', 'out2_name', 'usb_name']],
+  ['Inputs', ['in1_mode', 'in1_name', 'in2_mode', 'in2_name', 'in3_mode', 'in3_name']]];
 // on Systems → Climate: the board's climate sensor and the dew warning; and the I/O extension's temperature probes
 const IOB_CLIMATE = ['climate_service', 'climate_name', 'dew_warning', 'dew_margin'];
 const ESP32_CLIMATE = ['temperature_service', 'temperature_name', 'temperature2_service', 'temperature2_name'];
 
-// on Systems → Inputs & outputs: the switches and the inputs; on Devices → I/O extender: the board's own status
+// Devices → I/O extender: the board's own status (12 V, climate, tilt, firmware), refreshed every 3 s
 function ioBoardControls() {
   clearInterval(S.ioTimer);
-  const tab = S.tab, io_ = tab === 'io';
-  const card = h('div', { class: 'card' }, h('h3', {}, io_ ? 'Inputs & outputs' : 'I/O board'));
+  const tab = S.tab;
+  const card = h('div', { class: 'card' }, h('h3', {}, 'I/O board'));
   const body = h('div', {}), status = h('div', { class: 'muted', style: 'min-height:1.4em;margin-top:6px' });
   card.append(body, status);
-  let wanted = {}, polls = 0, busy = false, timer = null;
-  const schedule = () => { clearTimeout(timer); timer = setTimeout(draw, 2000); };
-  const send = async (output, value) => {
-    status.textContent = 'Sending…';
-    const r = await api('/api/ioboard_set', { output, value: String(value) });
-    if (!r.ok) { status.textContent = ''; toast(r.data.error || 'Not sent', true); wanted = {}; await draw(); return; }
-    wanted[output] = value; polls = 0; status.textContent = 'Sent. Waiting for the board to confirm…';
-    schedule();
-  };
-  const toggle = o => h('div', {}, h('div', { class: 'name' }, o.name),
-    h('div', { class: 'seg', role: 'group' },
-      h('button', { type: 'button', 'aria-pressed': o.state === 0, disabled: !canEdit() || !o.available, onclick: () => send(o.output, 0) }, 'Off'),
-      h('button', { type: 'button', 'aria-pressed': o.state === 1, disabled: !canEdit() || !o.available, onclick: () => send(o.output, 1) }, 'On')));
+  let busy = false;
   const fix = (v, d, u) => v == null ? '–' : Number(v).toFixed(d) + (u || '');
   async function draw() {
     if (S.tab !== tab || busy) return;
@@ -704,28 +693,83 @@ function ioBoardControls() {
       return;
     }
     const io = d.io || {}, cl = d.climate || {};
-    card.querySelector('h3').replaceChildren(io_ ? 'Inputs & outputs' : d.name || 'I/O board', ' ', h('span', { class: 'chip ' + (d.connected === 1 ? 'ok' : 'bad') }, d.connected === 1 ? 'connected' : 'not connected'));
-    if (!io_) body.append(h('div', { class: 'hero', style: 'grid-template-columns:repeat(3,1fr);margin:8px 0 0' },
+    card.querySelector('h3').replaceChildren(d.name || 'I/O board', ' ', h('span', { class: 'chip ' + (d.connected === 1 ? 'ok' : 'bad') }, d.connected === 1 ? 'connected' : 'not connected'));
+    body.append(h('div', { class: 'hero', style: 'grid-template-columns:repeat(3,1fr);margin:8px 0 0' },
       metric('Battery', fix(io.BatteryVoltage, 2), 'V', io.BatteryLow ? 'LOW' : '12 V system'),
       metric(cl.name || 'Living area', fix(cl.c, 1), '°C', cl.rh == null ? '' : fix(cl.rh, 0, ' %') + ' · dew point ' + fix(cl.dew, 1, ' °C')),
       metric('Tilt', fix(io.Pitch, 1) + ' / ' + fix(io.Roll, 1), '°', io.Moving ? 'moving' : (io.RaiseMm == null ? '' : 'raise up to ' + fix(io.RaiseMm, 0, ' mm')))));
-    if (io_ && !canEdit()) body.append(lockedNotice());
-    if (io_) body.append(h('h4', { class: 'group' }, 'Outputs'), h('div', { class: 'ctl', style: 'margin-top:10px' }, (d.outputs || []).map(toggle)));
-    if (io_ && (d.inputs || []).length) body.append(h('h4', { class: 'group' }, 'Inputs'), h('div', { style: 'margin-top:10px' }, d.inputs.map(i =>
-      h('div', { class: 'row', style: 'justify-content:space-between;margin:4px 0' }, h('span', {}, i.name),
-        h('span', { class: 'chip ' + (i.alarm === 2 ? 'bad' : i.alarm === 1 ? 'warn' : 'ok') },
-          i.alarm === 2 ? 'ALARM' : i.alarm === 1 ? 'warning' : i.state === 3 ? 'on' : i.state === 2 ? 'off' : 'ok')))));
-    if (!io_) body.append(h('div', { class: 'muted', style: 'margin-top:8px' }, ['Firmware ' + (io.Firmware || '–'),
+    body.append(h('div', { class: 'muted', style: 'margin-top:8px' }, ['Firmware ' + (io.Firmware || '–'),
       io.UsbCharger ? 'USB charger ' + io.UsbCharger : '', io.LastResult ? 'last: ' + io.LastResult : ''].filter(Boolean).join(' · ')));
-    const outs = d.outputs || [];
-    const confirmed = Object.entries(wanted).every(([k, v]) => (outs.find(o => o.output === k) || {}).state === v);
-    if (Object.keys(wanted).length && confirmed) { status.textContent = 'The board confirmed.'; wanted = {}; }
-    else if (Object.keys(wanted).length && ++polls < 10) schedule();
-    else if (Object.keys(wanted).length) { status.textContent = 'No confirmation yet: is the board on the Wi-Fi? See Debug for the io_board log.'; wanted = {}; }
   }
   draw();
-  S.ioTimer = setInterval(() => { if (!document.hidden && S.tab === tab && !Object.keys(wanted).length && !$('#dlg').open) draw(); }, 3000);
+  S.ioTimer = setInterval(() => { if (!document.hidden && S.tab === tab && !$('#dlg').open) draw(); }, 3000);
   return card;
+}
+
+// Systems → Inputs & outputs: every on/off output and every input, with where it comes from (the I/O extender, or
+// Venus OS: switch pane devices and GX relays set to manual). Outputs switch from here; Settings names them.
+async function tabIo(main) {
+  clearInterval(S.ioTimer);
+  if (onSettings()) {
+    S.forms = {};
+    const r = await loadDriver();
+    const section = r.ok && S.driver.sections.find(x => x.kind === 'io_board');
+    if (!section) { main.append(h('div', { class: 'card' }, h('div', { class: 'muted' }, 'The I/O extender is not set up yet (Devices → I/O extender).'))); return; }
+    const form = { section, fields: {} };
+    S.forms[section.section] = form;
+    const byKey = {};
+    section.fields.forEach(f => { byKey[f.key] = f; });
+    for (const [title, keys] of IOB_NAMES) main.append(h('div', { class: 'card' }, h('h3', {}, 'I/O extender · ' + title.toLowerCase()),
+      ...keys.map(k => byKey[k]).filter(Boolean).map(f => f.type === 'bool' ? toggleRow(form, f, section) : fieldRow(form, f, section))));
+    main.append(h('div', { class: 'muted' }, 'Venus OS switches and inputs keep the names they have in Venus OS (Settings → I/O on the Venus screen).'));
+    return;
+  }
+  const outCard = h('div', { class: 'card ovg' }), inCard = h('div', { class: 'card ovg' }), note = h('div', { class: 'muted', style: 'min-height:1.4em' });
+  main.append(h('div', { class: 'ovgrid' }, outCard, inCard), note);
+  let wanted = {}, polls = 0;
+  const tab = S.tab;
+  const seg = (on, ok, set) => h('div', { class: 'seg', role: 'group' },
+    h('button', { type: 'button', 'aria-pressed': on === 0, disabled: !canEdit() || !ok, onclick: () => set(0) }, 'Off'),
+    h('button', { type: 'button', 'aria-pressed': on === 1, disabled: !canEdit() || !ok, onclick: () => set(1) }, 'On'));
+  const row = (name, from, right) => h('div', { class: 'ovr' }, h('span', {}, h('span', {}, name), h('small', { class: 'muted', style: 'display:block;font-size:.76rem' }, from)), right);
+  const head = title => h('div', { class: 'ovh', style: 'cursor:default' }, h('span', { class: 'ovt' }, title));
+  async function draw() {
+    if (S.tab !== tab || onSettings()) return;
+    const [io, dash] = await Promise.all([api('/api/ioboard'), api('/api/dashboard')]);
+    if (S.tab !== tab || onSettings()) return;
+    const board = io.ok && io.data.available ? io.data : null, d = dash.ok ? dash.data : {};
+    const outs = [];
+    for (const o of board ? board.outputs : []) {
+      const w = wanted['io:' + o.output], state = w == null ? o.state : w;
+      outs.push(row(o.name, 'I/O extender', seg(state, o.available && board.connected === 1, async v => {
+        const r = await api('/api/ioboard_set', { output: o.output, value: String(v) });
+        if (!r.ok) { toast(r.data.error || 'Not sent', true); return; }
+        wanted['io:' + o.output] = v; polls = 0; note.textContent = 'Sent. Waiting for the I/O extender to confirm…'; draw();
+      })));
+    }
+    for (const o of d.vswitches || []) {
+      const key = o.service + ':' + o.output, w = wanted[key], state = w == null ? o.state : w;
+      outs.push(row(o.name, 'Venus OS · ' + (o.service === 'relay' ? 'GX relay' : o.group), seg(state, o.available, async v => {
+        const r = await api('/api/dashboard_set', { what: o.service === 'relay' ? 'relay' : 'switch', service: o.service, output: o.output, value: String(v) });
+        if (!r.ok) { toast(r.data.error || 'Not switched', true); return; }
+        wanted[key] = v; polls = 0; draw();
+      })));
+    }
+    if (!canEdit() && outs.length) outs.unshift(lockedNotice());
+    outCard.replaceChildren(head('Outputs'), ...(outs.length ? outs : [h('div', { class: 'muted', style: 'padding:6px 16px' }, 'No outputs. The I/O extender (Devices) and Venus OS switches show up here.')]));
+    const ins = (d.inputs || []).map(i => row(i.name, i.group === 'I/O board' ? 'I/O extender' : i.group,
+      h('span', { class: 'chip ' + (i.alarm >= 2 ? 'bad' : i.alarm === 1 ? 'warn' : i.on ? 'ok' : '') }, i.alarm >= 2 ? 'ALARM' : i.alarm === 1 ? 'warning' : i.state)));
+    inCard.replaceChildren(head('Inputs'), ...(ins.length ? ins : [h('div', { class: 'muted', style: 'padding:6px 16px' }, 'No inputs.')]));
+    // a switch is confirmed once the device reports the new state; after 10 tries the wish is dropped
+    const now = {};
+    (board ? board.outputs : []).forEach(o => { now['io:' + o.output] = o.state; });
+    (d.vswitches || []).forEach(o => { now[o.service + ':' + o.output] = o.state; });
+    for (const k of Object.keys(wanted)) if (now[k] === wanted[k]) delete wanted[k];
+    if (Object.keys(wanted).length && ++polls >= 10) { wanted = {}; note.textContent = 'No confirmation: is the device on the network? See Debug for its log.'; }
+    else if (!Object.keys(wanted).length && note.textContent.startsWith('Sent')) note.textContent = 'Confirmed.';
+  }
+  await draw();
+  S.ioTimer = setInterval(() => { if (!document.hidden && S.tab === tab && !onSettings() && !$('#dlg').open) draw(); }, 3000);
 }
 
 async function tabIoBoard(main) {

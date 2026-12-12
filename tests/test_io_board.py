@@ -130,6 +130,12 @@ class DriverTests(unittest.TestCase):
         self.assertEqual(d.switch.service['/SwitchableOutput/ebl/Status'], 0x20)
         self.assertIsNone(d.move)
 
+    def test_output_names_from_the_config(self):
+        d = IoBoardDriver('io_board', section('out1_name = Water pump\n'))
+        self.assertEqual(d.switch.service['/SwitchableOutput/out1/Settings/CustomName'], 'Water pump')
+        self.assertEqual(d.switch.service['/SwitchableOutput/out2/Settings/CustomName'], 'Output 2')
+        self.assertEqual(d.switch.service['/SwitchableOutput/out1/Name'], 'Output 1')
+
     def test_switch_pane_change_goes_to_the_board(self):
         d = IoBoardDriver('io_board', section())
         d._client = FakeClient(d._on_notify, {'io': 'io ' + json.dumps(IO), 'out 2 on': 'ok out 2 on'})

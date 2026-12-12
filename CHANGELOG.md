@@ -4,6 +4,14 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.30.6 – 2026-12-12
+- **Inputs & outputs:**
+  - The page now has two clean lists, Outputs and Inputs. Each row says where it comes from: the I/O extender,
+    or Venus OS (switch-pane devices and GX relays on manual). Venus OS switches can be switched from here too.
+  - **New Settings view:** names for the I/O extender's four outputs (new `ebl_name`, `out1_name`, `out2_name`,
+    `usb_name` in `[io_board]`; Venus OS shows the same names) and the inputs' names and modes.
+- The I/O extender's settings now hold only its connection.
+
 ## 2.30.5 – 2026-12-12
 Heater page:
 - **No more flicker:**

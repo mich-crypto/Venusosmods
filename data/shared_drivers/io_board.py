@@ -147,6 +147,7 @@ class IoBoardDriver(BleDriver):
         self.ble_interval = max(10, c.getint('ble_interval', 30))
         self.timeout = c.getint('timeout', 60)
         self.name = c.get('custom_name', 'I/O board') or 'I/O board'
+        self.out_names = dict((ch, (c.get(ch + '_name', '') or '').strip() or name) for ch, name in CHANNELS)
         inst = c.getint('device_instance', 40)
         conn = 'I/O board (%s)' % ('Wi-Fi' if self.transport == 'wifi' else 'Bluetooth')
         self.state = None
@@ -212,7 +213,7 @@ class IoBoardDriver(BleDriver):
                          onchangecallback=lambda p, v, ch=ch: self.request(switch_command(ch, bool(int(v)))))
             svc.add_path(so('Settings/Type'), 1)           # toggle
             svc.add_path(so('Settings/ValidTypes'), 1 << 1)
-            svc.add_path(so('Settings/CustomName'), name)
+            svc.add_path(so('Settings/CustomName'), self.out_names.get(ch, name))
             svc.add_path(so('Settings/Group'), self.name)
             svc.add_path(so('Settings/ShowUIControl'), 1)
             svc.add_path(so('Settings/Adjustable'), 0)

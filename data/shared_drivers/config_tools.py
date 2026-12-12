@@ -226,6 +226,10 @@ SCHEMA = {
             F('mac', 'mac', 'Board Bluetooth address', 'Bluetooth only, optional: found from its broadcast.', advanced=True),
             F('sender_password', 'secret', 'Board password', 'Bluetooth only: the password of its own Wi-Fi '
               '(the same as for the water tank).', default='watertank'),
+            F('ebl_name', 'text', '12 V system name', 'The EBL output: the van\'s 12 V system.', default='12 V system'),
+            F('out1_name', 'text', 'Output 1 name', '', default='Output 1'),
+            F('out2_name', 'text', 'Output 2 name', '', default='Output 2'),
+            F('usb_name', 'text', 'USB socket name', '', default='USB socket'),
             F('in1_mode', 'select', 'Input 1', 'What an active input does in Venus OS.', options=INPUT_MODES, default='alarm'),
             F('in1_name', 'text', 'Input 1 name', '', default='Gas alarm'),
             F('in2_mode', 'select', 'Input 2', '', options=INPUT_MODES, default='off'),
