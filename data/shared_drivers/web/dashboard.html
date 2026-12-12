@@ -41,6 +41,9 @@ button:disabled { opacity:.35; cursor:default; }
 .drive .lb { font-size:clamp(.9rem, 4.5vh, 1.8rem); letter-spacing:.1em; text-transform:uppercase; color:var(--ink-2); }
 .drive .val { font-size:min(64vh, 23vw); font-weight:400; line-height:.95; letter-spacing:-.04em; white-space:nowrap; }
 .drive .val small { font-size:.32em; color:var(--ink-2); margin-left:.08em; letter-spacing:0; }
+.drive .solar { font-size:min(13vh, 6.5vw); color:var(--green); line-height:1; white-space:nowrap; }
+.drive .solar small { font-size:.55em; margin-left:.1em; }
+.drive.withsolar .val { font-size:min(52vh, 23vw); }
 .drive .dstatus { text-align:center; font-size:min(13vh, 7vw); font-weight:500; color:var(--blue); line-height:1.1; }
 .drive .dstatus.bad { color:var(--red); }
 .drive .dstatus.off { color:var(--ink-2); }
@@ -644,11 +647,14 @@ document.addEventListener('pointerdown', () => { if (S.driving && S.driveAway) S
 function pDrive(d) {
   const b = d.battery || {}, os = orions(d), o = os.find(x => x.charging) || os[0] || {};
   const chA = os.reduce((sum, x) => sum + (x.charging && ok(x.a) ? x.a : 0), 0);
+  const solA = (d.sources || []).filter(x => x.kind === 'solar').reduce((sum, x) => sum + (ok(x.a) && x.a > 0 ? x.a : 0), 0);
+  const sol = solA >= 0.5;                                    // the sun charges too: shown under the Orion
   const status = !os.length ? 'No Orion XS' : o.error ? 'Error ' + o.error : o.charging ? (o.state || 'Charging') : 'Off';
-  $('page').innerHTML = '<div class="drive" data-act="driveaway">' + (DEMO || d.demo ? '<span class="demo">DEMO</span>' : '') +
+  $('page').innerHTML = '<div class="drive' + (sol ? ' withsolar' : '') + '" data-act="driveaway">' + (DEMO || d.demo ? '<span class="demo">DEMO</span>' : '') +
     '<div class="main">' +
       '<div class="cell"><div class="lb">Battery</div><div class="val" style="color:' + socColor(b.soc) + '">' + (ok(b.soc) ? Math.round(b.soc) : '–') + '<small>%</small></div></div>' +
-      '<div class="cell"><div class="lb">Charging</div><div class="val">' + f(chA, 0) + '<small>A</small></div></div>' +
+      '<div class="cell"><div class="lb">Orion</div><div class="val">' + f(chA, 0) + '<small>A</small></div>' +
+        (sol ? '<div class="solar">Solar ' + f(solA, solA >= 10 ? 0 : 1) + '<small>A</small></div>' : '') + '</div>' +
     '</div>' +
     '<div class="dstatus' + (o.error ? ' bad' : o.charging ? '' : ' off') + '">' + esc(status) + '</div>' +
   '</div>';
