@@ -4,6 +4,18 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.28.1 – 2026-12-12
+- **Mods page on the iPhone:**
+  - The menu (☰) now scrolls; the lower items (Settings, Notifications, Debug, Update) were off the screen.
+  - The page behind the open menu stays put.
+  - *Devices ▾* opens on the screen instead of half off the left edge.
+  - A tap anywhere closes open menus.
+- **Saving settings on the iPhone:**
+  - A comma decimal (`1,5`, from the iPhone's keypad in comma countries) was turned into an empty value and the change
+    was lost or refused. Commas now become dots.
+  - Fields use 16 px text on touch screens, so Safari no longer zooms in on a tap (the zoom moved the save bar and
+    menus).
+
 ## 2.28.0 – 2026-12-12
 - **Choose the dashboard's Home screen** (System → Settings → *Dashboard*): *Classic* (the four tiles), *Brief* (what
   charges, the battery ring, what is used, tanks and heater), *Energy flow* (solar, Orion and shore → battery → DC loads

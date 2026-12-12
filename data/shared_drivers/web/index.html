@@ -51,7 +51,13 @@ header { background:rgba(0,0,0,.82); -webkit-backdrop-filter:blur(14px); backdro
   .shell { display:block; }
   .side { position:fixed; top:0; left:0; bottom:0; width:250px; max-height:none; z-index:20; background:var(--bg); border-right:1px solid var(--line);
     transform:translateX(-102%); transition:transform .18s ease; padding-top:18px; }
+  .side { align-self:auto; height:100%; height:100dvh; overflow-y:auto; overscroll-behavior:contain; -webkit-overflow-scrolling:touch;
+    padding-bottom:calc(40px + env(safe-area-inset-bottom)); }      /* align-self:start would size the drawer to its content: the lower items were off the screen */
+  .side button { padding:11px 10px; }                                /* finger-sized */
+  body.drawer { overflow:hidden; }                                   /* the page behind the open drawer does not scroll */
   body.drawer .side { transform:none; }
+  .lockmenu { max-width:calc(100vw - 24px); }
+  .devmenu { min-width:0; width:calc(100vw - 32px); left:0; right:auto; }
   body.drawer #sidebg { display:block; position:fixed; inset:0; background:rgba(0,0,0,.6); z-index:19; }
   #menubtn { display:inline-flex; align-items:center; gap:6px; }
 }
@@ -111,6 +117,8 @@ th { color:var(--faint); font-weight:600; font-size:.66rem; letter-spacing:.14em
 input[type=text], input[type=number], input[type=password], input[type=search], select, textarea {
   width:100%; max-width:520px; padding:9px 11px; min-height:42px; border:1px solid var(--line); border-radius:3px; background:#0a0a0a; }
 input:focus, select:focus, textarea:focus { outline:none; border-color:var(--ink); }
+/* iPhone: text under 16 px in a field makes Safari zoom the page in on a tap (and stay zoomed, so the save bar and menus move) */
+@media (pointer:coarse) { input, select, textarea { font-size:16px; } }
 input.changed, select.changed, textarea.changed { border-color:var(--ink); box-shadow:0 0 0 1px var(--ink); }
 input.bad, select.bad { border-color:var(--bad); }
 .with-unit { display:flex; gap:8px; align-items:center; max-width:520px; }
@@ -166,7 +174,7 @@ details.group > summary::before { content:"\25B8"; color:var(--muted); transitio
 details.group[open] > summary::before { transform:rotate(90deg); }
 details.group > .body { padding:0 16px 8px; }
 .savebar { position:fixed; left:0; right:0; bottom:0; background:rgba(0,0,0,.92); -webkit-backdrop-filter:blur(14px); backdrop-filter:blur(14px);
-  border-top:1px solid var(--line); padding:10px 16px; z-index:6; }
+  border-top:1px solid var(--line); padding:10px 16px calc(10px + env(safe-area-inset-bottom)); z-index:6; }
 .savebar .in { max-width:1100px; margin:0 auto; display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
 .banner { border:1px solid var(--line); border-left:3px solid var(--muted); border-radius:3px; padding:12px 14px; margin:0 0 14px; background:var(--card); }
 .upd-dot { display:inline-block; width:7px; height:7px; border-radius:50%; background:var(--warn); margin-left:6px; vertical-align:middle; }
@@ -349,7 +357,16 @@ const tabInfo = id => TABS.find(t => t[0] === id) || TABS[0];
 const onSettings = () => S.view === 'settings' && tabInfo(S.tab)[3];
 
 function h(tag, attrs, ...kids) {
+  // Number fields are text fields: an iPhone in a comma country types "13,5", which a number field turns into ""
+  // (the change is lost). The comma becomes a dot here. The number keypad only where a minus is never needed (iOS has none).
+  if (tag === 'input' && attrs && attrs.type === 'number') {
+    const min = Number(attrs.min);
+    attrs = Object.assign({}, attrs, { type: 'text', inputmode: attrs.min != null && attrs.min !== '' && min >= 0 ? 'decimal' : null,
+      autocomplete: 'off', autocorrect: 'off', spellcheck: 'false', 'data-num': '' });
+  }
   const el = document.createElement(tag);
+  if (attrs && attrs['data-num'] === '')
+    el.addEventListener('input', () => { if (el.value.includes(',')) el.value = el.value.replace(/,/g, '.'); });
   for (const [k, v] of Object.entries(attrs || {})) {
     if (v === null || v === undefined || v === false) continue;
     if (k === 'class') el.className = v;
@@ -526,8 +543,7 @@ function renderDevices() {
     list.map(d => h('div', { class: 'devrow' }, h('i', { class: 'devdot' + (d.ok ? '' : ' bad') }),
       h('span', { class: 'devname' }, d.name), h('span', { class: 'muted' }, seen(d)))));
   const chip = h('button', { type: 'button', class: 'chip chipbtn', 'aria-haspopup': 'true', title: bad ? 'A device is not answering' : 'All devices answer',
-    onclick: ev => { ev.stopPropagation(); menu.hidden = !menu.hidden;
-      if (!menu.hidden) document.addEventListener('click', () => { menu.hidden = true; }, { once: true }); } },
+    onclick: ev => { ev.stopPropagation(); menu.hidden = !menu.hidden; } },
     h('i', { class: 'devdot' + (bad ? ' bad' : '') }), 'Devices ▾');
   box.append(h('span', { class: 'lockwrap' }, chip, menu));
 }
@@ -547,8 +563,7 @@ function renderLock() {
       S.auth ? h('button', { type: 'button', class: 'btn small', onclick: () => { menu.hidden = true; lock(); } }, 'Lock')
              : h('div', { class: 'muted', style: 'padding:4px 6px' }, 'Unlocked by the browser\'s login: close the browser to lock.'),
       h('button', { type: 'button', class: 'btn small', onclick: () => { menu.hidden = true; changePin(); } }, st.pin_login ? 'Change PIN' : 'Set a PIN'));
-    const chip = h('button', { type: 'button', class: 'chip ok chipbtn', 'aria-haspopup': 'true', onclick: ev => { ev.stopPropagation(); menu.hidden = !menu.hidden;
-      if (!menu.hidden) document.addEventListener('click', () => { menu.hidden = true; }, { once: true }); } }, 'Unlocked ▾');
+    const chip = h('button', { type: 'button', class: 'chip ok chipbtn', 'aria-haspopup': 'true', onclick: ev => { ev.stopPropagation(); menu.hidden = !menu.hidden; } }, 'Unlocked ▾');
     box.append(h('span', { class: 'lockwrap' }, chip, menu));
   } else {
     box.append(h('button', { type: 'button', class: 'btn primary small', onclick: unlock }, 'Unlock to edit'));
@@ -1033,7 +1048,11 @@ async function post(path, form, quiet) {
 
 function confirmThen(text, fn) { if (window.confirm(text)) return fn(); }
 // a ⋯ menu closes when tapping elsewhere
-document.addEventListener('click', e => document.querySelectorAll('details.msmenu[open]').forEach(m => { if (!m.contains(e.target)) m.open = false; }));
+// a tap outside closes the open menus. pointerdown, not click: iPhone Safari sends no click for a tap on plain page space
+document.addEventListener('pointerdown', e => {
+  document.querySelectorAll('details.msmenu[open]').forEach(m => { if (!m.contains(e.target)) m.open = false; });
+  document.querySelectorAll('.lockwrap > .lockmenu:not([hidden])').forEach(m => { if (!m.parentElement.contains(e.target)) m.hidden = true; });
+});
 
 // While the sender's firmware is sent, nothing may restart the water driver or the Pi
 const senderBusy = () => !!(S.state && S.state.sender_update);
