@@ -58,7 +58,7 @@ from web_core import (  # noqa: E402,F401  re-exported: other modules and the te
 
 log = logging.getLogger('web_ui')
 
-VERSION = '2.30.2'   # Venus OS mods version, shown at the top of the page
+VERSION = '2.30.3'   # Venus OS mods version, shown at the top of the page
 # digitalinput /State as Venus OS shows it; DI_ACTIVE: the states that mean "on" / "active"
 DI_STATES = {0: 'low', 1: 'high', 2: 'off', 3: 'on', 4: 'no', 5: 'yes', 6: 'open', 7: 'closed',
              8: 'ok', 9: 'alarm', 10: 'running', 11: 'stopped'}
@@ -2243,7 +2243,7 @@ class App(routes_system.SystemRoutes, routes_truma.TrumaRoutes):
 
     IOBOARD_DEFAULTS = {'custom_name': 'I/O board', 'connection': 'wifi', 'device_id': '1',
                         'in1_mode': 'alarm', 'in1_name': 'Gas alarm', 'in2_mode': 'off', 'in3_mode': 'off',
-                        'mains_input': 'yes', 'movement_alarm': 'no', 'dew_warning': 'yes', 'climate_service': 'yes'}
+                        'movement_alarm': 'no', 'dew_warning': 'yes', 'climate_service': 'yes'}
 
     def api_ioboard_add(self, req):
         """Set up the I/O board driver from the page: [io_board] in config.ini (kept if it is there) and the service on."""

@@ -4,6 +4,14 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.30.3 – 2026-12-12
+- I/O extender: no **Mains** input any more. Venus OS knows shore power from the MultiPlus; the board's EBL signal
+  stays readable as `/IoBoard/Mains`. Remove the `digitalinput.io_board_mains` device on the Venus screen if it stays
+  listed as disconnected.
+- The **movement alarm** (tilt sensor) moved to Alarm & geofence → Settings.
+- The Truma heater switch is only on Heater → Settings now (it was also on the I/O extender page).
+- Overview: inputs show Venus OS's states correctly (ok / on / off / warning / ALARM).
+
 ## 2.30.2 – 2026-12-12
 - Settings: the demo's **engine running** switch is now in the Dashboard card.
 - Notifications: the separate **lithium battery low** message is gone (off by default). The Venus OS low-battery

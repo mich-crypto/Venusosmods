@@ -113,7 +113,6 @@ in2_mode = off
 in2_name = Input 2
 in3_mode = off
 in3_name = Input 3
-mains_input = yes
 movement_alarm = no
 dew_warning = yes
 dew_margin = 2

@@ -119,7 +119,7 @@ class DriverTests(unittest.TestCase):
         self.assertEqual(n2[2].service['/Alarm'], 0)                  # status only
         self.assertEqual(n2[2].service['/State'], io_board.STATE_ON)
         self.assertIsNone(n3[2])                                      # input 3 off by default
-        self.assertEqual(d.mains.service['/State'], io_board.STATE_ON)
+        self.assertFalse(hasattr(d, 'mains'))                          # Venus OS knows shore power from the MultiPlus
         self.assertEqual(d.move.service['/Alarm'], 2)
         self.assertEqual(d.climate.service['/Temperature'], 14.0)
         self.assertEqual(d.climate.service['/Humidity'], 85)

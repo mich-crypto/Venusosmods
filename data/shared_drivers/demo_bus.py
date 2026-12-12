@@ -29,7 +29,6 @@ FRIDGE_T2 = ROOT + 'temperature.fridge_2'
 IO = ROOT + 'switch.io_board'
 CLIMATE = ROOT + 'temperature.io_board_climate'
 OUTSIDE = ROOT + 'temperature.esp32_hydro_t2'
-MAINS = ROOT + 'digitalinput.io_board_mains'
 GAS_ALARM = ROOT + 'digitalinput.io_board_in1'
 AIR = ROOT + 'temperature.microsensor_a1b2c3'
 GPS = ROOT + 'gps.demo'
@@ -218,8 +217,6 @@ class DemoVan(object):
                       '/DewPoint': dew}
         s[OUTSIDE] = {'/Mgmt/ProcessName': 'esp32_hydro_tank.py', '/ProductName': 'Temperature probe 2',
                       '/CustomName': 'Outside', '/Connected': 1, '/TemperatureType': 4, '/Temperature': round(self.outside, 1)}
-        s[MAINS] = {'/Mgmt/ProcessName': 'io_board.py', '/ProductName': 'Mains', '/CustomName': 'Mains', '/Connected': 1,
-                    '/State': 2, '/Alarm': 0}
         s[GAS_ALARM] = {'/Mgmt/ProcessName': 'io_board.py', '/ProductName': 'Input 1', '/CustomName': 'Gas alarm',
                         '/Connected': 1, '/State': 8, '/Alarm': 0}
         s[AIR] = {'/Mgmt/ProcessName': 'microsensor.py', '/ProductName': 'Micro sensor (air)', '/CustomName': 'Van air',

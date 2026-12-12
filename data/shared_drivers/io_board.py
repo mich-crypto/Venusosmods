@@ -8,9 +8,8 @@ protocol-compatible). This driver publishes the rest:
 
   com.victronenergy.switch.io_board          switch pane: 12 V system (EBL), Output 1, Output 2, USB socket
       /SwitchableOutput/<ebl|out1|out2|usb>/State   -> board command "ebl on", "out 1 off", "usb on", ...
-      /IoBoard/BatteryVoltage, BatteryLow, Mains, Pitch, Roll, Moving, RaiseMm, UsbCharger, Firmware, LastResult
+      /IoBoard/BatteryVoltage, BatteryLow, Mains (the EBL's 230 V signal, no service of its own: the MultiPlus tells Venus OS),  Pitch, Roll, Moving, RaiseMm, UsbCharger, Firmware, LastResult
   com.victronenergy.digitalinput.io_board_in1..3    inputs 1-3: alarm, warning or status (config)
-  com.victronenergy.digitalinput.io_board_mains     mains present (status)
   com.victronenergy.digitalinput.io_board_move      movement alarm (optional)
   com.victronenergy.digitalinput.io_board_dew       condensation warning (optional)
   com.victronenergy.temperature.io_board_climate    room temperature, /Humidity, /DewPoint
@@ -181,7 +180,6 @@ class IoBoardDriver(BleDriver):
             self.inputs.append((n, mode, dev))
             self.devices.append(dev)
 
-        self.mains = self._optional_input(c, 'mains_input', True, 'mains', 'Mains (230 V)', inst + 4, conn)
         self.move = self._optional_input(c, 'movement_alarm', False, 'move', 'Van moving', inst + 5, conn)
         self.dew = self._optional_input(c, 'dew_warning', True, 'dew', 'Condensation', inst + 6, conn)
         self.dew_margin = c.getfloat('dew_margin', 2.0)
@@ -320,9 +318,6 @@ class IoBoardDriver(BleDriver):
             dev.publish(input_level(mode, active))
             if mode == 'status':
                 dev['/State'] = STATE_ON if active else STATE_OFF
-        if self.mains is not None:
-            self.mains.publish(0)
-            self.mains['/State'] = STATE_ON if ebl.get('mains') else STATE_OFF
         if self.move is not None:
             self.move.publish(2 if tl.get('moving') else 0)
         cl = d.get('climate') or {}

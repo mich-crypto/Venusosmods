@@ -656,7 +656,7 @@ async function renderTab() {
 // ------------------------------------------------------- I/O board (io_board.py): 12 V, outputs, USB, inputs, climate, tilt
 const IOB_GROUPS = [['Connection', ['connection', 'sensor_host', 'device_id', 'sender_password']],
   ['Inputs', ['in1_mode', 'in1_name', 'in2_mode', 'in2_name', 'in3_mode', 'in3_name']],
-  ['Status and warnings', ['mains_input', 'movement_alarm']]];
+];
 // on Systems → Climate: the board's climate sensor and the dew warning; and the I/O extension's temperature probes
 const IOB_CLIMATE = ['climate_service', 'climate_name', 'dew_warning', 'dew_margin'];
 const ESP32_CLIMATE = ['temperature_service', 'temperature_name', 'temperature2_service', 'temperature2_name'];
@@ -704,7 +704,7 @@ function ioBoardControls() {
     const io = d.io || {}, cl = d.climate || {};
     card.querySelector('h3').replaceChildren(io_ ? 'Inputs & outputs' : d.name || 'I/O board', ' ', h('span', { class: 'chip ' + (d.connected === 1 ? 'ok' : 'bad') }, d.connected === 1 ? 'connected' : 'not connected'));
     if (!io_) body.append(h('div', { class: 'hero', style: 'grid-template-columns:repeat(3,1fr);margin:8px 0 0' },
-      metric('Battery', fix(io.BatteryVoltage, 2), 'V', io.BatteryLow ? 'LOW' : (io.Mains ? 'mains present' : 'no mains')),
+      metric('Battery', fix(io.BatteryVoltage, 2), 'V', io.BatteryLow ? 'LOW' : '12 V system'),
       metric(cl.name || 'Living area', fix(cl.c, 1), '°C', cl.rh == null ? '' : fix(cl.rh, 0, ' %') + ' · dew point ' + fix(cl.dew, 1, ' °C')),
       metric('Tilt', fix(io.Pitch, 1) + ' / ' + fix(io.Roll, 1), '°', io.Moving ? 'moving' : (io.RaiseMm == null ? '' : 'raise up to ' + fix(io.RaiseMm, 0, ' mm')))));
     if (io_ && !canEdit()) body.append(lockedNotice());
@@ -745,13 +745,6 @@ async function tabIoBoard(main) {
   const row = f => f.type === 'bool' ? toggleRow(form, f, section) : fieldRow(form, f, section);
   const card = h('div', { class: 'card' });
   for (const [title, keys] of IOB_GROUPS) card.append(h('h4', { class: 'group' }, title), ...keys.map(k => byKey[k]).filter(Boolean).map(row));
-  // what is connected to the board and run by the water driver: the Truma heater (LIN bus)
-  const wsec = S.driver.sections.find(x => x.kind === 'esp32'), hf = wsec && wsec.fields.find(f => f.key === 'heater');
-  if (hf) {
-    const wform = { section: wsec, fields: {} };
-    S.forms[wsec.section] = wform;
-    card.append(h('h4', { class: 'group' }, 'Connected'), toggleRow(wform, hf, wsec));
-  }
   main.append(card);
 }
 
@@ -881,7 +874,7 @@ function overviewGroups(st, nodes, io) {
     out.push(ovGroup('I/O extender', h('span', { class: 'chip ' + (io.connected === 1 ? 'ok' : 'bad') }, io.connected === 1 ? 'connected' : 'not connected'), 'ioboard', [
       c && ['Inside', num(c.c, 1) + ' °C', c.rh == null ? '' : Math.round(c.rh) + ' %RH', 'climate'],
       (io.outputs || []).length ? ['Switched on', on.length ? on.join(', ') : 'nothing', '', 'io'] : null,
-      ...(io.inputs || []).map(i => [i.name || 'Input', i.alarm ? 'alarm' : i.state ? 'on' : 'off', '', 'io'])]));
+      ...(io.inputs || []).map(i => [i.name || 'Input', i.alarm === 2 ? 'ALARM' : i.alarm === 1 ? 'warning' : i.state === 3 ? 'on' : i.state === 2 ? 'off' : 'ok', '', 'io'])]));
   }
   // gas sensors
   for (const g of devs.filter(d => d.kind === 'tank' && '/Mopeka/DistanceMm' in d.values)) {
@@ -4193,8 +4186,20 @@ async function tabGeofence(main) {
   else main.append(h('div', { class: 'card' }, h('h3', {}, 'Geofence'),
     h('div', { class: 'help', style: 'margin-bottom:8px' }, 'Part of the alarm: while it is armed, the van moving further than this from where it was when the alarm was armed raises the alarm ("movement (geofence)"). The spot is set by itself when the alarm is armed.'),
     h('div', { class: 'field' }, h('div', { class: 'lbl' }, 'How far the van may move'), radius.node)));
+  if (onSettings()) main.append(await movementCard());
   await load();
   if (!onSettings()) S.fenceTimer = setInterval(() => { if (!document.hidden && S.tab === 'geofence' && !onSettings() && !$('#dlg').open) load(); }, 10000);
+}
+
+// The I/O extender's tilt sensor: "Van moving" as an alarm in Venus OS (io_board.py movement_alarm)
+async function movementCard() {
+  S.forms = {};
+  const r = await loadDriver(), section = r.ok && S.driver.sections.find(x => x.kind === 'io_board');
+  const f = section && section.fields.find(x => x.key === 'movement_alarm');
+  if (!f) return null;
+  const form = { section, fields: {} };
+  S.forms[section.section] = form;
+  return h('div', { class: 'card' }, h('h3', {}, 'Van moving · tilt sensor on the I/O extender'), toggleRow(form, f, section));
 }
 
 // -------------------------------------------------------------- debug: raw data, files and logs
