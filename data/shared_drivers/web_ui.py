@@ -49,6 +49,7 @@ import netmon  # noqa: E402
 import notifier  # noqa: E402
 import starlink  # noqa: E402
 import starlink_hub  # noqa: E402
+import wifi_power  # noqa: E402
 import routes_system  # noqa: E402
 import routes_truma  # noqa: E402
 from web_core import (  # noqa: E402,F401  re-exported: other modules and the tests use web_ui.<name>
@@ -57,7 +58,7 @@ from web_core import (  # noqa: E402,F401  re-exported: other modules and the te
 
 log = logging.getLogger('web_ui')
 
-VERSION = '2.28.3'   # Venus OS mods version, shown at the top of the page
+VERSION = '2.29.0'   # Venus OS mods version, shown at the top of the page
 # digitalinput /State as Venus OS shows it; DI_ACTIVE: the states that mean "on" / "active"
 DI_STATES = {0: 'low', 1: 'high', 2: 'off', 3: 'on', 4: 'no', 5: 'yes', 6: 'open', 7: 'closed',
              8: 'ok', 9: 'alarm', 10: 'running', 11: 'stopped'}
@@ -3813,6 +3814,11 @@ def main():
         GLib.timeout_add_seconds(300, hub.poll_wan)
         GLib.timeout_add_seconds(300, lambda: (hub.store.save(), True)[1])
     GLib.timeout_add_seconds(300, app.phone_watchdog)           # the dashboard phone must never run flat
+    # Wi-Fi power saving off: with it on, a phone/MiFi hotspot gives 60-300 ms pings and lost packets (slow pages).
+    # Connman turns it on again after a reconnect: checked every minute.
+    wifi = wifi_power.PowerSaveOff(starlink_hub.run_async)
+    GLib.timeout_add_seconds(10, lambda: (wifi.check(), False)[1])
+    GLib.timeout_add_seconds(60, wifi.check)
     GLib.timeout_add_seconds(60, hub.flush)                     # Telegram messages that could not be sent are retried
     app.poll_dumps()
     GLib.timeout_add_seconds(5, app.poll_dumps)

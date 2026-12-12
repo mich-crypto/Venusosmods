@@ -4,6 +4,12 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.29.0 – 2026-12-12
+- **Wi-Fi power saving off:** the Pi's Wi-Fi saved power by sleeping between beacons. On a phone or MiFi hotspot
+  that gave pings of 60–300 ms and lost packets, so the mods page and the Venus OS screen loaded very slowly over
+  Wi-Fi. The settings page now switches it off (`iw dev wlan0 set power_save off`) a few seconds after the start and
+  checks every minute, because Venus OS switches it on again after a Wi-Fi reconnect. The log says when it did.
+
 ## 2.28.3 – 2026-12-12
 - **Faster over a slow connection (phone hotspot):**
   - The mods page and the dashboard are sent compressed: 335 kB → 93 kB, 136 kB → 38 kB. Larger answers (lists,

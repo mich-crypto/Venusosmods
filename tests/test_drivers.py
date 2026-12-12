@@ -709,3 +709,36 @@ class DiagnosticsConfigTests(unittest.TestCase):
         for name in ('[io_board]', '[security]', '[microsensor]'):
             self.assertTrue(any(l.startswith('PASS') and name in l for l in lines), out.getvalue())
         self.assertTrue(any(l.startswith('WARN') and '[something]' in l for l in lines))
+
+
+class WifiPowerTests(unittest.TestCase):
+    """Wi-Fi power saving is switched off where it is on (slow pages over a hotspot)."""
+
+    def test_parse(self):
+        import wifi_power
+        self.assertTrue(wifi_power.parse_power_save('Power save: on\n'))
+        self.assertFalse(wifi_power.parse_power_save('Power save: off'))
+        self.assertIsNone(wifi_power.parse_power_save('command failed: No such device (-19)'))
+        self.assertIsNone(wifi_power.parse_power_save(''))
+
+    def test_switches_off_only_when_on(self):
+        import tempfile, wifi_power
+        d = tempfile.mkdtemp()
+        for name, wireless in (('eth0', False), ('lo', False), ('wlan0', True)):
+            os.makedirs(os.path.join(d, name, 'wireless' if wireless else 'statistics'))
+        self.assertEqual(wifi_power.wifi_interfaces(d), ['wlan0'])
+        calls = []
+        answers = {'get': b'Power save: on\n'}
+
+        def run_async(argv, cb, timeout=10):
+            calls.append(argv)
+            cb(0, answers.get(argv[3], b''))
+        p = wifi_power.PowerSaveOff(run_async, net_dir=d, iw='/usr/sbin/iw')
+        self.assertTrue(p.check())
+        self.assertEqual(calls, [['/usr/sbin/iw', 'dev', 'wlan0', 'get', 'power_save'],
+                                 ['/usr/sbin/iw', 'dev', 'wlan0', 'set', 'power_save', 'off']])
+        calls[:] = []
+        answers['get'] = b'Power save: off\n'
+        p.check()
+        self.assertEqual(calls, [['/usr/sbin/iw', 'dev', 'wlan0', 'get', 'power_save']])
+        self.assertEqual(p.switched, 1)
