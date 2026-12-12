@@ -34,25 +34,25 @@ button:disabled { opacity:.35; cursor:default; }
 /* calm layout: no left column and no rail; Home is four tiles, every other page has Back */
 .app.calm { grid-template-columns:1fr; padding-right:max(8px, env(safe-area-inset-right)); }
 .app.calm .side, .app.calm .rail { display:none; }
-/* driving view: while the Orion XS charges, only battery %, Orion (and solar) current and the Orion status,
-   in cards like Home, as large as fits: readable from about 2 m */
-.drive { position:relative; display:grid; grid-template-columns:1fr 1fr; gap:10px; height:100%; }
-.drive .dside { display:grid; grid-template-rows:1fr; gap:10px; min-height:0; }
-.drive .dside.two { grid-template-rows:1fr 1fr; }
-.drive .card { position:relative; background:var(--panel); border-radius:24px; display:flex; flex-direction:column;
-  justify-content:center; padding:2.5vh 3vw; min-height:0; overflow:hidden; }
-.drive .head { display:flex; align-items:center; gap:10px; font-size:clamp(.9rem, 4.2vh, 1.6rem); letter-spacing:.14em;
-  text-transform:uppercase; color:var(--ink-2); }
-.drive .head i { width:.7em; height:.7em; border-radius:50%; background:var(--c, var(--ink-3)); }
-.drive .val { font-size:min(58vh, 22vw); font-weight:300; line-height:.9; letter-spacing:-.04em; white-space:nowrap; margin:auto 0; color:var(--c, var(--ink)); }
-.drive .val small { font-size:.3em; color:var(--ink-2); margin-left:.1em; letter-spacing:0; font-weight:400; }
-.drive .dside.two .val { font-size:min(31vh, 16vw); }
-.drive .bar { height:clamp(8px, 2.6vh, 14px); border-radius:99px; background:var(--panel-2); overflow:hidden; flex:none; }
-.drive .bar b { display:block; height:100%; border-radius:99px; background:var(--c); }
-.drive .pill { margin-left:auto; padding:.25em .8em; border-radius:99px; font-size:clamp(1rem, 5.5vh, 2rem); letter-spacing:.02em;
-  text-transform:none; font-weight:500; color:#fff; background:var(--blue); }
+/* driving view (while the Orion XS charges), like Venus OS's Brief page: the battery as a big ring, the charging
+   sources on the right with their gauges along the screen edge. Values as large as fits: readable from about 2 m. */
+.drive { position:relative; display:grid; grid-template-columns:auto 1fr; gap:3vw; height:100%; align-items:center; }
+.drive .dv-ring { position:relative; height:calc(100dvh - 16px); aspect-ratio:1; max-width:52vw; }
+.drive .dv-ring svg { position:absolute; inset:0; width:100%; height:100%; }
+.drive .dv-ring .c { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; }
+.drive .lb { font-size:clamp(.85rem, 4.2vh, 1.6rem); letter-spacing:.14em; text-transform:uppercase; color:var(--ink-3); }
+.drive .soc { font-size:min(36vh, 19vw); font-weight:300; line-height:.95; letter-spacing:-.04em; white-space:nowrap; }
+.drive .val small, .drive .soc small { font-size:.32em; color:var(--ink-2); margin-left:.08em; letter-spacing:0; font-weight:400; }
+.drive .bst { font-size:clamp(.9rem, 5vh, 1.8rem); color:var(--ink-2); margin-top:.3em; }
+.drive .dv-srcs { position:relative; height:100%; display:flex; flex-direction:column; justify-content:space-evenly; padding-right:clamp(40px, 15vh, 80px); min-width:0; }
+.drive .dv-edge { position:absolute; right:0; top:0; height:100%; width:clamp(40px, 15vh, 80px); }
+.drive .dv-src .head { display:flex; align-items:center; gap:.6em; }
+.drive .dv-src .head i { width:.6em; height:.6em; border-radius:50%; background:var(--c); }
+.drive .val { font-size:min(44vh, 17vw); font-weight:300; line-height:.95; letter-spacing:-.04em; white-space:nowrap; }
+.drive .dv-srcs.two .val { font-size:min(28vh, 13vw); }
+.drive .pill { font-size:clamp(.9rem, 4.6vh, 1.7rem); padding:.15em .7em; border-radius:99px; background:var(--blue); color:#fff; letter-spacing:.02em; text-transform:none; }
 .drive .pill.bad { background:var(--red); } .drive .pill.off { background:var(--panel-2); color:var(--ink-2); }
-.drive .demo { position:absolute; top:6px; left:50%; transform:translateX(-50%); color:var(--orange); font-size:.6rem; letter-spacing:.1em; z-index:1; }
+.drive .demo { position:absolute; top:4px; right:4px; color:var(--orange); font-size:.6rem; letter-spacing:.1em; }
 .calm-home { display:flex; flex-direction:column; gap:10px; height:100%; }
 .calm-home .top { display:flex; align-items:center; gap:12px; min-height:34px; padding:0 4px; color:var(--ink-2); }
 .calm-home .top .clock { font-size:1.3rem; color:var(--ink); font-weight:500; }
@@ -649,21 +649,36 @@ function driveCheck(d) {
 const driveShown = () => S.driving && S.page === 'home' && !(S.driveAway && Date.now() - S.driveAway < 120000);
 document.addEventListener('pointerdown', () => { if (S.driving && S.driveAway) S.driveAway = Date.now(); }, true);
 
+// the sources' gauges along the right edge, like the side gauges of Venus OS's Brief page: one arc, a part per source
+function edgeArcs(parts) {
+  const W = 100, H = 400, st = 14, R = 260, cy = H / 2, cx = W - st / 2 - 2 - R, a0 = 48, a1 = 132, gap = 5;
+  const n = parts.length, span = (a1 - a0 - gap * (n - 1)) / n;
+  return '<svg class="dv-edge" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="xMaxYMid meet">' + parts.map((p, k) => {
+    // arcPath counts clockwise from 12 o'clock: the right edge runs from 48° (top) to 132° (bottom)
+    const s0 = a0 + k * (span + gap), s1 = s0 + span, fr = Math.max(0, Math.min(1, p.frac || 0));
+    return '<path d="' + arcPath(cx, cy, R, s0, s1) + '" stroke="' + css('--panel-2') + '" stroke-width="' + st + '" fill="none" stroke-linecap="round"/>' +
+      (fr > .01 ? '<path d="' + arcPath(cx, cy, R, s1 - span * fr, s1) + '" stroke="' + p.col + '" stroke-width="' + st + '" fill="none" stroke-linecap="round"/>' : '');
+  }).join('') + '</svg>';
+}
+
 function pDrive(d) {
   const b = d.battery || {}, os = orions(d), o = os.find(x => x.charging) || os[0] || {};
   const chA = os.reduce((sum, x) => sum + (x.charging && ok(x.a) ? x.a : 0), 0);
-  const solA = (d.sources || []).filter(x => x.kind === 'solar').reduce((sum, x) => sum + (ok(x.a) && x.a > 0 ? x.a : 0), 0);
-  const sol = solA >= 0.5;                                    // the sun charges too: a second card under the Orion
+  const sols = (d.sources || []).filter(x => x.kind === 'solar');
+  const solA = sols.reduce((sum, x) => sum + (ok(x.a) && x.a > 0 ? x.a : 0), 0);
+  const sol = solA >= 0.5;                                    // the sun charges too: a second source under the Orion
   const status = !os.length ? 'No Orion XS' : o.error ? 'Error ' + o.error : o.charging ? (o.state || 'Charging') : 'Off';
   const pill = '<span class="pill' + (o.error ? ' bad' : o.charging ? '' : ' off') + '">' + esc(status) + '</span>';
-  const amps = (label, col, a, extra) => '<div class="card" style="--c:' + col + '"><div class="head"><i></i>' + label + (extra || '') + '</div>' +
-    '<div class="val">' + f(a, a >= 10 ? 0 : 1) + '<small>A</small></div></div>';
-  const socCol = socColor(b.soc), soc = ok(b.soc) ? Math.max(0, Math.min(100, b.soc)) : 0;
+  const amp = a => f(a, a >= 10 ? 0 : 1) + '<small>A</small>';
+  const src = (label, col, a, extra) => '<div class="dv-src" style="--c:' + col + '"><div class="head lb"><i></i>' + label + (extra || '') + '</div><div class="val">' + amp(a) + '</div></div>';
+  const blue = css('--blue'), green = css('--green');
+  const parts = [{ frac: chA / 50, col: blue }].concat(sol ? [{ frac: solA / 30, col: green }] : []);   // Orion XS max 50 A; solar scale 30 A
+  const chg = ok(b.a) && b.a > .3, dis = ok(b.a) && b.a < -.3;
   $('page').innerHTML = '<div class="drive" data-act="driveaway">' + (DEMO || d.demo ? '<span class="demo">DEMO</span>' : '') +
-    '<div class="card" style="--c:' + socCol + '"><div class="head"><i></i>Battery</div>' +
-      '<div class="val">' + (ok(b.soc) ? Math.round(b.soc) : '–') + '<small>%</small></div>' +
-      '<div class="bar"><b style="width:' + soc + '%"></b></div></div>' +
-    '<div class="dside' + (sol ? ' two' : '') + '">' + amps('Orion', css('--ink'), chA, pill) + (sol ? amps('Solar', css('--green'), solA) : '') + '</div>' +
+    '<div class="dv-ring">' + gauge(200, 16, b.soc / 100, socColor(b.soc)) +
+      '<div class="c"><div class="lb">Battery</div><div class="soc">' + (ok(b.soc) ? Math.round(b.soc) : '–') + '<small>%</small></div>' +
+      '<div class="bst">' + (chg ? 'Charging' : dis ? 'Discharging' : 'Idle') + '</div></div></div>' +
+    '<div class="dv-srcs' + (sol ? ' two' : '') + '">' + src('Orion', blue, chA, pill) + (sol ? src('Solar', green, solA) : '') + edgeArcs(parts) + '</div>' +
   '</div>';
 }
 
