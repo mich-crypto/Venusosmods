@@ -1460,12 +1460,11 @@ class NotificationTests(AppTestCase):
         hub.flush = lambda: True
         for _ in range(2):
             self.app.notify_check()
-        self.assertEqual(len(hub.queue), 2)                                  # the battery warning and the alarm
+        self.assertEqual(len(hub.queue), 1)                                  # the alarm (the battery warning is off by default)
         self.assertTrue(any('JK BMS' in t and 'Low soc' in t for t in hub.queue))
         d = body_of(self.get('/api/notifications'))
         self.assertTrue(d['ready'])
-        self.assertEqual(len(d['recent']), 2)
-        self.assertEqual(d['live']['battery_soc'], 17.0)
+        self.assertEqual(len(d['recent']), 1)
         self.assertEqual(d['live']['active_alarms'], ['JK BMS: Low soc'])
 
 

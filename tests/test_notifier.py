@@ -28,9 +28,14 @@ def bat(soc):
 
 
 class BatteryTests(unittest.TestCase):
+    def test_off_by_default(self):
+        s = Sink()
+        s.make().check(bat(3))
+        self.assertEqual(s.sent, [])
+
     def test_warning_then_alarm_then_quiet_until_recovered(self):
         s = Sink()
-        n = s.make()
+        n = s.make(alert_battery='yes')
         for soc in (60, 25, 21):
             n.check(bat(soc))
         self.assertEqual(s.sent, [])
@@ -57,7 +62,7 @@ class BatteryTests(unittest.TestCase):
 
     def test_custom_thresholds_and_switch(self):
         s = Sink()
-        n = s.make(battery_warn_pct='50', battery_alarm_pct='30')
+        n = s.make(alert_battery='yes', battery_warn_pct='50', battery_alarm_pct='30')
         n.check(bat(45))
         self.assertIn('getting low', s.sent[-1])
         n = s.make(alert_battery='no')
@@ -208,10 +213,10 @@ class FrostTests(unittest.TestCase):
 class RecordTests(unittest.TestCase):
     def test_only_what_was_sent_is_recorded(self):
         rec = []
-        n = notifier.Notifier({}, lambda k, t, c: False, record=rec.append)
+        n = notifier.Notifier({'alert_battery': 'yes'}, lambda k, t, c: False, record=rec.append)
         n.check(bat(5))
         self.assertEqual(rec, [])
-        n = notifier.Notifier({}, lambda k, t, c: True, record=rec.append)
+        n = notifier.Notifier({'alert_battery': 'yes'}, lambda k, t, c: True, record=rec.append)
         n.check(bat(5))
         self.assertEqual(len(rec), 1)
 

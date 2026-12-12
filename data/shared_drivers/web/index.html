@@ -962,8 +962,7 @@ async function tabSettings(main) {
   };
   main.append(h('div', { class: 'card' }, h('h3', {}, 'Demo mode'),
     h('div', { class: 'muted', style: 'margin:4px 0 10px' }, 'All values simulated, on this page and the dashboard. Nothing is switched for real, no alarms or Telegram.'),
-    h('label', { class: 'switch' }, demoBox, h('span', {}, 'Demo mode')),
-    st.demo ? h('label', { class: 'switch', style: 'display:flex;margin-top:8px' }, engBox, h('span', {}, 'Engine running (the Orion XS charges: driving view on the dashboard)')) : null));
+    h('label', { class: 'switch' }, demoBox, h('span', {}, 'Demo mode'))));
   // the dashboard's Home screen (the Van Display app and /dashboard): five looks, the other pages stay the same
   const DASH = [['classic', 'Classic', 'Four big tiles: battery, levels, heater, inside'],
     ['brief', 'Brief', 'What charges, the battery ring, what is used; tanks and heater below'],
@@ -981,7 +980,8 @@ async function tabSettings(main) {
     ...DASH.map(([v, name, sub]) => h('div', { class: 'row', style: 'align-items:center;margin-top:6px' },
       (v === cur ? primary : plain)(v === cur ? '✓ ' + name : name, () => pick(v), !canEdit() || v === cur),
       h('span', { class: 'muted', style: 'flex:1' }, sub),
-      h('a', { class: 'btn small', href: '/dashboard?style=' + v, target: '_blank' }, 'Preview')))));
+      h('a', { class: 'btn small', href: '/dashboard?style=' + v, target: '_blank' }, 'Preview'))),
+    st.demo ? h('label', { class: 'switch', style: 'display:flex;margin-top:12px' }, engBox, h('span', {}, 'Demo: engine running (the Orion XS charges; the dashboard shows the driving view)')) : null));
   main.append(h('div', { class: 'card' }, h('h3', {}, 'Setup guide'),
     h('div', { class: 'muted', style: 'margin:4px 0 10px' }, 'Finds the gas sensor, fridge, I/O extension, Starlink and battery and adds them to Venus OS.'),
     h('div', { class: 'row' }, primary('Open the setup guide', () => openSetup(), !canEdit()))));
@@ -4244,10 +4244,8 @@ async function tabNotify(main) {
   } }, 'Send a test message'), ready ? null : h('span', { class: 'muted' }, 'Save first; the test works once Telegram is connected.')));
   main.append(conn);
 
-  main.append(rule('Lithium battery', ['alert_battery', 'battery_warn_pct', 'battery_alarm_pct'],
-    note(live.battery_soc == null ? 'No battery reading yet.' : 'The battery is at ' + Math.round(live.battery_soc) + ' % now.')));
   main.append(rule('Any alarm', ['alert_alarms'],
-    note((live.active_alarms || []).length ? 'Active now: ' + live.active_alarms.join(', ') : 'No alarm is active now. Every Victron device is watched.')));
+    note((live.active_alarms || []).length ? 'Active now: ' + live.active_alarms.join(', ') : 'No alarm is active now. Every Venus OS device is watched, the battery\'s low charge alarm too.')));
   main.append(rule('Gas sensor battery', ['alert_sensor', 'sensor_pct']));
   main.append(h('div', { class: 'card' }, h('h3', {}, 'Alarm, geofence, engine start'),
     note('These are part of the alarm now: the Alarm & geofence tab. While armed, the van moving away or the Orion XS starting raises the alarm.')));

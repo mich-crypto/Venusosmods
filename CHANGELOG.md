@@ -4,6 +4,11 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.30.2 – 2026-12-12
+- Settings: the demo's **engine running** switch is now in the Dashboard card.
+- Notifications: the separate **lithium battery low** message is gone (off by default). The Venus OS low-battery
+  alarm already comes through **Any alarm**. `alert_battery = yes` in `config.ini` still turns it on.
+
 ## 2.30.1 – 2026-12-12
 - **Overview grouped by device:** one card per device (house battery, I/O extension, I/O extender, gas sensor,
   fridge, micro sensors, Starlink) with the values it delivers. Tap the header to open the device, a value to open

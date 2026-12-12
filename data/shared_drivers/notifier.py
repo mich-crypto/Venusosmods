@@ -1,5 +1,5 @@
 """
-The camper's Telegram notifications: low battery, any alarm, frost. (The geofence and the
+The camper's Telegram notifications: any alarm, frost (and an optional low battery, off by default). (The geofence and the
 Orion XS / engine start are part of the alarm: security.py.)
 
 Pure Python without D-Bus or network. The page's server reads the Victron devices into a
@@ -127,7 +127,7 @@ class Notifier(object):
 
     def configure(self, cfg):
         cfg = dict(cfg or {})
-        self.on = {'battery': _bool(cfg.get('alert_battery'), True), 'alarms': _bool(cfg.get('alert_alarms'), True),
+        self.on = {'battery': _bool(cfg.get('alert_battery'), False), 'alarms': _bool(cfg.get('alert_alarms'), True),
                    'freeze': _bool(cfg.get('alert_freeze'), True), 'cold': _bool(cfg.get('alert_cold'), True)}
         self.warn_pct = _num(cfg.get('battery_warn_pct'), 20, 1, 99)
         self.alarm_pct = min(_num(cfg.get('battery_alarm_pct'), 10, 1, 99), self.warn_pct)
