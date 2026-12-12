@@ -6,7 +6,8 @@ The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van
 
 ## 2.27.0 – 2026-12-12
 - **Dashboard driving view:** while the Orion XS charges (the engine runs) the dashboard shows only the battery (%),
-  the charging current and the Orion's status (Bulk / Absorption / Float, starter battery voltage, watts), big.
+  the charging current and the Orion's status (Bulk / Absorption / Float), as large as the screen allows (readable
+  from about 2 m).
   Charging is read the Victron way: `/Mode` on and `/State` Bulk to Equalize; when it is off, `/DeviceOffReason` says
   why (e.g. *engine off*). It comes after 10 s of charging and goes 60 s after it stops; a tap shows the normal
   dashboard for 2 minutes. Test it without driving: demo mode → *Engine running*, or `dashboard?driving=1`.

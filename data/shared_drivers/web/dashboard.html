@@ -34,25 +34,17 @@ button:disabled { opacity:.35; cursor:default; }
 /* calm layout: no left column and no rail; Home is four tiles, every other page has Back */
 .app.calm { grid-template-columns:1fr; padding-right:max(8px, env(safe-area-inset-right)); }
 .app.calm .side, .app.calm .rail { display:none; }
-/* driving view: while the Orion XS charges, only the battery and the charging current, big */
-.drive { display:grid; grid-template-rows:auto 1fr auto; gap:6px; height:100%; padding:0 6px; }
-.drive .top { display:flex; align-items:center; gap:12px; color:var(--ink-3); font-size:.8rem; letter-spacing:.14em; text-transform:uppercase; min-height:30px; }
-.drive .top svg { width:20px; height:20px; flex:none; }
-.drive .top .clock { margin-left:auto; font-size:1.3rem; color:var(--ink); letter-spacing:0; font-weight:500; }
-.drive .main { display:grid; grid-template-columns:1fr 1fr; gap:10px; min-height:0; }
-.drive .cell { background:var(--panel); border-radius:22px; display:flex; flex-direction:column; align-items:center; justify-content:center; min-height:0; position:relative; }
-.drive .dring { position:relative; height:90%; max-width:96%; aspect-ratio:1; }
-.drive .dring svg { width:100%; height:100%; }
-.drive .dring .c { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; }
-.drive .soc { font-size:clamp(3rem, 20vh, 9rem); font-weight:300; line-height:1; letter-spacing:-.03em; }
-.drive .soc small, .drive .amp small { font-size:.3em; color:var(--ink-2); margin-left:4px; letter-spacing:0; }
-.drive .lb { font-size:.8rem; letter-spacing:.16em; text-transform:uppercase; color:var(--ink-3); display:flex; align-items:center; gap:8px; }
-.drive .lb svg { width:22px; height:22px; }
-.drive .amp { font-size:clamp(3.4rem, 30vh, 12rem); font-weight:300; line-height:1; letter-spacing:-.03em; margin:8px 0; }
-.drive .sub { color:var(--ink-2); font-size:clamp(1rem, 4.5vh, 1.5rem); }
-.drive .dstatus { text-align:center; color:var(--ink-2); font-size:clamp(1rem, 5vh, 1.6rem); padding:4px 0 2px; }
-.drive .dstatus b { color:var(--blue); font-weight:500; }
-.drive .dstatus.bad b { color:var(--red); }
+/* driving view: while the Orion XS charges, only battery %, charging current and the Orion status, readable from 2 m */
+.drive { position:relative; display:grid; grid-template-rows:1fr auto; gap:0; height:100%; padding:1vh 1vw; }
+.drive .main { display:grid; grid-template-columns:1fr 1fr; gap:2vw; min-height:0; }
+.drive .cell { display:flex; flex-direction:column; align-items:center; justify-content:center; min-height:0; }
+.drive .lb { font-size:clamp(.9rem, 4.5vh, 1.8rem); letter-spacing:.1em; text-transform:uppercase; color:var(--ink-2); }
+.drive .val { font-size:min(64vh, 23vw); font-weight:400; line-height:.95; letter-spacing:-.04em; white-space:nowrap; }
+.drive .val small { font-size:.32em; color:var(--ink-2); margin-left:.08em; letter-spacing:0; }
+.drive .dstatus { text-align:center; font-size:min(13vh, 7vw); font-weight:500; color:var(--blue); line-height:1.1; }
+.drive .dstatus.bad { color:var(--red); }
+.drive .dstatus.off { color:var(--ink-2); }
+.drive .demo { position:absolute; top:6px; left:10px; color:var(--orange); font-size:.6rem; letter-spacing:.1em; }
 .calm-home { display:flex; flex-direction:column; gap:10px; height:100%; }
 .calm-home .top { display:flex; align-items:center; gap:12px; min-height:34px; padding:0 4px; color:var(--ink-2); }
 .calm-home .top .clock { font-size:1.3rem; color:var(--ink); font-weight:500; }
@@ -652,21 +644,13 @@ document.addEventListener('pointerdown', () => { if (S.driving && S.driveAway) S
 function pDrive(d) {
   const b = d.battery || {}, os = orions(d), o = os.find(x => x.charging) || os[0] || {};
   const chA = os.reduce((sum, x) => sum + (x.charging && ok(x.a) ? x.a : 0), 0);
-  const fault = o.error ? 'error ' + o.error : '';
-  const status = !os.length ? 'No Orion XS found' : (o.charging ? o.state || 'charging' : o.off_reason ? 'off: ' + o.off_reason : o.state || 'off');
-  const extra = [ok(o.in_v) ? 'starter ' + f(o.in_v, 1) + ' V' : '', ok(o.w) ? Math.round(o.w) + ' W' : ''].filter(Boolean).join(' · ');
-  $('page').innerHTML = '<div class="drive" data-act="driveaway">' +
-    '<div class="top">' + icon('car', css('--blue')) + 'Driving' + (DEMO || d.demo ? '<span style="color:var(--orange);font-size:.6rem">DEMO</span>' : '') +
-      '<span class="clock" id="clock">' + clock() + '</span></div>' +
+  const status = !os.length ? 'No Orion XS' : o.error ? 'Error ' + o.error : o.charging ? (o.state || 'Charging') : 'Off';
+  $('page').innerHTML = '<div class="drive" data-act="driveaway">' + (DEMO || d.demo ? '<span class="demo">DEMO</span>' : '') +
     '<div class="main">' +
-      '<div class="cell"><div class="dring">' + gauge(200, 14, b.soc / 100, socColor(b.soc)) +
-        '<div class="c"><div class="lb">Battery</div><div class="soc">' + (ok(b.soc) ? Math.round(b.soc) : '–') + '<small>%</small></div>' +
-        '<div class="sub">' + (ok(b.v) ? f(b.v, 1) + ' V' : '') + '</div></div></div></div>' +
-      '<div class="cell"><div class="lb">' + icon('car', css('--blue')) + 'Charging current</div>' +
-        '<div class="amp">' + f(chA, chA >= 10 ? 0 : 1) + '<small>A</small></div>' +
-        '<div class="sub">battery ' + (ok(b.a) ? signed(b.a) + ' A' : '–') + '</div></div>' +
+      '<div class="cell"><div class="lb">Battery</div><div class="val" style="color:' + socColor(b.soc) + '">' + (ok(b.soc) ? Math.round(b.soc) : '–') + '<small>%</small></div></div>' +
+      '<div class="cell"><div class="lb">Charging</div><div class="val">' + f(chA, 0) + '<small>A</small></div></div>' +
     '</div>' +
-    '<div class="dstatus' + (fault ? ' bad' : '') + '">' + esc(o.name || 'Orion XS') + ' · <b>' + esc(fault || status) + '</b>' + (extra ? ' · ' + esc(extra) : '') + '</div>' +
+    '<div class="dstatus' + (o.error ? ' bad' : o.charging ? '' : ' off') + '">' + esc(status) + '</div>' +
   '</div>';
 }
 
