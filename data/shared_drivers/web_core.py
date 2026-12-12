@@ -6,6 +6,10 @@ without importing web_ui.py. Written out by hand because json/base64/urllib may 
 
 import re
 import time
+try:
+    import zlib                 # gzip for pages over a slow hotspot; without it they go uncompressed
+except ImportError:
+    zlib = None
 
 BUS_ITEM = 'com.victronenergy.BusItem'
 TAI64_OFFSET = 4611686018427387914          # 2**62 + 10, what tai64nlocal subtracts
@@ -161,15 +165,42 @@ class Request(object):
 
 # ------------------------------------------------------- HTTP answers
 
-STATUS = {200: 'OK', 302: 'Found', 400: 'Bad Request', 401: 'Unauthorized', 403: 'Forbidden',
+STATUS = {200: 'OK', 302: 'Found', 304: 'Not Modified', 400: 'Bad Request', 401: 'Unauthorized', 403: 'Forbidden',
           404: 'Not Found', 405: 'Method Not Allowed', 413: 'Payload Too Large',
           429: 'Too Many Requests', 500: 'Internal Server Error'}
 
 
+def gzip_bytes(data, level=6):
+    """gzip format (wbits 31); None when this Python has no zlib."""
+    if zlib is None:
+        return None
+    c = zlib.compressobj(level, zlib.DEFLATED, 31)
+    return c.compress(data) + c.flush()
+
+
+GZIP_MIN = 4096          # smaller answers are not worth the Pi's time
+GZIP_TYPES = ('text/', 'application/json', 'application/javascript')
+
+
+def accepts_gzip(req):
+    return 'gzip' in (req.headers.get('accept-encoding') or '').lower()
+
+
+def maybe_gzip(req, resp):
+    """Compress a larger text or JSON answer when the browser accepts gzip (pages shrink to about a fifth: a slow
+    phone hotspot then loads them in a fraction of the time)."""
+    if (resp.status != 200 or len(resp.body) < GZIP_MIN or 'Content-Encoding' in resp.headers
+            or not resp.ctype.startswith(GZIP_TYPES) or not accepts_gzip(req) or zlib is None):
+        return resp
+    headers = dict(resp.headers, **{'Content-Encoding': 'gzip', 'Vary': 'Accept-Encoding'})
+    return Response(resp.status, gzip_bytes(resp.body), resp.ctype, headers)
+
+
 def build_response(resp):
+    cache = [] if 'Cache-Control' in resp.headers else ['Cache-Control: no-store']
     head = ['HTTP/1.1 %d %s' % (resp.status, STATUS.get(resp.status, 'OK')),
-            'Content-Type: ' + resp.ctype, 'Content-Length: %d' % len(resp.body),
-            'Cache-Control: no-store', 'X-Content-Type-Options: nosniff',
+            'Content-Type: ' + resp.ctype, 'Content-Length: %d' % len(resp.body)] + cache + [
+            'X-Content-Type-Options: nosniff',
             'Content-Security-Policy: default-src \'self\'; style-src \'self\' \'unsafe-inline\'; '
             'script-src \'self\' \'unsafe-inline\'; img-src \'self\' data: blob: https://tile.openstreetmap.org; frame-ancestors \'none\'',
             'Connection: close']

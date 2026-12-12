@@ -4,6 +4,13 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.28.3 – 2026-12-12
+- **Faster over a slow connection (phone hotspot):**
+  - The mods page and the dashboard are sent compressed: 335 kB → 93 kB, 136 kB → 38 kB. Larger answers (lists,
+    histories) are compressed too.
+  - The browser keeps the page and only asks whether it changed, so a reload is a few bytes.
+  - A slow download is no longer cut off after 20 s while it is still moving; before, a page could stop half-loaded.
+
 ## 2.28.2 – 2026-12-12
 - **Saving settings:** after *Save*, the save bar no longer stays on *1 unsaved change* (on Notifications, Heater,
   Alarm and other tabs). Before, a second *Save* sent the same change again.

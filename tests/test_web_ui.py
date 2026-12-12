@@ -2126,6 +2126,40 @@ class DemoEngineTests(AppTestCase):
         self.assertEqual((orion['charging'], orion['off_reason']), (False, 'engine off'))
 
 
+class PageTransferTests(AppTestCase):
+    """Slow phone hotspots: pages go gzip-compressed and are kept by the browser (ETag, 304)."""
+
+    def test_page_gzip_and_etag(self):
+        import gzip
+        h = dict(basic(self.PASSWORD), **{'Accept-Encoding': 'gzip, deflate'})
+        h = {k.lower(): v for k, v in h.items()}
+        r = self.call('GET', '/', headers=h)
+        self.assertEqual(r.status, 200)
+        self.assertEqual(r.headers.get('Content-Encoding'), 'gzip')
+        with open(self.app.html, 'rb') as f:
+            self.assertEqual(gzip.decompress(r.body), f.read())
+        tag = r.headers['ETag']
+        again = self.call('GET', '/', headers=dict(h, **{'if-none-match': tag}))
+        self.assertEqual(again.status, 304)
+        self.assertEqual(again.body, b'')
+        plain = self.call('GET', '/', headers={k.lower(): v for k, v in basic(self.PASSWORD).items()})
+        self.assertNotIn('Content-Encoding', plain.headers)
+        self.assertIn(b'Cache-Control: no-cache', web_ui.build_response(plain))
+        self.assertNotIn(b'no-store', web_ui.build_response(plain))
+
+    def test_big_json_is_compressed_small_is_not(self):
+        import gzip
+        req = web_ui.Request('GET', '/api/x', {}, {'accept-encoding': 'gzip'}, b'', ('9.9.9.9', 1))
+        big = web_ui.jsonr({'a': 'x' * 9000})
+        out = web_ui.maybe_gzip(req, big)
+        self.assertEqual(out.headers['Content-Encoding'], 'gzip')
+        self.assertEqual(gzip.decompress(out.body), big.body)
+        small = web_ui.jsonr({'a': 1})
+        self.assertIs(web_ui.maybe_gzip(req, small), small)
+        no = web_ui.Request('GET', '/api/x', {}, {}, b'', ('9.9.9.9', 1))
+        self.assertIs(web_ui.maybe_gzip(no, big), big)
+
+
 class DashboardStyleTests(AppTestCase):
     def test_choose_the_home_style(self):
         self.assertEqual(body_of(self.get('/api/dashboard'))['style'], 'classic')

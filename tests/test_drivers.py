@@ -614,6 +614,8 @@ class VenusPythonTests(unittest.TestCase):
         'socket',
         # in the standard library; netmon.py imports it guarded and the diagnostics WARN when it is missing
         'json',
+        # standard library; web_core.py imports it guarded: without it the pages are sent uncompressed
+        'zlib',
     }
 
     def test_only_available_modules(self):

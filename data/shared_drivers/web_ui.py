@@ -52,11 +52,12 @@ import starlink_hub  # noqa: E402
 import routes_system  # noqa: E402
 import routes_truma  # noqa: E402
 from web_core import (  # noqa: E402,F401  re-exported: other modules and the tests use web_ui.<name>
-    TAI64_OFFSET, json_str, to_json, _B64, b64decode, urldecode, parse_form, tai64n_to_epoch, decode_log, SVSTAT_RE, parse_svstat, Response, jsonr, Request, STATUS, build_response, BUS_ITEM)
+    TAI64_OFFSET, json_str, to_json, _B64, b64decode, urldecode, parse_form, tai64n_to_epoch, decode_log, SVSTAT_RE, parse_svstat, Response, jsonr, Request, STATUS, build_response, BUS_ITEM,
+    gzip_bytes, accepts_gzip, maybe_gzip)
 
 log = logging.getLogger('web_ui')
 
-VERSION = '2.28.2'   # Venus OS mods version, shown at the top of the page
+VERSION = '2.28.3'   # Venus OS mods version, shown at the top of the page
 # digitalinput /State as Venus OS shows it; DI_ACTIVE: the states that mean "on" / "active"
 DI_STATES = {0: 'low', 1: 'high', 2: 'off', 3: 'on', 4: 'no', 5: 'yes', 6: 'open', 7: 'closed',
              8: 'ok', 9: 'alarm', 10: 'running', 11: 'stopped'}
@@ -619,6 +620,7 @@ class App(routes_system.SystemRoutes, routes_truma.TrumaRoutes):
         self.starlink = starlink_hub.Hub(opts.get('starlink') or {}, opts.get('telegram') or {},
                                          netmon.Store(os.path.join(self.state_dir, 'starlink.json')))
         self._dumps = {}                   # service -> (time, values), filled by poll_dumps
+        self._pages = {}                   # page path -> (etag, body, gzip body)
         self._dump_failed = {}             # service -> when it last failed to answer a direct ask
         self._pending = set()
         self.gps_info = None               # the last GPS service seen: for telling "no GPS" from "no fix"
@@ -798,9 +800,9 @@ class App(routes_system.SystemRoutes, routes_truma.TrumaRoutes):
                 return jsonr({'ok': False, 'error': 'too many wrong tries, wait 5 minutes'}, 429)
             return Response(429, 'Too many wrong tries, wait 5 minutes.', 'text/plain')
         if req.method == 'GET' and req.path == '/':
-            return self.page()
+            return self.page(None, req)
         if req.method == 'GET' and req.path in ('/dashboard', '/d'):
-            return self.page(self.dashboard_html)
+            return self.page(self.dashboard_html, req)
         if req.method == 'GET' and req.path == '/unlock':
             if self.authed(req):
                 return Response(302, b'', 'text/plain', {'Location': '/'})
@@ -916,14 +918,26 @@ class App(routes_system.SystemRoutes, routes_truma.TrumaRoutes):
 
     # -------------------------------------------------------------- pages
 
-    def page(self, path=None):
+    def page(self, path=None, req=None):
+        """A page, gzip-compressed once per file version, with an ETag: the browser keeps it and asks again
+        (no-cache), so a reload over a slow hotspot is a short 304 instead of the whole 300 kB page."""
         path = path or self.html
         try:
-            with open(path, 'rb') as f:
-                body = f.read()
+            st = os.stat(path)
+            tag = '"%x-%x"' % (int(st.st_mtime), st.st_size)
+            cached = self._pages.get(path)
+            if not cached or cached[0] != tag:
+                with open(path, 'rb') as f:
+                    body = f.read()
+                cached = self._pages[path] = (tag, body, gzip_bytes(body))
         except OSError:
             return Response(500, '%s missing: copy data/shared_drivers/web too' % os.path.basename(path), 'text/plain')
-        return Response(200, body, 'text/html; charset=utf-8')
+        headers = {'ETag': tag, 'Cache-Control': 'no-cache', 'Vary': 'Accept-Encoding'}
+        if req is not None and req.headers.get('if-none-match') == tag:
+            return Response(304, b'', 'text/html; charset=utf-8', headers)
+        if req is not None and cached[2] is not None and accepts_gzip(req):
+            return Response(200, cached[2], 'text/html; charset=utf-8', dict(headers, **{'Content-Encoding': 'gzip'}))
+        return Response(200, cached[1], 'text/html; charset=utf-8', headers)
 
     # ------------------------------------------------------------- state
 
@@ -3608,7 +3622,7 @@ class Client(object):
             self.respond(request)
             return False
         t0 = time.time()
-        answer = self.app.handle(request)
+        answer = maybe_gzip(request, self.app.handle(request))
         ms = (time.time() - t0) * 1000
         if ms > 500:                               # the server answers one at a time: a slow one holds up all pages
             log.warning('slow request: %s %s took %d ms', request.method, request.path, ms)
@@ -3664,6 +3678,9 @@ class Client(object):
         try:
             sent = self.conn.send(self.out)
             self.out = self.out[sent:]
+            if sent and self.timeout_id is not None:     # 20 s without progress, not 20 s in all: a slow hotspot
+                GLib.source_remove(self.timeout_id)      # may need longer for a page, but it keeps moving
+                self.timeout_id = GLib.timeout_add_seconds(20, self.on_timeout)
         except (BlockingIOError, InterruptedError):
             return True
         except OSError:
