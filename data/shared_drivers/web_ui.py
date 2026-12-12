@@ -56,7 +56,7 @@ from web_core import (  # noqa: E402,F401  re-exported: other modules and the te
 
 log = logging.getLogger('web_ui')
 
-VERSION = '2.26.0'   # Venus OS mods version, shown at the top of the page
+VERSION = '2.27.0'   # Venus OS mods version, shown at the top of the page
 # digitalinput /State as Venus OS shows it; DI_ACTIVE: the states that mean "on" / "active"
 DI_STATES = {0: 'low', 1: 'high', 2: 'off', 3: 'on', 4: 'no', 5: 'yes', 6: 'open', 7: 'closed',
              8: 'ok', 9: 'alarm', 10: 'running', 11: 'stopped'}
@@ -98,6 +98,25 @@ SOURCE_KINDS = {'solarcharger': 'solar', 'dcdc': 'alternator', 'alternator': 'al
 
 
 SWITCHABLE = ('solarcharger', 'dcdc')               # on/off through /Mode (1 on, 4 off)
+# Orion XS (com.victronenergy.dcdc), Victron's D-Bus docs: /Mode 1 on, 4 off; /State 3-7 = charging
+# (Bulk, Absorption, Float, Storage, Equalize), 11 = power supply mode (not charging the battery);
+# /DeviceOffReason bits say why it is off (0x80: its engine detection sees the engine off)
+ORION_CHARGING = (3, 4, 5, 6, 7)
+OFF_REASONS = ((0x01, 'no input power'), (0x02, 'switched off'), (0x04, 'switched off remotely'),
+               (0x08, 'remote input off'), (0x10, 'internal condition'), (0x40, 'BMS'), (0x80, 'engine off'),
+               (0x100, 'reading the input voltage'), (0x200, 'too cold'), (0x800, 'low battery'))
+
+
+def orion_charging(v):
+    """True while an Orion XS charges the house battery (the engine runs)."""
+    return v.get('/Mode') in (1, None) and v.get('/State') in ORION_CHARGING
+
+
+def off_reason(v):
+    bits = v.get('/DeviceOffReason')
+    if not isinstance(bits, int) or isinstance(bits, bool) or not bits:
+        return ''
+    return ', '.join(t for b, t in OFF_REASONS if bits & b)
 MULTI_MODES = (1, 2, 3, 4)                          # charger only, inverter only, on, off
 ALARM_PATH = re.compile(r'^/Alarms/([A-Za-z0-9]+)(?:/State)?$')
 
@@ -192,6 +211,9 @@ def dashboard_data(services, relays=None):
                             'mode': v.get('/Mode') if kind in SWITCHABLE else None,
                             'can_switch': kind in SWITCHABLE and v.get('/Mode') in (1, 4),
                             'in_v': _num(v.get('/Dc/In/V')) if kind == 'dcdc' else None,
+                            'charging': orion_charging(v) if kind == 'dcdc' else None,
+                            'off_reason': off_reason(v) if kind == 'dcdc' else None,
+                            'error': v.get('/ErrorCode') or 0 if kind == 'dcdc' else None,
                             'pv_w': _num(v.get('/Yield/Power')) if kind == 'solarcharger' else None,
                             'today_kwh': _num(v.get('/History/Daily/0/Yield')) if kind == 'solarcharger' else None,
                             'active': bool((a or 0) > 0.2 or (w or 0) > 2)})
@@ -659,6 +681,13 @@ class App(routes_system.SystemRoutes, routes_truma.TrumaRoutes):
         """Demo mode on or off: every value simulated on the mods page and the dashboard, nothing switched for real,
         no alarm and no Telegram while it is on. Kept across restarts (state/demo)."""
         on = (req.form.get('demo') or '').strip().lower()
+        engine = (req.form.get('engine') or '').strip().lower()
+        if engine in ('on', 'off') and not on:              # demo: the engine runs, the Orion XS charges
+            if not self.demo:
+                return jsonr({'ok': False, 'error': 'demo mode is off'}, 400)
+            self.bus.van.engine = engine == 'on'
+            return jsonr({'ok': True, 'demo': True, 'engine': self.bus.van.engine,
+                          'message': 'Demo: engine running, the Orion XS charges' if engine == 'on' else 'Demo: engine off'})
         if on not in ('on', 'off'):
             return jsonr({'ok': False, 'error': 'demo must be on or off'}, 400)
         try:
@@ -676,7 +705,7 @@ class App(routes_system.SystemRoutes, routes_truma.TrumaRoutes):
         self._dump_failed.clear()
         self._pending.clear()
         log.info('demo mode %s', on)
-        return jsonr({'ok': True, 'demo': self.demo,
+        return jsonr({'ok': True, 'demo': self.demo, 'engine': False,
                       'message': 'Demo mode on: all values are simulated' if self.demo else 'Demo mode off: real values again'})
 
     def authed(self, req):
@@ -958,7 +987,8 @@ class App(routes_system.SystemRoutes, routes_truma.TrumaRoutes):
 
     # What to ask for, one value at a time, from a service that cannot give its whole tree at once
     PROBE = {'gps': ('/ProductName', '/Fix', '/Position/Latitude', '/Position/Longitude', '/Altitude'),
-             'dcdc': ('/ProductName', '/CustomName', '/State', '/Mode', '/Dc/0/Voltage', '/Dc/0/Current'),
+             'dcdc': ('/ProductName', '/CustomName', '/State', '/Mode', '/Dc/0/Voltage', '/Dc/0/Current', '/Dc/0/Power',
+                      '/Dc/In/V', '/DeviceOffReason', '/ErrorCode'),
              'battery': ('/ProductName', '/CustomName', '/Soc', '/Dc/0/Voltage', '/Dc/0/Current', '/Dc/0/Power', '/Connected'),
              'temperature': ('/ProductName', '/CustomName', '/Temperature', '/TemperatureType', '/Connected'),
              'tank': ('/ProductName', '/CustomName', '/Level', '/FluidType', '/Connected')}
@@ -3226,7 +3256,7 @@ class App(routes_system.SystemRoutes, routes_truma.TrumaRoutes):
             'power': self.pi_power(),
             'microsensors_new': self.ms_new(),
             'device_list': self.device_list(),
-            'demo': self.demo,
+            'demo': self.demo, 'demo_engine': bool(self.demo and self.bus.van.engine),
         })
 
     def device_list(self):

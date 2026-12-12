@@ -57,6 +57,10 @@ What it does on its own:
 * **Venus OS screen**: the Venus OS button on the dashboard opens the full Venus OS screen; a
   *‹ Dashboard* button (and 2 minutes without touching) brings the dashboard back.
 
+**Driving view:** while the Orion XS charges (engine running) the dashboard shows only the battery %, the charging
+current and the Orion's status, big; the screen stays on, also at night (app 1.3.3+). A tap shows the normal
+dashboard for 2 minutes. Off in the app: Settings → Screen → *While driving* → Normal dashboard.
+
 **Without a Pi:** in the app's set-up press **Demo** (address `demo`): the dashboard built into the app, with made-up values.
 Opened as a file in any browser, `data/shared_drivers/web/dashboard.html` shows the same demo.
 **Demo on the Pi:** with **Demo mode** on in the mods page (System → Settings), the Pi itself serves a simulated

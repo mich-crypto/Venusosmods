@@ -4,6 +4,15 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.27.0 – 2026-12-12
+- **Dashboard driving view:** while the Orion XS charges (the engine runs) the dashboard shows only the battery (%),
+  the charging current and the Orion's status (Bulk / Absorption / Float, starter battery voltage, watts), big.
+  Charging is read the Victron way: `/Mode` on and `/State` Bulk to Equalize; when it is off, `/DeviceOffReason` says
+  why (e.g. *engine off*). It comes after 10 s of charging and goes 60 s after it stops; a tap shows the normal
+  dashboard for 2 minutes. Test it without driving: demo mode → *Engine running*, or `dashboard?driving=1`.
+- Van Display app 1.3.3 (when released): Settings → Screen → *While driving*: driving view or normal dashboard; while
+  the driving view is up the screen stays on, also at night.
+
 ## 2.26.0 – 2026-12-10
 - **Demo mode** (System → Settings): the Pi serves a whole simulated van, so the mods page, the dashboard and the Van
   Display app all show the same made-up values (battery and cells, solar by the time of day, MultiPlus, tanks,

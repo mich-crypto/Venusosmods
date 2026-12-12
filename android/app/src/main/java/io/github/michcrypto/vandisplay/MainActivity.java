@@ -59,6 +59,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     private Button back;
     private Button offlineSettings;              // shown only while the Pi does not answer
     private boolean asleep, sleptByButton;
+    private volatile boolean driving;                       // the dashboard shows the driving view: no night sleep
     private long darkSince, lastTouch = System.currentTimeMillis();
     private long sunRise, sunSet;                           // epoch ms from the Pi (GPS), 0 = unknown
     private String dashboard;
@@ -231,7 +232,7 @@ public class MainActivity extends Activity implements SensorEventListener {
         public void run() {
             long now = System.currentTimeMillis();
             boolean dark = lastLux >= 0 && lastLux < Prefs.darkLux(MainActivity.this);
-            if (!asleep) {
+            if (!asleep && !driving) {
                 darkSince = dark && evening(now) ? (darkSince == 0 ? now : darkSince) : 0;
                 if (Prefs.sleepOn(MainActivity.this) && darkSince != 0 && now - darkSince >= DARK_FOR_MS
                         && now - lastTouch >= AWAKE_AFTER_TOUCH_MS) sleep(false);
@@ -351,6 +352,16 @@ public class MainActivity extends Activity implements SensorEventListener {
             int status = b.getIntExtra(BatteryManager.EXTRA_STATUS, -1);
             boolean charging = status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL;
             return "{\"level\":" + Math.round(level * 100f / scale) + ",\"charging\":" + charging + ",\"plugged\":" + (plugged != 0) + "}";
+        }
+
+        @JavascriptInterface
+        public boolean drivingView() { return Prefs.driveView(MainActivity.this); }
+
+        /** The driving view is on (the engine runs): keep the screen on, also at night; wake it if it sleeps. */
+        @JavascriptInterface
+        public void setDriving(boolean on) {
+            driving = on;
+            if (on) ui.post(() -> { if (asleep) wake(); });
         }
 
         @JavascriptInterface

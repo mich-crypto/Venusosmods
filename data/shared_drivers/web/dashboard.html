@@ -34,6 +34,25 @@ button:disabled { opacity:.35; cursor:default; }
 /* calm layout: no left column and no rail; Home is four tiles, every other page has Back */
 .app.calm { grid-template-columns:1fr; padding-right:max(8px, env(safe-area-inset-right)); }
 .app.calm .side, .app.calm .rail { display:none; }
+/* driving view: while the Orion XS charges, only the battery and the charging current, big */
+.drive { display:grid; grid-template-rows:auto 1fr auto; gap:6px; height:100%; padding:0 6px; }
+.drive .top { display:flex; align-items:center; gap:12px; color:var(--ink-3); font-size:.8rem; letter-spacing:.14em; text-transform:uppercase; min-height:30px; }
+.drive .top svg { width:20px; height:20px; flex:none; }
+.drive .top .clock { margin-left:auto; font-size:1.3rem; color:var(--ink); letter-spacing:0; font-weight:500; }
+.drive .main { display:grid; grid-template-columns:1fr 1fr; gap:10px; min-height:0; }
+.drive .cell { background:var(--panel); border-radius:22px; display:flex; flex-direction:column; align-items:center; justify-content:center; min-height:0; position:relative; }
+.drive .dring { position:relative; height:90%; max-width:96%; aspect-ratio:1; }
+.drive .dring svg { width:100%; height:100%; }
+.drive .dring .c { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; }
+.drive .soc { font-size:clamp(3rem, 20vh, 9rem); font-weight:300; line-height:1; letter-spacing:-.03em; }
+.drive .soc small, .drive .amp small { font-size:.3em; color:var(--ink-2); margin-left:4px; letter-spacing:0; }
+.drive .lb { font-size:.8rem; letter-spacing:.16em; text-transform:uppercase; color:var(--ink-3); display:flex; align-items:center; gap:8px; }
+.drive .lb svg { width:22px; height:22px; }
+.drive .amp { font-size:clamp(3.4rem, 30vh, 12rem); font-weight:300; line-height:1; letter-spacing:-.03em; margin:8px 0; }
+.drive .sub { color:var(--ink-2); font-size:clamp(1rem, 4.5vh, 1.5rem); }
+.drive .dstatus { text-align:center; color:var(--ink-2); font-size:clamp(1rem, 5vh, 1.6rem); padding:4px 0 2px; }
+.drive .dstatus b { color:var(--blue); font-weight:500; }
+.drive .dstatus.bad b { color:var(--red); }
 .calm-home { display:flex; flex-direction:column; gap:10px; height:100%; }
 .calm-home .top { display:flex; align-items:center; gap:12px; min-height:34px; padding:0 4px; color:var(--ink-2); }
 .calm-home .top .clock { font-size:1.3rem; color:var(--ink); font-weight:500; }
@@ -478,6 +497,7 @@ async function refresh() {
     S.version = r.data.version || S.version;
     if (S.dragging) return;                       // do not redraw under a finger on the dial
     S.data = r.data;
+    driveCheck(r.data);
     if (APP && r.data.sun && r.data.sun.rise) APP.setSun(r.data.sun.rise, r.data.sun.set);
     cameraSync(r.data.camera);
     // armed (button, Auto, Telegram): the screen goes dark like the Night button; a touch wakes it, the camera keeps watching
@@ -534,6 +554,7 @@ function render() {
     (id === 'home' && d && alarms(d).some(a => a.lvl !== 'i') ? '<span class="badge"></span>' : '') + '</button>').join('') +
     '<span class="gap"></span><button data-act="goodnight">' + icon('moon') + 'Night</button>';
   if (!d) { $('side').innerHTML = ''; $('page').innerHTML = '<div class="panel sub">' + (S.link ? 'Loading…' : 'Waiting for the Pi…') + '</div>'; return; }
+  if (driveShown()) return pDrive(d);
   ({ home: pHome, energy: pEnergy, bms: pBms, climate: pClimate, weather: pWeather, levels: pLevels, tilt: pTilt, heater: pHeater, fridge: pFridge, switches: pSwitches, venus: pVenus })[S.page](d);
 }
 
@@ -604,6 +625,51 @@ const vosDot = () => '<span class="vos' + (S.link ? '' : ' bad') + '"><i></i>' +
 // Home: four tiles with one number each, a line only when something needs attention, quick switches.
 // Everything else is one tap away (the tile's page, or "All" for the switches).
 const QUICK = ['out1', 'ebl'];   // + the 230 V (MultiPlus) button
+// ------------------------------------------------------------------ driving view
+// While the Orion XS charges (the engine runs) the screen shows only the battery, the charging current and the
+// Orion's status. "Charging" comes from the Pi: Victron's /Mode on and /State Bulk to Equalize (web_ui.orion_charging).
+// Option in the app (Settings → Display, app 1.3.3+); without it, and in a browser, it is on. ?driving=1 forces it.
+const FORCE_DRIVE = P.get('driving') === '1';
+function driveOption() { try { return APP && APP.drivingView ? !!APP.drivingView() : true; } catch (e) { return true; } }
+const orions = d => (d.sources || []).filter(s => s.kind === 'alternator' && s.charging != null);
+function driveCheck(d) {
+  const now = Date.now(), on = orions(d).some(s => s.charging), was = !!S.driving;
+  if (on) { S.driveOff = 0; S.driveOn = S.driveOn || now; } else { S.driveOn = 0; S.driveOff = S.driveOff || now; }
+  if (FORCE_DRIVE) S.driving = true;
+  else if (!driveOption()) S.driving = false;
+  else if (on && now - S.driveOn >= 10000) S.driving = true;          // 10 s charging: the engine runs
+  else if (!on && now - S.driveOff >= 60000) S.driving = false;       // 60 s without: a stop at lights does not flip it
+  if (S.driving !== was) {
+    S.driveAway = 0;
+    if (S.driving) { S.page = 'home'; if (!APP) sleep(false); }
+    if (APP && APP.setDriving) APP.setDriving(S.driving);              // the app keeps the screen on, also at night
+  }
+}
+// a tap shows the normal dashboard; 2 minutes without a touch and the driving view is back
+const driveShown = () => S.driving && S.page === 'home' && !(S.driveAway && Date.now() - S.driveAway < 120000);
+document.addEventListener('pointerdown', () => { if (S.driving && S.driveAway) S.driveAway = Date.now(); }, true);
+
+function pDrive(d) {
+  const b = d.battery || {}, os = orions(d), o = os.find(x => x.charging) || os[0] || {};
+  const chA = os.reduce((sum, x) => sum + (x.charging && ok(x.a) ? x.a : 0), 0);
+  const fault = o.error ? 'error ' + o.error : '';
+  const status = !os.length ? 'No Orion XS found' : (o.charging ? o.state || 'charging' : o.off_reason ? 'off: ' + o.off_reason : o.state || 'off');
+  const extra = [ok(o.in_v) ? 'starter ' + f(o.in_v, 1) + ' V' : '', ok(o.w) ? Math.round(o.w) + ' W' : ''].filter(Boolean).join(' · ');
+  $('page').innerHTML = '<div class="drive" data-act="driveaway">' +
+    '<div class="top">' + icon('car', css('--blue')) + 'Driving' + (DEMO || d.demo ? '<span style="color:var(--orange);font-size:.6rem">DEMO</span>' : '') +
+      '<span class="clock" id="clock">' + clock() + '</span></div>' +
+    '<div class="main">' +
+      '<div class="cell"><div class="dring">' + gauge(200, 14, b.soc / 100, socColor(b.soc)) +
+        '<div class="c"><div class="lb">Battery</div><div class="soc">' + (ok(b.soc) ? Math.round(b.soc) : '–') + '<small>%</small></div>' +
+        '<div class="sub">' + (ok(b.v) ? f(b.v, 1) + ' V' : '') + '</div></div></div></div>' +
+      '<div class="cell"><div class="lb">' + icon('car', css('--blue')) + 'Charging current</div>' +
+        '<div class="amp">' + f(chA, chA >= 10 ? 0 : 1) + '<small>A</small></div>' +
+        '<div class="sub">battery ' + (ok(b.a) ? signed(b.a) + ' A' : '–') + '</div></div>' +
+    '</div>' +
+    '<div class="dstatus' + (fault ? ' bad' : '') + '">' + esc(o.name || 'Orion XS') + ' · <b>' + esc(fault || status) + '</b>' + (extra ? ' · ' + esc(extra) : '') + '</div>' +
+  '</div>';
+}
+
 function pHome(d) {
   const b = d.battery || {}, t = d.truma, live = t && t.live, al = alarms(d).filter(a => a.lvl !== 'i');
   const tanks = mainTanks(d), fresh = tanks.find(x => x.fluid === 'fresh'), grey = tanks.find(x => x.fluid === 'waste'), gas = tanks.find(x => x.fluid === 'lpg');
@@ -1093,6 +1159,7 @@ document.addEventListener('click', ev => {
   if (!b || b.disabled) return;
   const act = b.dataset.act, d = S.data, t = d && d.truma;
   if (!d) return;
+  if (act === 'driveaway') { S.driveAway = Date.now(); render(); return; }   // the normal dashboard for 2 minutes
   if (act === 'goodnight') { if (APP) APP.sleep(); else sleep(true); return; }   // only the screen: nothing is switched
   if (!d.authed && !DEMO) { askPassword(); return; }
   if (act === 'multimode') {
@@ -1273,7 +1340,8 @@ const DEMO_STATE = {
   battery: { soc: 78, v: 13.31, a: 9.8, w: 130, ttg: null, c: 17.2 },
   sources: [
     { kind: 'solar', name: 'SmartSolar 100/30', service: 'com.victronenergy.solarcharger.ttyS1', a: 11.2, w: 152, today_kwh: 0.82, state: 'Bulk', active: true, mode: 1, can_switch: true },
-    { kind: 'alternator', name: 'Orion XS', service: 'com.victronenergy.dcdc.ttyS2', a: 0, w: 0, in_v: 12.6, state: 'Off', active: false, mode: 1, can_switch: true },
+    { kind: 'alternator', name: 'Orion XS', service: 'com.victronenergy.dcdc.ttyS2', a: 0, w: 0, in_v: 12.6, state: 'Off', active: false, mode: 1, can_switch: true,
+      charging: false, off_reason: 'engine off', error: 0 },
     { kind: 'shore', name: 'MultiPlus 12/500', a: 4.2, w: 58, state: 'Absorption', active: true },
   ],
   phone: { level: 72, charging: true, auto: true, age: 20, min: 40, max: 80 },
@@ -1325,6 +1393,8 @@ const DEMO_STATE = {
   authed: true,
 };
 if (P.get('starlink')) DEMO_STATE.starlink.state = P.get('starlink');
+if (FORCE_DRIVE) Object.assign(DEMO_STATE.sources.find(x => x.kind === 'alternator'),
+  { charging: true, off_reason: '', a: 28, w: 381, in_v: 14.1, state: 'Bulk', active: true });
 // the demo answers like the Pi and changes its values, so every button can be tried
 let demo = null, demoAnswer = null;
 function demoApi(path, form) {

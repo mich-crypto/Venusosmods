@@ -60,6 +60,7 @@ class DemoVan(object):
         self.outside = 6.0
         self.heat = {'heat': 1, 'set': 21, 'fan': 'eco', 'water': 'off'}
         self.grey_thr = 400
+        self.engine = False           # the engine runs: the Orion XS charges (demo: Settings → Demo mode → Engine)
         self.state = {
             MULTI: {'/Mode': 3, '/Ac/ActiveIn/CurrentLimit': 16.0},
             SOLAR: {'/Mode': 1}, ORION: {'/Mode': 1},
@@ -99,8 +100,11 @@ class DemoVan(object):
         a += 0.4 if self.heat['heat'] else 0
         return a + self.multi_w() / 12.5
 
+    def orion_a(self):
+        return (28.0 if self.soc < 90 else 9.0) if self.engine and self.state[ORION]['/Mode'] == 1 and self.soc < 99.5 else 0.0
+
     def battery_a(self):
-        return round(self.solar_a() - self.load_a(), 1)
+        return round(self.solar_a() + self.orion_a() - self.load_a(), 1)
 
     def volts(self):
         return round(12.9 + (self.soc - 50) * 0.008 + self.battery_a() * 0.01, 2)
@@ -145,8 +149,10 @@ class DemoVan(object):
                     '/Dc/0/Current': sol_a, '/Dc/0/Voltage': v, '/Yield/Power': round(sol_a * v, 1),
                     '/Pv/V': 38.5 if sol_a > 0 else 2.0, '/History/Daily/0/Yield': 0.84}
         s[ORION] = {'/ProductName': 'Orion XS 12/12-50A', '/CustomName': 'Orion XS', '/Connected': 1, '/FirmwareVersion': 0x0124,
-                    '/Mode': self.state[ORION]['/Mode'], '/State': 0, '/Dc/0/Current': 0.0, '/Dc/0/Voltage': v,
-                    '/Dc/In/V': 12.6}
+                    '/Mode': self.state[ORION]['/Mode'], '/State': (3 if self.soc < 90 else 4) if self.orion_a() else 0,
+                    '/Dc/0/Current': self.orion_a(), '/Dc/0/Voltage': v, '/Dc/0/Power': round(self.orion_a() * v, 1),
+                    '/Dc/In/V': 14.1 if self.engine else 12.6, '/ErrorCode': 0,
+                    '/DeviceOffReason': 0 if self.orion_a() or self.state[ORION]['/Mode'] != 1 else 0x80}
         m = self.state[MULTI]
         s[MULTI] = {'/ProductName': 'MultiPlus-II 12/3000', '/CustomName': 'MultiPlus', '/Connected': 1, '/FirmwareVersion': 1170556,
                     '/Mode': m['/Mode'], '/ModeIsAdjustable': 1, '/State': 9 if m['/Mode'] in (2, 3) else 0,

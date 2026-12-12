@@ -2090,3 +2090,37 @@ class FirmwareRouteTests(AppTestCase):
         names = [r['name'] for r in body_of(self.get('/api/firmware'))['devices']]
         self.assertIn('I/O board', names)
         self.assertIn('Venus OS mods', names)
+
+
+class OrionChargingTests(unittest.TestCase):
+    """The driving view: when the Orion XS charges, by Victron's /Mode, /State and /DeviceOffReason."""
+    def orion(self, **v):
+        base = {'/ProductName': 'Orion XS', '/Connected': 1, '/Mode': 1, '/State': 0, '/Dc/0/Current': 0.0,
+                '/Dc/0/Voltage': 13.2, '/Dc/In/V': 12.4}
+        base.update(v)
+        d = web_ui.dashboard_data([('com.victronenergy.dcdc.ttyS2', base)])
+        return [s for s in d['sources'] if s['kind'] == 'alternator'][0]
+
+    def test_engine_off_running_psu_and_switched_off(self):
+        off = self.orion(**{'/DeviceOffReason': 0x80})
+        self.assertEqual((off['charging'], off['off_reason']), (False, 'engine off'))
+        run = self.orion(**{'/State': 3, '/Dc/0/Current': 30.0, '/Dc/0/Power': 420.0, '/Dc/In/V': 14.1})
+        self.assertEqual((run['charging'], run['state'], run['a'], run['in_v'], run['error']), (True, 'Bulk', 30.0, 14.1, 0))
+        self.assertFalse(self.orion(**{'/State': 11, '/Dc/0/Current': 5.0})['charging'])      # power supply mode
+        self.assertFalse(self.orion(**{'/State': 3, '/Mode': 4})['charging'])                 # switched off
+        self.assertEqual(self.orion(**{'/State': 2, '/ErrorCode': 17})['error'], 17)
+
+
+class DemoEngineTests(AppTestCase):
+    def test_engine_makes_the_orion_charge(self):
+        self.assertEqual(self.post('/api/demo', {'engine': 'on'}).status, 400)       # only in demo mode
+        self.post('/api/demo', {'demo': 'on'})
+        self.assertTrue(body_of(self.post('/api/demo', {'engine': 'on'}))['engine'])
+        self.app.poll_dumps()
+        orion = [s for s in body_of(self.get('/api/dashboard'))['sources'] if s['kind'] == 'alternator'][0]
+        self.assertEqual((orion['charging'], orion['state']), (True, 'Bulk'))
+        self.assertTrue(body_of(self.get('/api/state'))['demo_engine'])
+        self.post('/api/demo', {'engine': 'off'})
+        self.app.poll_dumps()
+        orion = [s for s in body_of(self.get('/api/dashboard'))['sources'] if s['kind'] == 'alternator'][0]
+        self.assertEqual((orion['charging'], orion['off_reason']), (False, 'engine off'))

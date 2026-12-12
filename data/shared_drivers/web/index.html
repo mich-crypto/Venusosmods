@@ -912,9 +912,17 @@ async function tabSettings(main) {
     toast(r.ok ? r.data.message : (r.data.error || 'Could not change demo mode'));
     await refreshState(); renderTab();
   };
+  const engBox = h('input', { type: 'checkbox', checked: !!st.demo_engine, disabled: !canEdit() });
+  engBox.onchange = async () => {
+    engBox.disabled = true;
+    const r = await api('/api/demo', { engine: engBox.checked ? 'on' : 'off' });
+    toast(r.ok ? r.data.message : (r.data.error || 'Could not change the engine'));
+    await refreshState(); renderTab();
+  };
   main.append(h('div', { class: 'card' }, h('h3', {}, 'Demo mode'),
     h('div', { class: 'muted', style: 'margin:4px 0 10px' }, 'All values simulated, on this page and the dashboard. Nothing is switched for real, no alarms or Telegram.'),
-    h('label', { class: 'switch' }, demoBox, h('span', {}, 'Demo mode'))));
+    h('label', { class: 'switch' }, demoBox, h('span', {}, 'Demo mode')),
+    st.demo ? h('label', { class: 'switch', style: 'display:flex;margin-top:8px' }, engBox, h('span', {}, 'Engine running (the Orion XS charges: driving view on the dashboard)')) : null));
   main.append(h('div', { class: 'card' }, h('h3', {}, 'Setup guide'),
     h('div', { class: 'muted', style: 'margin:4px 0 10px' }, 'Finds the gas sensor, fridge, I/O extension, Starlink and battery and adds them to Venus OS.'),
     h('div', { class: 'row' }, primary('Open the setup guide', () => openSetup(), !canEdit()))));

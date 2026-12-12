@@ -60,7 +60,7 @@ public class SettingsActivity extends Activity {
 
     private final Handler ui = new Handler(Looper.getMainLooper());
     private EditText address, pin;
-    private Spinner source, rotationBox, nightBox, flipBox;
+    private Spinner source, rotationBox, nightBox, flipBox, driveBox;
     private LinearLayout ipBlock;
     private String rotation;
     // the choices of the dropdowns
@@ -69,6 +69,7 @@ public class SettingsActivity extends Activity {
     static final String[] ROTATION_LABELS = { "Camera on the right", "Camera on the left", "Turn with the phone" };
     static final float[] NIGHT_LUX = { 0f, 2f, 5f, 20f };
     static final String[] NIGHT_LABELS = { "Never", "When it is very dark (2 lux)", "When it is dark (5 lux)", "Already at dusk (20 lux)" };
+    static final String[] DRIVE_LABELS = { "Driving view: battery and charging current", "Normal dashboard" };
     static final String[] FLIP_LABELS = { "As taken", "Turned 180° (when they come out upside down)" };
     private TextView venusDot, venusState, venusDetail;
     private TextView searchBtn, testBtn;
@@ -224,6 +225,9 @@ public class SettingsActivity extends Activity {
         }
         nightBox = dropdown(NIGHT_LABELS, ni, null);
         c.addView(nightBox);
+        c.addView(hint("While driving (the Orion XS charges). The screen stays on, also at night"));
+        driveBox = dropdown(DRIVE_LABELS, Prefs.driveView(this) ? 0 : 1, null);
+        c.addView(driveBox);
         return c;
     }
 
@@ -471,7 +475,8 @@ public class SettingsActivity extends Activity {
         if (!p.isEmpty() && p.length() < 4) { toast("A PIN needs at least 4 digits (or leave it empty: no PIN)."); return; }
         int night = nightBox.getSelectedItemPosition();
         android.content.SharedPreferences.Editor ed = Prefs.of(this).edit().putString("address", a).putString("pin", p)
-            .putBoolean("sleep", night > 0).putBoolean("photo_flip", flipBox.getSelectedItemPosition() == 1).putString("rotation", rotation);
+            .putBoolean("sleep", night > 0).putBoolean("photo_flip", flipBox.getSelectedItemPosition() == 1).putString("rotation", rotation)
+            .putBoolean("drive_view", driveBox.getSelectedItemPosition() == 0);
         if (night > 0) ed.putFloat("dark_lux", NIGHT_LUX[night]);
         ed.apply();
         toast(setup ? "Starting the dashboard …" : "Saved");

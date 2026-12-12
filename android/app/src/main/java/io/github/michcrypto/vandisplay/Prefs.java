@@ -25,6 +25,8 @@ final class Prefs {
     /** "right" = camera on the right (reverse landscape), "left", or "auto". */
     static String rotation(Context c) { return of(c).getString("rotation", "right"); }
     static boolean sleepOn(Context c) { return of(c).getBoolean("sleep", true); }
+    /** While the Orion XS charges (engine running) the dashboard shows the driving view. */
+    static boolean driveView(Context c) { return of(c).getBoolean("drive_view", true); }
     /** Below this many lux the van counts as dark. */
     static float darkLux(Context c) { return of(c).getFloat("dark_lux", 5f); }
 
