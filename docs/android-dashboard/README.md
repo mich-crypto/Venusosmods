@@ -57,6 +57,10 @@ What it does on its own:
 * **Venus OS screen**: the Venus OS button on the dashboard opens the full Venus OS screen; a
   *‹ Dashboard* button (and 2 minutes without touching) brings the dashboard back.
 
+**Power button (dedicated phone):** a short press turns the screen off and on; a long press opens Android's power menu
+(Power off, Restart). Settings → Phone → **Restart phone** does the same from the app. If the phone hangs: hold power
++ volume up for 10–15 s.
+
 **Driving view:** while the Orion XS charges (engine running) the dashboard shows only the battery %, the charging
 current and the Orion's status, as large as fits (readable from about 2 m); the screen stays on, also at night (app 1.3.3+). A tap shows the normal
 dashboard for 2 minutes. Off in the app: Settings → Screen → *While driving* → Normal dashboard.

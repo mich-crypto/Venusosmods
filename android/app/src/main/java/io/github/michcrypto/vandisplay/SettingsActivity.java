@@ -257,6 +257,8 @@ public class SettingsActivity extends Activity {
         r2.addView(button("Android settings", false, v -> leave()));
         if (Kiosk.isOwner(this)) {
             r2.addView(space(dp(8)));
+            r2.addView(button("Restart phone", false, v -> restartPhone()));
+            r2.addView(space(dp(8)));
             TextView f = button("Factory phone", false, v -> release());
             f.setTextColor(RED);
             r2.addView(f);
@@ -489,6 +491,15 @@ public class SettingsActivity extends Activity {
     private void leave() {
         try { stopLockTask(); } catch (IllegalStateException | SecurityException ignored) { }
         startActivity(new Intent(Settings.ACTION_SETTINGS));
+    }
+
+    private void restartPhone() {
+        new AlertDialog.Builder(this).setTitle("Restart the phone?")
+            .setMessage("The phone restarts; the dashboard comes back by itself in about a minute.")
+            .setPositiveButton("Restart", (d, w) -> {
+                if (!Kiosk.reboot(this)) toast("Android did not allow a restart now. Hold the power button for the menu.");
+            })
+            .setNegativeButton("Cancel", null).show();
     }
 
     private void release() {

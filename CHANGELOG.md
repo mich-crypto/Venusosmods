@@ -9,6 +9,9 @@ The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van
   Alarm and other tabs). Before, a second *Save* sent the same change again.
 - **The page restarts after a save** (Telegram, Starlink, page login): the page now waits until the Pi answers again
   and then reloads the tab, instead of leaving buttons that went nowhere for a few seconds.
+- Van Display app (next release): the phone's **power button** works again on the dedicated phone (kiosk): a long
+  press shows Android's power menu (Power off, Restart). Status bar, home and recent apps stay blocked. New in the
+  app's Settings → Phone: **Restart phone**.
 - **Save bar on the phone:** one row (*1 change · Discard · Save · Save & restart*); the "Saved" message sits above
   it instead of on it.
 

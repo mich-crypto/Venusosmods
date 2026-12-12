@@ -31,7 +31,8 @@ final class Kiosk {
         ComponentName a = admin(c);
         try {
             d.setLockTaskPackages(a, new String[] {c.getPackageName()});
-            if (Build.VERSION.SDK_INT >= 28) d.setLockTaskFeatures(a, DevicePolicyManager.LOCK_TASK_FEATURE_NONE);
+            // only the power menu (long press on the power button: Power off, Restart); no status bar, home or recents
+            if (Build.VERSION.SDK_INT >= 28) d.setLockTaskFeatures(a, DevicePolicyManager.LOCK_TASK_FEATURE_GLOBAL_ACTIONS);
             IntentFilter home = new IntentFilter(Intent.ACTION_MAIN);
             home.addCategory(Intent.CATEGORY_HOME);
             home.addCategory(Intent.CATEGORY_DEFAULT);
@@ -60,6 +61,18 @@ final class Kiosk {
             if (Build.VERSION.SDK_INT >= 30) d.setLocationEnabled(a, true);
         } catch (SecurityException | IllegalArgumentException e) {
             Log.w(TAG, "wifi", e);
+        }
+    }
+
+    /** Restart the phone (device owner only). False when Android refuses. */
+    static boolean reboot(Context c) {
+        if (!isOwner(c)) return false;
+        try {
+            dpm(c).reboot(admin(c));
+            return true;
+        } catch (SecurityException | IllegalStateException e) {   // e.g. during a phone call
+            Log.w(TAG, "reboot", e);
+            return false;
         }
     }
 
