@@ -58,7 +58,7 @@ from web_core import (  # noqa: E402,F401  re-exported: other modules and the te
 
 log = logging.getLogger('web_ui')
 
-VERSION = '2.30.6'   # Venus OS mods version, shown at the top of the page
+VERSION = '2.30.7'   # Venus OS mods version, shown at the top of the page
 # digitalinput /State as Venus OS shows it; DI_ACTIVE: the states that mean "on" / "active"
 DI_STATES = {0: 'low', 1: 'high', 2: 'off', 3: 'on', 4: 'no', 5: 'yes', 6: 'open', 7: 'closed',
              8: 'ok', 9: 'alarm', 10: 'running', 11: 'stopped'}
@@ -564,6 +564,46 @@ def tank_levels(ours):
 # demo mode: a made-up week for the level graphs, ending at the simulated van's level now
 # kind -> (% per day, low end, high end, capacity in litres); positive: it empties, negative: it fills
 DEMO_LEVEL = {'fresh': (14.0, 18.0, 100.0, 100.0), 'grey': (-11.0, 4.0, 88.0, 80.0), 'gas': (3.0, 8.0, 95.0, 11.0)}
+
+
+# The demo's two micro sensors: an air sensor (the demo bus publishes its Venus OS service, microsensor_a1b2c3)
+# and a presence radar in the cab. Pure: the same `now` gives the same values.
+DEMO_MS = (('a1b2c3', 'air', 'Van air', '192.168.0.51'), ('d4e5f6', 'presence', 'Cab radar', '192.168.0.52'))
+
+
+def demo_ms_status(kind, now, armed=False):
+    if kind == 'air':
+        co2 = int(640 + 40 * math.sin(now / 600.0))
+        return {'type': 'air', 'fw': '1.0.1', 'air': {'ok': True, 'co2': co2, 't': 20.4, 'rh': 56,
+                                                       'level': 'good' if co2 < 1000 else 'warn'}}
+    present = int(now // 120) % 3 != 0                  # someone moves about two minutes out of three
+    return {'type': 'presence', 'fw': '1.0.1',
+            'radar': {'ok': True, 'present': present, 'moving': present, 'mv_cm': 180 if present else 0, 'still': False, 'st_cm': 0},
+            'alarm': {'armed': bool(armed), 'intrusion': False, 'state': 'armed' if armed else 'disarmed'}}
+
+
+def demo_microsensors(now, armed=False):
+    """The nodes for /api/microsensors in demo mode."""
+    return [{'id': nid, 'section': 'microsensor_' + nid, 'type': kind, 'name': name, 'address': ip,
+             'status': demo_ms_status(kind, now, armed), 'summary': ms.node_summary(demo_ms_status(kind, now, armed)),
+             'age': 2, 'online': True, 'error': '', 'fw': '1.0.1', 'co2_notify': 'warning', 'update': False,
+             'intrusion_alarm': 'no'} for nid, kind, name, ip in DEMO_MS]
+
+
+def demo_ms_history(kind, now, days=7):
+    """A simulated week in 15-min points like microsensor_link.hist_add: air [t, co2, t, rh, n],
+    presence [t, seen, intrusion, n] (people around in the evening and the morning)."""
+    step, out = ms.HIST_STEP_S, []
+    end = int(now // step * step)
+    for t in range(end - days * 86400 + step, end + 1, step):
+        hour = time.localtime(t).tm_hour
+        home = hour >= 17 or hour < 9
+        if kind == 'air':
+            co2 = 520 + (380 if home and hour < 7 else 180 if home else 40) + 30 * math.sin(t / 5000.0)
+            out.append([t, round(co2), 20.5 if home else 17.5, 55 if home else 50, 3])
+        else:
+            out.append([t, 1.0 if home and hour not in (1, 2, 3, 4, 5) else 0.0, 0.0, 3])
+    return out
 
 
 def demo_level_history(kind, level_now, now, window, step=600):
@@ -3079,6 +3119,10 @@ class App(routes_system.SystemRoutes, routes_truma.TrumaRoutes):
         return job_id
 
     def api_microsensors(self, req):
+        if self.demo:
+            return jsonr({'ok': True, 'nodes': demo_microsensors(time.time(), self.security.armed()), 'found': [],
+                          'listening': True, 'armed': self.security.armed(), 'trigger': bool(self.security.triggers.get('presence')),
+                          'service': None, 'fw_latest': '1.0.1', 'fw_error': None, 'fw_job': None})
         conf = self.ms_configured()
         nodes = []
         for nid, v in sorted(conf.items()):
@@ -3100,6 +3144,10 @@ class App(routes_system.SystemRoutes, routes_truma.TrumaRoutes):
     def api_microsensor_history(self, req):
         """The last 7 days in 15-min points: air [t, co2, temp, rh, n], presence [t, seen, intrusion, n]."""
         nid = (req.query.get('id') or '').strip().lower()
+        demo = dict((x[0], x[1]) for x in DEMO_MS) if self.demo else {}
+        if nid in demo:
+            return jsonr({'ok': True, 'id': nid, 'type': demo[nid], 'step': ms.HIST_STEP_S,
+                          'points': demo_ms_history(demo[nid], time.time())})
         v = self.ms_configured().get(nid)
         if not v:
             return jsonr({'ok': False, 'error': 'unknown sensor'}, 404)
@@ -3372,6 +3420,8 @@ class App(routes_system.SystemRoutes, routes_truma.TrumaRoutes):
 
     def ms_nodes_brief(self):
         """[{'id', 'name', 'age', 'fw'}] of the configured micro sensors, from their state files."""
+        if self.demo:
+            return [{'id': nid, 'name': name, 'fw': '1.0.1', 'age': 2} for nid, kind, name, ip in DEMO_MS]
         out = []
         for nid, v in sorted(self.ms_configured().items()):
             st = ms.read_json(ms.state_path(self.state_dir, nid), {}) or {}

@@ -4623,7 +4623,6 @@ async function tabSensors(main) {
   if (d.nodes.length) main.append(msHero(d.nodes), h('div', { class: 'grid' }, d.nodes.map(n => msCard(n, d))));
   else if (!d.found.length) main.append(h('div', { class: 'banner' }, h('b', {}, 'No micro sensor yet. '),
     'Plug one in: its LED flashes green and it opens a Wi-Fi "microsensor-…". Join it with your phone, pick the van Wi-Fi on the page that opens. A minute later it pops up here.'));
-  if (d.nodes.some(n => n.type === 'presence') && !d.trigger) main.append(h('div', { class: 'banner warn' }, 'The alarm trigger "Presence sensor" is off (Alarm & geofence → Settings): the radar does not raise the alarm.'));
   S.msTimer = setInterval(async () => {
     if (document.hidden || S.tab !== 'sensors' || onSettings() || $('#wiz').open || $('#dlg').open) return;
     const next = h('div', {}, tabHead());

@@ -4,6 +4,13 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.30.7 – 2026-12-12
+- **Demo mode shows micro sensors:**
+  - an air sensor ("Van air", CO₂ / °C / %) and a presence radar ("Cab radar"), each with a simulated week of
+    history;
+  - they appear on Micro sensors, the Overview and Climate.
+- Micro sensors: the "Presence sensor trigger is off" warning showed twice.
+
 ## 2.30.6 – 2026-12-12
 - **Inputs & outputs:**
   - The page now has two clean lists, Outputs and Inputs. Each row says where it comes from: the I/O extender,

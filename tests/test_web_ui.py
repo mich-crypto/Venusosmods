@@ -2061,6 +2061,30 @@ class DemoBatteryTests(AppTestCase):
         self.assertEqual(self.app.recorder.services(), [])      # the real history stays untouched
 
 
+class DemoMicrosensorTests(AppTestCase):
+    def test_pure_status_and_history(self):
+        air, radar = web_ui.demo_ms_status('air', 1000.0), web_ui.demo_ms_status('presence', 1000.0, armed=True)
+        self.assertTrue(air['air']['ok'] and 600 <= air['air']['co2'] <= 680)
+        self.assertEqual(radar['alarm']['state'], 'armed')
+        self.assertIsNotNone(web_ui.ms.hist_sample(air))
+        self.assertIsNotNone(web_ui.ms.hist_sample(radar))
+        h = web_ui.demo_ms_history('air', 1700000000.0)
+        self.assertEqual(len(h), 7 * 86400 // web_ui.ms.HIST_STEP_S)
+        self.assertEqual(len(h[0]), 5)
+        self.assertEqual(len(web_ui.demo_ms_history('presence', 1700000000.0)[0]), 4)
+
+    def test_routes_in_demo_mode(self):
+        self.app.demo = True
+        d = body_of(self.get('/api/microsensors'))
+        self.assertEqual([n['type'] for n in d['nodes']], ['air', 'presence'])
+        self.assertTrue(all(n['online'] for n in d['nodes']))
+        h = body_of(self.get('/api/microsensor_history', query='id=d4e5f6'))
+        self.assertEqual(h['type'], 'presence')
+        self.assertTrue(h['points'])
+        self.app.demo = False
+        self.assertEqual(body_of(self.get('/api/microsensors'))['nodes'], [])
+
+
 class TankHistoryTests(AppTestCase):
     def test_tank_levels(self):
         ours = [{'kind': 'tank', 'values': {'/Hydro/HeightMm': 300, '/Level': 57.04, '/Remaining': 0.057}},
