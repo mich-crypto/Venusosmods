@@ -304,7 +304,7 @@ dialog#wiz { max-width:min(680px,96vw); max-height:92vh; padding:0; overflow:hid
 .sysm i{flex:none;width:8px;height:8px;border-radius:50%;margin-top:7px;background:var(--warn)}.sysm i.bad{background:var(--bad)}
 @media(max-width:560px){.sysgrid{grid-template-columns:1fr}}
 .devdot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--water);margin-right:7px;vertical-align:1px;flex:none}.devdot.bad{background:var(--bad)}
-.devmenu{min-width:270px}.devrow.pick{cursor:pointer;border-radius:3px}.devrow.pick:hover{background:var(--soft)}.devrow{display:flex;align-items:center;gap:4px;padding:6px 6px;font-size:.85rem}.devrow .devname{flex:1}.devrow .muted{font-size:.75rem;white-space:nowrap}
+.ovgrid { columns:320px; column-gap:12px; } .ovgrid > .ovg { break-inside:avoid; margin:0 0 12px; } .ovg { padding:6px 0 8px; } .ovg .ovh, .ovg .ovr { display:flex; align-items:center; gap:8px; width:100%; background:none; border:0; color:inherit; font:inherit; cursor:pointer; text-align:left; } .ovg .ovh { padding:10px 16px 8px; } .ovg .ovt { font-size:.72rem; letter-spacing:.16em; text-transform:uppercase; font-weight:600; color:var(--muted); } .ovg .ovr { justify-content:space-between; padding:9px 16px; border-top:1px solid var(--line-soft); } .ovg .ovr:hover, .ovg .ovh:hover { background:var(--soft); } .ovg .ovl { color:var(--muted); } .ovg .ovv { font-weight:600; font-size:1.05rem; font-variant-numeric:tabular-nums; text-align:right; } .ovg .ovv small { font-weight:400; color:var(--muted); font-size:.8rem; } .devmenu{min-width:270px}.devrow.pick{cursor:pointer;border-radius:3px}.devrow.pick:hover{background:var(--soft)}.devrow{display:flex;align-items:center;gap:4px;padding:6px 6px;font-size:.85rem}.devrow .devname{flex:1}.devrow .muted{font-size:.75rem;white-space:nowrap}
 .banner.msfound{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.banner.msfound .nm{flex:1;min-width:200px}
 .fwtable { margin-top:6px; }
 .fwrow { display:grid; grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr) 130px; gap:10px; align-items:center; padding:8px 0; border-top:1px solid var(--line); }
@@ -755,13 +755,6 @@ async function tabIoBoard(main) {
   main.append(card);
 }
 
-// ---------------------------------------------------------------- grey water tank
-// The grey tank's rod sender on the I/O extension: x of n rods wet
-function greyText(v) {
-  const rods = v['/Grey/Rods'], wet = v['/Grey/Wet'];
-  if (rods == null) return 'No reading yet';
-  return wet + ' of ' + rods + ' rods wet' + (v['/Grey/Fault'] ? ' · a wet rod above a dry one: check the rods and wires' : '');
-}
 
 function greyMissing() {
   return h('div', { class: 'card' }, h('h3', {}, 'Grey water'),
@@ -816,39 +809,7 @@ function levelBar(pct) {
   return h('div', { class: 'bar-level' }, h('i', { style: 'width:' + Math.max(0, Math.min(100, pct || 0)) + '%' }));
 }
 
-function deviceCard(d) {
-  const v = d.values, name = v['/CustomName'] || v['/ProductName'] || d.service;
-  if (d.kind === 'tank') {
-    const gas = '/Mopeka/DistanceMm' in v, grey = '/Grey/Rods' in v;
-    const rem = v['/Remaining'] === null || v['/Remaining'] === undefined ? '' : num(v['/Remaining'] * 1000, 1) + ' L of ' + num(v['/Capacity'] * 1000, 0) + ' L';
-    return h('div', { class: 'card' },
-      h('h3', {}, name, ' ', statusChip(d)),
-      h('div', { class: 'big' }, num(v['/Level'], 0), h('small', {}, ' %')), levelBar(v['/Level']),
-      h('div', { class: 'muted' }, rem),
-      grey ? h('div', { class: 'muted' }, greyText(v)) :
-      gas ? h('div', { class: 'muted' }, 'Sensor reads ' + num(v['/Mopeka/DistanceMm'], 0) + ' mm · ' + num(v['/Temperature'], 0) + ' °C · battery ' + num(v['/BatteryVoltage'], 2) + ' V · ' + (v['/Rssi'] || '–') + ' dBm')
-          : h('div', { class: 'muted' }, 'Water height ' + num(v['/Hydro/HeightMm'], 0) + ' mm' +
-              (v['/Hydro/Filling'] ? ' · filling' : '') + (v['/Hydro/Draining'] ? ' · draining' : '') + (v['/Hydro/Sloshing'] ? ' · sloshing' : '')));
-  }
-  if (d.kind === 'temperature') {
-    const fridge = '/Fridge/PoweredOn' in v;
-    return h('div', { class: 'card' },
-      h('h3', {}, name, ' ', statusChip(d)),
-      h('div', { class: 'big' }, num(v['/Temperature'], 1), h('small', {}, ' °C')),
-      fridge ? h('div', { class: 'muted' }, 'Set to ' + num(v['/Fridge/TargetTemperature'], 0) + ' °C · ' + (v['/Fridge/PoweredOn'] ? 'on' : 'off') +
-              (v['/Fridge/EcoMode'] ? ' · eco' : '') + ' · supply ' + num(v['/Fridge/SupplyVoltage'], 1) + ' V') : null);
-  }
-  return null;
-}
 
-function batteryCard(d) {
-  const v = d.values;
-  return h('div', { class: 'card' },
-    h('h3', {}, v['/CustomName'] || v['/ProductName'] || d.service, ' ', statusChip(d)),
-    h('div', { class: 'big' }, num(v['/Soc'], 0), h('small', {}, ' %')), levelBar(v['/Soc']),
-    h('div', { class: 'muted' }, num(v['/Dc/0/Voltage'], 2) + ' V · ' + num(v['/Dc/0/Current'], 1) + ' A · ' +
-      num(v['/Dc/0/Power'], 0) + ' W · ' + num(v['/Dc/0/Temperature'], 1) + ' °C'));
-}
 
 // The Pi's own 5 V supply: the firmware flags below ~4.63 V (a Pi 5 also measures it)
 function powerBad(p) { return !!(p && (p.now || (p.last_ago != null && p.last_ago < 3600))); }
@@ -876,14 +837,76 @@ async function tabOverview(main) {
       h('h3', {}, su.data.first_run ? 'Welcome' : 'Add more devices'), h('div', {}, su.data.first_run ? 'Let\'s add your devices. The guide finds them over Bluetooth and puts them in Venus OS.' : 'Not added yet: ' + missing.map(k => ({ gas: 'gas sensor', fridge: 'fridge', water: 'water tank' })[k]).join(', ') + '.')),
       primary(su.data.first_run ? 'Start the setup guide' : 'Open the setup guide', () => openSetup())));
   }
-  const ms = await api('/api/microsensors');
-  const msTiles = ms.ok ? ms.data.nodes.map(msTile) : [];
-  const cards = (st.devices || []).filter(d => !/microsensor_/.test(d.service)).map(deviceCard).filter(Boolean)
-    .concat(msTiles, (st.batteries || []).map(batteryCard), [starlinkCard(st.starlink)]).filter(Boolean);
-  main.append(h('h2', {}, 'Now'));
-  main.append(cards.length ? h('div', { class: 'grid' }, cards) :
-    h('div', { class: 'banner' }, 'No device is reporting yet. Enable the drivers below and give them a minute.'));
+  const [ms, io] = await Promise.all([api('/api/microsensors'), api('/api/ioboard')]);
+  const groups = overviewGroups(st, ms.ok ? ms.data.nodes : [], io.ok && io.data.available ? io.data : null);
+  main.append(groups.length ? h('div', { class: 'ovgrid' }, groups) :
+    h('div', { class: 'banner' }, 'No device is reporting yet. Add them with the setup guide and give them a minute.'));
   if (!canEdit()) main.append(lockedNotice());
+}
+
+// Overview: one card per device with the values it delivers. The header opens the device (Devices), a value its
+// function (Systems).
+function ovGroup(title, chip, page, rows, note) {
+  rows = rows.filter(Boolean);
+  if (!rows.length && !note) return null;
+  return h('div', { class: 'card ovg' },
+    h('button', { type: 'button', class: 'ovh', onclick: () => selectTab(page) }, h('span', { class: 'ovt' }, title), chip, h('span', { class: 'spacer' }), h('span', { class: 'muted' }, '›')),
+    rows.map(([label, value, sub, to]) => h('button', { type: 'button', class: 'ovr', onclick: () => selectTab(to) },
+      h('span', { class: 'ovl' }, label), h('span', { class: 'ovv' }, value, sub ? h('small', {}, ' ' + sub) : null))),
+    note ? h('div', { class: 'muted', style: 'margin-top:6px' }, note) : null);
+}
+function overviewGroups(st, nodes, io) {
+  const devs = st.devices || [], proc = d => d.values['/Mgmt/ProcessName'] || '';
+  const tank = test => devs.find(d => d.kind === 'tank' && test(d.values));
+  const pct = x => x == null ? '–' : Math.round(x) + ' %';
+  const out = [];
+  // the house battery (through Venus OS)
+  for (const b of st.batteries || []) {
+    const v = b.values;
+    out.push(ovGroup(v['/CustomName'] || v['/ProductName'] || 'Battery', statusChip(b), 'bms', [
+      ['Charge', pct(v['/Soc']), '', 'battery'],
+      ['Voltage · current', num(v['/Dc/0/Voltage'], 2) + ' V · ' + num(v['/Dc/0/Current'], 1) + ' A', num(v['/Dc/0/Power'], 0) + ' W', 'battery'],
+      v['/Dc/0/Temperature'] == null ? null : ['Temperature', num(v['/Dc/0/Temperature'], 1) + ' °C', '', 'battery']]));
+  }
+  // the I/O extension: fresh and grey water, its temperature probes
+  const fresh = tank(v => '/Hydro/HeightMm' in v), grey = tank(v => '/Grey/Rods' in v);
+  const probes = devs.filter(d => d.kind === 'temperature' && proc(d) === 'esp32_hydro_tank.py');
+  if (fresh || grey || probes.length) out.push(ovGroup('I/O extension', fresh ? statusChip(fresh) : null, 'ioext', [
+    fresh && ['Fresh water', fresh.values['/Remaining'] == null ? pct(fresh.values['/Level']) : num(fresh.values['/Remaining'] * 1000, 0) + ' L', pct(fresh.values['/Level']), 'water'],
+    grey && ['Grey water', pct(grey.values['/Level']), '', 'grey'],
+    ...probes.map(d => [d.values['/CustomName'] || 'Temperature', num(d.values['/Temperature'], 1) + ' °C', '', 'climate'])]));
+  // the I/O extender: inside climate, the switches and inputs
+  if (io) {
+    const c = io.climate, on = (io.outputs || []).filter(o => o.state).map(o => o.name);
+    out.push(ovGroup('I/O extender', h('span', { class: 'chip ' + (io.connected === 1 ? 'ok' : 'bad') }, io.connected === 1 ? 'connected' : 'not connected'), 'ioboard', [
+      c && ['Inside', num(c.c, 1) + ' °C', c.rh == null ? '' : Math.round(c.rh) + ' %RH', 'climate'],
+      (io.outputs || []).length ? ['Switched on', on.length ? on.join(', ') : 'nothing', '', 'io'] : null,
+      ...(io.inputs || []).map(i => [i.name || 'Input', i.alarm ? 'alarm' : i.state ? 'on' : 'off', '', 'io'])]));
+  }
+  // gas sensors
+  for (const g of devs.filter(d => d.kind === 'tank' && '/Mopeka/DistanceMm' in d.values)) {
+    const v = g.values;
+    out.push(ovGroup(v['/CustomName'] || 'Gas sensor', statusChip(g), 'gasdev', [
+      ['Gas level', pct(v['/Level']), v['/Remaining'] == null ? '' : num(v['/Remaining'] * 1000, 1) + ' L left', 'gas'],
+      v['/Mopeka/BatteryPercent'] == null ? null : ['Sensor battery', pct(v['/Mopeka/BatteryPercent']), '', 'gasdev']]));
+  }
+  // the fridge
+  const zones = devs.filter(d => d.kind === 'temperature' && '/Fridge/PoweredOn' in d.values).sort((a, b) => a.service < b.service ? -1 : 1);
+  if (zones.length) out.push(ovGroup('Fridge', statusChip(zones[0]), 'fridgedev', zones.map((z, i) => [i ? 'Freezer' : 'Fridge',
+    num(z.values['/Temperature'], 1) + ' °C', 'set ' + num(z.values['/Fridge/TargetTemperature'], 0) + ' °C' + (z.values['/Fridge/PoweredOn'] ? '' : ' · off'), 'fridge'])));
+  // micro sensors: one row each
+  if (nodes.length) out.push(ovGroup('Micro sensors', null, 'sensors', nodes.map(n => {
+    const s = n.status || {}, a = s.air || {}, r = s.radar || {}, al = s.alarm || {};
+    if (!n.online) return [n.name, 'no contact', '', 'sensors'];
+    if (n.type === 'air') return [n.name, a.ok ? a.co2 + ' ppm' : '–', a.ok ? num(a.t) + ' °C · ' + a.rh + ' %' : '', 'climate'];
+    return [n.name, { armed: 'armed', intrusion: 'INTRUSION', exit_delay: 'arming' }[al.state] || (r.present ? 'someone there' : 'nobody there'), '', 'sensors'];
+  })));
+  // Starlink
+  const sl = st.starlink;
+  if (sl && sl.enabled && sl.state) out.push(ovGroup('Starlink', h('span', { class: 'chip ' + (sl.state === 'Connected' ? 'ok' : 'bad') }, sl.state), 'starlink', [
+    ['Download', fmtMbps(sl.down_bps) + ' Mbit/s', 'up ' + fmtMbps(sl.up_bps), 'starlink'],
+    ['Ping', sl.latency_ms == null ? '–' : sl.latency_ms.toFixed(0) + ' ms', sl.obstructed_pct == null ? '' : 'obstructed ' + sl.obstructed_pct.toFixed(1) + ' %', 'starlink']]));
+  return out.filter(Boolean);
 }
 
 // Devices → Venus OS: the drivers (the Pi itself: System → Raspberry Pi)
@@ -3772,15 +3795,6 @@ async function watchUpdate() {
   location.reload();
 }
 
-function starlinkCard(sl) {
-  if (!sl || !sl.enabled || !sl.state) return null;
-  const good = sl.state === 'Connected';
-  return h('div', { class: 'card' }, h('h3', {}, 'Starlink ', h('span', { class: 'chip ' + (good ? 'ok' : 'bad') }, sl.state), sl.throttled ? h('span', { class: 'chip warn' }, 'throttled: ' + sl.limit) : null),
-    h('div', { class: 'big' }, fmtMbps(sl.down_bps), h('small', {}, ' Mbit/s down')),
-    sl.quality == null ? null : h('div', { class: 'muted' }, 'Connection quality ' + sl.quality + ' % · ' + sl.quality_label),
-    h('div', { class: 'muted' }, 'up ' + fmtMbps(sl.up_bps) + ' · ping ' + (sl.latency_ms == null ? '–' : sl.latency_ms.toFixed(0)) + ' ms · obstructed ' + (sl.obstructed_pct == null ? '–' : sl.obstructed_pct.toFixed(1)) + ' %'),
-    (sl.alerts || []).length ? h('div', { class: 'muted' }, sl.alerts.join(', ')) : null);
-}
 
 // ------------------------------------------------------------- raw data
 const RAW_SOURCES = [['gas', 'Gas (Mopeka)'], ['fridge', 'Fridge'], ['water', 'Water (ESP32)'], ['link', 'Water connection'], ['truma', 'Heater (LIN)']];
@@ -4340,6 +4354,7 @@ function msPresenceView(s) {
   return [h('div', { class: 'big', style: 'color:' + st[1] }, st[0]),
     h('div', { class: 'muted' }, !r.ok ? 'radar not answering' : r.present ? 'someone there · ' + dist + ' m' : 'nobody there')];
 }
+
 
 // The overview's tile: the live value only; a tap opens the Micro sensors tab
 function msTile(n) {
