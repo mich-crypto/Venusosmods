@@ -233,6 +233,7 @@ dialog pre { background:var(--code); border:1px solid var(--line-soft); border-r
 .two .card { margin:0; }
 .pill-on { color:var(--ok); border-color:var(--ok); } .pill-off { color:var(--bad); border-color:var(--bad); }
 td code { overflow-wrap:anywhere; }
+table.clim tbody tr { cursor:pointer; } table.clim tbody tr:hover { background:var(--soft); } table.clim td.n, table.clim th:not(:first-child) { text-align:right; white-space:nowrap; } table.clim td { vertical-align:top; padding-top:9px; padding-bottom:9px; } table.clim td .muted { font-size:.8rem; }
 table.kv td:first-child { color:var(--muted); width:55%; } table.kv code { font-size:.76rem; }
 #main .rawbox { background:var(--code); border:1px solid var(--line-soft); border-radius:3px; padding:10px; font:.76rem/1.45 ui-monospace,Menlo,Consolas,monospace;
   height:52vh; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; }
@@ -980,33 +981,42 @@ async function tabSettings(main) {
     h('div', { class: 'row' }, primary('Open the setup guide', () => openSetup(), !canEdit()))));
 }
 
+// Every temperature in the van with the device that measures it: Venus OS temperature services (I/O extender,
+// I/O extension probes, micro sensors, gas sensor, fridge, any other), the batteries' own sensor.
+const CLIMATE_FROM = { 'io_board.py': ['I/O extender · SHT40', 'ioboard'], 'esp32_hydro_tank.py': ['I/O extension · probe', 'ioext'],
+  'microsensor.py': ['Micro sensor · SCD40', 'sensors'], 'mopeka_venus.py': ['Gas sensor', 'gasdev'], 'fridge_venus.py': ['Fridge', 'fridgedev'] };
+function climateRows(st, ms) {
+  const rows = [], nodes = ms && ms.ok ? ms.data.nodes : [];
+  for (const d of st.devices || []) {
+    const v = d.values;
+    if (d.kind !== 'temperature' || v['/Temperature'] == null) continue;
+    const from = CLIMATE_FROM[v['/Mgmt/ProcessName']] || [v['/ProductName'] || 'Venus OS', 'venus'];
+    const node = /microsensor_/.test(d.service) && nodes.find(n => d.service.endsWith(n.id));
+    const air = node && node.status && node.status.air;
+    rows.push({ name: v['/CustomName'] || v['/ProductName'] || 'Temperature', from: from[0], page: from[1], c: v['/Temperature'],
+      rh: v['/Humidity'], dew: v['/DewPoint'], co2: v['/CO2'] != null ? v['/CO2'] : air && air.ok ? air.co2 : null });
+  }
+  for (const b of st.batteries || []) {
+    const v = b.values;
+    if (v['/Dc/0/Temperature'] != null) rows.push({ name: v['/CustomName'] || v['/ProductName'] || 'Battery', from: 'Battery (BMS)', page: 'bms', c: v['/Dc/0/Temperature'] });
+  }
+  const order = { ioboard: 0, sensors: 1, ioext: 2, venus: 3, fridgedev: 4, gasdev: 5, bms: 6 };   // the air inside first
+  return rows.map((x, i) => [order[x.page], i, x]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(x => x[2]);
+}
+
 // Systems → Climate: inside and outside temperatures, humidity, dew point, CO₂; settings of the sensors and the dew warning
 async function tabClimate(main) {
   if (!onSettings()) {
-    const [io, msr] = await Promise.all([api('/api/ioboard'), api('/api/microsensors')]);
-    const cl = io.ok && io.data.available ? io.data.climate || {} : null;
+    const rows = climateRows(S.state, await api('/api/microsensors'));
     const fix = (v, d, u) => v == null ? '–' : Number(v).toFixed(d) + (u || '');
-    const tiles = [];
-    if (cl) tiles.push(metric(cl.name || 'Living area', fix(cl.c, 1), '°C', cl.rh == null ? 'I/O extender' : fix(cl.rh, 0, ' %') + ' · dew point ' + fix(cl.dew, 1, ' °C')));
-    const w = deviceOf(S.state, 'water'), wv = w ? w.values : {};
-    if (wv['/Temperature'] != null) tiles.push(metric('Temperature 1', fix(wv['/Temperature'], 1), '°C', 'I/O extension probe'));
-    if (wv['/Hydro/Temperature2'] != null) tiles.push(metric('Temperature 2', fix(wv['/Hydro/Temperature2'], 1), '°C', 'I/O extension probe'));
-    const notBoard = d => !(cl && /_climate$/.test(d.service) && /io_board/.test(d.values['/Mgmt/ProcessName'] || d.service));   // the I/O board's climate sensor is shown above
-    (S.state.devices || []).filter(d => d.kind === 'temperature' && !('/Fridge/PoweredOn' in d.values) && d.values['/Temperature'] != null && !/microsensor_/.test(d.service) && notBoard(d))
-      .forEach(d => tiles.push(metric(d.values['/CustomName'] || d.values['/ProductName'] || 'Temperature', fix(d.values['/Temperature'], 1), '°C', d.values['/Humidity'] == null ? '' : fix(d.values['/Humidity'], 0, ' %'))));
-    main.append(h('div', { class: 'card' }, h('h3', {}, 'Temperatures'),
-      tiles.length ? h('div', { class: 'hero', style: 'grid-template-columns:repeat(auto-fill,minmax(180px,1fr));margin:8px 0 0' }, tiles)
-        : h('div', { class: 'muted' }, 'No temperature sensor reports yet.')));
-    // humidity: the I/O board's climate sensor and every sensor that reports one (micro sensors too)
-    const hum = [];
-    if (cl && cl.rh != null) hum.push(metric(cl.name || 'Living area', fix(cl.rh, 0), '%', 'dew point ' + fix(cl.dew, 1, ' °C')));
-    (S.state.devices || []).filter(d => d.kind === 'temperature' && d.values['/Humidity'] != null && notBoard(d))
-      .forEach(d => hum.push(metric(d.values['/CustomName'] || d.values['/ProductName'] || 'Sensor', fix(d.values['/Humidity'], 0), '%', d.values['/Temperature'] == null ? '' : fix(d.values['/Temperature'], 1, ' °C'))));
-    main.append(h('div', { class: 'card' }, h('h3', {}, 'Humidity'),
-      hum.length ? h('div', { class: 'hero', style: 'grid-template-columns:repeat(auto-fill,minmax(180px,1fr));margin:8px 0 0' }, hum)
-        : h('div', { class: 'muted' }, 'No humidity sensor reports yet.')));
-    const nodes = msr.ok ? msr.data.nodes : [];
-    if (nodes.length) main.append(h('h2', {}, 'Micro sensors'), h('div', { class: 'grid' }, nodes.map(msTile)));
+    main.append(h('div', { class: 'card' }, h('h3', {}, 'Temperatures and humidity'), rows.length
+      ? h('table', { class: 'clim' }, h('thead', {}, h('tr', {}, h('th', {}, 'Where · measured by'), h('th', {}, 'Temp.'), h('th', {}, 'Humidity'))),
+        h('tbody', {}, rows.map(x => h('tr', { onclick: () => selectTab(x.page), title: 'Open ' + x.from },
+          h('td', {}, h('b', {}, x.name), h('div', { class: 'muted' }, x.from)),
+          h('td', { class: 'n' }, fix(x.c, 1, ' °C')),
+          h('td', { class: 'n' }, x.rh == null ? '' : fix(x.rh, 0, ' %'),
+            x.dew == null && x.co2 == null ? null : h('div', { class: 'muted' }, [x.dew == null ? '' : 'dew ' + fix(x.dew, 1, ' °C'), x.co2 == null ? '' : x.co2 + ' ppm CO₂'].filter(Boolean).join(' · ')))))))
+      : h('div', { class: 'muted' }, 'No temperature sensor reports yet.')));
     return;
   }
   const r = await loadDriver();
@@ -4358,15 +4368,6 @@ function msPresenceView(s) {
     h('div', { class: 'muted' }, !r.ok ? 'radar not answering' : r.present ? 'someone there · ' + dist + ' m' : 'nobody there')];
 }
 
-
-// The overview's tile: the live value only; a tap opens the Micro sensors tab
-function msTile(n) {
-  const s = n.status || {};
-  const chip = h('span', { class: 'chip' + (n.online ? '' : ' bad'), style: n.online ? 'color:var(--ink)' : '' },
-    h('span', { style: 'display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;background:' + (n.online ? '#4d94ff' : 'var(--bad)') }), n.online ? 'connected' : 'no contact');
-  return h('div', { class: 'card', style: 'cursor:pointer', onclick: () => selectTab('sensors') },
-    h('h3', {}, n.name, ' ', chip), n.type === 'air' ? msAirView(s) : msPresenceView(s));
-}
 
 // 7-day chart: CO2 line with the orange / red levels, or presence as bars (blue someone seen, red intrusion)
 S.msHist = S.msHist || {};
