@@ -4,6 +4,14 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.28.2 – 2026-12-12
+- **Saving settings:** after *Save*, the save bar no longer stays on *1 unsaved change* (on Notifications, Heater,
+  Alarm and other tabs). Before, a second *Save* sent the same change again.
+- **The page restarts after a save** (Telegram, Starlink, page login): the page now waits until the Pi answers again
+  and then reloads the tab, instead of leaving buttons that went nowhere for a few seconds.
+- **Save bar on the phone:** one row (*1 change · Discard · Save · Save & restart*); the "Saved" message sits above
+  it instead of on it.
+
 ## 2.28.1 – 2026-12-12
 - **Mods page on the iPhone:**
   - The menu (☰) now scrolls; the lower items (Settings, Notifications, Debug, Update) were off the screen.

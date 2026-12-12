@@ -57,6 +57,9 @@ header { background:rgba(0,0,0,.82); -webkit-backdrop-filter:blur(14px); backdro
   body.drawer { overflow:hidden; }                                   /* the page behind the open drawer does not scroll */
   body.drawer .side { transform:none; }
   .lockmenu { max-width:calc(100vw - 24px); }
+  .savebar .in { flex-wrap:nowrap; gap:6px; } .savebar .btn { padding:8px 10px; white-space:nowrap; } .savebar .wide { display:none; }
+  #savecount { white-space:nowrap; font-size:.85rem; }
+  #toast { bottom:calc(84px + env(safe-area-inset-bottom)); }   /* above the save bar */
   .devmenu { min-width:0; width:calc(100vw - 32px); left:0; right:auto; }
   body.drawer #sidebg { display:block; position:fixed; inset:0; background:rgba(0,0,0,.6); z-index:19; }
   #menubtn { display:inline-flex; align-items:center; gap:6px; }
@@ -1144,7 +1147,7 @@ function fieldRow(form, f, section) {
   const orig = section.values[f.key] || f.default || '';
   const err = h('div', { class: 'err' });
   const input = control(f, orig, (section.secret_set || {})[f.key], () => {
-    input.classList.toggle('changed', input.value !== orig);
+    input.classList.toggle('changed', input.value !== form.fields[f.key].orig);       // orig moves on after a save
     input.classList.remove('bad'); clear(err);
     updateFormBar();
   });
@@ -1195,14 +1198,14 @@ function showSaveBar(kind, count, onSave) {
     clear($('#saveinner')).append(h('span', { id: 'savecount' }), h('span', { class: 'spacer' }),
       h('button', { class: 'btn', onclick: () => renderTab() }, 'Discard'),
       h('button', { class: 'btn', onclick: () => onSave(false) }, 'Save'),
-      h('button', { class: 'btn primary', onclick: () => onSave(true) }, 'Save & restart driver'));
+      h('button', { class: 'btn primary', title: 'Save and restart the driver so it uses the new values', onclick: () => onSave(true) }, 'Save & restart', h('span', { class: 'wide' }, ' driver')));
   }
-  $('#savecount').textContent = count + ' unsaved change' + (count > 1 ? 's' : '');
+  $('#savecount').textContent = count + ' change' + (count > 1 ? 's' : '');
 }
 function hideSaveBar() { $('#savebar').hidden = true; barKind = null; }
 
 async function saveForms(restart) {
-  let allOk = true, lastMessage = '';
+  let allOk = true, lastMessage = '', pageRestart = false;
   for (const form of Object.values(S.forms)) {
     const changes = formChanges(form);
     if (!Object.keys(changes).length) continue;
@@ -1219,7 +1222,31 @@ async function saveForms(restart) {
     } else {
       const shown = Object.entries(r.data.saved || {}).filter(([, v]) => v !== null && v !== undefined).map(([k, v]) => k + ' = ' + v).join(', ');
       lastMessage = r.data.message + (shown ? ' (' + shown + ')' : '');
+      if (r.data.page_restart) pageRestart = true;
+      // what was saved is the form's new starting point: the save bar goes, and a second Save does not send it again
+      for (const k of Object.keys(changes)) {
+        const f = form.fields[k];
+        if (f.def.type === 'secret') { f.input.value = ''; f.input.placeholder = '(unchanged)'; } else f.orig = f.input.value.trim();
+        f.input.classList.remove('changed');
+      }
     }
+  }
+  updateFormBar();
+  if (allOk && pageRestart) {
+    // Telegram, Starlink and the page login are read at start-up: the page restarts. Wait until it answers again.
+    toast(lastMessage);
+    const box = $('#busybanner'), note = h('div', { class: 'banner warn upd-banner' }, h('div', {}, h('b', {}, 'Saved. The page restarts…'),
+      h('div', { class: 'muted' }, 'This takes a few seconds; the page comes back by itself.')));
+    box.append(note);
+    await new Promise(res => setTimeout(res, 2500));
+    for (let i = 0; i < 30; i++) {
+      const r = await api('/api/state');
+      if (r.ok || r.status === 401) break;
+      await new Promise(res => setTimeout(res, 1000));
+    }
+    note.remove();
+    await loadDriver(); await refreshState(); await renderTab();
+    return;
   }
   if (allOk) {
     toast(lastMessage || 'Saved');

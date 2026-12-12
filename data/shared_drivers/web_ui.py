@@ -56,7 +56,7 @@ from web_core import (  # noqa: E402,F401  re-exported: other modules and the te
 
 log = logging.getLogger('web_ui')
 
-VERSION = '2.28.1'   # Venus OS mods version, shown at the top of the page
+VERSION = '2.28.2'   # Venus OS mods version, shown at the top of the page
 # digitalinput /State as Venus OS shows it; DI_ACTIVE: the states that mean "on" / "active"
 DI_STATES = {0: 'low', 1: 'high', 2: 'off', 3: 'on', 4: 'no', 5: 'yes', 6: 'open', 7: 'closed',
              8: 'ok', 9: 'alarm', 10: 'running', 11: 'stopped'}
@@ -3393,7 +3393,7 @@ class App(routes_system.SystemRoutes, routes_truma.TrumaRoutes):
         if kind in ('web', 'starlink', 'telegram'):
             # these are read once at start-up, so a save is only real after the page restarts
             GLib.timeout_add(800, self._restart_self)
-            result.update(restarted=True, message='Saved. This page restarts in a moment.')
+            result.update(restarted=True, page_restart=True, message='Saved. This page restarts in a moment.')
         elif form.get('restart') == '1':
             if self.restart_service(section):
                 result.update(restarted=True, message='Saved and restarted')
