@@ -4,6 +4,14 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.28.0 – 2026-12-12
+- **Choose the dashboard's Home screen** (System → Settings → *Dashboard*): *Classic* (the four tiles), *Brief* (what
+  charges, the battery ring, what is used, tanks and heater), *Energy flow* (solar, Orion and shore → battery → DC loads
+  and 230 V with moving lines), *Overview tiles* (six cards; the heater ± and the switches work right on Home) or
+  *Battery* (state of charge, the last 6 hours, the cells). The app picks the change up within a few seconds, no app
+  update needed. *Preview* opens each one; `dashboard?style=flow` etc. shows a style without changing the setting.
+  The driving view and the other pages stay the same.
+
 ## 2.27.0 – 2026-12-12
 - **Dashboard driving view:** while the Orion XS charges (the engine runs) the dashboard shows only the battery (%),
   the charging current and the Orion's status (Bulk / Absorption / Float), as large as the screen allows (readable

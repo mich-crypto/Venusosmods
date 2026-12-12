@@ -78,6 +78,101 @@ button:disabled { opacity:.35; cursor:default; }
 .calm-home .qs svg { width:20px; height:20px; }
 .calm-home .qs.on { background:var(--blue); color:#fff; }
 .calm-home .qs.more { background:none; box-shadow:inset 0 0 0 1px var(--line); }
+
+/* Home styles: Brief (hb-), Energy flow (hf-), Overview tiles (ht-), Battery (hd-) */
+.calm-home .hb-main, .calm-home .hf-main, .calm-home .ht-grid, .calm-home .hd-main { flex:1; min-height:0; }
+.hb-main { display:grid; grid-template-columns:1fr minmax(180px, .9fr) 1fr; gap:10px; }
+.hb-card, .hb-cell, .ht-card, .hd-card { background:var(--panel); border-radius:18px; text-align:left; color:var(--ink); min-height:0; overflow:hidden; }
+.hb-card { padding:12px 16px; display:flex; flex-direction:column; gap:6px; }
+.hb-h, .hd-h, .ht-lb { font-size:.68rem; letter-spacing:.14em; text-transform:uppercase; color:var(--ink-3); }
+.hb-row { display:flex; align-items:center; gap:10px; padding:6px 0; border-top:1px solid var(--line); }
+.hb-row:first-of-type { border-top:0; }
+.hb-row svg { width:26px; height:26px; flex:none; }
+.hb-t { flex:1; min-width:0; display:flex; flex-direction:column; }
+.hb-t span { font-size:.95rem; }
+.hb-t small { color:var(--ink-3); font-size:.75rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.hb-row > b { font-size:clamp(1.5rem, 3.6vw, 2.3rem); font-weight:300; white-space:nowrap; }
+.hb-row > b small { font-size:.8rem; color:var(--ink-2); margin-left:3px; }
+.hb-row.off > b, .hb-row.off .hb-t span { color:var(--ink-3); }
+.hb-none, .hd-none { color:var(--ink-3); margin:auto; }
+.hb-ring { position:relative; display:flex; align-items:center; justify-content:center; min-height:0; }
+.hb-ring svg { height:100%; max-width:100%; aspect-ratio:1; }
+.hb-in { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; color:var(--ink-2); font-size:.78rem; }
+.hb-in b { font-size:clamp(2.6rem, 7vw, 4.2rem); font-weight:300; color:var(--ink); line-height:1; }
+.hb-in b small { font-size:1rem; color:var(--ink-2); }
+.hb-in em { font-style:normal; margin-top:2px; }
+.hb-strip { display:grid; grid-template-columns:repeat(4, 1fr); gap:10px; }
+.hb-cell { padding:8px 14px; display:grid; grid-template-columns:1fr auto; align-items:baseline; column-gap:8px; }
+.hb-cell span { color:var(--ink-3); font-size:.8rem; }
+.hb-cell b { font-size:1.4rem; font-weight:300; }
+.hb-cell b small { font-size:.75rem; color:var(--ink-2); }
+.hb-cell i { grid-column:1 / 3; height:5px; border-radius:3px; background:var(--panel-2); overflow:hidden; margin-top:4px; }
+.hb-cell i em { display:block; height:100%; }
+.hb-cell > small { grid-column:1 / 3; color:var(--ink-3); font-size:.72rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.hf-main { position:relative; background:var(--panel); border-radius:18px; }
+.hf-main > svg { position:absolute; inset:0; width:100%; height:100%; }
+.hf-ln { fill:none; stroke-width:3; vector-effect:non-scaling-stroke; }
+.hf-ln.on { stroke-dasharray:8 8; animation:hfflow 1s linear infinite; }
+.hf-ln.on.rev { animation-direction:reverse; }
+@keyframes hfflow { to { stroke-dashoffset:-16; } }
+.hf-node { position:absolute; transform:translate(-50%, -50%); display:flex; align-items:center; gap:10px; text-align:left; color:var(--ink); }
+.hf-node i { width:58px; height:58px; border-radius:50%; border:3px solid; background:var(--bg); display:flex; align-items:center; justify-content:center; flex:none; }
+.hf-node i svg { width:28px; height:28px; }
+.hf-node div { display:flex; flex-direction:column; position:absolute; right:68px; text-align:right; white-space:nowrap; }
+.hf-node.r div { right:auto; left:68px; text-align:left; }
+.hf-node span { font-size:.72rem; color:var(--ink-3); text-transform:uppercase; letter-spacing:.1em; }
+.hf-node b { font-size:clamp(1.3rem, 3vw, 1.9rem); font-weight:300; }
+.hf-node small { font-size:.75rem; color:var(--ink-3); }
+.hf-node.off b { color:var(--ink-3); }
+.hf-bat { position:absolute; left:50%; top:50%; transform:translate(-50%, -50%); height:min(92%, 210px); aspect-ratio:1; border-radius:50%; padding:12px; }
+.hf-bat > div { width:100%; height:100%; border-radius:50%; background:var(--panel); display:flex; flex-direction:column; align-items:center; justify-content:center; color:var(--ink-2); font-size:.8rem; }
+.hf-bat b { font-size:clamp(2.2rem, 6vw, 3.6rem); font-weight:300; color:var(--ink); line-height:1; }
+.hf-bat b small { font-size:.9rem; color:var(--ink-2); }
+.hf-bat em { font-style:normal; color:var(--ink-3); }
+.ht-grid { display:grid; grid-template-columns:repeat(3, 1fr); grid-template-rows:1fr 1fr; gap:10px; }
+.ht-card { padding:12px 16px; display:flex; flex-direction:column; position:relative; }
+.ht-go { display:flex; flex-direction:column; flex:1; cursor:pointer; }
+.ht-lb { display:flex; align-items:center; gap:8px; }
+.ht-lb svg { width:18px; height:18px; }
+.ht-big { font-size:clamp(2rem, 5.4vw, 3.2rem); font-weight:300; line-height:1; margin-top:auto; white-space:nowrap; }
+.ht-big small { font-size:.9rem; color:var(--ink-2); margin-left:3px; }
+.ht-sm { color:var(--ink-2); font-size:.8rem; margin-top:4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.ht-bar, .hd-bar { display:block; height:6px; border-radius:3px; background:var(--panel-2); overflow:hidden; margin-top:6px; }
+.ht-bar em, .hd-bar em { display:block; height:100%; }
+.ht-cols { flex:1; display:flex; justify-content:space-around; align-items:stretch; gap:10px; margin-top:6px; min-height:0; }
+.ht-col { display:flex; flex-direction:column; align-items:center; gap:2px; font-size:.75rem; color:var(--ink-3); }
+.ht-col i { flex:1; width:22px; border-radius:6px; background:var(--panel-2); display:flex; align-items:flex-end; overflow:hidden; min-height:20px; }
+.ht-col i em { display:block; width:100%; }
+.ht-col b { color:var(--ink); font-weight:400; font-size:.9rem; }
+.ht-pm { position:absolute; right:12px; bottom:12px; display:flex; gap:8px; }
+.ht-pm button { width:46px; height:46px; border-radius:50%; background:var(--panel-2); color:var(--ink); font-size:1.5rem; }
+.ht-sws { display:flex; flex-direction:column; margin-top:auto; }
+.ht-lb .sp { flex:1; }
+.ht-sw { display:flex; align-items:center; gap:10px; min-height:34px; color:var(--ink-2); font-size:.9rem; }
+.ht-sw svg { width:20px; height:20px; }
+.ht-sw span { flex:1; text-align:left; }
+.ht-sw em { width:38px; height:22px; border-radius:11px; background:var(--panel-2); position:relative; }
+.ht-sw em::after { content:''; position:absolute; left:3px; top:3px; width:16px; height:16px; border-radius:50%; background:var(--ink-3); transition:left .15s; }
+.ht-sw.on { color:var(--ink); }
+.ht-sw.on em { background:var(--blue); }
+.ht-sw.on em::after { left:19px; background:#fff; }
+.hd-main { display:grid; grid-template-columns:1fr 1.6fr 1fr; gap:10px; }
+.hd-card { padding:12px 16px; display:flex; flex-direction:column; gap:3px; }
+.hd-big { font-size:clamp(2.4rem, 6vw, 3.6rem); font-weight:300; line-height:1; margin-top:4px; }
+.hd-big small { font-size:1rem; color:var(--ink-2); }
+.hd-kv { display:flex; justify-content:space-between; font-size:.82rem; color:var(--ink-3); }
+.hd-kv b { color:var(--ink); font-weight:400; }
+.hd-chart svg { flex:1; width:100%; min-height:0; margin-top:6px; }
+.hd-cell { display:grid; grid-template-columns:14px 1fr auto; align-items:center; gap:8px; font-size:.78rem; color:var(--ink-3); }
+.hd-cell i { height:8px; border-radius:4px; background:var(--panel-2); overflow:hidden; }
+.hd-cell i em { display:block; height:100%; }
+.hd-cell b { color:var(--ink); font-weight:400; font-variant-numeric:tabular-nums; }
+.hd-cell + .hd-kv { margin-top:auto; }
+@media (orientation:portrait) {
+  .hb-main, .hd-main, .ht-grid { grid-template-columns:1fr; grid-template-rows:none; }
+  .hb-strip { grid-template-columns:1fr 1fr; }
+  .hb-ring { height:240px; } .hf-main { height:420px; flex:none; } .ht-card, .hd-card { min-height:150px; }
+}
 .heater { height:calc(100% - 42px) !important; }
 
 /* ------------------------------------------------ left column */
@@ -669,40 +764,187 @@ function pDrive(d) {
 }
 
 function pHome(d) {
-  const b = d.battery || {}, t = d.truma, live = t && t.live, al = alarms(d).filter(a => a.lvl !== 'i');
+  const style = P.get('style') || d.style || 'classic';             // mods page: Settings → Dashboard
+  if (HOME_STYLES[style]) return HOME_STYLES[style](d);
+  const b = d.battery || {}, t = d.truma, live = t && t.live;
   const tanks = mainTanks(d), fresh = tanks.find(x => x.fluid === 'fresh'), grey = tanks.find(x => x.fluid === 'waste'), gas = tanks.find(x => x.fluid === 'lpg');
   const chg = ok(b.a) && b.a > .3, dis = ok(b.a) && b.a < -.3;
   const lvl = (n, tk) => '<div><span>' + n + '</span><b>' + (tk && ok(tk.level) ? Math.round(tk.level) + '<small>%</small>' : '–') + '</b></div>';
   const solA = d.sources.filter(s => s.kind === 'solar').reduce((s, x) => s + (ok(x.a) && x.a > 0 ? x.a : 0), 0);
   const batSmall = !d.battery ? 'no battery' : (ok(b.a) ? signed(b.a) + ' A · ' : '') + (chg ? 'charging' : dis ? (ttg(b.ttg) ? ttg(b.ttg) + ' left' : 'discharging') : 'idle') +
     (solA > .1 ? '<br><span style="color:' + css('--green') + '">solar ' + f(solA) + ' A</span>' : '');
-  const m = d.multi;
   const num = (v, dec, unit) => (ok(v) ? f(v, dec) : '–') + '<small>' + unit + '</small>';
   const tile = (page, ic, col, label, big, small) => '<button class="tile" data-page="' + page + '"><div class="lb">' + icon(ic, col) + label + '</div>' +
     '<div class="big">' + big + '</div><div class="sm">' + small + '</div></button>';
-  const sec = d.security, armed = sec ? sec.armed || sec.alarm : d.camera && d.camera.armed;
   const heatBig = !t ? '–' : !live ? '–' : t.heat ? num(S.pendingSet != null ? S.pendingSet : t.set, 0, '°C') : 'Off';
   const heatSmall = !t ? 'not set up' : !live ? 'no data' : (t.heat ? 'heating' : t.water && t.water !== 'off' ? 'water heating' : 'room ' + f(t.room) + ' °C') + (schedText(t) ? ' · ' + schedText(t) : '');
-  const quick = (d.switches || []).filter(x => QUICK.includes(x.output)).sort((x, y) => QUICK.indexOf(x.output) - QUICK.indexOf(y.output));
-  $('page').innerHTML = '<div class="calm-home">' +
-    '<div class="top">' + (DEMO || d.demo ? '<span class="sub" style="color:var(--orange);font-size:.6rem;letter-spacing:.1em">DEMO</span>' : '') + wxNow(d) +
-      (S.link ? '' : '<span class="vos bad"><i></i>Venus OS not connected</span>') + '<span class="sp" style="flex:1"></span>' +
-      '<button class="ib" data-page="fridge" title="Fridge">' + icon('fridge') + '</button><button class="ib" data-page="tilt" title="Van level">' + icon('tilt') + '</button>' +
-      '<button class="ib" data-page="venus" title="Venus OS">' + icon('venus', css('--blue')) + '</button><button class="ib" data-act="homealarm" title="' + (armed ? 'Alarm armed: tap to disarm' : 'Alarm off: tap to arm') + '">' + icon(armed ? 'lock' : 'unlock', armed ? css('--red') : null) + '</button>' +
-      '<button class="ib" data-act="goodnight" title="Night">' + icon('moon') + '</button><span class="clock" id="clock">' + clock() + '</span></div>' +
+  $('page').innerHTML = '<div class="calm-home">' + homeTop(d) +
     '<div class="tiles">' +
       tile('energy', 'energy', socColor(b.soc), 'Battery', num(b.soc, 0, '%'), batSmall) +
       '<button class="tile" data-page="levels"><div class="lb">' + icon('levels', css('--blue')) + 'Levels</div><div class="lv">' + lvl('Fresh', fresh) + lvl('Grey', grey) + lvl('Gas', gas) + '</div></button>' +
       tile('heater', 'flame', live && t.heat ? css('--orange') : null, 'Heater', heatBig, heatSmall) +
       tile('climate', 'home', null, 'Inside', d.inside ? num(d.inside.c, 1, '°C') : '–', d.outside && ok(d.outside.c) ? 'outside ' + f(d.outside.c, 0) + '°' : '') +
     '</div>' +
-    '<div class="foot">' + (al.length ? '<div class="al' + (al.some(a => a.lvl === 'e') ? ' e' : '') + '">' + icon('alert') + '<span>' + esc(al[0].text) +
+    homeFoot(d, true) +
+    '</div>';
+}
+
+// ---- Home styles (mods page: Settings → Dashboard). Classic is pHome; ?style=brief|flow|tiles|battery previews one.
+// Class names have their own prefix (hb- hf- ht- hd-): the calm layout hides .side, and .ring/.src/.status clash.
+function homeSolar(d) {
+  const s = d.sources.filter(x => x.kind === 'solar');
+  if (!s.length) return null;
+  const sum = k => s.reduce((a, x) => a + (ok(x[k]) && x[k] > 0 ? x[k] : 0), 0);
+  return { a: sum('a'), w: sum('w'), kwh: s.some(x => ok(x.today_kwh)) ? sum('today_kwh') : null, state: s[0].state, on: sum('a') > .1 };
+}
+function homeOrion(d) {
+  const o = d.sources.find(x => x.kind === 'alternator');
+  return o ? Object.assign({ on: !!o.charging || (ok(o.a) && o.a > .3) }, o) : null;
+}
+const homeLoadA = d => ok(d.dc_load_w) && d.battery && ok(d.battery.v) && d.battery.v > 5 ? d.dc_load_w / d.battery.v : null;
+const homeBatText = b => !ok(b.a) ? 'idle' : b.a > .3 ? 'Charging' : b.a < -.3 ? (ttg(b.ttg) ? ttg(b.ttg) + ' left' : 'Discharging') : 'Idle';
+const homeVA = b => (ok(b.v) ? f(b.v, 2) + ' V' : '–') + ' · ' + (ok(b.a) ? signed(b.a) + ' A' : '–');
+const homeTank = (d, fl) => mainTanks(d).find(x => x.fluid === fl);
+const homeHeat = (d) => {
+  const t = d.truma, live = t && t.live;
+  return { t, live, set: live ? (S.pendingSet != null ? S.pendingSet : t.set) : null,
+    text: !t ? 'not set up' : !live ? 'no data' : t.heat ? 'heating · room ' + f(t.room) + ' °C' : 'off · room ' + f(t.room) + ' °C' };
+};
+const homeWrap = (cls, d, body, quick) => { $('page').innerHTML = '<div class="calm-home ' + cls + '">' + homeTop(d) + body + homeFoot(d, quick) + '</div>'; };
+
+// A · Brief: what charges | the battery ring | what is used, and a strip with the tanks and the heater
+function pBrief(d) {
+  const b = d.battery || {}, sol = homeSolar(d), ori = homeOrion(d), m = d.multi, la = homeLoadA(d), h = homeHeat(d);
+  const row = (ic, col, name, big, unit, small, on) => '<div class="hb-row' + (on ? '' : ' off') + '">' + icon(ic, on ? col : css('--ink-3')) +
+    '<div class="hb-t"><span>' + name + '</span><small>' + small + '</small></div><b>' + big + '<small>' + unit + '</small></b></div>';
+  const srcs = (sol ? row('sun', css('--green'), 'Solar', f(sol.a), 'A', f(sol.w, 0) + ' W' + (ok(sol.kwh) ? ' · ' + f(sol.kwh, 2) + ' kWh today' : ''), sol.on) : '') +
+    (ori ? row('bolt12', css('--blue'), esc(ori.name || 'Orion'), ori.on ? f(ori.a) : 'Off', ori.on ? 'A' : '', ori.on ? esc(ori.state || '') + (ok(ori.w) ? ' · ' + f(ori.w, 0) + ' W' : '') : esc(ori.off_reason || ori.state || ''), ori.on) : '') +
+    (m && m.ac_in ? row('plug', css('--orange'), 'Shore', f(m.ac_in_w, 0), 'W', esc(m.state || ''), true) : '');
+  const uses = row('home', css('--blue'), 'DC loads', ok(d.dc_load_w) ? f(d.dc_load_w, 0) : '–', 'W', ok(la) ? f(la) + ' A' : '', ok(d.dc_load_w) && d.dc_load_w > 1) +
+    (m ? row('plug', css('--orange'), '230 V', acOn(m) ? f(m.ac_out_w, 0) : 'Off', acOn(m) ? 'W' : '', esc(m.name || 'inverter'), acOn(m)) : '');
+  const bar = (n, tk, col) => '<button class="hb-cell" data-page="levels"><span>' + n + '</span><b>' + (tk && ok(tk.level) ? Math.round(tk.level) + '<small>%</small>' : '–') + '</b>' +
+    '<i><em style="width:' + (tk && ok(tk.level) ? Math.max(0, Math.min(100, tk.level)) : 0) + '%;background:' + col + '"></em></i></button>';
+  homeWrap('hs-brief', d,
+    '<div class="hb-main"><div class="hb-card"><div class="hb-h">Charging</div>' + (srcs || '<div class="hb-none">no chargers</div>') + '</div>' +
+      '<button class="hb-ring" data-page="energy">' + gauge(220, 16, ok(b.soc) ? b.soc / 100 : 0, socColor(b.soc)) +
+        '<div class="hb-in"><span>House battery</span><b>' + (ok(b.soc) ? Math.round(b.soc) : '–') + '<small>%</small></b><span>' + homeVA(b) + '</span>' +
+        '<em style="color:' + (ok(b.a) && b.a > .3 ? css('--green') : css('--ink-2')) + '">' + homeBatText(b) + '</em></div></button>' +
+      '<div class="hb-card"><div class="hb-h">Using</div>' + uses + '</div></div>' +
+    '<div class="hb-strip">' + bar('Fresh', homeTank(d, 'fresh'), css('--blue')) + bar('Grey', homeTank(d, 'waste'), css('--grey')) + bar('Gas', homeTank(d, 'lpg'), css('--orange')) +
+      '<button class="hb-cell" data-page="heater"><span>Heater</span><b>' + (h.live && h.t.heat ? f(h.set, 0) + '<small>°C</small>' : h.live ? 'Off' : '–') + '</b><small>' + h.text + '</small></button></div>', true);
+}
+
+// B · Energy flow: chargers → battery → loads, the lines move while energy flows
+function pFlow(d) {
+  const b = d.battery || {}, sol = homeSolar(d), ori = homeOrion(d), m = d.multi;
+  const left = [], right = [];
+  if (sol) left.push({ ic: 'sun', col: '--green', name: 'Solar', v: f(sol.w, 0) + ' W', s: f(sol.a) + ' A', on: sol.on, page: 'energy' });
+  if (ori) left.push({ ic: 'bolt12', col: '--blue', name: esc(ori.name || 'Orion'), v: ori.on ? f(ori.a) + ' A' : 'Off', s: ori.on ? esc(ori.state || '') : esc(ori.off_reason || ''), on: ori.on, page: 'energy' });
+  if (m && m.ac_in) left.push({ ic: 'plug', col: '--orange', name: 'Shore', v: f(m.ac_in_w, 0) + ' W', s: esc(m.state || ''), on: true, page: 'energy' });
+  right.push({ ic: 'home', col: '--blue', name: 'DC loads', v: ok(d.dc_load_w) ? f(d.dc_load_w, 0) + ' W' : '–', s: ok(homeLoadA(d)) ? f(homeLoadA(d)) + ' A' : '', on: ok(d.dc_load_w) && d.dc_load_w > 1, page: 'switches' });
+  if (m) right.push({ ic: 'plug', col: '--orange', name: '230 V', v: acOn(m) ? f(m.ac_out_w, 0) + ' W' : 'Off', s: 'inverter', on: acOn(m), page: 'switches' });
+  const ys = n => n === 1 ? [50] : n === 2 ? [27, 73] : [16, 50, 84];
+  const ly = ys(left.length), ry = ys(right.length);
+  const line = (x0, y, xm, x1, on, col, rev) => '<path class="hf-ln' + (on ? ' on' + (rev ? ' rev' : '') : '') + '" d="M' + x0 + ' ' + y + 'H' + xm + 'V50H' + x1 + '" stroke="' + (on ? css(col) : css('--line')) + '"/>';
+  const node = (n, x, y) => '<button class="hf-node' + (n.on ? '' : ' off') + '" data-page="' + n.page + '" style="left:' + x + '%;top:' + y + '%">' +
+    '<i style="border-color:' + (n.on ? css(n.col) : css('--line')) + '">' + icon(n.ic, n.on ? css(n.col) : css('--ink-3')) + '</i><div><span>' + n.name + '</span><b>' + n.v + '</b><small>' + n.s + '</small></div></button>';
+  const pct = ok(b.soc) ? Math.max(0, Math.min(100, b.soc)) : 0;
+  homeWrap('hs-flow', d,
+    '<div class="hf-main"><svg viewBox="0 0 100 100" preserveAspectRatio="none">' +
+      [...left.map((n, i) => [n.on, line(24, ly[i], 36, 50, n.on, n.col)]), ...right.map((n, i) => [n.on, line(76, ry[i], 64, 50, n.on, n.col, true)])]
+        .sort((x, y) => x[0] - y[0]).map(x => x[1]).join('') + '</svg>' +       // the active lines on top
+      left.map((n, i) => node(n, 24, ly[i])).join('') + right.map((n, i) => node(n, 76, ry[i])).join('').replace(/class="hf-node/g, 'class="hf-node r') +
+      '<button class="hf-bat" data-page="energy" style="background:conic-gradient(' + socColor(b.soc) + ' ' + pct * 3.6 + 'deg,' + css('--panel-2') + ' 0)">' +
+        '<div><b>' + (ok(b.soc) ? Math.round(b.soc) : '–') + '<small>%</small></b><span>' + (ok(b.a) ? signed(b.a) + ' A' : '–') + (ok(b.w) ? ' · ' + f(b.w, 0) + ' W' : '') + '</span>' +
+        '<em>' + homeBatText(b) + '</em></div></button></div>', true);
+}
+
+// C · Overview tiles: six cards, the heater and the switches can be used right here
+function pTiles(d) {
+  const b = d.battery || {}, sol = homeSolar(d), h = homeHeat(d), m = d.multi, i = d.inside, o = d.outside;
+  const quick = (d.switches || []).filter(x => QUICK.includes(x.output)).sort((x, y) => QUICK.indexOf(x.output) - QUICK.indexOf(y.output));
+  const lb = (ic, col, t) => '<div class="ht-lb">' + icon(ic, col) + t + '</div>';
+  const col = (n, tk, c) => '<div class="ht-col"><i><em style="height:' + (tk && ok(tk.level) ? Math.max(0, Math.min(100, tk.level)) : 0) + '%;background:' + c + '"></em></i><b>' +
+    (tk && ok(tk.level) ? Math.round(tk.level) + '%' : '–') + '</b><span>' + n + '</span></div>';
+  const swRow = (act, extra, ic, name, on, avail) => '<button class="ht-sw' + (on ? ' on' : '') + '" data-act="' + act + '"' + extra + (avail ? '' : ' disabled') + '>' + icon(ic) + '<span>' + name + '</span><em></em></button>';
+  const air = (d.air || []).find(a => a.connected);
+  homeWrap('hs-tiles', d, '<div class="ht-grid">' +
+    '<button class="ht-card" data-page="energy">' + lb('battery', socColor(b.soc), 'Battery') + '<div class="ht-big">' + (ok(b.soc) ? Math.round(b.soc) : '–') + '<small>%</small></div>' +
+      '<i class="ht-bar"><em style="width:' + (ok(b.soc) ? b.soc : 0) + '%;background:' + socColor(b.soc) + '"></em></i><div class="ht-sm">' + homeVA(b) + ' · ' + homeBatText(b) + '</div></button>' +
+    '<button class="ht-card" data-page="energy">' + lb('sun', sol && sol.on ? css('--green') : null, 'Solar') + '<div class="ht-big">' + (sol ? f(sol.a) : '–') + '<small>A</small></div>' +
+      '<div class="ht-sm">' + (sol ? f(sol.w, 0) + ' W' + (ok(sol.kwh) ? ' · ' + f(sol.kwh, 2) + ' kWh today' : '') + (sol.state ? ' · ' + esc(sol.state) : '') : 'no solar charger') + '</div></button>' +
+    '<button class="ht-card" data-page="levels">' + lb('levels', css('--blue'), 'Water & gas') + '<div class="ht-cols">' +
+      col('Fresh', homeTank(d, 'fresh'), css('--blue')) + col('Grey', homeTank(d, 'waste'), css('--grey')) + col('Gas', homeTank(d, 'lpg'), css('--orange')) + '</div></button>' +
+    '<div class="ht-card"><div class="ht-go" data-page="heater">' + lb('flame', h.live && h.t.heat ? css('--orange') : null, 'Heater') +
+      '<div class="ht-big">' + (h.live && h.t.heat ? f(h.set, 0) + '<small>°C</small>' : h.live ? 'Off' : '–') + '</div><div class="ht-sm">' + h.text + '</div></div>' +
+      (h.live && h.t.heat ? '<div class="ht-pm"><button data-act="minus">−</button><button data-act="plus">+</button></div>' : '') + '</div>' +
+    '<button class="ht-card" data-page="climate">' + lb('home', null, 'Inside') + '<div class="ht-big">' + (i && ok(i.c) ? f(i.c) : '–') + '<small>°C</small></div>' +
+      '<div class="ht-sm">' + [i && ok(i.rh) ? Math.round(i.rh) + ' %RH' : '', o && ok(o.c) ? 'outside ' + f(o.c, 0) + '°' : '', air ? 'CO₂ ' + Math.round(air.co2) : ''].filter(Boolean).join(' · ') + '</div></button>' +
+    '<div class="ht-card"><div class="ht-lb" data-page="switches">' + icon('switches') + 'Switches<span class="sp"></span>All ›</div><div class="ht-sws">' +
+      (m ? swRow('ac', '', 'plug', '230 V', acOn(m), m.mode_ok) : '') +
+      quick.map(x => swRow('switch', ' data-o="' + esc(x.output) + '"', SW_ICON[x.output] || 'switches', esc(x.output === 'ebl' ? '12 V' : x.name), x.state, x.available)).join('') + '</div></div>' +
+    '</div>', false);
+}
+
+// D · Battery detail: state of charge, the last 6 hours and the cells
+let BHIST = null, bhistAt = 0;
+function loadBHist() {
+  if (Date.now() - bhistAt < 60000) return;
+  bhistAt = Date.now();
+  api('/api/battery?window=21600').then(r => {
+    if (!r.ok || !r.data.history) return;
+    BHIST = { t: r.data.history.t || [], soc: (r.data.history.series || {}).soc || [] };
+    renderSoon();
+  });
+}
+function pBattHome(d) {
+  loadBHist();
+  const b = d.battery || {}, bms = d.bms, cells = (bms && bms.cells) || [];
+  const W = 400, H = 150, pts = [];
+  if (BHIST && BHIST.t.length > 1) {
+    const t0 = BHIST.t[0], t1 = BHIST.t[BHIST.t.length - 1];
+    BHIST.t.forEach((t, k) => { const v = BHIST.soc[k]; if (ok(v)) pts.push((W * (t - t0) / Math.max(1, t1 - t0)).toFixed(1) + ',' + (H - H * v / 100).toFixed(1)); });
+  }
+  const chart = pts.length > 1 ? '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none">' +
+      [25, 50, 75].map(y => '<line x1="0" x2="' + W + '" y1="' + H * y / 100 + '" y2="' + H * y / 100 + '" stroke="' + css('--line') + '" vector-effect="non-scaling-stroke"/>').join('') +
+      '<polygon points="0,' + H + ' ' + pts.join(' ') + ' ' + W + ',' + H + '" fill="' + css('--blue-dim') + '"/>' +
+      '<polyline points="' + pts.join(' ') + '" fill="none" stroke="' + css('--blue') + '" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>'
+    : '<div class="hd-none">' + (BHIST ? 'No history yet' : 'Loading…') + '</div>';
+  const lo = cells.length ? Math.min(...cells) - .02 : 0, hi = cells.length ? Math.max(...cells) + .02 : 1;
+  const cell = (v, k) => '<div class="hd-cell"><span>' + (k + 1) + '</span><i><em style="width:' + Math.max(4, 100 * (v - lo) / Math.max(.01, hi - lo)) + '%;background:' +
+    (bms.balancing && bms.balancing[k] ? css('--orange') : v === bms.cell_min ? css('--cyan') : css('--blue')) + '"></em></i><b>' + f(v, 3) + '</b></div>';
+  const kv = (k, v) => '<div class="hd-kv"><span>' + k + '</span><b>' + v + '</b></div>';
+  homeWrap('hs-batt', d, '<div class="hd-main">' +
+    '<button class="hd-card" data-page="energy"><div class="hd-h">State of charge</div><div class="hd-big" style="color:' + socColor(b.soc) + '">' + (ok(b.soc) ? Math.round(b.soc) : '–') + '<small>%</small></div>' +
+      '<i class="hd-bar"><em style="width:' + (ok(b.soc) ? b.soc : 0) + '%;background:' + socColor(b.soc) + '"></em></i>' +
+      kv('Voltage', f(b.v, 2) + ' V') + kv('Current', signed(b.a) + ' A') + kv('Power', f(b.w, 0) + ' W') + kv('Status', homeBatText(b)) + '</button>' +
+    '<button class="hd-card hd-chart" data-page="energy"><div class="hd-h">State of charge · last 6 hours</div>' + chart + '</button>' +
+    '<button class="hd-card" data-page="bms"><div class="hd-h">Cells</div>' + (cells.length ? cells.map(cell).join('') +
+      kv('Spread', ok(bms.diff_mv) ? Math.round(bms.diff_mv) + ' mV' : '–') + kv('Temperature', (ok(bms.temp) ? f(bms.temp) : f(b.c)) + ' °C') : '<div class="hd-none">No BMS</div>') + '</button>' +
+    '</div>', true);
+}
+const HOME_STYLES = { brief: pBrief, flow: pFlow, tiles: pTiles, battery: pBattHome };
+
+// the Home's top bar (weather, Fridge, Van level, Venus OS, alarm lock, Night, clock): the same in every Home style
+function homeTop(d) {
+  const sec = d.security, armed = sec ? sec.armed || sec.alarm : d.camera && d.camera.armed;
+  return '<div class="top">' + (DEMO || d.demo ? '<span class="sub" style="color:var(--orange);font-size:.6rem;letter-spacing:.1em">DEMO</span>' : '') + wxNow(d) +
+      (S.link ? '' : '<span class="vos bad"><i></i>Venus OS not connected</span>') + '<span class="sp" style="flex:1"></span>' +
+      '<button class="ib" data-page="fridge" title="Fridge">' + icon('fridge') + '</button><button class="ib" data-page="tilt" title="Van level">' + icon('tilt') + '</button>' +
+      '<button class="ib" data-page="venus" title="Venus OS">' + icon('venus', css('--blue')) + '</button><button class="ib" data-act="homealarm" title="' + (armed ? 'Alarm armed: tap to disarm' : 'Alarm off: tap to arm') + '">' + icon(armed ? 'lock' : 'unlock', armed ? css('--red') : null) + '</button>' +
+      '<button class="ib" data-act="goodnight" title="Night">' + icon('moon') + '</button><span class="clock" id="clock">' + clock() + '</span></div>';
+}
+// the Home's foot: the first alarm, and (quick) 230 V, the quick switches and All ›
+function homeFoot(d, quickOn) {
+  const al = alarms(d).filter(a => a.lvl !== 'i'), m = d.multi;
+  const quick = (d.switches || []).filter(x => QUICK.includes(x.output)).sort((x, y) => QUICK.indexOf(x.output) - QUICK.indexOf(y.output));
+  if (!quickOn && !al.length) return '';
+  return '<div class="foot">' + (al.length ? '<div class="al' + (al.some(a => a.lvl === 'e') ? ' e' : '') + '">' + icon('alert') + '<span>' + esc(al[0].text) +
       (al.length > 1 ? ' (+' + (al.length - 1) + ')' : '') + '</span></div>' : '') + '<span class="sp"></span>' +
-      (m ? '<button class="qs' + (acOn(m) ? ' on' : '') + '" data-act="ac"' + (m.mode_ok ? '' : ' disabled') + '>' + icon('plug') + '230 V</button>' : '') +
+      (!quickOn ? '' : (m ? '<button class="qs' + (acOn(m) ? ' on' : '') + '" data-act="ac"' + (m.mode_ok ? '' : ' disabled') + '>' + icon('plug') + '230 V</button>' : '') +
       quick.map(x => '<button class="qs' + (x.state ? ' on' : '') + '" data-act="switch" data-o="' + esc(x.output) + '"' + (x.available ? '' : ' disabled') + '>' +
         icon(SW_ICON[x.output] || 'switches') + esc(x.output === 'ebl' ? '12 V' : x.name) + '</button>').join('') +
-      '<button class="qs more" data-page="switches">All ›</button></div>' +
-    '</div>';
+      '<button class="qs more" data-page="switches">All ›</button>') + '</div>';
 }
 const qb = (act, label, ic, on, en) => '<button class="qb' + (on ? ' on' : '') + '" data-act="' + act + '"' + (en ? '' : ' disabled') + '>' + icon(ic) + label + '</button>';
 function trumaLine(t) {
@@ -1399,6 +1641,11 @@ function demoApi(path, form) {
   demo = demo || JSON.parse(JSON.stringify(DEMO_STATE));
   const okr = data => Promise.resolve({ status: 200, ok: true, data: Object.assign({ ok: true }, data || {}) });
   if (path === '/api/dashboard') return okr(JSON.parse(JSON.stringify(demo)));
+  if (path.startsWith('/api/battery')) {
+    const now = Date.now() / 1000, t = [], soc = [];
+    for (let x = now - 6 * 3600; x <= now; x += 120) { t.push(Math.round(x)); soc.push(+(62 + 16 * (x - now + 6 * 3600) / 21600 + 2 * Math.sin(x / 900)).toFixed(1)); }
+    return okr({ history: { t, series: { soc } } });
+  }
   if (path === '/api/dashboard_climate') {
     const now = Date.now() / 1000, rows = [];
     for (let t = now - 7 * 86400; t <= now; t += 900) {

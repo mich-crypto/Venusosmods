@@ -56,7 +56,7 @@ from web_core import (  # noqa: E402,F401  re-exported: other modules and the te
 
 log = logging.getLogger('web_ui')
 
-VERSION = '2.27.0'   # Venus OS mods version, shown at the top of the page
+VERSION = '2.28.0'   # Venus OS mods version, shown at the top of the page
 # digitalinput /State as Venus OS shows it; DI_ACTIVE: the states that mean "on" / "active"
 DI_STATES = {0: 'low', 1: 'high', 2: 'off', 3: 'on', 4: 'no', 5: 'yes', 6: 'open', 7: 'closed',
              8: 'ok', 9: 'alarm', 10: 'running', 11: 'stopped'}
@@ -673,6 +673,30 @@ class App(routes_system.SystemRoutes, routes_truma.TrumaRoutes):
     def demo_flag(self):
         return os.path.join(self.state_dir, 'demo')
 
+    # ---------------------------------------------------------- dashboard style
+    DASH_STYLES = ('classic', 'brief', 'flow', 'tiles', 'battery')
+
+    def dashboard_style(self):
+        """The Home screen the dashboard shows (mods page: Settings → Dashboard), kept in state/dashboard_style."""
+        try:
+            with open(os.path.join(self.state_dir, 'dashboard_style')) as f:
+                style = f.read().strip()
+        except OSError:
+            return 'classic'
+        return style if style in self.DASH_STYLES else 'classic'
+
+    def api_dashboard_style(self, req):
+        style = (req.form.get('style') or '').strip().lower()
+        if style not in self.DASH_STYLES:
+            return jsonr({'ok': False, 'error': 'style must be one of ' + ', '.join(self.DASH_STYLES)}, 400)
+        try:
+            os.makedirs(self.state_dir, exist_ok=True)
+            with open(os.path.join(self.state_dir, 'dashboard_style'), 'w') as f:
+                f.write(style + '\n')
+        except OSError as e:
+            return jsonr({'ok': False, 'error': 'could not save: %s' % e}, 500)
+        return jsonr({'ok': True, 'style': style, 'message': 'The dashboard shows the new Home within a few seconds'})
+
     def water_service_name(self):
         sec = self.sender_section() or {}
         return 'com.victronenergy.tank.%s' % (sec.get('service') or 'esp32_hydro')
@@ -817,6 +841,7 @@ class App(routes_system.SystemRoutes, routes_truma.TrumaRoutes):
             'GET /api/battery': self.api_battery,
             'GET /api/dashboard': self.api_dashboard,
             'POST /api/demo': self.api_demo,
+            'POST /api/dashboard_style': self.api_dashboard_style,
             'GET /api/firmware': self.api_firmware,
             'GET /api/dashboard_climate': self.api_dashboard_climate,
             'POST /api/dashboard_set': self.api_dashboard_set,
@@ -1483,7 +1508,7 @@ class App(routes_system.SystemRoutes, routes_truma.TrumaRoutes):
         phone = None
         if self.phone:
             phone = dict(self.phone, age=int(time.time() - self.phone['time']), min=PHONE_MIN, max=PHONE_MAX)
-        return jsonr(dict(out, starlink=sl, sun=sun, phone=phone, weather=self.weather(), camera=self.camera.summary(), security=self.security_view(), version=VERSION, ok=True, time=int(time.time()), demo=self.demo,
+        return jsonr(dict(out, starlink=sl, sun=sun, phone=phone, weather=self.weather(), camera=self.camera.summary(), security=self.security_view(), version=VERSION, ok=True, time=int(time.time()), demo=self.demo, style=self.dashboard_style(),
                           authed=self.authed(req), password_set=bool(self.password) or not self.login, login=self.login))
 
     def _dashboard_switch(self, what, service, output, raw):
@@ -3256,7 +3281,7 @@ class App(routes_system.SystemRoutes, routes_truma.TrumaRoutes):
             'power': self.pi_power(),
             'microsensors_new': self.ms_new(),
             'device_list': self.device_list(),
-            'demo': self.demo, 'demo_engine': bool(self.demo and self.bus.van.engine),
+            'dashboard_style': self.dashboard_style(), 'demo': self.demo, 'demo_engine': bool(self.demo and self.bus.van.engine),
         })
 
     def device_list(self):

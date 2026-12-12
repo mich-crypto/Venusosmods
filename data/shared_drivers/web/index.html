@@ -923,6 +923,24 @@ async function tabSettings(main) {
     h('div', { class: 'muted', style: 'margin:4px 0 10px' }, 'All values simulated, on this page and the dashboard. Nothing is switched for real, no alarms or Telegram.'),
     h('label', { class: 'switch' }, demoBox, h('span', {}, 'Demo mode')),
     st.demo ? h('label', { class: 'switch', style: 'display:flex;margin-top:8px' }, engBox, h('span', {}, 'Engine running (the Orion XS charges: driving view on the dashboard)')) : null));
+  // the dashboard's Home screen (the Van Display app and /dashboard): five looks, the other pages stay the same
+  const DASH = [['classic', 'Classic', 'Four big tiles: battery, levels, heater, inside'],
+    ['brief', 'Brief', 'What charges, the battery ring, what is used; tanks and heater below'],
+    ['flow', 'Energy flow', 'Solar, Orion and shore → battery → DC loads and 230 V, moving lines'],
+    ['tiles', 'Overview tiles', 'Six cards: battery, solar, water & gas, heater ± , inside, switches'],
+    ['battery', 'Battery', 'State of charge, the last 6 hours and the cells']];
+  const cur = st.dashboard_style || 'classic';
+  const pick = async v => {
+    const r = await api('/api/dashboard_style', { style: v });
+    toast(r.ok ? r.data.message : (r.data.error || 'Could not change the dashboard'));
+    await refreshState(); renderTab();
+  };
+  main.append(h('div', { class: 'card' }, h('h3', {}, 'Dashboard'),
+    h('div', { class: 'muted', style: 'margin:4px 0 10px' }, 'The Home screen of the dashboard (Van Display app). It changes within a few seconds.'),
+    ...DASH.map(([v, name, sub]) => h('div', { class: 'row', style: 'align-items:center;margin-top:6px' },
+      (v === cur ? primary : plain)(v === cur ? '✓ ' + name : name, () => pick(v), !canEdit() || v === cur),
+      h('span', { class: 'muted', style: 'flex:1' }, sub),
+      h('a', { class: 'btn small', href: '/dashboard?style=' + v, target: '_blank' }, 'Preview')))));
   main.append(h('div', { class: 'card' }, h('h3', {}, 'Setup guide'),
     h('div', { class: 'muted', style: 'margin:4px 0 10px' }, 'Finds the gas sensor, fridge, I/O extension, Starlink and battery and adds them to Venus OS.'),
     h('div', { class: 'row' }, primary('Open the setup guide', () => openSetup(), !canEdit()))));

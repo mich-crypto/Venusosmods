@@ -61,6 +61,9 @@ What it does on its own:
 current and the Orion's status, as large as fits (readable from about 2 m); the screen stays on, also at night (app 1.3.3+). A tap shows the normal
 dashboard for 2 minutes. Off in the app: Settings → Screen → *While driving* → Normal dashboard.
 
+**Home screen styles:** on the Pi's mods page, System → Settings → *Dashboard*: Classic, Brief, Energy flow,
+Overview tiles or Battery. The app shows the chosen one within a few seconds; `dashboard?style=flow` previews one.
+
 **Without a Pi:** in the app's set-up press **Demo** (address `demo`): the dashboard built into the app, with made-up values.
 Opened as a file in any browser, `data/shared_drivers/web/dashboard.html` shows the same demo.
 **Demo on the Pi:** with **Demo mode** on in the mods page (System → Settings), the Pi itself serves a simulated

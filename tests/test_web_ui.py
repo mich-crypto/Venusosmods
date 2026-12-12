@@ -2124,3 +2124,14 @@ class DemoEngineTests(AppTestCase):
         self.app.poll_dumps()
         orion = [s for s in body_of(self.get('/api/dashboard'))['sources'] if s['kind'] == 'alternator'][0]
         self.assertEqual((orion['charging'], orion['off_reason']), (False, 'engine off'))
+
+
+class DashboardStyleTests(AppTestCase):
+    def test_choose_the_home_style(self):
+        self.assertEqual(body_of(self.get('/api/dashboard'))['style'], 'classic')
+        self.assertEqual(self.post('/api/dashboard_style', {'style': 'rainbow'}).status, 400)
+        self.assertEqual(body_of(self.post('/api/dashboard_style', {'style': 'flow'}))['style'], 'flow')
+        self.assertEqual(body_of(self.get('/api/dashboard'))['style'], 'flow')
+        self.assertEqual(body_of(self.get('/api/state'))['dashboard_style'], 'flow')
+        self.app = self.make_app(self.PASSWORD)
+        self.assertEqual(body_of(self.get('/api/dashboard'))['style'], 'flow')      # kept (state/dashboard_style)

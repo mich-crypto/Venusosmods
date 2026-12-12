@@ -41,7 +41,7 @@ controls); where it has settings, they are on the **Settings** screen next to it
   (the I/O board's switches and inputs).
 * **Devices** (the hardware): I/O extender (the I/O board), Micro sensors, Venus OS (the drivers),
   JK BMS (dbus-serialbattery limits, curves and all settings).
-* **System**: Raspberry Pi (processor, temperature, memory, storage, power, status messages, reboot), Settings (PIN, login, setup guide, demo mode), Notifications (Telegram), Debug (raw data, ping, logs), Update (every device's
+* **System**: Raspberry Pi (processor, temperature, memory, storage, power, status messages, reboot), Settings (PIN, login, the dashboard's Home style, setup guide, demo mode), Notifications (Telegram), Debug (raw data, ping, logs), Update (every device's
   firmware with its latest version, Venus OS mods, the I/O board firmware over Wi-Fi or Bluetooth, the micro sensors' firmware).
 
 ### Demo mode
