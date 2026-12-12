@@ -233,6 +233,7 @@ dialog pre { background:var(--code); border:1px solid var(--line-soft); border-r
 .two .card { margin:0; }
 .pill-on { color:var(--ok); border-color:var(--ok); } .pill-off { color:var(--bad); border-color:var(--bad); }
 td code { overflow-wrap:anywhere; }
+.presets { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; margin-top:4px; } .presets .btn { padding:10px 4px; } .presets .btn[aria-pressed=true] { border-color:#e8590c; color:#e8590c; }
 table.clim tbody tr { cursor:pointer; } table.clim tbody tr:hover { background:var(--soft); } table.clim td.n, table.clim th:not(:first-child) { text-align:right; white-space:nowrap; } table.clim td { vertical-align:top; padding-top:9px; padding-bottom:9px; } table.clim td .muted { font-size:.8rem; }
 table.kv td:first-child { color:var(--muted); width:55%; } table.kv code { font-size:.76rem; }
 #main .rawbox { background:var(--code); border:1px solid var(--line-soft); border-radius:3px; padding:10px; font:.76rem/1.45 ui-monospace,Menlo,Consolas,monospace;
@@ -1399,7 +1400,37 @@ const gasHistoryCard = () => levelHistoryCard('Gas level over time', '/api/gas_h
 function heaterStatus() {
   const dev = S.state && deviceOf(S.state, 'water');
   const raw = dev && dev.values['/Hydro/Truma'];
-  try { return raw ? JSON.parse(raw) : null; } catch (e) { return null; }
+  let t;
+  try { t = raw ? JSON.parse(raw) : null; } catch (e) { t = null; }
+  // what was just sent shows until the heater reports it (up to a minute), so the dial does not jump back
+  const w = S.heatWant;
+  if (t && w) {
+    const differs = Object.keys(w.v).filter(k => t[k] !== w.v[k]);
+    if (!differs.length || Date.now() > w.until) S.heatWant = null;
+    else { t = Object.assign({}, t, w.v, { pend: 1 }); if ('heat' in w.v) t.op = w.v.heat ? 'on' : 'off'; }
+  }
+  return t;
+}
+// "truma set heat=on room=21 fan=eco" -> the values the heater status will show
+function heaterWant(c) {
+  const m = /^truma set (.*)$/.exec(c);
+  if (!m) return;
+  const v = {};
+  for (const part of m[1].split(' ')) {
+    const [k, x] = part.split('=');
+    if (k === 'heat') v.heat = x === 'on' ? 1 : 0;
+    else if (k === 'room') v.set = Number(x);
+    else if (k === 'fan' || k === 'water') v[k] = x;
+  }
+  S.heatWant = { v: Object.assign((S.heatWant && S.heatWant.v) || {}, v), until: Date.now() + 60000 };
+}
+// redraw the heater tab off-screen and swap it in, so it never goes blank; a newer redraw wins
+async function heaterRefresh() {
+  if (S.tab !== 'heater' || onSettings() || $('#savebar:not([hidden])')) return;   // keep unsaved changes
+  const gen = S.heatGen = (S.heatGen || 0) + 1;
+  const next = h('div', {}, tabHead());
+  await tabHeater(next);
+  if (gen === S.heatGen && S.tab === 'heater' && !onSettings()) $('#main').replaceChildren(...next.childNodes);
 }
 function heaterOn() {
   const sec = S.driver && (S.driver.sections || []).find(x => x.kind === 'esp32');
@@ -1408,6 +1439,7 @@ function heaterOn() {
 async function heaterCmd(c, label) {
   const x = await api('/api/sender_cmd', { c });
   if (!x.ok) { toast(x.data.error, true); return; }
+  heaterWant(c); heaterRefresh();
   toast(label || 'Sent to the I/O extension…');
   let result = null;
   for (let i = 0; i < 60 && result == null; i++) {
@@ -1418,7 +1450,8 @@ async function heaterCmd(c, label) {
   if (result == null) toast('No answer from the I/O extension.', true);
   else if (!/^(ok|truma \{)/.test(result)) toast('I/O extension: ' + result, true);
   else if (/^ok/.test(result)) toast(result.replace(/^ok truma/, 'Heater:'));
-  setTimeout(async () => { await refreshState(); if (S.tab === 'heater') renderTab(); }, 1500);
+  if (result == null || !/^(ok|truma \{)/.test(result)) S.heatWant = null;
+  setTimeout(async () => { await refreshState(); heaterRefresh(); }, 1500);
 }
 // Truma codes as the CP plus shows them ("W 42 H"): W = warning (clears itself), E = error (reset on the CP plus).
 // Gas Combi (4, 6, 4 E, 6 E), from the troubleshooting guide of the Truma CP plus manual: what it means
@@ -1482,7 +1515,7 @@ async function heaterSetupCard(main) {
   const row = x => x.type === 'bool' ? toggleRow(form, x, section) : fieldRow(form, x, section);
   const on = truthy(section.values.heater || '');
   main.append(h('div', { class: 'card' }, h('h3', {}, 'Truma heater'),
-    ...['heater_name'].map(k => byKey[k]).filter(Boolean).map(row)));
+    ...['heater', 'heater_name'].map(k => byKey[k]).filter(Boolean).map(row)));
   return { form, byKey, row, on };
 }
 
@@ -1504,11 +1537,7 @@ function dialSvg(t, set, live) {
   let svg = '<svg viewBox="0 0 260 260" width="260" height="260" style="max-width:100%;touch-action:none;cursor:' + (live ? 'pointer' : 'default') + '" role="slider" aria-label="Room set point" aria-valuemin="5" aria-valuemax="30" aria-valuenow="' + set + '">'
     + '<path d="' + dialArc(DIAL.a0, DIAL.a1) + '" fill="none" stroke="var(--line)" stroke-width="14" stroke-linecap="round"/>'
     + '<path d="' + dialArc(DIAL.a0, dialAngle(set)) + '" fill="none" stroke="' + col + '" stroke-width="14" stroke-linecap="round"/>';
-  if (room != null) {                                   // a tick where the room is now
-    const [x0, y0] = dialPoint(dialAngle(room)), ra = dialAngle(room) * Math.PI / 180;
-    svg += '<line x1="' + x0 + '" y1="' + y0 + '" x2="' + (x0 - 16 * Math.sin(ra)) + '" y2="' + (y0 + 16 * Math.cos(ra)) + '" stroke="var(--ink)" stroke-width="3" stroke-linecap="round"/>';
-  }
-  svg += '<circle cx="' + kx + '" cy="' + ky + '" r="13" fill="var(--bg)" stroke="' + col + '" stroke-width="4"/>'
+  svg += '<circle cx="' + kx + '" cy="' + ky + '" r="11" fill="var(--ink)"/>'
     + '<text x="130" y="122" text-anchor="middle" style="font-size:46px;font-weight:700;fill:var(--ink)">' + f(room) + '<tspan style="font-size:18px;fill:var(--muted)"> °C</tspan></text>'
     + '<text x="130" y="152" text-anchor="middle" style="font-size:15px;fill:var(--muted)">room</text>'
     + '<text x="130" y="186" text-anchor="middle" style="font-size:20px;font-weight:600;fill:' + col + '">' + (on ? 'heating to ' : 'set ') + set + ' °C</text>'
@@ -1516,17 +1545,22 @@ function dialSvg(t, set, live) {
   return svg;
 }
 
+// the same presets as the dashboard's heater page
+const HEAT_PRESETS = [{ label: 'Comfort 21°', room: 21 }, { label: 'Night 17°', room: 17 }, { label: 'Warm up 23°', room: 23, fan: 'high' },
+  { label: 'Frost 8°', room: 8, water: 'off' }, { label: 'Dishes', water: 'eco' }, { label: 'All off', off: true }];
+
 async function tabHeater(main) {
-  if (!heaterOn()) {
+  if (!S.driver) await loadDriver();
+  if (!heaterOn() && !onSettings()) {
     main.append(h('div', { class: 'card' }, h('h3', {}, 'Truma heater'),
-      h('div', { class: 'muted' }, 'Not switched on: the heater is connected to the I/O board. Switch it on under I/O extender → Settings.'),
-      h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { type: 'button', class: 'btn small primary', onclick: () => selectTab('ioboard', 'settings') }, 'Open I/O extender settings'))));
+      h('div', { class: 'muted' }, 'Not switched on. The heater is connected to the I/O extension (LIN bus): switch it on under Heater → Settings.'),
+      h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { type: 'button', class: 'btn small primary', onclick: () => selectTab('heater', 'settings') }, 'Open the settings'))));
     return;
   }
   const t = heaterStatus(), live = t && t.lin === 'ok';
   const f = x => x == null ? '–' : Number(x).toFixed(1);
   const code = t && t.err ? trumaCode(t) : null;
-  if (S.heatSet == null || !S.heatTimer) S.heatSet = t && t.set != null ? Math.round(t.set) : 20;
+  if (!S.heatTimer) S.heatSet = t && t.set != null ? Math.round(t.set) : 20;
   const fan = (t && t.fan) || 'eco';
   const sendRoom = () => heaterCmd('truma set heat=' + (t && t.heat ? 'on' : 'off') + ' room=' + S.heatSet + ' fan=' + fan, 'Room ' + S.heatSet + ' °C…');
   // the dial: drag along the ring, or − / +; sent a second after the last change
@@ -1579,9 +1613,20 @@ async function tabHeater(main) {
     h('div', { class: 'muted' }, 'Fan'), seg([['eco', 'Eco'], ['high', 'High']], fan, (m, l) => heaterCmd('truma set heat=' + (t && t.heat ? 'on' : 'off') + ' room=' + S.heatSet + ' fan=' + m, 'Fan ' + l + '…')),
     h('div', { class: 'muted', style: 'margin-top:10px' }, 'Hot water' + (t && t.wt != null ? ' · ' + f(t.wt) + ' °C' : '')),
     seg([['off', 'Off'], ['eco', 'Eco 40°'], ['hot', 'Hot 60°'], ['boost', 'Boost']], t && t.water, m => heaterCmd('truma set water=' + m)),
-    status ? h('div', { class: 'muted', style: 'margin-top:10px;text-align:center' }, status) : null,
-    null));
-  if (!onSettings()) { heatGrid.append(await heaterPlanCard(t, live)); return; }
+    h('div', { class: 'muted', style: 'margin-top:12px' }, 'Presets'),
+    h('div', { class: 'presets' }, HEAT_PRESETS.map(p => h('button', { type: 'button', class: 'btn', disabled: !canEdit() || !live,
+      'aria-pressed': p.room != null && !!(t && t.heat) && t.set === p.room && (!p.fan || p.fan === fan),
+      onclick: () => heaterCmd(p.off ? 'truma set heat=off room=' + S.heatSet + ' fan=' + fan
+        : p.room == null ? 'truma set water=' + p.water
+        : 'truma set heat=on room=' + p.room + ' fan=' + (p.fan || 'eco') + (p.water ? ' water=' + p.water : ''), p.label + '…') }, p.label))),
+    status ? h('div', { class: 'muted', style: 'margin-top:10px;text-align:center' }, status) : null));
+  if (!onSettings()) {
+    const side = h('div', {}, await heaterPlanCard(t, live));
+    const frost = await heaterFrostCard();
+    if (frost) side.append(frost);
+    heatGrid.append(side);
+    return;
+  }
 
   // the Settings screen: name, automations and the LIN bus log
   // setup and automations: settings of the water driver (saved with the save bar, the driver restarts)
@@ -1589,11 +1634,22 @@ async function tabHeater(main) {
   const setup = await heaterSetupCard(holder);
   if (setup) {
     const { byKey, row } = setup;
-    (holder.querySelector('.card') || holder).append(h('h4', { class: 'group' }, 'Automations'),
-      ...['heater_frost_guard', 'heater_frost_c'].map(k => byKey[k]).filter(Boolean).map(row));
     main.append(...holder.childNodes);
   }
   if (live) main.append(await linLogCard());
+}
+
+// Frost guard (water driver settings, saved with the save bar): on the Info screen, next to the schedule
+async function heaterFrostCard() {
+  if (!S.driver) await loadDriver();
+  const section = S.driver && S.driver.sections.find(x => x.kind === 'esp32');
+  const keys = section ? section.fields.filter(f => ['heater_frost_guard', 'heater_frost_c'].includes(f.key)) : [];
+  if (!keys.length) return null;
+  S.forms = {};
+  const form = { section, fields: {} };
+  S.forms[section.section] = form;
+  return h('div', { class: 'card' }, h('h3', {}, 'Frost guard'),
+    ...keys.map(f => f.type === 'bool' ? toggleRow(form, f, section) : fieldRow(form, f, section)));
 }
 
 // what the heater reported over the LIN bus (rawlog 'truma', newest last)
@@ -1621,9 +1677,10 @@ async function heaterPlanCard(t, live) {
   const list = r.ok ? r.data.schedules : [];
   const act = r.ok ? r.data.active || {} : {};
   const save = async (next, label) => {
+    S.heatGen = (S.heatGen || 0) + 1;                 // a redraw already on its way has the old list: dropped
     const x = await api('/api/truma_schedules', { schedules: JSON.stringify(next) });
-    if (!x.ok) { toast(x.data.error || 'Not saved', true); return false; }
-    toast(label); S.schedDraft = null; await renderTab(); return true;
+    if (!x.ok) { toast(x.data.error || 'Not saved', true); await heaterRefresh(); return false; }
+    toast(label); S.schedDraft = null; await heaterRefresh(); return true;
   };
   card.append(h('div', { class: 'row', style: 'justify-content:space-between;align-items:center;margin:0 0 4px' },
     h('h3', { style: 'margin:0' }, 'Schedule'),
@@ -1635,7 +1692,7 @@ async function heaterPlanCard(t, live) {
     const on = h('input', { type: 'checkbox', checked: sc.on, disabled: !canEdit(), onchange: ev =>
       save(list.map((x, j) => j === i ? Object.assign({}, x, { on: ev.target.checked }) : x), ev.target.checked ? 'Schedule on' : 'Schedule paused') });
     card.append(h('div', { class: 'schedrow' + (sc.on ? '' : ' off') },
-      h('button', { type: 'button', class: 'grow schedtap', disabled: !canEdit(), title: 'Change', onclick: () => { S.schedDraft = Object.assign({ i }, JSON.parse(JSON.stringify(sc))); renderTab(); } },
+      h('button', { type: 'button', class: 'grow schedtap', disabled: !canEdit(), title: 'Change', onclick: () => { S.schedDraft = Object.assign({ i }, JSON.parse(JSON.stringify(sc))); heaterRefresh(); } },
         h('b', {}, sc.start + ' – ' + sc.end), h('span', { class: 'muted' }, daysText(sc.days) + ' · ' + sc.room + ' °C')),
       h('label', { class: 'switch' }, on, h('span', {}, ''))));
   });
@@ -1662,10 +1719,10 @@ async function heaterPlanCard(t, live) {
         } }, 'Save'),
         d.i == null ? null : h('button', { type: 'button', class: 'btn small danger', onclick: () => confirmThen('Delete the schedule ' + d.start + ' – ' + d.end + '?',
           () => save(list.filter((x, j) => j !== d.i), 'Schedule deleted')) }, 'Delete'),
-        h('button', { type: 'button', class: 'btn small', onclick: () => { S.schedDraft = null; renderTab(); } }, 'Cancel'))));
+        h('button', { type: 'button', class: 'btn small', onclick: () => { S.schedDraft = null; heaterRefresh(); } }, 'Cancel'))));
   } else if (list.length < 8) card.append(h('div', { class: 'row', style: 'margin-top:8px' },
     h('button', { type: 'button', class: 'btn small', disabled: !canEdit(), onclick: () => {
-      S.schedDraft = { start: '06:30', end: '08:30', days: [0, 1, 2, 3, 4], room: 21, on: true }; renderTab(); } }, '+ Add')));
+      S.schedDraft = { start: '06:30', end: '08:30', days: [0, 1, 2, 3, 4], room: 21, on: true }; heaterRefresh(); } }, '+ Add')));
   return card;
 }
 
@@ -4560,9 +4617,7 @@ async function boot() {
     // the heater tab follows the heater (dial, status), unless the dial is being turned or a field is in use
     const busy = S.heatTimer || (document.activeElement && ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName));
     if (S.tab === 'heater' && !onSettings() && !S.schedDraft && heaterOn() && !busy && !$('#dlg').open && !$('#savebar:not([hidden])')) {
-      const next = h('div', {}, tabHead());
-      await tabHeater(next);
-      if (S.tab === 'heater' && !onSettings()) clear($('#main')).append(...next.childNodes);
+      await heaterRefresh();
     }
     if (['overview', 'venus', 'pi'].includes(S.tab) && !$('#dlg').open) {   // build off-screen and swap, so the page never goes blank
       const tab = S.tab, next = h('div', {}, tabHead());

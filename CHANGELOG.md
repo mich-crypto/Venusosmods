@@ -4,6 +4,18 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.30.5 – 2026-12-12
+Heater page:
+- **No more flicker:**
+  - the thermostat keeps what you set until the heater reports it (up to a minute), instead of jumping back;
+  - the page refreshes without going blank;
+  - a schedule switch changes at once and stays.
+- The white tick on the ring is gone, and the knob is a plain dot.
+- **Presets** at the bottom, the same as on the dashboard: Comfort 21°, Night 17°, Warm up 23°, Frost 8°, Dishes,
+  All off.
+- **Frost guard** is on the Info view under the schedule.
+- Heater → Settings now holds the heater's on/off switch and its name (it was on the I/O extender page).
+
 ## 2.30.4 – 2026-12-12
 - Climate: one list of every temperature and humidity in the van, each with the device that measures it
   (I/O extender SHT40, micro sensor SCD40, I/O extension probes, fridge, gas sensor, battery). Tap a row for the
