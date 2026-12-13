@@ -165,7 +165,7 @@ from `android/release/latest.json` or `display-v*` GitHub releases. Details and 
 |---|---|---|
 | Unit tests (decoders, drivers with fake D-Bus, every API route, firmware protocol, install script) | `python3 -m unittest discover tests` | Python 3 only |
 | Drivers and page on a real D-Bus with simulated sensors | `VELIB=/tmp/velib_python dbus-run-session -- python3 tests/integration_dbus.py` | dbus-python, PyGObject, velib_python |
-| Settings page in a browser (65 checks) | integration test with `WEB_PORT=18088 KEEP_UI=600`, then `node tests/ui_smoke.mjs http://127.0.0.1:18088 pw-XYZ-123 <screenshot dir>` | Playwright with Chromium |
+| Mods page and both firmware pages in a browser, at 1280 and 390 px (60 checks) | `node tests/ui_smoke.mjs [screenshot dir]`: starts `tests/ui_server.py` (the real page on the unit tests' fake setup, demo mode, real login) by itself | Playwright with Chromium |
 | Truma LIN code on a PC | part of the unit tests (`tests/firmware/test_truma_lin.cpp`, built with g++) | g++ |
 | Android app | `cd android && echo sdk.dir=$ANDROID_HOME > local.properties && gradle assembleRelease` | JDK 17+, Android SDK 35 |
 

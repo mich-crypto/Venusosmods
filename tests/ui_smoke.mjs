@@ -1,347 +1,195 @@
-// Drives the settings page in a real browser against the running test setup.
-//   WEB_PORT=18088 KEEP_UI=90 VELIB=... dbus-run-session -- python3 tests/integration_dbus.py &
-//   NODE_PATH=<global node_modules> node tests/ui_smoke.mjs http://127.0.0.1:18088 pw-XYZ-123 <screenshot dir>
-// Needs Playwright with Chromium (npm i -g playwright && npx playwright install chromium).
+// Browser test of the mods page and the two firmware pages, at laptop (1280 px) and phone (390 px) width.
+//
+//   NODE_PATH=<global node_modules> node tests/ui_smoke.mjs [screenshot dir]
+//
+// Starts tests/ui_server.py (the real page on the unit tests' fake setup, demo mode, real login), and serves the
+// I/O extension's page (firmware/io_board/web_page.h) and the micro sensor's page (firmware/microsensor/web/page.html)
+// with made-up status answers. Needs Playwright with Chromium. Exits 1 when a check fails.
 
 import { createRequire } from 'node:module';
+import { spawn } from 'node:child_process';
+import { readFileSync, mkdirSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 
-const [base, password, shots] = process.argv.slice(2);
-const auth = 'Basic ' + Buffer.from('x:' + password).toString('base64');
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const shots = process.argv[2] || '';
+if (shots) mkdirSync(shots, { recursive: true });
 const failures = [];
 const check = (cond, msg) => { if (!cond) { failures.push(msg); console.log('FAIL:', msg); } else console.log('ok  :', msg); };
+const shot = (page, name) => shots ? page.screenshot({ path: `${shots}/${name}.png` }) : null;
+
+// ---- the Pi's page server
+const server = spawn('python3', [join(ROOT, 'tests', 'ui_server.py'), '0'], { stdio: ['ignore', 'pipe', 'inherit'] });
+const { port, password } = await new Promise((resolve, reject) => {
+  let out = '';
+  server.stdout.on('data', d => { out += d; const m = out.match(/listening on (\d+) password (\S+)/); if (m) resolve({ port: m[1], password: m[2] }); });
+  server.on('exit', c => reject(new Error('ui_server.py stopped: ' + c)));
+  setTimeout(() => reject(new Error('ui_server.py did not start')), 20000);
+});
+const base = `http://127.0.0.1:${port}`;
+const auth = 'Basic ' + Buffer.from('x:' + password).toString('base64');
 
 const browser = await chromium.launch();
+const WIDTHS = [1280, 390];
 
-async function newPage(opts, headers) {
-  const ctx = await browser.newContext({ viewport: { width: 1024, height: 768 }, deviceScaleFactor: 1, ...opts,
-    extraHTTPHeaders: headers || {} });
+async function newPage(width, headers) {
+  const ctx = await browser.newContext({ viewport: { width, height: 900 }, deviceScaleFactor: 1, extraHTTPHeaders: headers || {} });
   const page = await ctx.newPage();
   page.errors = [];
   page.on('pageerror', e => page.errors.push(String(e)));
-  // a 400 is the refused value from the range check, on purpose
-  page.on('console', m => { if (m.type() === 'error' && !/status of 400/.test(m.text())) page.errors.push(m.text()); });
+  // a 401 is the locked page asking, on purpose
+  page.on('console', m => { if (m.type() === 'error' && !/status of 40[01]/.test(m.text())) page.errors.push(m.text()); });
   page.on('response', r => { if (r.status() >= 500) page.errors.push(r.status() + ' ' + r.url().replace(/^https?:\/\/[^/]+/, '')); });
-  page.on('dialog', d => d.type() === 'prompt' ? d.accept('123456') : d.accept());   // confirm(); prompt() = the alarm code
+  page.on('dialog', d => d.accept());
   return page;
 }
-const shot = (page, name) => page.screenshot({ path: `${shots}/${name}.png`, fullPage: false });
-const tab = (page, name) => page.getByRole('tab', { name }).click();
+const noHScroll = page => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1);
+const section = async (page, name) => { await page.locator('#tabs button.nv', { hasText: name }).click(); await page.waitForTimeout(400); };
+const card = (page, title) => page.locator('.card', { has: page.locator('h3', { hasText: title }) }).first();
 
-// ---- 1. locked (nobody logged in)
-let page = await newPage();
-await page.goto(base + '/');
-await page.getByText('Unlock to edit').waitFor();
-check(await page.getByText('Mopeka Standard').first().isVisible(), 'overview shows the gas bottle without login');
-check(await page.getByText('Fridge', { exact: false }).first().isVisible(), 'overview shows the fridge');
-await shot(page, '01-overview-locked');
-await tab(page, 'Gas');
-await page.getByText('Settings are hidden until you unlock').first().waitFor();
-check(true, 'config tabs ask to unlock');
-check(page.errors.length === 0, 'no console errors (locked): ' + page.errors.join(' | '));
-await page.context().close();
+try {
+  for (const w of WIDTHS) {
+    // ---- 1. locked: readings open, settings need the login
+    let page = await newPage(w);
+    await page.goto(base + '/#home');
+    await page.locator('#tabs button.nv').first().waitFor();
+    check((await page.locator('#tabs button.nv').count()) === 5, `${w}: five sections in the bar`);
+    await page.getByRole('button', { name: 'Unlock' }).first().waitFor();
+    check((await page.locator('.htile').count()) === 0, `${w}: without the PIN Home shows no readings, only Unlock`);
+    await shot(page, `${w}-01-home-locked`);
 
-// ---- 2. unlock flow through the browser's own password dialog
-const ctx = await browser.newContext({ viewport: { width: 1024, height: 768 }, httpCredentials: { username: 'x', password } });
-page = await ctx.newPage();
-await page.goto(base + '/unlock');
-await page.getByRole('button', { name: /^Unlocked/ }).waitFor();
-check(true, '/unlock logs in and returns to the page');
-await ctx.close();
+    // unlock through the page's own dialog
+    await page.getByRole('button', { name: 'Unlock' }).first().click();
+    await page.locator('#wiz input[type=password]').fill(password);
+    await page.locator('#wiz input[type=password]').press('Enter');
+    await page.getByRole('button', { name: /^Unlocked/ }).waitFor();
+    check(true, `${w}: the password unlocks the page`);
+    check(page.errors.length === 0, `${w}: no errors while locked/unlocking: ` + page.errors.join(' | '));
+    await page.context().close();
 
-// ---- 3. unlocked
-page = await newPage({}, { Authorization: auth });
-await page.goto(base + '/');
-await page.getByRole('button', { name: /^Unlocked/ }).waitFor();
-await shot(page, '02-overview');
-await page.locator('table tr').nth(3).waitFor();
-check((await page.locator('table tr').count()) >= 4, 'driver table lists the services');
+    // ---- 2. unlocked: every section
+    page = await newPage(w, { Authorization: auth });
+    await page.goto(base + '/#home');
+    await page.getByRole('button', { name: /^Unlocked/ }).waitFor();
+    await page.locator('.htile', { hasText: 'Outlook' }).waitFor();
+    check(true, `${w}: Home has the Outlook tile`);
+    check((await page.locator('.htile', { has: page.locator('.hl', { hasText: /^System$/ }) }).count()) === 1, `${w}: Home has the system health tile`);
+    check(await noHScroll(page), `${w}: Home fits the width`);
+    await shot(page, `${w}-02-home`);
 
-// gas: a header with the numbers, a few simple settings, and a calibration popup (no typing)
-await tab(page, 'Gas');
-await page.getByRole('button', { name: 'Calibrate', exact: true }).waitFor();
-await shot(page, '03-gas');
-check((await page.locator('.metric', { hasText: 'Level' }).locator('.num').innerText()).length > 0, 'gas tab shows the level at the top');
-await page.getByRole('heading', { name: /Sensor battery/ }).waitFor();
-check(await page.getByRole('heading', { name: /Sensor battery/ }).isVisible(), 'gas tab shows the sensor battery');
-await page.getByRole('heading', { name: 'Gas level over time' }).waitFor();
-check((await page.locator('.card', { hasText: 'Gas level over time' }).locator('.chart svg path').count()) >= 1, 'the gas tab draws the level over time');
-check((await page.getByText('Used per day').count()) === 1 && (await page.getByText('Lasts about').count()) === 1, 'it says how much gas is used per day and how long the bottle lasts');
-await page.getByRole('button', { name: '24 hours' }).click();
-await page.locator('.card', { hasText: 'Gas level over time' }).locator('.chart svg').waitFor();
-check(true, 'the graph window can be changed');
-await page.getByRole('button', { name: '7 days' }).click();
-await page.locator('.card', { hasText: 'Gas level over time' }).locator('.chart svg').waitFor();
-await page.locator('.field .switch', { hasText: /temperature/i }).first().waitFor();
-check((await page.locator('.field .switch', { hasText: /temperature/i }).count()) >= 1, 'temperature is a simple on/off switch');
-check((await page.locator('.field', { hasText: 'Propane share' }).count()) === 0 && (await page.getByText('More settings').count()) === 0, 'the technical settings are not on the page');
-await page.getByRole('button', { name: 'Calibrate', exact: true }).click();
-await page.locator('#wiz .livebox').waitFor();
-await shot(page, '03a-gas-calibrate');
-await page.getByText('Make it match the Mopeka app').click();
-await page.getByRole('button', { name: '−' }).first().click();
-await page.getByRole('button', { name: 'Match it', exact: true }).click();
-await page.getByText('✓ Saved').waitFor();
-check(true, 'popup: the level is matched to the app with a slider');
-await page.getByRole('button', { name: 'Calibrate more' }).click();
-await page.getByText('The bottle is empty right now').click();
-await page.getByText('✓ Saved').waitFor();
-check(true, 'popup: "empty" is recorded from the live reading');
-await page.getByRole('button', { name: 'Calibrate more' }).click();
-await page.getByText('Change the bottle type').click();
-await page.locator('#wiz .choice').first().click();
-await page.getByText('✓ Saved').waitFor();
-check(true, 'popup: bottle type chosen from a list');
-await page.getByRole('button', { name: 'Close', exact: true }).last().click();
-await page.waitForTimeout(800);
-// a simple setting goes through the save bar
-await page.locator('.field .switch', { hasText: /temperature/i }).first().locator('input[type=checkbox]').click();
-await page.getByRole('button', { name: 'Save', exact: true }).click();
-await page.locator('#toast', { hasText: 'Saved' }).waitFor();
-check(true, 'gas temperature switch saved');
-await page.locator('#savebar').waitFor({ state: 'hidden' });
-await page.waitForTimeout(600);
+    await section(page, 'Devices');
+    check((await page.locator('#main .card, main .card').count()) >= 3, `${w}: Devices lists the devices`);
+    check(await noHScroll(page), `${w}: Devices fits the width`);
+    await shot(page, `${w}-03-devices`);
 
-// fridge
-await tab(page, 'Fridge');
-await page.getByRole('button', { name: 'Change the fridge' }).waitFor();
-await page.getByRole('button', { name: '5 min', exact: true }).click();
-check(await page.locator('.field', { hasText: 'Read every' }).locator('input').inputValue() === '300', 'poll interval chip sets 300 s');
-await shot(page, '05-fridge');
-await page.getByRole('button', { name: 'Save & restart driver' }).click();
-await page.getByText('Saved and restarted').waitFor();
-check(true, 'fridge saved and driver restart requested');
+    await section(page, 'Automations');
+    await card(page, 'Your rules').getByRole('button', { name: '+ New rule' }).waitFor();
+    check((await page.getByText('Frost guard').count()) >= 1, `${w}: Automations has the frost guard`);
+    const before = await page.locator('#rules .schedrow').count();
+    await page.getByRole('button', { name: '+ New rule' }).click();
+    await page.locator('#wiz[open]').waitFor();
+    await page.locator('#wiz input[type=text]').first().fill('Smoke ' + w);
+    await page.locator('#wiz button.btn.primary', { hasText: 'Save' }).click();
+    await page.locator('#wiz').waitFor({ state: 'hidden' });
+    await page.locator('#rules .schedrow', { hasText: 'Smoke ' + w }).waitFor();
+    check((await page.locator('#rules .schedrow').count()) === before + 1, `${w}: a new rule is saved and listed`);
+    check(await noHScroll(page), `${w}: Automations fits the width`);
+    await shot(page, `${w}-04-auto`);
+    await page.locator('#rules .schedrow', { hasText: 'Smoke ' + w }).locator('.schedtap').click();
+    await page.locator('#wiz button.btn.danger', { hasText: 'Delete' }).click();
+    await page.locator('#wiz').waitFor({ state: 'hidden' });
+    await page.waitForTimeout(400);
+    check((await page.locator('#rules .schedrow', { hasText: 'Smoke ' + w }).count()) === 0, `${w}: the rule can be deleted`);
 
-// fridge controls on the page
-await page.locator('#savebar').waitFor({ state: 'hidden' });
-await page.waitForTimeout(800);                                   // the form and the controls are redrawn after a save
-await page.getByRole('heading', { name: 'Controls' }).waitFor();
-await page.locator('.seg').first().waitFor();
-check((await page.locator('.ctl .sp').count()) === 2, 'fridge controls show both set point sliders');
-await page.locator('.ctl .seg').first().getByRole('button', { name: 'Off' }).click();
-await page.getByText('The fridge confirmed.').waitFor({ timeout: 40000 });
-check(true, 'switching the fridge off from the page is confirmed by the fridge');
-await page.locator('.ctl .seg').first().getByRole('button', { name: 'On' }).click();
-await page.getByText('The fridge confirmed.').waitFor({ timeout: 40000 });
-await shot(page, '05b-fridge-controls');
+    await section(page, 'History');
+    await card(page, 'How long can we stay?').waitFor();
+    check((await card(page, 'Day by day').locator('.usrow').count()) >= 3, `${w}: History has the day-by-day table`);
+    await page.locator('.chart svg').first().waitFor();
+    check(true, `${w}: History draws the graphs`);
+    check(await noHScroll(page), `${w}: History fits the width`);
+    await shot(page, `${w}-05-history`);
 
-// water: calibration popup, buttons only
-await tab(page, 'Water');
-await page.locator('details.fold summary', { hasText: 'Settings' }).click();      // settings and calibration are folded away
-await page.getByRole('button', { name: 'Change the I/O extension' }).waitFor();
-await shot(page, '06-water');
-await page.getByRole('button', { name: 'Calibrate', exact: true }).click();
-await page.getByText('Quick: empty and full').click();
-await page.getByRole('button', { name: '100 L' }).click();
-await page.getByRole('button', { name: 'The tank is empty now' }).click();
-await page.getByRole('button', { name: 'The tank is full now' }).click();
-await page.getByRole('button', { name: 'Save', exact: true }).click();
-await page.locator('#toast', { hasText: 'Record empty first' }).waitFor();                // the test sender reports one fixed height
-check(true, 'water popup refuses a calibration whose full height is not above empty');
-await shot(page, '06a-water-calibrate');
-await page.getByRole('button', { name: 'Back' }).click();
-await page.getByText('Accurate: fill it in steps').click();
-await page.getByRole('button', { name: 'The tank is empty: start' }).click();
-await page.getByRole('button', { name: '+5 L' }).click();
-await page.getByRole('button', { name: 'Record this level' }).click();
-await page.locator('#toast', { hasText: 'did not rise' }).waitFor();
-check(true, 'step-by-step calibration waits for the water level to rise');
-await page.getByRole('button', { name: 'Close', exact: true }).last().click();
-await page.waitForTimeout(500);
+    await section(page, 'Settings');
+    await card(page, 'Backup').waitFor();
+    check(true, `${w}: Settings has the backup card`);
+    check((await card(page, 'System health').count()) === 1, `${w}: Settings has the system health card`);
+    check(await noHScroll(page), `${w}: Settings fits the width`);
+    await shot(page, `${w}-06-settings`);
 
-// battery
-await tab(page, 'Battery');
-await page.getByText('What I notice').waitFor();
-check((await page.locator('.tile').count()) >= 8, 'battery tiles are shown');
-check((await page.locator('.chart svg rect').count()) >= 16, 'one bar per cell (16)');
-await page.waitForTimeout(8000);                                  // let the Pi record a few points
-await page.getByRole('button', { name: '1 hour' }).click();
-await page.getByText('Cell 7 is the lowest cell').waitFor();
-check(true, 'findings name the weak cell');
-await page.waitForFunction(() => document.querySelectorAll('.chart path[stroke]').length >= 10);   // charts draw once they have a width
-check(true, 'graphs are drawn');
-await page.locator('.chart .legend button', { hasText: 'Cell 7' }).first().click();
-check((await page.locator('.chart .legend button.off').count()) >= 1, 'legend hides a cell line');
-const cellsChart = page.locator('.chart', { hasText: 'Cell voltages' }).first();
-await cellsChart.scrollIntoViewIfNeeded();
-await cellsChart.locator('svg rect').first().hover();
-check(await cellsChart.locator('.tt').isVisible(), 'hover shows a tooltip');
-await shot(page, '07a-battery-live');
-await page.getByRole('button', { name: 'Limits & curves' }).click();
-await page.getByText('Cell voltage limits').waitFor();
-await page.locator('.chart svg path').nth(1).waitFor();
-check((await page.locator('.chart svg path').count()) >= 2, 'limit curves drawn');
-await page.getByText('What you changed from the defaults').waitFor();
-await shot(page, '07b-battery-limits');
-await page.getByRole('button', { name: 'All settings' }).click();
-await page.getByText('Most used settings').waitFor();
-check((await page.locator('.entry').count()) >= 15, 'all documented settings are listed');
-await shot(page, '07-battery');
-await page.getByPlaceholder('Search settings').fill('soc calc');
-check((await page.locator('.entry:visible').count()) <= 3, 'search narrows the list');
-await page.locator('.entry[data-key="SOC_CALCULATION"] .switch').click();
-await page.getByPlaceholder('Search settings').fill('');
-const dis = page.locator('.entry[data-key="MAX_BATTERY_DISCHARGE_CURRENT"] input[type=number]');
-await dis.fill('80');
-check((await page.getByText('2 unsaved changes').count()) === 1, 'two changes counted');
-await page.locator('.entry .link', { hasText: 'About this setting' }).first().click();
-await shot(page, '08-battery-edited');
-await page.getByRole('button', { name: 'Save', exact: true }).click();
-await page.locator('#toast', { hasText: 'Saved' }).waitFor();
-check(true, 'battery settings saved');
-// bluetooth list widget -> needs a reboot
-await page.getByRole('button', { name: 'Add a BMS' }).click();
-await page.locator('.entry[data-key="BLUETOOTH_BMS"] input').fill('c8:47:8c:ed:1b:fb');
-await page.getByRole('button', { name: 'Save', exact: true }).click();
-await page.getByText('only apply after a reboot').waitFor();
-check(true, 'Bluetooth change asks for a reboot');
-await shot(page, '09-battery-reboot');
-await page.getByText('Only changed').first().isVisible().catch(() => {});
+    // a few pages behind the sections
+    for (const [hash, text] of [['update', 'Venus OS mods'], ['heater', 'Heater'], ['battery/settings', 'recommended LiFePO4'], ['water', 'Fresh water'], ['pi', 'Raspberry Pi']]) {
+      await page.goto(base + '/#' + hash);
+      await page.getByText(text).first().waitFor();
+      check(await noHScroll(page), `${w}: #${hash} shows "${text}" and fits the width`);
+    }
+    await shot(page, `${w}-07-pi`);
+    check(page.errors.length === 0, `${w}: no errors on the unlocked pages: ` + page.errors.join(' | '));
+    await page.context().close();
+  }
 
-// starlink
-await tab(page, 'Starlink');
-await page.getByRole('button', { name: 'Dish', exact: true }).click();
-await page.getByText('Dish says: roaming').waitFor();
-check(await page.locator('.metric', { hasText: 'Downlink' }).locator('.num').innerText().then(t => /^\d+/.test(t)), 'Starlink dish view shows the downlink speed in the hero');
-check((await page.locator('.hero .metric').count()) === 3, 'Starlink hero has three metrics');
-check((await page.locator('.stats .stat').count()) >= 10, 'Starlink statistics grid is filled');
-await page.locator('.chart path[stroke]').first().waitFor({ state: 'attached' });   // a flat line has no height: never "visible"
-check((await page.locator('.chart').count()) >= 3, 'Starlink graphs are drawn');
-await shot(page, '07c-starlink');
-await page.getByRole('button', { name: 'Dashboard', exact: true }).click();
-await page.locator('.hzgrid .hz', { hasText: 'Local' }).waitFor();
-check(true, 'ping health tile for the target is shown');
-await page.getByRole('button', { name: 'Run speed test' }).click();
-await page.getByRole('button', { name: 'Run speed test' }).waitFor({ timeout: 60000 });      // back to idle when it is done
-await page.getByText('Test edge').waitFor();
-check(await page.locator('.metric', { hasText: 'Download' }).locator('.num').innerText().then(t => /^\d+/.test(t)), 'speed test result shows in the hero');
-await shot(page, '07c1-starlink-dashboard');
-await page.getByRole('button', { name: 'Energy', exact: true }).click();
-await page.getByText('Power now').waitFor();
-check((await page.locator('.metric', { hasText: 'Today' }).locator('.num').innerText()) !== '', 'energy view shows today');
-await shot(page, '07c2-starlink-energy');
-await page.getByRole('button', { name: 'Tests', exact: true }).click();
-await page.locator('table tbody tr').first().waitFor();
-check((await page.locator('table tbody tr .chip.ok').count()) >= 1, 'test table lists the finished test');
-await page.getByRole('button', { name: 'Log', exact: true }).click();
-await page.getByText('Availability').first().waitFor();
-await page.getByText('Public IP history').waitFor();
-await shot(page, '07c3-starlink-log');
-await page.getByRole('button', { name: 'Sky', exact: true }).click();
-await page.getByText('Where the dish points').waitFor();
-await page.getByRole('button', { name: 'Debug', exact: true }).click();
-await page.getByRole('button', { name: 'Dish', exact: true }).last().click();
-await page.locator('pre.rawbox', { hasText: 'packet loss' }).waitFor({ timeout: 20000 });
-check(true, 'network tool runs and shows its output');
-await shot(page, '07c4-starlink-debug');
-await page.getByRole('button', { name: 'Settings', exact: true }).click();
-await page.getByText('Telegram messages are set up on the Notifications tab').waitFor();
-check((await page.locator('.field', { hasText: 'Speed test every' }).locator('input').count()) === 1, 'settings offer the speed test interval');
-await shot(page, '07c5-starlink-settings');
+  // ---- 3. the backup file
+  const r = await fetch(base + '/api/backup', { headers: { Authorization: auth } });
+  const b = await r.json();
+  check(r.ok && b.venusosmods_backup === 1 && 'config.ini' in b.files, 'the backup holds config.ini');
+  check((await fetch(base + '/api/backup')).status === 401, 'the backup needs the login');
 
-// software update has its own tab
-await tab(page, 'Update');
-await page.getByText('Software update').waitFor();
-await page.getByRole('button', { name: 'Check now' }).first().waitFor();
-check(true, 'software update lives on its own tab');
-await shot(page, '07c6-update');
+  // ---- 4. the firmware pages, served from the sources with made-up answers
+  const ioHeader = readFileSync(join(ROOT, 'firmware/io_board/web_page.h'), 'utf8');
+  const ioHtml = ioHeader.slice(ioHeader.indexOf('R"HTML(') + 7, ioHeader.lastIndexOf(')HTML"'));
+  const msHtml = readFileSync(join(ROOT, 'firmware/microsensor/web/page.html'), 'utf8');
+  const io = { io: 1, fw: '5.10', power: { v: 12.74, low: false, low_v: 11.8, cal: 1 }, ebl: { on: true, mains: true, busy: false, result: 'on' },
+    fresh: { mm: 412, l: 28.9, cap: 100, pct: 28.9 }, water: { present: true, c: 9.4, name: 'Water temperature' }, grey: { rods: 4, mask: 3, wet: 2, fault: false },
+    out: [{ n: 1, name: 'Light', on: true, relay: false, load: true, mode: 'twoway' }, { n: 2, name: 'Output 2', on: false, relay: false, load: false, mode: 'direct' }],
+    in: [{ n: 1, name: 'Gas alarm', v: true, active: true, when: 'high' }, { n: 2, name: 'Door', v: false, active: false, when: 'high' }],
+    usb: { on: false }, tilt: { ok: true, pitch: 1.2, roll: -0.6, moving: false, raise: 91, wheels: [0, 28, 72, 91] },
+    climate: { ok: true, c: 14, rh: 85, dew: 12.5, off: 0, name: 'Living area' }, truma: {}, lin: {}, fw_ota: { rolled_back: false, trial: false } };
+  const ioStatus = { version: '5.10', ap_on: true, pi_ago_s: 5, sta_ip: '192.168.1.40', sta_ssid: 'Van', io,
+    grey: { rods: 4, mask: 3, wet: 2, mv: [900, 850, 120, 100], pins: [4, 5, 6, 7], thr: 500 }, truma: {}, tanks: [{ n: 1, name: 'Fresh 100', cap: 100 }], tank: 1, zero_mm: 2 };
+  const msStatus = { id: 'd4e5f6', type: 'presence', name: 'Van presence', fw: '1.0.3', up: 7300, detect: 'LD2410', led_on: true,
+    net: { up: true, ssid: 'Van', rssi: -55, ap: false, ap_name: 'microsensor-d4e5f6', known: ['Van'], ip: '192.168.1.51' }, link: { paired: true, pi: '192.168.1.10' },
+    ota: { state: 'idle', latest: '1.0.3', newer: false, rolled_back: false, trial: false },
+    radar: { ok: true, fw: '2.44', present: true, moving: true, mv_cm: 180, still: true, st_cm: 240, range_cm: 450, gate_cm: 75, gm: [80, 60, 40, 30, 20, 10, 5, 3, 2], gs: [50, 70, 40, 20, 10, 5, 4, 3, 2], calib_s: 0 },
+    alarm: { armed: false, intrusion: false, state: 'disarmed' } };
+  const msConfig = { fields: [{ g: 'Radar', k: 'move_sens', l: 'Moving sensitivity', t: 'g', v: [50, 50, 40, 40, 40, 40, 30, 30, 30] },
+    { g: 'LED', k: 'led_mode', l: 'LED', t: 'e', v: 'auto', o: 'off:Off|auto:Auto|on:On' }, { g: 'General', k: 'name', l: 'Name', t: 's', v: 'Van presence' }] };
+  const fwPages = [
+    ['io', ioHtml, ioStatus, {}, ['overview', 'power', 'ebl', 'fresh', 'grey', 'outputs', 'inputs', 'usb', 'tilt', 'climate', 'truma', 'system'], 'Light'],
+    ['ms', msHtml, msStatus, msConfig, ['Status', 'Wi-Fi', 'Settings', 'System'], 'Van presence']];
+  for (const [name, html, status, config, tabs, marker] of fwPages) {
+    for (const w of WIDTHS) {
+      const page = await newPage(w);
+      await page.route('http://fw.test/**', route => {
+        const path = new URL(route.request().url()).pathname;
+        if (path === '/') return route.fulfill({ contentType: 'text/html', body: html });
+        if (path === '/api/status') return route.fulfill({ json: status });
+        if (path === '/api/config') return route.fulfill({ json: config });
+        if (path === '/api/wifiscan') return route.fulfill({ json: [] });
+        return route.fulfill({ json: {} });
+      });
+      await page.goto('http://fw.test/');
+      await page.getByText(marker).first().waitFor();
+      let fits = true;
+      for (const t of tabs) {
+        await page.evaluate(([n, t]) => { if (n === 'io') show(t); else [...document.querySelectorAll('nav button')].find(x => x.textContent === t).click(); }, [name, t]);
+        await page.waitForTimeout(150);
+        if (!await noHScroll(page)) { fits = false; console.log('     too wide:', name, t, w); }
+      }
+      check(fits, `${name} firmware page at ${w}: every tab fits the width`);
+      await shot(page, `${w}-fw-${name}`);
+      check(page.errors.length === 0, `${name} firmware page at ${w}: no errors: ` + page.errors.join(' | '));
+      await page.context().close();
+    }
+  }
+} catch (e) {
+  failures.push(String(e));
+  console.log('FAIL:', e);
+} finally {
+  await browser.close();
+  server.kill();
+}
 
-// raw data
-await tab(page, 'Debug');
-await page.locator('.rawbox', { hasText: 'data=' }).waitFor();
-check((await page.locator('.rawbox .k-adv').count()) >= 1, 'raw log shows the Mopeka advertisements with their bytes');
-check((await page.getByRole('tab', { name: 'Debug', selected: true }).count()) === 1, 'the open tab is marked as selected');
-await shot(page, '07d-raw-gas');
-await page.getByRole('button', { name: 'Fridge', exact: true }).click();
-await page.getByText('Last status payload, byte by byte').waitFor();
-check((await page.locator('.rawbox .k-tx').count()) >= 1 && (await page.locator('.rawbox .k-rx').count()) >= 1, 'raw log shows what is sent to and received from the fridge');
-check((await page.locator('details.group tbody tr').count()) >= 20, 'fridge payload is listed byte by byte');
-await shot(page, '07e-raw-fridge');
-
-// notifications
-await tab(page, 'Notifications');
-await page.getByText('Telegram is not connected yet').waitFor();
-check((await page.getByRole('heading', { name: /Lithium battery|Alarm, geofence|Any alarm|Frost/ }).count()) === 4, 'the notifications page lists the rules');
-check((await page.locator('.field .switch').count()) >= 8, 'every rule is a simple on/off switch');
-await page.locator('.field', { hasText: 'Bot token' }).locator('input').fill('123456:ABC-def');
-await page.getByRole('link', { name: 'Open the page that shows my chat ID' }).waitFor();
-check((await page.getByRole('link', { name: 'Open the page that shows my chat ID' }).getAttribute('href')) === 'https://api.telegram.org/bot123456:ABC-def/getUpdates', 'the chat ID link is built from the token');
-await shot(page, '07f-notifications');
-await page.getByRole('button', { name: 'Discard' }).click();
-// geofence & security: the alarm and its geofence on the map
-await tab(page, 'Geofence');
-await page.getByText('Alarm not armed').waitFor();
-check((await page.locator('.fmap svg circle.van').count()) === 1, 'the map shows the camper');
-await page.locator('#security .seg').getByRole('button', { name: 'On' }).click();
-await page.getByText('Inside the geofence').waitFor({ timeout: 45000 });
-check((await page.locator('.fmap svg circle.fc').count()) === 1, 'armed: the map draws the geofence around where the van was armed');
-await shot(page, '07g-geofence');
-await page.locator('#security .seg').getByRole('button', { name: 'Off' }).click();
-await page.getByText('Alarm not armed').waitFor({ timeout: 20000 });
-check(true, 'the alarm is switched off with the code');
-
-// files & logs
-await tab(page, 'Debug');
-await page.getByRole('button', { name: 'Files & logs', exact: true }).click();
-await page.getByText('Drivers: config.ini').waitFor();
-check((await page.locator('textarea').first().inputValue()).includes('[fridge]'), 'raw editor shows config.ini');
-await page.getByRole('button', { name: 'fridge', exact: true }).click();
-await page.locator('dialog pre').waitFor();
-await page.locator('dialog pre', { hasText: 'INFO' }).waitFor();         // the text arrives after the dialog opens
-check((await page.locator('dialog pre').innerText()).includes('INFO fridge poll ok'), 'log viewer shows the log');
-await shot(page, '10-files-log');
-check(page.errors.length === 0, 'no console errors (unlocked): ' + page.errors.join(' | '));
-
-// setup guide: scan, pick, add (this adds the sensor to the test setup)
-await page.keyboard.press('Escape');
-await page.getByRole('button', { name: 'Setup guide' }).click();
-await page.getByText('Pick what you want to add').waitFor();
-await shot(page, '08-setup-guide');
-await page.getByText('Gas bottle level').click();
-await page.getByText('ready to pair', { exact: true }).waitFor({ timeout: 30000 });
-check(true, 'the scan finds the gas sensor and says it is ready to pair');
-await shot(page, '08a-setup-gas-scan');
-await page.getByRole('button', { name: 'Use this' }).first().click();
-await page.getByText('Which bottle is it?').waitFor();
-await page.locator('#wiz .choice').first().click();
-await page.getByRole('button', { name: 'Add the sensor' }).click();
-await page.getByText('✓ Added').waitFor();
-await page.getByText('Where you will see it').waitFor();
-check(true, 'the guide adds the sensor and says where to find it in Venus OS');
-await shot(page, '08b-setup-gas-done');
-await page.getByRole('button', { name: 'Back to the list' }).click();
-await page.getByText('Where do I see it in Venus OS?').click();
-await page.getByText('the switches icon in the top bar').first().waitFor();
-await page.getByRole('button', { name: 'Close', exact: true }).last().click();
-
-// ---- 4. phone size
-page = await newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 }, { Authorization: auth });
-await page.goto(base + '/');
-await page.getByRole('button', { name: /^Unlocked/ }).waitFor();
-await shot(page, '11-phone-overview');
-await tab(page, 'Battery');
-await page.getByText('What I notice').waitFor();
-await page.waitForTimeout(3000);
-await shot(page, '12a-phone-live');
-check(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'no sideways scrolling on the live view');
-await page.getByRole('button', { name: 'Limits & curves' }).click();
-await page.getByText('Cell voltage limits').waitFor();
-await shot(page, '12b-phone-limits');
-check(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'no sideways scrolling on the limits view');
-await tab(page, 'Starlink');
-await page.getByRole('button', { name: 'Dish', exact: true }).click();
-await page.getByText('Dish says: roaming').waitFor();
-await page.waitForTimeout(1200);
-await shot(page, '12c-phone-starlink');
-check(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'no sideways scrolling on the Starlink tab');
-await tab(page, 'Battery');
-await page.getByRole('button', { name: 'All settings' }).click();
-await page.getByText('Most used settings').waitFor();
-check(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'no sideways scrolling on a phone');
-await shot(page, '12-phone-battery');
-await page.context().close();
-
-await browser.close();
-console.log(failures.length ? `\n${failures.length} FAILED` : '\nUI SMOKE OK');
+console.log(failures.length ? `\n${failures.length} check(s) failed` : '\nall checks passed');
 process.exit(failures.length ? 1 : 0);
