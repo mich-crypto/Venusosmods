@@ -30,6 +30,8 @@ body { margin:0; background:var(--bg); color:var(--ink); font-family:var(--font)
 /* The shell, as in Homey: a rail on the left (laptop, tablet), a floating bar at the bottom (phone).
    Five sections: Home, Devices, Automations, History, Settings. Every other page sits in one of them. */
 .spacer { flex:1; }
+.rrow { flex-wrap:wrap; align-items:center; gap:8px; }
+.rrow select, .rrow input { width:auto; flex:0 1 auto; max-width:100%; }
 #tabs { position:fixed; left:0; top:0; bottom:0; width:92px; display:flex; flex-direction:column; align-items:center; gap:6px;
   padding:16px 0 calc(16px + env(safe-area-inset-bottom)); padding-left:env(safe-area-inset-left); z-index:8; background:var(--bg); }
 #tabs .logo { width:44px; height:44px; border-radius:14px; background:var(--card); display:grid; place-items:center; color:var(--accent); margin-bottom:14px; }
@@ -1217,7 +1219,120 @@ async function tabAuto(main) {
   const dew = fields('io_board', ['dew_warning', 'dew_margin']);
   if (dew.length) out.push(rule('air', 'Condensation', 'When the room comes close to the dew point: warning.', dew));
   out.push(rule('bell', 'Telegram messages', 'Which alarms, forecasts and Starlink events send you a message.', null, () => selectTab('notify')));
-  main.append(h('div', { class: 'hcols' }, out));
+  main.append(rulesCard(), h('div', { class: 'hcols' }, out));
+}
+
+// Your own rules: "when … then …" (rules.py runs them on the Pi every 30 s)
+function rulesCard() {
+  const card = h('div', { class: 'card', id: 'rules' }, h('h3', {}, 'Your rules'), h('div', { class: 'muted' }, 'Loading…'));
+  const fill = async () => {
+    const r = await api('/api/rules');
+    if (!card.isConnected && S.tab !== 'auto') return;
+    clear(card).append(h('h3', {}, 'Your rules'));
+    if (!r.ok) { card.append(h('div', { class: 'banner bad' }, r.data.error || 'Could not read the rules')); return; }
+    const u = r.data, list = u.rules.map(x => { const c = Object.assign({}, x); delete c.text; delete c.waiting; delete c.active; return c; });
+    const save = async (rules, msg) => {
+      const s = await api('/api/rules', { rules: JSON.stringify(rules) });
+      toast(s.ok ? (msg || s.data.message) : (s.data.error || 'Not saved'), !s.ok);
+      if (s.ok) fill();
+      return s.ok;
+    };
+    card.append(h('p', { class: 'muted', style: 'margin-top:0' }, 'When something in the van happens, do something: switch a light, set the heater, send a message. '
+      + (S.state && S.state.demo ? 'In demo mode the rules are saved but do not run.' : 'The Pi checks them every 30 seconds.')));
+    if (!u.rules.length) card.append(h('div', { class: 'muted', style: 'margin:6px 0 10px' }, 'No rules yet.'));
+    u.rules.forEach((x, i) => {
+      const on = h('input', { type: 'checkbox', checked: x.enabled, disabled: !canEdit(), 'aria-label': 'Rule on',
+        onchange: ev => save(list.map((y, j) => j === i ? Object.assign({}, y, { enabled: ev.target.checked }) : y), ev.target.checked ? 'Rule on' : 'Rule paused') });
+      const state = x.active ? h('span', { class: 'chip ok', style: 'margin-left:6px' }, 'doing it now') : x.waiting ? h('span', { class: 'chip warn', style: 'margin-left:6px' }, 'waiting') : null;
+      card.append(h('div', { class: 'schedrow' + (x.enabled ? '' : ' off') },
+        h('button', { type: 'button', class: 'grow schedtap', disabled: !canEdit(), title: 'Change', onclick: () => ruleEditor(u, list, i, save) },
+          h('b', {}, x.name || ('Rule ' + (i + 1)), state), h('span', { class: 'muted' }, x.text)),
+        h('label', { class: 'switch' }, on, h('span', {}, ''))));
+    });
+    card.append(h('div', { class: 'row', style: 'margin-top:10px' },
+      h('button', { type: 'button', class: 'btn primary', disabled: !canEdit() || list.length >= 30, onclick: () => ruleEditor(u, list, -1, save) }, '+ New rule')));
+    if (u.log.length) {
+      const now = Date.now() / 1000;
+      card.append(h('details', { style: 'margin-top:12px' }, h('summary', {}, 'What the rules did (' + u.log.length + ')'),
+        u.log.map(e => h('div', { class: 'muted', style: 'padding:4px 0;border-bottom:1px solid var(--line)' },
+          (e.ok ? '✓ ' : '✗ ') + e.text + ' · ' + ago(Math.max(0, Math.round(now - e.t))) + ' ago' + (e.msg ? ' · ' + e.msg : '')))));
+    }
+  };
+  fill();
+  return card;
+}
+
+function ruleEditor(u, list, i, save) {
+  const c = u.choices, conds = {}, isNew = i < 0;
+  c.conditions.forEach(x => { conds[x.what] = x; });
+  const r = isNew ? { id: '', name: '', enabled: true, when: { what: 'soc', op: '<', value: 30 }, for_min: 5, then: { do: 'telegram', value: 'Battery is getting low' }, undo: false }
+    : JSON.parse(JSON.stringify(list[i]));
+  const w = wizOpen(isNew ? 'New rule' : 'Change rule');
+  const draw = () => {
+    const cond = conds[r.when.what], kind = cond.kind;
+    const field = (label, ...el) => h('div', { class: 'field' }, h('label', {}, label), ...el);
+    const sel = (value, opts, onchange) => { const e = h('select', { onchange: ev => { onchange(ev.target.value); draw(); } }, opts.map(([v, t]) => h('option', { value: v }, t))); e.value = value; return e; };
+    const inp = (attrs, oninput) => h('input', Object.assign({ oninput: ev => oninput(ev.target.value) }, attrs));
+    const whenPart = [field('When', sel(r.when.what, c.conditions.filter(x => x.kind !== 'input' || c.inputs.length).map(x => [x.what, x.label]), v => {
+      const k = conds[v].kind;
+      r.when = { what: v };
+      if (k === 'num') Object.assign(r.when, { op: '<', value: u.values[v] !== null && u.values[v] !== undefined ? Math.round(u.values[v]) : 0 });
+      if (k === 'bool') r.when.op = 'is';
+      if (k === 'input') Object.assign(r.when, { op: 'is', value: c.inputs[0] });
+      if (k === 'time') { r.when.value = '07:00'; r.undo = false; }
+    }))];
+    if (kind === 'num') {
+      const now = u.values[r.when.what];
+      whenPart.push(field('is', h('div', { class: 'row rrow' }, sel(r.when.op, [['<', 'below'], ['>', 'above']], v => { r.when.op = v; }),
+        inp({ type: 'number', step: 'any', value: r.when.value, style: 'max-width:110px' }, v => { r.when.value = v; }),
+        h('span', {}, cond.unit), now !== null && now !== undefined ? h('span', { class: 'muted' }, 'now ' + (Math.round(now * 10) / 10) + ' ' + cond.unit) : null)));
+    } else if (kind === 'bool') {
+      whenPart.push(field('', sel(r.when.op, [['is', 'yes'], ['not', 'no, it stands still']], v => { r.when.op = v; })));
+    } else if (kind === 'input') {
+      whenPart.push(field('Input', h('div', { class: 'row rrow' }, sel(r.when.value, c.inputs.map(n => [n, n]), v => { r.when.value = v; }),
+        sel(r.when.op, [['is', 'is on'], ['not', 'is off']], v => { r.when.op = v; }))));
+    } else {
+      whenPart.push(field('Time', inp({ type: 'time', value: r.when.value }, v => { r.when.value = v; })));
+    }
+    if (kind !== 'time') whenPart.push(field('for at least', h('div', { class: 'row rrow' },
+      inp({ type: 'number', min: 0, max: 1440, step: 1, value: r.for_min, style: 'max-width:90px' }, v => { r.for_min = v; }), h('span', {}, 'minutes'))));
+    const acts = c.actions.filter(a => (a.do !== 'switch' || c.targets.length) && (a.do !== 'heater' || c.heater));
+    const thenPart = [field('Then', sel(r.then.do, acts.map(a => [a.do, a.label]), v => {
+      r.then = { do: v };
+      if (v === 'switch') Object.assign(r.then, { target: c.targets[0].id, value: 'on' });
+      if (v === 'heater') r.then.value = 'off';
+      if (v === 'telegram') { r.then.value = ''; r.undo = false; }
+    }))];
+    if (r.then.do === 'switch') {
+      thenPart.push(field('', h('div', { class: 'row rrow' }, sel(r.then.target, c.targets.map(t => [t.id, t.name]), v => { r.then.target = v; }),
+        sel(r.then.value, [['on', 'on'], ['off', 'off']], v => { r.then.value = v; }))));
+    } else if (r.then.do === 'heater') {
+      const temps = [['off', 'off']]; for (let t = 5; t <= 30; t++) temps.push([String(t), 'heat to ' + t + ' °C']);
+      thenPart.push(field('', sel(String(r.then.value), temps, v => { r.then.value = v; })));
+    } else {
+      thenPart.push(field('Message', inp({ type: 'text', maxlength: 300, value: r.then.value, placeholder: 'What the message says' }, v => { r.then.value = v; })));
+    }
+    const canUndo = r.then.do !== 'telegram' && kind !== 'time';
+    const undoBox = h('input', { type: 'checkbox', checked: !!r.undo && canUndo, onchange: ev => { r.undo = ev.target.checked; } });
+    const err = h('div', { class: 'banner bad', hidden: true });
+    w.show(...[
+      field('Name (optional)', inp({ type: 'text', maxlength: 60, value: r.name, placeholder: 'e.g. Low battery' }, v => { r.name = v; })),
+      ...whenPart, ...thenPart,
+      canUndo ? h('div', { class: 'field' }, h('label', { class: 'switch' }, undoBox, h('span', {}, 'Undo it when the condition is over'))) : null,
+      err,
+      nav(isNew ? null : h('button', { type: 'button', class: 'btn danger', onclick: () => confirmThen('Delete this rule?', async () => {
+        if (await save(list.filter((x, j) => j !== i), 'Rule deleted')) w.close(); }) }, 'Delete'),
+        h('span', { class: 'spacer' }), plain('Cancel', w.close),
+        primary('Save', async () => {
+          const out = list.slice();
+          if (isNew) out.push(r); else out[i] = r;
+          const s = await api('/api/rules', { rules: JSON.stringify(out) });
+          if (!s.ok) { err.textContent = s.data.error || 'Not saved'; err.hidden = false; return; }
+          toast(s.data.message);
+          w.close();
+        }))].filter(Boolean));
+  };
+  draw();
 }
 
 // History: every graph of the van together

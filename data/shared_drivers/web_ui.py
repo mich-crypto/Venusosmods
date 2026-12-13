@@ -53,6 +53,7 @@ import wifi_power  # noqa: E402
 import routes_system  # noqa: E402
 import routes_maint  # noqa: E402
 import routes_usage  # noqa: E402
+import routes_rules  # noqa: E402
 import routes_truma  # noqa: E402
 from web_core import (  # noqa: E402,F401  re-exported: other modules and the tests use web_ui.<name>
     TAI64_OFFSET, json_str, to_json, _B64, b64decode, urldecode, parse_form, tai64n_to_epoch, decode_log, SVSTAT_RE, parse_svstat, Response, jsonr, Request, STATUS, build_response, BUS_ITEM,
@@ -60,7 +61,7 @@ from web_core import (  # noqa: E402,F401  re-exported: other modules and the te
 
 log = logging.getLogger('web_ui')
 
-VERSION = '2.33.0'   # Venus OS mods version, shown at the top of the page
+VERSION = '2.34.0'   # Venus OS mods version, shown at the top of the page
 # digitalinput /State as Venus OS shows it; DI_ACTIVE: the states that mean "on" / "active"
 DI_STATES = {0: 'low', 1: 'high', 2: 'off', 3: 'on', 4: 'no', 5: 'yes', 6: 'open', 7: 'closed',
              8: 'ok', 9: 'alarm', 10: 'running', 11: 'stopped'}
@@ -533,7 +534,7 @@ def starlink_view(summary, stats):
 # ---------------------------------------------------------------- the app
 
 # Route groups living in their own modules (one per area); App inherits their methods.
-ROUTE_MODULES = (routes_system, routes_truma, routes_maint, routes_usage)
+ROUTE_MODULES = (routes_system, routes_truma, routes_maint, routes_usage, routes_rules)
 
 
 FW_SKIP = ('com.victronenergy.system', 'com.victronenergy.settings', 'com.victronenergy.platform',
@@ -666,7 +667,8 @@ def firmware_list(services, venus, mods, io_latest, ms_nodes, ms_latest):
     return rows
 
 
-class App(routes_system.SystemRoutes, routes_truma.TrumaRoutes, routes_maint.MaintRoutes, routes_usage.UsageRoutes):
+class App(routes_system.SystemRoutes, routes_truma.TrumaRoutes, routes_maint.MaintRoutes, routes_usage.UsageRoutes,
+          routes_rules.RulesRoutes):
     demo = False                          # demo mode (see api_demo); set from state/demo in __init__
     _demo_bus = None
     _demo_recorder = None
@@ -3982,6 +3984,7 @@ def main():
     GLib.timeout_add_seconds(5, app.poll_dumps)
     GLib.timeout_add_seconds(60, app.record_usage)              # the energy outlook and the statistics
     GLib.timeout_add_seconds(60, app.health_tick)               # what needs attention (Home, Settings, Telegram)
+    GLib.timeout_add_seconds(routes_rules.RULES_TICK_S, app.rules_tick)    # the "when ... then" rules
     GLib.timeout_add_seconds(15, app.notify_check)
     app.security_sync()
     GLib.timeout_add_seconds(app.SECURITY_TICK_S, app.security_tick)

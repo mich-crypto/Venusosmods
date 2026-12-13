@@ -53,9 +53,15 @@ it has **‹ back** to its section and, where it has settings, a **⚙ Settings*
   fridge, micro sensors, Venus OS mods, the Android display). A card opens the device: connection, restart, logs,
   change or forget, its own settings.
 * **Automations:** every "when … then …" in one list, switched on and off right there: heater schedules, frost
-  guard, frost alarm, alarm, van moving, condensation, Telegram messages.
-* **History:** every graph together: battery, fresh and grey water, gas, the micro sensors (24 hours, 7 days,
-  30 days).
+  guard, frost alarm, alarm, van moving, condensation, Telegram messages. **Your rules** adds your own: when a
+  reading goes below or above a value (battery, solar, CO₂, temperatures, tanks, gas), an input, the van moving or
+  a time of day, for at least N minutes, then switch an output, set the heater or send a Telegram message (and undo
+  it when it is over). The Pi checks them every 30 seconds (`rules.py`, `state/rules.json`); not in demo mode.
+* **History:** "How long can we stay?" (the battery tomorrow morning, the days left) and a day-by-day table of
+  energy, water and gas (`usage_stats.py`, 90 days), then every graph together: battery, fresh and grey water,
+  gas, the micro sensors (24 hours, 7 days, 30 days).
+* **Home** also has the Outlook tile (the same answer) and System health: a silent device, a driver down or
+  restarting, SD card, memory, temperature, voltage, weak micro sensors (`health.py`; Telegram after 5 minutes).
 * **Settings:** Updates (every firmware, only here), Page and demo (PIN, login, the dashboard's Home style, setup
   guide, demo mode), Telegram, Raspberry Pi, Debug, and how to put the page on the iPhone's home screen.
 

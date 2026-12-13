@@ -4,6 +4,19 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.34.0 – 2026-12-13
+- **How long can we stay?** Home has an Outlook tile: the battery in the morning and the days left at today's use
+  (from the last days' solar and use, hour by hour). History starts with the same answer and a day-by-day table:
+  used, solar, alternator, lowest charge, fresh water used, grey water, gas (kept 90 days on the Pi).
+- **System health:** Home shows "OK" or what to check; Settings → Raspberry Pi lists it with the fix: a device
+  that went quiet, a driver that is down or keeps restarting, the SD card or memory full, the Pi too hot or with
+  too low a voltage, a weak micro sensor. A problem that lasts 5 minutes sends a Telegram message (Settings →
+  Telegram → "System health"), and one more when it is over.
+- **Your own rules** (Automations → Your rules): "when … then …". When the battery, solar, CO₂, a temperature,
+  a tank, the gas, an input, the van moving or a time of day … for at least N minutes, then switch an output,
+  set the heater or send a Telegram message, and undo it when it is over if you like. Up to 30 rules; the Pi
+  checks them every 30 seconds and the card shows what they did. They are in the backup.
+
 ## 2.33.0 – 2026-12-13 (with firmware I/O extension 5.10, micro sensor 1.0.3)
 - **The login is on again by default.** A page without a PIN asks for one the first time it is opened ("Choose a
   PIN"); from then on the page, the dashboard and the I/O extension need it before anything can be changed.
