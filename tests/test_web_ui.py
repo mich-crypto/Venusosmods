@@ -262,6 +262,18 @@ class AccessTests(AppTestCase):
             self.assertIn(b'<title>Van Dashboard</title>', r.body)
         self.assertEqual(self.get('/api/dashboard', auth=False).status, 401)
 
+    def test_home_screen_icon_is_public(self):
+        # the iPhone fetches the home-screen icon without the PIN; both pages point to it
+        for path in ('/icon-180.png', '/apple-touch-icon.png'):
+            r = self.get(path, auth=False)
+            self.assertEqual(r.status, 200)
+            self.assertEqual(r.ctype, 'image/png')
+            self.assertTrue(r.body.startswith(b'\x89PNG'))
+        for path in ('/', '/dashboard'):
+            body = self.get(path, auth=False).body
+            self.assertIn(b'apple-touch-icon', body)
+            self.assertIn(b'apple-mobile-web-app-capable', body)
+
     def test_unlock_flow(self):
         r = self.call('GET', '/unlock')
         self.assertEqual(r.status, 401)

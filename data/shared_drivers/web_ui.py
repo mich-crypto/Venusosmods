@@ -58,7 +58,7 @@ from web_core import (  # noqa: E402,F401  re-exported: other modules and the te
 
 log = logging.getLogger('web_ui')
 
-VERSION = '2.31.1'   # Venus OS mods version, shown at the top of the page
+VERSION = '2.32.0'   # Venus OS mods version, shown at the top of the page
 # digitalinput /State as Venus OS shows it; DI_ACTIVE: the states that mean "on" / "active"
 DI_STATES = {0: 'low', 1: 'high', 2: 'off', 3: 'on', 4: 'no', 5: 'yes', 6: 'open', 7: 'closed',
              8: 'ok', 9: 'alarm', 10: 'running', 11: 'stopped'}
@@ -877,6 +877,8 @@ class App(routes_system.SystemRoutes, routes_truma.TrumaRoutes):
             return self.page(None, req)
         if req.method == 'GET' and req.path in ('/dashboard', '/d'):
             return self.page(self.dashboard_html, req)
+        if req.method == 'GET' and req.path in ('/icon-180.png', '/apple-touch-icon.png'):
+            return self.icon(req)                      # the home-screen icon: the iPhone fetches it without the PIN
         if req.method == 'GET' and req.path == '/unlock':
             if self.authed(req):
                 return Response(302, b'', 'text/plain', {'Location': '/'})
@@ -992,6 +994,16 @@ class App(routes_system.SystemRoutes, routes_truma.TrumaRoutes):
         return handler(req)
 
     # -------------------------------------------------------------- pages
+
+    def icon(self, req=None):
+        """The app icon (web/icon-180.png) for the iPhone's home screen and the browser tab."""
+        path = os.path.join(os.path.dirname(self.html), 'icon-180.png')
+        try:
+            with open(path, 'rb') as f:
+                body = f.read()
+        except OSError:
+            return Response(404, 'no icon', 'text/plain')
+        return Response(200, body, 'image/png', {'Cache-Control': 'max-age=86400'})
 
     def page(self, path=None, req=None):
         """A page, gzip-compressed once per file version, with an ETag: the browser keeps it and asks again

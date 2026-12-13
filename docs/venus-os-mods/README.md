@@ -32,36 +32,40 @@ update (or use the Update tab); your settings are kept.
 
 ## The mods page (`http://<pi>:8088`)
 
-All pages sit in a side panel on the left, in three groups. Each page opens on its **Info** screen (live data,
-controls); where it has settings, they are on the **Settings** screen next to it.
+The page looks and works like a smart-home app (Homey style), in the look of the dashboard. Five sections: a rail
+on the left on a laptop or tablet, a floating bar at the bottom on a phone. Every other page sits in one of them:
+it has **‹ back** to its section and, where it has settings, a **⚙ Settings** button.
 
-* **Overview**: one card per device (battery, I/O extension, I/O extender, gas sensor, fridge, micro sensors,
-  Starlink) with the values it delivers.
-* **Systems** (what the van does, and only that function's settings):
+* **Home:** the dashboard's tiles: battery, water, heater (with − / +), inside, switches (switch right on the tile),
+  fridge, gas, solar, Starlink, alarm. A tile opens its page:
   * **Fresh water:** level, graph; Settings: frost alarm, calibrate.
   * **Grey water:** level, graph; Settings: the tank and the rods' wet threshold in mV.
   * **Climate:** every temperature and humidity, with the device that measures it.
-  * **Heater:** dial, presets, week schedule, frost guard; Settings: on/off, name, LIN bus log.
-  * **Fridge control** and **Gas level** (with its graph).
+  * **Heater:** dial, presets, week schedule; Settings: on/off, name, LIN bus log.
+  * **Fridge** and **Gas** (with its graph).
   * **Starlink.**
-  * **Battery:** Info shows live values and cells; Settings holds the charge control (limits, current curves) and
-    all dbus-serialbattery settings.
-  * **Alarm & geofence:** the alarm Off / Auto / On, Telegram `disarm`; Settings also has the tilt sensor's
-    movement alarm.
-  * **Inputs & outputs:** every output and input with its source (I/O extender or Venus OS); Settings: names.
-* **Devices** (the hardware: connection, firmware, restart, logs, change or forget):
-  * **I/O extension:** the ESP32 at the tanks.
-  * **I/O extender:** the I/O board.
-  * **Fridge** and **Gas sensor.**
-  * **Micro sensors.**
-  * **Venus OS mods:** the drivers.
-  * **JK BMS:** what the BMS reports through Venus OS, how it is connected, and the dbus-serialbattery driver.
-* **System**: Raspberry Pi (processor, temperature, memory, storage, power, status messages, reboot), Settings (PIN, login, the dashboard's Home style, setup guide, demo mode), Notifications (Telegram), Debug (raw data, ping, logs), Update (every device's
-  firmware with its latest version, Venus OS mods, the I/O board firmware over Wi-Fi or Bluetooth, the micro sensors' firmware).
+  * **Battery:** Info shows live values and cells; Settings holds the charge control and all dbus-serialbattery
+    settings.
+  * **Alarm & geofence:** the alarm Off / Auto / On, Telegram `disarm`; Settings: what sets it off, the geofence.
+  * **Switches & inputs:** every output and input with its source (I/O extender or Venus OS); Settings: names.
+* **Devices:** one card per device with what it delivers (battery, I/O extension, I/O extender, gas sensor,
+  fridge, micro sensors, Venus OS mods, the Android display). A card opens the device: connection, restart, logs,
+  change or forget, its own settings.
+* **Automations:** every "when … then …" in one list, switched on and off right there: heater schedules, frost
+  guard, frost alarm, alarm, van moving, condensation, Telegram messages.
+* **History:** every graph together: battery, fresh and grey water, gas, the micro sensors (24 hours, 7 days,
+  30 days).
+* **Settings:** Updates (every firmware, only here), Page and demo (PIN, login, the dashboard's Home style, setup
+  guide, demo mode), Telegram, Raspberry Pi, Debug, and how to put the page on the iPhone's home screen.
+
+### On the iPhone
+
+Open the page (or `/dashboard`) in Safari, tap Share → **Add to Home Screen**. It opens full screen with its own
+icon, like an app. Tick "Remember" at the PIN so it stays unlocked.
 
 ### Demo mode
 
-**System → Settings → Demo mode** shows a whole simulated van: battery (JK BMS with cells), solar by the time of
+**Settings → Page and demo → Demo mode** shows a whole simulated van: battery (JK BMS with cells), solar by the time of
 day, Orion, MultiPlus, fresh, grey and gas tanks, fridge, I/O board, climate, Truma heater, micro sensor, GPS.
 The mods page, the dashboard and the Van Display app (pointed at this Pi) all show the same values, and switches,
 the heater set point, the MultiPlus mode and the fridge can be changed in the demo. Nothing is switched for real,

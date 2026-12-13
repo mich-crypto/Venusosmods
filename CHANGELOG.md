@@ -4,6 +4,20 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.32.0 – 2026-12-13
+- **New layout, like a smart-home app (Homey style), in the look of the dashboard:**
+  - five sections: **Home**, **Devices**, **Automations**, **History**, **Settings**. On a laptop they are a rail on
+    the left; on a phone, a floating bar at the bottom;
+  - **Home** shows the dashboard's tiles. Switches work right on the tile, and the heater has − / +;
+  - **Automations** puts every "when … then …" in one list (heater schedules, frost guard, frost alarm, alarm, van
+    moving, condensation, Telegram), switched on and off right there;
+  - **History** shows every graph together;
+  - every page has "‹ back" and, where it has settings, a ⚙ Settings button;
+  - black, soft grey panels, round corners, blue switches and buttons, light big numbers, pages that slide in.
+- **iPhone home-screen app:** the mods page and the dashboard have their own icon and open full screen after Share →
+  Add to Home Screen (Settings shows how).
+- The frost guard moved from the Heater page to Automations.
+
 ## Van Display app 1.3.3 – 2026-12-13
 - **Power button** on the dedicated phone (kiosk): a long press shows Android's power menu (Power off, Restart).
   Status bar, home and recent apps stay blocked. New in Settings → Phone: **Restart phone**.

@@ -2,69 +2,80 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
-<link rel="icon" href="data:,">
-<title>Venus settings</title>
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Venus mods">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<link rel="icon" href="/icon-180.png">
+<title>Venus mods</title>
 <style>
 /* Black-and-white dashboard: white on black, hairline borders, small spaced capitals for labels;
    colour only for status (green good, amber degraded, red down). */
 :root {
   color-scheme:dark;
-  --bg:#000; --card:#050505; --ink:#fff; --muted:#a0a0a0; --faint:#6e6e6e; --line:#2b2b2b; --line-soft:#1a1a1a; --soft:#121212;
-  --water:#3b82d6; --tank-empty:#000; --tank-line:#ddd; --tank-text:#bbb;
-  --accent:#fff; --accent-ink:#000; --ok:#30d158; --warn:#ffb020; --bad:#ff3b30;
-  --ok-bg:rgba(48,209,88,.10); --warn-bg:rgba(255,176,32,.10); --bad-bg:rgba(255,59,48,.12); --code:#0c0c0c;
-  --font:"D-DIN","DIN Alternate","Bahnschrift","Helvetica Neue",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  /* the dashboard's (Van Display) palette: black, soft grey panels, Victron blue, green, orange, red */
+  --bg:#000; --card:#111417; --ink:#fff; --muted:#b9bdc1; --faint:#7c8288; --line:#2a3036; --line-soft:#1b1f24; --soft:#1b1f24;
+  --water:#387dc5; --tank-empty:#000; --tank-line:#ddd; --tank-text:#bbb;
+  --accent:#387dc5; --accent-ink:#fff; --ok:#72b84c; --warn:#f0962e; --bad:#f35c58; --heat:#f0962e;
+  --ok-bg:rgba(114,184,76,.14); --warn-bg:rgba(240,150,46,.13); --bad-bg:rgba(243,92,88,.14); --code:#0b0d10;
+  --font:"Roboto","Inter","Segoe UI",system-ui,-apple-system,"Helvetica Neue",sans-serif;
 }
 * { box-sizing:border-box; }
 html { font-size:14px; -webkit-text-size-adjust:100%; }
 body { margin:0; background:var(--bg); color:var(--ink); font-family:var(--font); line-height:1.4; }
-header { background:rgba(0,0,0,.82); -webkit-backdrop-filter:blur(14px); backdrop-filter:blur(14px);
-  border-bottom:1px solid var(--line); position:sticky; top:0; z-index:5; }
-.bar { max-width:1320px; margin:0 auto; padding:12px 16px 6px; display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
-.bar h1 { font-size:.95rem; margin:0; font-weight:700; letter-spacing:.42em; text-transform:uppercase; }
-.bar .sub { color:var(--faint); font-size:.72rem; letter-spacing:.12em; text-transform:uppercase; }
+/* The shell, as in Homey: a rail on the left (laptop, tablet), a floating bar at the bottom (phone).
+   Five sections: Home, Devices, Automations, History, Settings. Every other page sits in one of them. */
 .spacer { flex:1; }
-/* side panel with all tabs on the left; the content column on the right (a drawer at phone width) */
-.shell { max-width:1320px; margin:0 auto; display:grid; grid-template-columns:212px minmax(0,1fr); }
-.side { position:sticky; top:52px; align-self:start; max-height:calc(100vh - 52px); overflow-y:auto; padding:14px 10px 40px 16px; border-right:1px solid var(--line-soft); }
-.side .grp { font-size:.62rem; letter-spacing:.2em; text-transform:uppercase; color:var(--faint); margin:16px 8px 6px; }
-.side .grp:first-child { margin-top:2px; }
-.side button { display:flex; align-items:center; gap:8px; width:100%; background:none; border:0; border-radius:4px; padding:8px 10px;
-  font:inherit; font-size:.86rem; color:var(--muted); cursor:pointer; text-align:left; }
-.side button:hover { color:var(--ink); background:var(--soft); }
-.side button[aria-current=page] { color:var(--ink); background:var(--soft); box-shadow:inset 2px 0 0 var(--ink); }
-.side button .lbl { flex:1; }
-.side .sdot { width:7px; height:7px; border-radius:50%; background:var(--ok); flex:none; }
-.side .sdot.bad { background:var(--bad); }
-.side .upd-dot { margin:0; }
-.tabhead { display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin:2px 0 14px; }
-.tabhead h2 { margin:0; font-size:1.15rem; letter-spacing:.06em; text-transform:none; color:var(--ink); font-weight:600; }
-.viewsw { display:inline-flex; border:1px solid var(--line); border-radius:999px; padding:2px; }
-.viewsw button { background:none; border:0; border-radius:999px; padding:6px 16px; font:inherit; font-size:.72rem; letter-spacing:.16em;
-  text-transform:uppercase; color:var(--muted); cursor:pointer; }
-.viewsw button[aria-pressed=true] { background:var(--ink); color:var(--accent-ink); }
-#menubtn { display:none; }
-#sidebg { display:none; }
+#tabs { position:fixed; left:0; top:0; bottom:0; width:92px; display:flex; flex-direction:column; align-items:center; gap:6px;
+  padding:16px 0 calc(16px + env(safe-area-inset-bottom)); padding-left:env(safe-area-inset-left); z-index:8; background:var(--bg); }
+#tabs .logo { width:44px; height:44px; border-radius:14px; background:var(--card); display:grid; place-items:center; color:var(--accent); margin-bottom:14px; }
+#tabs .logo svg { width:24px; height:24px; }
+.nv { position:relative; display:flex; flex-direction:column; align-items:center; gap:4px; width:80px; padding:6px 0; background:none; border:0;
+  color:var(--faint); font:inherit; font-size:.74rem; cursor:pointer; transition:color .2s; }
+.nv i { display:grid; place-items:center; width:58px; height:34px; border-radius:17px; transition:background .25s, color .25s; }
+.nv svg { width:23px; height:23px; }
+.nv:hover { color:var(--ink); }
+.nv[aria-current=page] { color:var(--ink); } .nv[aria-current=page] i { background:var(--accent); color:#fff; }
+.nv .ndot { position:absolute; top:6px; right:16px; width:8px; height:8px; border-radius:50%; background:var(--warn); }
+.nv .ndot.bad { background:var(--bad); }
+.content { margin-left:calc(92px + env(safe-area-inset-left)); min-width:0; max-width:1240px; }
+.topbar { display:flex; align-items:center; gap:10px; padding:12px 20px 0 8px; min-height:44px; }
+.topbar .sub { color:var(--faint); font-size:.74rem; }
 @media (max-width:760px) {
-  .shell { display:block; }
-  .side { position:fixed; top:0; left:0; bottom:0; width:250px; max-height:none; z-index:20; background:var(--bg); border-right:1px solid var(--line);
-    transform:translateX(-102%); transition:transform .18s ease; padding-top:18px; }
-  .side { align-self:auto; height:100%; height:100dvh; overflow-y:auto; overscroll-behavior:contain; -webkit-overflow-scrolling:touch;
-    padding-bottom:calc(40px + env(safe-area-inset-bottom)); }      /* align-self:start would size the drawer to its content: the lower items were off the screen */
-  .side button { padding:11px 10px; }                                /* finger-sized */
-  body.drawer { overflow:hidden; }                                   /* the page behind the open drawer does not scroll */
-  body.drawer .side { transform:none; }
-  .lockmenu { max-width:calc(100vw - 24px); }
+  #tabs { top:auto; left:10px; right:10px; bottom:calc(10px + env(safe-area-inset-bottom)); width:auto; height:68px; flex-direction:row; justify-content:space-around;
+    padding:0 6px; border-radius:34px; background:rgba(27,31,36,.84); -webkit-backdrop-filter:blur(20px); backdrop-filter:blur(20px);
+    box-shadow:0 10px 30px rgba(0,0,0,.55); }
+  #tabs .logo { display:none; }
+  .nv { width:auto; flex:1; font-size:.66rem; gap:3px; } .nv i { width:48px; height:30px; } .nv svg { width:21px; height:21px; } .nv .ndot { right:calc(50% - 22px); top:4px; }
+  .content { margin-left:0; }
+  .topbar { padding:calc(8px + env(safe-area-inset-top)) 14px 0; }
+  main { padding-bottom:calc(120px + env(safe-area-inset-bottom)) !important; }
+  .savebar { bottom:calc(86px + env(safe-area-inset-bottom)) !important; left:10px !important; right:10px !important; border-radius:22px; border:0 !important;
+    padding:10px 14px !important; background:rgba(27,31,36,.94) !important; }
   .savebar .in { flex-wrap:nowrap; gap:6px; } .savebar .btn { padding:8px 10px; white-space:nowrap; } .savebar .wide { display:none; }
   #savecount { white-space:nowrap; font-size:.85rem; }
-  #toast { bottom:calc(84px + env(safe-area-inset-bottom)); }   /* above the save bar */
-  .devmenu { min-width:0; width:calc(100vw - 32px); left:0; right:auto; }
-  body.drawer #sidebg { display:block; position:fixed; inset:0; background:rgba(0,0,0,.6); z-index:19; }
-  #menubtn { display:inline-flex; align-items:center; gap:6px; }
+  #toast { bottom:calc(160px + env(safe-area-inset-bottom)) !important; }
+  .lockmenu { max-width:calc(100vw - 24px); }
 }
-main { margin:0; padding:14px 16px; padding-bottom:100px; min-width:0; }
+/* the head of a page: back to its section, the page's own settings (gear), the title */
+.tabhead { display:flex; flex-direction:column; gap:6px; margin:0 0 16px; }
+.tabhead .tabnav { display:flex; align-items:center; gap:8px; }
+.tabhead h2 { margin:0; font-size:1.9rem; font-weight:300; letter-spacing:-.01em; text-transform:none; color:var(--ink); }
+.tabhead.hub { flex-direction:row; align-items:center; }
+.tabhead.hub h2 { flex:1; font-size:2.2rem; }
+.pillbtn { display:inline-flex; align-items:center; gap:7px; height:40px; padding:0 16px; border-radius:20px; background:var(--card); border:0; color:var(--muted);
+  font:inherit; font-size:.9rem; cursor:pointer; white-space:nowrap; transition:background .2s, color .2s; }
+.pillbtn:hover { color:var(--ink); background:var(--soft); }
+.pillbtn svg { width:18px; height:18px; } .pillbtn.back { padding-left:10px; }
+.pillbtn.on { background:var(--accent); color:#fff; }
+#main > * { animation:pagein .26s cubic-bezier(.2,.8,.2,1); }
+@keyframes pagein { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:none; } }
+@media (prefers-reduced-motion:reduce) { #main > * { animation:none; } }
+main { margin:0; padding:8px 20px 100px 8px; min-width:0; }
 h2 { font-size:.72rem; margin:28px 0 10px; font-weight:600; letter-spacing:.18em; text-transform:uppercase; color:var(--muted); }
 h2:first-child { margin-top:0; }
 .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(250px,1fr)); gap:12px; }
@@ -314,27 +325,108 @@ dialog#wiz { max-width:min(680px,96vw); max-height:92vh; padding:0; overflow:hid
 .fwrow b { display:block; font-weight:600; } .fwrow small { display:block; font-size:.74rem; } .fwrow > span:last-child { text-align:right; }
 .fwrow .mono { font-family:ui-monospace,Menlo,Consolas,monospace; font-size:.82rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 @media (max-width:600px) { .fwrow { grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) 120px; } .fwrow > span:nth-child(3) { display:none; } }
+
+/* ------------------------------------------------ the dashboard look: panels without borders, round corners,
+   light big numbers, blue switches and pill buttons */
+body { font-variant-numeric:tabular-nums; }
+.card, details.group, .banner, dialog, .choice, .scanrow, .livebox, .nlist, .scheddraft { border:0; border-radius:18px; }
+.card { padding:16px 18px; background:var(--card); }
+.card h3, .chart h3 { font-size:.68rem; letter-spacing:.14em; color:var(--faint); font-weight:500; }
+h2 { color:var(--faint); font-weight:500; letter-spacing:.14em; }
+.big { font-weight:300; font-size:2.6rem; letter-spacing:-.02em; } .big small { font-size:.95rem; }
+.levelbig { font-weight:300; }
+.metric .num, .tile .v, .stat .v, .sp .val, .bigval, .hz-ms { font-weight:300; }
+.btn { border:0; border-radius:20px; background:var(--soft); padding:8px 16px; transition:background .2s, color .2s; }
+.btn:hover:not(:disabled) { background:#262b31; border-color:transparent; }
+.btn.primary { background:var(--accent); color:#fff; font-weight:500; } .btn.primary:hover:not(:disabled) { background:#4a8fd6; }
+.btn.danger { color:var(--bad); background:var(--bad-bg); border:0; }
+.btn.small { border-radius:16px; padding:4px 12px; }
+.chip { border:0; background:var(--soft); color:var(--muted); letter-spacing:.06em; padding:3px 10px; font-weight:500; }
+.chip.ok, .pill-on { color:var(--ok); background:var(--ok-bg); } .chip.warn { color:var(--warn); background:var(--warn-bg); }
+.chip.bad, .pill-off { color:var(--bad); background:var(--bad-bg); }
+.banner { background:var(--card); border-left:0; padding:14px 16px; }
+.banner.warn { background:var(--warn-bg); } .banner.ok { background:var(--ok-bg); } .banner.bad { background:var(--bad-bg); }
+input[type=text], input[type=number], input[type=password], input[type=search], select, textarea { border-radius:12px; background:var(--code); border-color:var(--line); }
+input:focus, select:focus, textarea:focus { border-color:var(--accent); }
+input.changed, select.changed, textarea.changed { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent); }
+.switch input { width:44px; height:26px; background:var(--soft); border:0; }
+.switch input::after { top:4px; left:4px; background:var(--faint); }
+.switch input:checked { background:var(--accent); } .switch input:checked::after { left:22px; background:#fff; }
+.seg, .viewsw, .pills { border:0; background:var(--soft); border-radius:20px; padding:3px; gap:3px; overflow:visible; }
+.seg button, .segbtn, .pills button, .viewsw button { border:0 !important; border-radius:17px; background:none; color:var(--muted); }
+.seg button[aria-pressed=true], .segbtn.on, .pills button[aria-pressed=true], .viewsw button[aria-pressed=true] { background:var(--accent); color:#fff; font-weight:500; }
+.hero { border:0; gap:10px; } .hero .metric { background:var(--soft); border:0 !important; border-radius:14px; }
+.tiles, .stats, .hzgrid { border:0; gap:8px; } .tile, .stat, .hz { border:0; background:var(--soft); border-radius:14px; }
+.card .tiles .tile, .card .stats .stat { background:var(--soft); }
+.bar-level { height:6px; border-radius:3px; background:var(--soft); } .bar-level > i { background:var(--accent); border-radius:3px; }
+details.group > summary { letter-spacing:.12em; color:var(--muted); font-weight:500; }
+dialog { background:var(--card); } dialog::backdrop { background:rgba(0,0,0,.72); }
+.lockmenu { border:0; border-radius:16px; background:var(--soft); box-shadow:0 12px 30px rgba(0,0,0,.5); }
+.savebar { border-top:0; background:rgba(17,20,23,.94); }
+#toast { border-radius:20px; background:var(--soft); color:var(--ink); box-shadow:0 10px 30px rgba(0,0,0,.5); }
+.presets .btn[aria-pressed=true] { background:var(--heat); color:#000; }
+.cells i { background:var(--accent); border-radius:2px 2px 0 0; }
+td, th { border-bottom-color:var(--line-soft); }
+tbody tr:hover td { background:transparent; }
+.ovg { padding:6px 0 8px; } .ovg .ovr { border-top-color:var(--soft); } .ovg .ovv { font-weight:400; }
+
+/* Home: the tiles of the dashboard */
+.hgrid { display:grid; grid-template-columns:repeat(auto-fill, minmax(230px, 1fr)); gap:10px; grid-auto-flow:dense; }
+.htile { background:var(--card); border-radius:18px; padding:16px 18px; display:flex; flex-direction:column; gap:4px; min-height:150px; text-align:left;
+  border:0; color:var(--ink); font:inherit; transition:background .2s; min-width:0; }
+button.htile { cursor:pointer; } button.htile:hover { background:#161a1e; }
+.htile.tall { grid-row:span 2; } .htile.wide { grid-column:span 2; }
+@media (max-width:520px) { .hgrid { grid-template-columns:1fr 1fr; } .htile { padding:14px; min-height:132px; } .htile.tall, .htile.wide { grid-column:1 / -1; grid-row:auto; } }
+.hl { display:flex; align-items:center; gap:8px; font-size:.68rem; letter-spacing:.14em; text-transform:uppercase; color:var(--faint); }
+.hl svg { width:18px; height:18px; flex:none; } .hl .r { margin-left:auto; letter-spacing:0; text-transform:none; font-size:.8rem; }
+.hbig { font-weight:300; font-size:2.9rem; line-height:1; letter-spacing:-.02em; margin-top:auto; white-space:nowrap; }
+.hbig small { font-size:.95rem; color:var(--muted); margin-left:4px; letter-spacing:0; }
+@media (max-width:520px) { .hbig { font-size:2.3rem; } }
+.hsm { color:var(--muted); font-size:.85rem; margin-top:4px; }
+.hbar { height:6px; border-radius:3px; background:var(--soft); overflow:hidden; margin-top:8px; } .hbar i { display:block; height:100%; border-radius:3px; }
+.hring { position:relative; width:150px; aspect-ratio:1; margin:6px auto 8px; }
+.hring svg { width:100%; height:100%; display:block; }
+.hring div { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; color:var(--muted);
+  font-size:.66rem; letter-spacing:.12em; text-transform:uppercase; }
+.hring b { font-weight:300; font-size:2.8rem; color:var(--ink); letter-spacing:-.02em; text-transform:none; } .hring b small { font-size:.9rem; color:var(--muted); }
+.hkv { display:flex; justify-content:space-between; font-size:.85rem; color:var(--faint); padding:3px 0; } .hkv b { color:var(--ink); font-weight:400; }
+.hsw { display:flex; align-items:center; gap:10px; min-height:40px; width:100%; color:var(--muted); background:none; border:0; font:inherit; cursor:pointer; text-align:left; padding:0; }
+.hsw span { flex:1; } .hsw:disabled { cursor:default; opacity:.6; }
+.hsw em { width:42px; height:24px; border-radius:12px; background:var(--soft); position:relative; flex:none; transition:background .2s; }
+.hsw em::after { content:""; position:absolute; left:3px; top:3px; width:18px; height:18px; border-radius:50%; background:var(--faint); transition:left .2s, background .2s; }
+.hsw.on { color:var(--ink); } .hsw.on em { background:var(--accent); } .hsw.on em::after { left:21px; background:#fff; }
+.hpm { display:flex; gap:10px; margin-top:10px; }
+.hpm button { width:46px; height:46px; border-radius:50%; background:var(--soft); border:0; color:var(--ink); font-size:1.4rem; cursor:pointer; }
+.hpm button:hover { background:#262b31; }
+.hfoot { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
+.halert { display:inline-flex; align-items:center; gap:8px; border-radius:20px; padding:9px 16px; font-size:.9rem; color:var(--warn); background:var(--warn-bg); }
+.halert.e { color:var(--bad); background:var(--bad-bg); }
+
+/* lists of rows with an icon: Settings, Automations */
+.lrow { display:flex; align-items:center; gap:14px; width:100%; padding:12px 0; border:0; border-top:1px solid var(--soft); background:none; color:var(--ink);
+  font:inherit; text-align:left; }
+button.lrow { cursor:pointer; } button.lrow:hover .lt b { color:var(--accent); }
+.card > .lrow:first-of-type, .card > h3 + .lrow { border-top:0; }
+.lic { width:42px; height:42px; border-radius:13px; background:var(--soft); display:grid; place-items:center; flex:none; color:var(--muted); }
+.lic svg { width:21px; height:21px; }
+.lt { flex:1; min-width:0; display:flex; flex-direction:column; gap:2px; } .lt b { font-weight:500; transition:color .2s; } .lt small { color:var(--faint); font-size:.82rem; }
+.lgo { color:var(--faint); font-size:1.3rem; }
+.rule .field { margin:10px 0 0 56px; } .rule .field:first-of-type { margin-top:4px; }
+.hcols { columns:330px; column-gap:10px; }
+.hcols > * { break-inside:avoid; margin:0 0 10px; display:block; }
+.hcols > .card.rule { display:block; }
+a.btn { text-decoration:none; display:inline-flex; align-items:center; }
+.htile.sw { min-height:0; }
+@media (max-width:520px) { .rule .field { margin-left:0; } .htile.sw { grid-column:1 / -1; } }
 </style>
 </head>
 <body>
-<header>
-  <div class="bar">
-    <button type="button" class="btn small" id="menubtn" onclick="document.body.classList.toggle('drawer')">☰ <span id="menulbl"></span></button>
-    <h1>Venus OS mods</h1>
-    <span class="sub" id="hostline"></span>
-    <span class="spacer"></span>
-    <span id="devchip"></span>
-    <span id="lockchip"></span>
-  </div>
-</header>
-<div class="shell">
-  <nav class="side" id="tabs" aria-label="Tabs"></nav>
-  <div id="sidebg" onclick="document.body.classList.remove('drawer')"></div>
-  <div style="min-width:0">
-    <div id="busybanner"></div>
-    <div id="updbanner"></div>
-    <main id="main"></main>
-  </div>
+<nav id="tabs" aria-label="Sections"></nav>
+<div class="content">
+  <div class="topbar"><span class="sub" id="hostline"></span><span class="spacer"></span><span id="lockchip"></span></div>
+  <div id="busybanner"></div>
+  <div id="updbanner"></div>
+  <main id="main"></main>
 </div>
 <div class="savebar" id="savebar" hidden><div class="in" id="saveinner"></div></div>
 <div id="toast"></div>
@@ -344,20 +436,61 @@ dialog#wiz { max-width:min(680px,96vw); max-height:92vh; padding:0; overflow:hid
 <script>
 'use strict';
 // ---------------------------------------------------------------- helpers
-const S = { auth: null, tab: 'overview', state: null, driver: null, sb: null, forms: {}, logTimer: null, sbCtl: {} };
+const S = { auth: null, tab: 'home', state: null, driver: null, sb: null, forms: {}, logTimer: null, sbCtl: {} };
 // [id, label, side-panel group, has a Settings screen]
-const TABS = [['overview', 'Overview', '', false],
-  // Systems: what the van does (data, controls, the settings of that function)
-  ['water', 'Fresh water', 'Systems', true], ['grey', 'Grey water', 'Systems', true], ['climate', 'Climate', 'Systems', true],
-  ['heater', 'Heater', 'Systems', true], ['fridge', 'Fridge control', 'Systems', false], ['gas', 'Gas level', 'Systems', false],
-  ['starlink', 'Starlink', 'Systems', true], ['battery', 'Battery', 'Systems', true], ['geofence', 'Alarm & geofence', 'Systems', true],
-  ['io', 'Inputs & outputs', 'Systems', true],
-  // Devices: the hardware (connection, Wi-Fi, firmware, restart, logs, change the device, its own settings)
-  ['ioext', 'I/O extension', 'Devices', true], ['ioboard', 'I/O extender', 'Devices', true], ['fridgedev', 'Fridge', 'Devices', true],
-  ['gasdev', 'Gas sensor', 'Devices', true], ['sensors', 'Micro sensors', 'Devices', false], ['venus', 'Venus OS mods', 'Devices', false],
-  ['bms', 'JK BMS', 'Devices', false],
-  // System: the Pi and this page itself
-  ['pi', 'Raspberry Pi', 'System', false], ['settings', 'Settings', 'System', false], ['notify', 'Notifications', 'System', false], ['debug', 'Debug', 'System', false], ['update', 'Update', 'System', false]];
+// [id, label, section, has a Settings screen]. A section's own page has the section's id (Home, Devices, …).
+const TABS = [['home', 'Home', 'home', false], ['devices', 'Devices', 'devices', false], ['auto', 'Automations', 'auto', false],
+  ['history', 'History', 'history', false], ['system', 'Settings', 'system', false],
+  // Home: what the van does (a tile each: data, controls, the settings of that function)
+  ['water', 'Fresh water', 'home', true], ['grey', 'Grey water', 'home', true], ['climate', 'Climate', 'home', true],
+  ['heater', 'Heater', 'home', true], ['fridge', 'Fridge', 'home', false], ['gas', 'Gas', 'home', false],
+  ['starlink', 'Starlink', 'home', true], ['battery', 'Battery', 'home', true], ['geofence', 'Alarm & geofence', 'home', true],
+  ['io', 'Switches & inputs', 'home', true],
+  // Devices: the hardware (connection, Wi-Fi, restart, logs, change the device, its own settings)
+  ['ioext', 'I/O extension', 'devices', true], ['ioboard', 'I/O extender', 'devices', true], ['fridgedev', 'Fridge', 'devices', true],
+  ['gasdev', 'Gas sensor', 'devices', true], ['sensors', 'Micro sensors', 'devices', false], ['venus', 'Venus OS mods', 'devices', false],
+  ['bms', 'JK BMS', 'devices', false],
+  // Settings: the Pi and this page itself; every firmware update
+  ['update', 'Updates', 'system', false], ['settings', 'Page and demo', 'system', false], ['notify', 'Telegram', 'system', false],
+  ['pi', 'Raspberry Pi', 'system', false], ['debug', 'Debug', 'system', false]];
+const SECTIONS = ['home', 'devices', 'auto', 'history', 'system'];
+// line icons (24 × 24, drawn with the text colour)
+const ICONS = {
+  home: '<path d="M3 11 12 4l9 7v9h-6v-6H9v6H3z"/>',
+  devices: '<rect x="3" y="4" width="7" height="7" rx="2"/><rect x="14" y="4" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/>',
+  auto: '<path d="M13 3 5 13h6l-1 8 8-10h-6z"/>',
+  history: '<path d="M3 19h18M5 15l4-5 4 3 6-7"/>',
+  system: '<circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/>',
+  left: '<path d="M15 5l-7 7 7 7"/>',
+  bat: '<rect x="3" y="7" width="16" height="10" rx="2"/><path d="M21 10v4"/>',
+  drop: '<path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/>',
+  flame: '<path d="M12 3c1 4 5 5 5 10a5 5 0 0 1-10 0c0-3 2-4 2-6 2 1 3 2 3-4z"/>',
+  therm: '<path d="M10 14V5a2 2 0 0 1 4 0v9a4 4 0 1 1-4 0z"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M5 19l1.5-1.5M17.5 6.5 19 5"/>',
+  snow: '<path d="M12 2v20M4 7l16 10M20 7 4 17"/>',
+  lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+  power: '<path d="M12 3v9M6.3 7a8 8 0 1 0 11.4 0"/>',
+  chip: '<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>',
+  wifi: '<path d="M2 9a15 15 0 0 1 20 0M5 13a10 10 0 0 1 14 0M8.5 16.5a5 5 0 0 1 7 0"/><circle cx="12" cy="20" r="1"/>',
+  air: '<path d="M3 8h12a3 3 0 1 0-3-3M3 12h16a3 3 0 1 1-3 3M3 16h8"/>',
+  phone: '<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/>',
+  bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4"/>',
+  star: '<path d="M4 20 20 4M7 7l10 10M14 3l7 7"/>',
+  fridge: '<rect x="6" y="2" width="12" height="20" rx="2"/><path d="M6 10h12M9 5v2M9 13v3"/>',
+  warn: '<path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17v.5"/>',
+  update: '<path d="M12 3v12M7 10l5 5 5-5M4 21h16"/>',
+  bug: '<rect x="7" y="7" width="10" height="13" rx="5"/><path d="M12 7V4M4 13h3M17 13h3M5 8l3 2M19 8l-3 2M5 19l3-2M19 19l-3-2"/>',
+  tilt: '<path d="M3 18 21 9M5 21h14"/>',
+  move: '<path d="M5 17h14l-2-6H7z"/><circle cx="8" cy="19" r="1.5"/><circle cx="16" cy="19" r="1.5"/>'
+};
+function ico(name) {
+  const el = document.createElementNS(SVGNS, 'svg');
+  el.setAttribute('viewBox', '0 0 24 24'); el.setAttribute('fill', 'none'); el.setAttribute('stroke', 'currentColor');
+  el.setAttribute('stroke-width', '1.8'); el.setAttribute('stroke-linecap', 'round'); el.setAttribute('stroke-linejoin', 'round');
+  el.setAttribute('aria-hidden', 'true');
+  el.innerHTML = ICONS[name] || '';                  // our own constant paths, never data from the Pi
+  return el;
+}
 S.view = 'info';                                    // 'info' | 'settings': the two screens of a tab
 const tabInfo = id => TABS.find(t => t[0] === id) || TABS[0];
 const onSettings = () => S.view === 'settings' && tabInfo(S.tab)[3];
@@ -514,16 +647,15 @@ const DEV_TAB = { ioext: 'ioext', io: 'ioboard', fridge: 'fridgedev', gas: 'gasd
 function renderTabs() {
   const nav = clear($('#tabs'));
   const list = (S.state && S.state.device_list) || [];
-  let group = null;
-  for (const [id, label, grp] of TABS) {
-    if (grp !== group) { group = grp; if (grp) nav.append(h('div', { class: 'grp' }, grp)); }
-    const dot = id === 'update' ? !!(S.upd && S.upd.available && S.upd.installed) : id === 'ioext' && senderUpdate();
-    const devs = list.filter(d => DEV_TAB[d.kind] === id);
-    const status = devs.length ? h('i', { class: 'sdot' + (devs.every(d => d.ok) ? '' : ' bad'), title: devs.every(d => d.ok) ? 'connected' : 'not answering' }) : null;
-    nav.append(h('button', { type: 'button', 'aria-current': S.tab === id ? 'page' : null, onclick: () => selectTab(id) },
-      h('span', { class: 'lbl' }, label), dot ? h('span', { class: 'upd-dot', title: 'update available' }) : null, status));
+  const cur = tabInfo(S.tab)[2];
+  nav.append(h('span', { class: 'logo', 'aria-hidden': 'true' }, ico('bat')));
+  for (const id of SECTIONS) {
+    // a dot: an update waits (Settings), a device does not answer (Devices)
+    const dot = id === 'system' ? (!!(S.upd && S.upd.available && S.upd.installed) || senderUpdate()) && 'upd'
+      : id === 'devices' && list.some(d => !d.ok) && 'bad';
+    nav.append(h('button', { type: 'button', class: 'nv', 'aria-current': cur === id ? 'page' : null, onclick: () => selectTab(id) },
+      h('i', {}, ico(id)), tabInfo(id)[1], dot ? h('span', { class: 'ndot' + (dot === 'bad' ? ' bad' : ''), title: dot === 'bad' ? 'a device does not answer' : 'update available' }) : null));
   }
-  const lbl = $('#menulbl'); if (lbl) lbl.textContent = tabInfo(S.tab)[1];
 }
 
 // the place in the URL (#gas/settings), so a reload stays on the same screen
@@ -533,7 +665,8 @@ function writeHash() {
 }
 function readHash() {
   const [tab, view] = location.hash.replace(/^#/, '').split('/');
-  if (TABS.some(t => t[0] === tab)) { S.tab = tab; S.view = view === 'settings' ? 'settings' : 'info'; }
+  const id = { overview: 'devices' }[tab] || tab;          // links from before the new layout
+  if (TABS.some(t => t[0] === id)) { S.tab = id; S.view = view === 'settings' ? 'settings' : 'info'; }
 }
 
 // Devices ▾ in the header: every board, sensor and the display phone with a dot and when it was last heard
@@ -586,7 +719,6 @@ function renderLock() {
 async function selectTab(id, view) {
   if (!S.state) await refreshState();               // a tap before the first answer has arrived
   if (!leaveOk()) return;
-  document.body.classList.remove('drawer');
   S.tab = id;
   S.schedDraft = null;
   S.view = view || 'info';                          // a tab always opens on its Info screen
@@ -621,14 +753,17 @@ function lockedNotice() {
          h('a', { href: '#', onclick: ev => { ev.preventDefault(); unlock(); } }, 'Unlock')]);
 }
 
-// the tab's title and, where it has settings, the Info | Settings switch
+// the head of a page: a section shows its name; any other page "‹ section" back, its title and, where it has
+// settings, a gear (on the settings screen: back to the page)
 function tabHead() {
-  const [, title, , hasSettings] = tabInfo(S.tab);
-  const head = h('div', { class: 'tabhead' }, h('h2', {}, title));
-  if (hasSettings) head.append(h('span', { class: 'viewsw', role: 'group', 'aria-label': 'Screen' },
-    h('button', { type: 'button', 'aria-pressed': !onSettings(), onclick: () => selectView('info') }, 'Info'),
-    h('button', { type: 'button', 'aria-pressed': onSettings(), onclick: () => selectView('settings') }, 'Settings')));
-  return head;
+  const [id, title, sec, hasSettings] = tabInfo(S.tab);
+  if (id === sec) return h('div', { class: 'tabhead hub' }, h('h2', {}, title));
+  const back = onSettings() ? h('button', { type: 'button', class: 'pillbtn back', onclick: () => selectView('info') }, ico('left'), title)
+    : h('button', { type: 'button', class: 'pillbtn back', onclick: () => selectTab(sec) }, ico('left'), tabInfo(sec)[1]);
+  return h('div', { class: 'tabhead' },
+    h('div', { class: 'tabnav' }, back, h('span', { class: 'spacer' }),
+      hasSettings && !onSettings() ? h('button', { type: 'button', class: 'pillbtn', onclick: () => selectView('settings') }, ico('system'), 'Settings') : null),
+    h('h2', {}, onSettings() ? title + ' settings' : title));
 }
 
 async function renderTab() {
@@ -640,7 +775,7 @@ async function renderTab() {
     main.append(lockedNotice());
     return;
   }
-  const f = { overview: tabOverview, fridge: el => tabDevice('fridge', el, 'control'), fridgedev: el => tabDevice('fridge', el, 'device'),
+  const f = { home: tabHome, devices: tabDevices, auto: tabAuto, history: tabHistory, system: tabSystem, fridge: el => tabDevice('fridge', el, 'control'), fridgedev: el => tabDevice('fridge', el, 'device'),
               gas: el => tabDevice('mopeka', el, 'level'), gasdev: el => tabDevice('mopeka', el, 'device'), ioext: el => tabDevice('esp32', el, 'device'),
               water: el => tabDevice('esp32', el, 'fresh'), grey: el => tabDevice('esp32', el, 'grey'), climate: tabClimate,
               heater: tabHeater, ioboard: tabIoBoard, io: tabIo, sensors: tabSensors, battery: tabBattery, bms: tabBms, venus: tabVenus, pi: async el => { el.append(await systemCard(S.state)); },
@@ -861,6 +996,201 @@ function driverLabel(name, st) {
   let [title, sub] = DRIVERS[name] || (/^mopeka/.test(name) ? ['Gas', 'Mopeka, Bluetooth'] : [name, '']);
   if (name === 'microsensor') sub = (st.device_list || []).filter(d => d.kind === 'micro').map(d => d.name).join(', ');
   return h('div', {}, title, h('div', { class: 'muted', style: 'font-size:.75rem' }, sub || name));
+}
+
+// ------------------------------------------------------------------ the five sections
+// Home: the dashboard's tiles. A tile opens its page; switches and the heater's ± work right on the tile.
+const fmtTtg = sec => sec == null || sec <= 0 ? '' : sec >= 86400 * 3 ? Math.round(sec / 86400) + ' days' : Math.floor(sec / 3600) + ' h ' + String(Math.floor(sec / 60) % 60).padStart(2, '0');
+function homeRing(pct, color, label) {
+  const r = 44, c = 2 * Math.PI * r, p = Math.max(0, Math.min(100, pct || 0));
+  return h('div', { class: 'hring' },
+    svg('svg', { viewBox: '0 0 100 100' },
+      svg('circle', { cx: 50, cy: 50, r, fill: 'none', stroke: 'var(--soft)', 'stroke-width': 7 }),
+      svg('circle', { cx: 50, cy: 50, r, fill: 'none', stroke: color, 'stroke-width': 7, 'stroke-linecap': 'round',
+        'stroke-dasharray': (c * p / 100).toFixed(1) + ' ' + c.toFixed(1), transform: 'rotate(-90 50 50)' })),
+    h('div', {}, h('b', {}, pct == null ? '–' : Math.round(pct), h('small', {}, '%')), label));
+}
+async function tabHome(main) {
+  const r = await api('/api/dashboard');
+  if (!r.ok) { main.append(h('div', { class: 'banner bad' }, r.data.error || 'The Pi does not answer')); return; }
+  const d = r.data, tiles = [];
+  const tile = (icon, label, to, kids, cls, right) => h(to ? 'button' : 'div', { type: to ? 'button' : null, class: 'htile' + (cls ? ' ' + cls : ''),
+    onclick: to ? () => selectTab(to) : null }, h('div', { class: 'hl' }, ico(icon), label, right ? h('span', { class: 'r' }, right) : null), kids);
+  const big = (v, unit, color) => h('div', { class: 'hbig', style: color ? 'color:' + color : null }, v, unit ? h('small', {}, unit) : null);
+  const sm = t => t ? h('div', { class: 'hsm' }, t) : null;
+  const bar = (pct, color) => h('div', { class: 'hbar' }, h('i', { style: 'width:' + Math.max(0, Math.min(100, pct || 0)) + '%;background:' + color }));
+  const b = d.battery;
+  if (b && b.soc != null) {
+    const st = b.a > 0.3 ? 'charging' : b.a < -0.3 ? 'discharging' : 'idle';
+    tiles.push(tile('bat', b.name || 'Battery', 'battery', [homeRing(b.soc, b.soc < 20 ? 'var(--bad)' : b.soc < 40 ? 'var(--warn)' : 'var(--ok)', st),
+      h('div', { class: 'hkv' }, h('span', {}, 'Voltage'), h('b', {}, num(b.v, 2) + ' V')),
+      h('div', { class: 'hkv' }, h('span', {}, 'Current'), h('b', {}, num(b.a, 1) + ' A · ' + num(b.w, 0) + ' W')),
+      b.ttg ? h('div', { class: 'hkv' }, h('span', {}, b.a > 0 ? 'Full in' : 'Time left'), h('b', {}, fmtTtg(b.ttg))) : null], 'tall'));
+  }
+  const tank = f => (d.tanks || []).find(t => t.fluid === f);
+  const fresh = tank('fresh'), grey = tank('waste'), gas = tank('lpg');
+  if (fresh || grey) tiles.push(tile('drop', 'Water', fresh ? 'water' : 'grey', [
+    fresh ? big(fresh.litres != null ? Math.round(fresh.litres) : Math.round(fresh.level), fresh.litres != null ? 'L' : '%') : big(Math.round(grey.level), '% grey'),
+    fresh ? bar(fresh.level, 'var(--accent)') : bar(grey.level, 'var(--warn)'),
+    sm(fresh && grey ? 'grey ' + Math.round(grey.level) + ' %' : fresh ? Math.round(fresh.level) + ' % fresh' : '')]));
+  const t = heaterStatus() || d.truma;
+  if (t) {
+    const on = !!t.heat;
+    const step = async delta => {
+      const n = Math.max(5, Math.min(30, (Number(t.set) || 20) + delta));
+      heaterCmd('truma set room=' + n, 'Heater to ' + n + ' °C…');
+      setTimeout(homeRefresh, 500);
+    };
+    tiles.push(tile('flame', 'Heater', 'heater', [big(on ? t.set + '°' : 'off', '', on ? 'var(--heat)' : null),
+      sm((t.room != null ? 'room ' + num(t.room, 1) + '°' : '') + (t.sch && t.sch.active ? ' · schedule' : '')),
+      on && canEdit() ? h('div', { class: 'hpm', onclick: ev => ev.stopPropagation() },
+        h('button', { type: 'button', 'aria-label': 'Colder', onclick: () => step(-1) }, '−'),
+        h('button', { type: 'button', 'aria-label': 'Warmer', onclick: () => step(1) }, '+')) : null],
+      '', on ? (t.burn ? 'heating' : 'on') : null));
+  }
+  const ins = d.inside, air = (d.air || []).find(a => a.connected && a.co2 != null);
+  if (ins || air) tiles.push(tile('therm', 'Inside', 'climate', [big(ins ? num(ins.c, 1) + '°' : num(air.c, 1) + '°', ins && ins.rh != null ? Math.round(ins.rh) + ' %' : ''),
+    sm([air ? 'CO₂ ' + air.co2 + ' ppm' : '', d.outside && d.outside.c != null ? 'outside ' + num(d.outside.c, 1) + '°' : ''].filter(Boolean).join(' · '))]));
+  // switches: the I/O extender's outputs and Venus OS switches, right here
+  const sws = [...(d.switches || []).map(o => ({ name: o.name, state: o.state, ok: o.available, set: v => api('/api/ioboard_set', { output: o.output, value: String(v) }) })),
+    ...(d.vswitches || []).map(o => ({ name: o.name, state: o.state, ok: o.available,
+      set: v => api('/api/dashboard_set', { what: o.service === 'relay' ? 'relay' : 'switch', service: o.service, output: o.output, value: String(v) }) }))];
+  if (sws.length) tiles.push(tile('power', 'Switches', null, [h('div', { style: 'margin-top:auto' }, sws.map(o => {
+    const btn = h('button', { type: 'button', class: 'hsw' + (o.state ? ' on' : ''), disabled: !canEdit() || !o.ok, 'aria-pressed': o.state ? 'true' : 'false',
+      onclick: async () => {
+        const v = btn.classList.contains('on') ? 0 : 1;
+        btn.classList.toggle('on', !!v);
+        const x = await o.set(v);
+        if (!x.ok) { btn.classList.toggle('on', !v); toast(x.data.error || 'Not switched', true); }
+      } }, h('span', {}, o.name), h('em', {}));
+    return btn;
+  }))], 'sw', canEdit() ? null : 'unlock to switch'));
+  const fr = d.fridge && (d.fridge.zones || []);
+  if (fr && fr.length) tiles.push(tile('fridge', 'Fridge', 'fridge', [big(num(fr[0].current, 1) + '°', d.fridge.power ? '' : 'off'),
+    sm(fr[1] ? (fr[1].name || 'Freezer').toLowerCase() + ' ' + num(fr[1].current, 1) + '°' : 'set ' + num(fr[0].target, 0) + '°')]));
+  if (gas) tiles.push(tile('flame', 'Gas', 'gas', [big(Math.round(gas.level), '%'), bar(gas.level, 'var(--warn)'), sm(gas.litres != null ? num(gas.litres, 1) + ' L left' : '')]));
+  const solar = (d.sources || []).filter(x => x.kind === 'solar');
+  if (solar.length) tiles.push(tile('sun', 'Solar', 'battery', [big(Math.round(solar.reduce((a, x) => a + (x.pv_w || 0), 0)), 'W'),
+    sm('today ' + num(solar.reduce((a, x) => a + (x.today_kwh || 0), 0), 2) + ' kWh')]));
+  const sl = d.starlink;
+  if (sl && sl.state && sl.state !== 'disabled') tiles.push(tile('star', 'Starlink', 'starlink', sl.down_mbps != null
+    ? [big(Math.round(sl.down_mbps), 'Mbit/s'), sm('ping ' + (sl.latency_ms == null ? '–' : Math.round(sl.latency_ms) + ' ms'))]
+    : [big(sl.state), sm(sl.outages_24h ? sl.outages_24h + ' outages today' : '')]));
+  const sec = d.security;
+  if (sec) tiles.push(tile('lock', 'Alarm', 'geofence', [big(sec.alarm ? 'ALARM' : sec.armed ? 'Armed' : { auto: 'Auto', off: 'Off', on: 'On' }[sec.mode] || sec.mode, '', sec.alarm ? 'var(--bad)' : null),
+    sm(sec.alarm ? sec.reason_text || '' : sec.mode === 'auto' ? 'arms when your phone leaves' : sec.armed ? 'the van is watched' : 'not watching')]));
+  if (!tiles.length) { main.append(h('div', { class: 'banner' }, 'Nothing reports yet. Add your devices under Devices.')); return; }
+  main.append(h('div', { class: 'hgrid' }, tiles));
+  if ((d.alarms || []).length) main.append(h('div', { class: 'hfoot' }, d.alarms.map(a => h('span', { class: 'halert' + (a.lvl === 'e' ? ' e' : '') }, ico('warn'), a.text))));
+  if (!canEdit() && S.state.password_set) main.append(h('div', { class: 'hfoot' }, h('button', { type: 'button', class: 'pillbtn on', onclick: unlock }, ico('lock'), 'Unlock to switch')));
+}
+// Home follows the van: drawn off-screen and swapped in, so it never goes blank
+async function homeRefresh() {
+  if (S.tab !== 'home' || $('#dlg').open) return;
+  const next = h('div', {}, tabHead());
+  await tabHome(next);
+  if (S.tab === 'home' && !$('#dlg').open) $('#main').replaceChildren(...next.childNodes);
+}
+
+// Devices: every device with what it delivers; a card opens the device
+async function tabDevices(main) {
+  await tabOverview(main);
+  const st = S.state, svc = st.services || [], up = svc.filter(x => x.state === 'up').length;
+  const mods = ovGroup('Venus OS mods', h('span', { class: 'chip ' + (svc.some(x => x.enabled && x.state !== 'up') ? 'bad' : 'ok') }, up + ' of ' + svc.filter(x => x.enabled).length + ' running'), 'venus',
+    [['Drivers', svc.filter(x => x.enabled).map(x => (DRIVERS[x.name] || [x.name])[0]).slice(0, 4).join(', ') + (svc.length > 4 ? ' …' : ''), '', 'venus']]);
+  const phone = (st.device_list || []).find(x => x.kind === 'phone');
+  const extra = [mods, phone ? ovGroup(phone.name, h('span', { class: 'chip ' + (phone.ok ? 'ok' : 'bad') }, phone.ok ? 'connected' : 'not seen'), 'settings',
+    [['Last seen', phone.ago == null ? '–' : ago(phone.ago) + ' ago', '', 'settings']]) : null].filter(Boolean);
+  const grid = main.querySelector('.ovgrid');
+  if (grid) grid.append(...extra); else main.append(h('div', { class: 'ovgrid' }, extra));
+}
+
+// Automations: every "when … then …" of the van in one list, switched on and off here (the save bar saves them)
+async function tabAuto(main) {
+  const [r, dash] = await Promise.all([loadDriver(), api('/api/dashboard')]);
+  if (!r.ok) { main.append(h('div', { class: 'banner bad' }, r.data.error || 'Could not read config.ini')); return; }
+  if (!canEdit()) main.append(lockedNotice());
+  S.forms = {};
+  const d = dash.ok ? dash.data : {};
+  const secOf = kind => S.driver.sections.find(x => x.kind === kind);
+  const fields = (kind, keys) => {
+    const section = secOf(kind);
+    if (!section) return [];
+    const form = S.forms[section.section] || (S.forms[section.section] = { section, fields: {} });
+    return keys.map(k => section.fields.find(f => f.key === k)).filter(Boolean).map(f => f.type === 'bool' ? toggleRow(form, f, section) : fieldRow(form, f, section));
+  };
+  const rule = (icon, title, sub, body, go) => h('div', { class: 'card rule' },
+    h(go ? 'button' : 'div', { type: go ? 'button' : null, class: 'lrow', style: 'border:0;padding:0', onclick: go || null },
+      h('span', { class: 'lic' }, ico(icon)), h('span', { class: 'lt' }, h('b', {}, title), h('small', {}, sub)), go ? h('span', { class: 'lgo' }, '›') : null),
+    body);
+  const t = d.truma, sec = d.security;
+  const out = [];
+  if (t) out.push(rule('flame', 'Heater schedules', t.sch && t.sch.active ? 'A schedule is heating right now. Set the times on the Heater page.' : 'Times when the heater warms the van. Set them on the Heater page.', null, () => selectTab('heater')));
+  const frost = fields('esp32', ['heater_frost_guard', 'heater_frost_c']);
+  if (frost.length) out.push(rule('snow', 'Frost guard', 'When the room gets colder than the limit and the heater is off: heat.', frost));
+  const fa = fields('esp32', ['frost_alarm', 'frost_alarm_c', 'frost_alarm_min_l']);
+  if (fa.length) out.push(rule('drop', 'Frost alarm', 'When the water gets close to freezing and the tank is not empty: alarm in Venus OS.', fa));
+  if (sec) out.push(rule('lock', 'Alarm', 'Now: ' + (sec.armed ? 'armed' : { auto: 'auto, arms when your phone leaves', off: 'off', on: 'on' }[sec.mode] || sec.mode)
+    + '. What sets it off (camera, engine, van moved, radar) and the geofence.', null, () => selectTab('geofence', 'settings')));
+  const mv = fields('io_board', ['movement_alarm']);
+  if (mv.length) out.push(rule('move', 'Van moving', 'When the tilt sensor feels the van move: alarm in Venus OS.', mv));
+  const dew = fields('io_board', ['dew_warning', 'dew_margin']);
+  if (dew.length) out.push(rule('air', 'Condensation', 'When the room comes close to the dew point: warning.', dew));
+  out.push(rule('bell', 'Telegram messages', 'Which alarms, forecasts and Starlink events send you a message.', null, () => selectTab('notify')));
+  main.append(h('div', { class: 'hcols' }, out));
+}
+
+// History: every graph of the van together
+async function tabHistory(main) {
+  const win = S.histAll || 7 * 86400;
+  main.append(h('div', { class: 'pills', role: 'group', style: 'margin-bottom:14px' }, [[86400, '24 hours'], [7 * 86400, '7 days'], [30 * 86400, '30 days']].map(([sec, label]) =>
+    h('button', { type: 'button', 'aria-pressed': win === sec, onclick: () => { S.histAll = sec; renderTab(); } }, label))));
+  S.histWin = S.histWin || {};
+  ['fresh', 'grey', 'gas'].forEach(k => { S.histWin[k] = win; });
+  const [bat, fresh, grey, gas, ms] = await Promise.all([api('/api/battery?window=21600'),
+    levelHistoryCard('Fresh water', '/api/tank_history?tank=fresh', 'fresh'), levelHistoryCard('Grey water', '/api/tank_history?tank=grey', 'grey', true),
+    levelHistoryCard('Gas', '/api/gas_history', 'gas'), api('/api/microsensors')]);
+  if (S.tab !== 'history') return;
+  const cards = [];
+  const hs = bat.ok && bat.data.history, soc = hs && hs.series && hs.series.soc;
+  if (soc && soc.some(x => x != null)) cards.push(h('div', { class: 'card' }, h('h3', {}, 'Battery · last 6 hours'),
+    timeChart({ title: 'State of charge', unit: '%', t: hs.t, min: Math.max(0, Math.min(...soc.filter(x => x != null)) - 5), max: 100, dec: 0, height: 200,
+      series: [{ id: 'soc', name: 'SOC', color: 'var(--ok)', vals: soc }] })));
+  cards.push(fresh, grey, gas);
+  S.msHist = S.msHist || {};
+  for (const n of ms.ok ? ms.data.nodes : []) {
+    if (!S.msHist[n.id]) { const x = await api('/api/microsensor_history?id=' + n.id); if (x.ok) S.msHist[n.id] = { at: Date.now(), points: x.data.points }; }
+    cards.push(h('div', { class: 'card' }, h('h3', {}, n.name + (n.type === 'air' ? ' · CO₂' : ' · presence')), msChart(n)));
+  }
+  const shown = cards.filter(Boolean);
+  main.append(shown.length ? h('div', { class: 'hcols' }, shown) : h('div', { class: 'banner' }, 'No graphs yet: the page records the levels every 10 minutes.'));
+}
+
+// Settings: updates, this page, Telegram, the Pi, debug; the iPhone app
+async function tabSystem(main) {
+  const st = S.state, d = S.upd || {};
+  const item = (icon, title, sub, to, right) => h('button', { type: 'button', class: 'lrow', onclick: () => selectTab(to) },
+    h('span', { class: 'lic' }, ico(icon)), h('span', { class: 'lt' }, h('b', {}, title), h('small', {}, sub)), right || null, h('span', { class: 'lgo' }, '›'));
+  const upd = (d.available && d.installed) || senderUpdate();
+  const login = st.login === false ? 'no login' : !st.password_set ? 'read-only: no PIN set' : canEdit() ? 'unlocked' : 'locked';
+  main.append(h('div', { class: 'hcols' },
+    h('div', { class: 'card' },
+      item('update', 'Updates', 'Venus OS mods ' + (st.version || '') + ', the I/O extension and the micro sensors', 'update', upd ? h('span', { class: 'chip warn' }, 'update') : null),
+      item('lock', 'Page and demo', 'Login: ' + login + (st.demo ? ' · demo on' : '') + ' · dashboard look · setup guide', 'settings', st.demo ? h('span', { class: 'chip warn' }, 'demo') : null),
+      item('bell', 'Telegram', 'Messages to your phone', 'notify'),
+      item('chip', 'Raspberry Pi', 'Temperature, memory, storage, reboot', 'pi'),
+      item('bug', 'Debug', 'Logs and raw data of the devices', 'debug')),
+    iphoneCard()));
+}
+// how to put the page and the dashboard on the iPhone's home screen
+function iphoneCard() {
+  return h('div', { class: 'card' }, h('h3', {}, 'On your iPhone'),
+    h('div', { class: 'muted', style: 'margin:4px 0 10px' }, 'Both pages work as an app on the iPhone: full screen, with their own icon. The PIN stays remembered when you tick "Remember".'),
+    h('ol', { class: 'steps' },
+      h('li', {}, 'Open the page in Safari (on the van Wi-Fi).'),
+      h('li', {}, 'Tap Share ', h('b', {}, '⬆'), ', then ', h('b', {}, 'Add to Home Screen'), '.'),
+      h('li', {}, 'Do the same for the dashboard if you want it too.')),
+    h('div', { class: 'row' }, h('a', { class: 'btn primary', href: '/dashboard', target: '_blank' }, 'Open the dashboard')));
 }
 
 async function tabOverview(main) {
@@ -1413,11 +1743,11 @@ async function levelHistoryCard(title, url, key, fills) {
   if (!r.ok || !r.data.available) return null;
   const rows = r.data.rows.filter(x => x[1] != null);
   const card = h('div', { class: 'card' }, h('h3', {}, title),
-    h('div', { class: 'pills', role: 'group' }, [[86400, '24 hours'], [7 * 86400, '7 days'], [30 * 86400, '30 days']].map(([sec, label]) =>
+    S.tab === 'history' ? null : h('div', { class: 'pills', role: 'group' }, [[86400, '24 hours'], [7 * 86400, '7 days'], [30 * 86400, '30 days']].map(([sec, label]) =>
       h('button', { type: 'button', 'aria-pressed': win === sec, onclick: () => { S.histWin[key] = sec; renderTab(); } }, label))));
   if (rows.length < 3) { card.append(h('div', { class: 'muted' }, 'The graph fills in as the page records the level every 10 minutes.')); return card; }
   card.append(timeChart({ title: 'Level', unit: '%', t: rows.map(x => x[0]), dec: 0, min: 0, max: 100, height: 200,
-    series: [{ id: 'level', name: 'Level', color: 'var(--ink)', vals: rows.map(x => x[1]) }] }));
+    series: [{ id: 'level', name: 'Level', color: { fresh: 'var(--accent)', grey: 'var(--warn)', gas: 'var(--warn)' }[key] || 'var(--ink)', vals: rows.map(x => x[1]) }] }));
   // per day: only the steady change counts, a refill or an emptying (a jump) is skipped
   let used = 0;
   for (let i = 1; i < rows.length; i++) { const d = (rows[i][1] - rows[i - 1][1]) * (fills ? 1 : -1); if (d > 0 && d < 15) used += d; }
@@ -1660,8 +1990,8 @@ async function tabHeater(main) {
     status ? h('div', { class: 'muted', style: 'margin-top:10px;text-align:center' }, status) : null));
   if (!onSettings()) {
     const side = h('div', {}, await heaterPlanCard(t, live));
-    const frost = await heaterFrostCard();
-    if (frost) side.append(frost);
+    side.append(h('button', { type: 'button', class: 'card lrow', style: 'margin-top:10px;padding:14px 18px', onclick: () => selectTab('auto') },
+      h('span', { class: 'lic' }, ico('snow')), h('span', { class: 'lt' }, h('b', {}, 'Frost guard'), h('small', {}, 'Heats when the room gets too cold: in Automations')), h('span', { class: 'lgo' }, '›')));
     heatGrid.append(side);
     return;
   }
@@ -1675,19 +2005,6 @@ async function tabHeater(main) {
     main.append(...holder.childNodes);
   }
   if (live) main.append(await linLogCard());
-}
-
-// Frost guard (water driver settings, saved with the save bar): on the Info screen, next to the schedule
-async function heaterFrostCard() {
-  if (!S.driver) await loadDriver();
-  const section = S.driver && S.driver.sections.find(x => x.kind === 'esp32');
-  const keys = section ? section.fields.filter(f => ['heater_frost_guard', 'heater_frost_c'].includes(f.key)) : [];
-  if (!keys.length) return null;
-  S.forms = {};
-  const form = { section, fields: {} };
-  S.forms[section.section] = form;
-  return h('div', { class: 'card' }, h('h3', {}, 'Frost guard'),
-    ...keys.map(f => f.type === 'bool' ? toggleRow(form, f, section) : fieldRow(form, f, section)));
 }
 
 // what the heater reported over the LIN bus (rawlog 'truma', newest last)
@@ -2356,7 +2673,7 @@ async function flowBattery(w) {
   const r = await api('/api/setup');
   const b = r.ok ? r.data.battery : {};
   w.show(b.found ? h('div', { class: 'okbox' }, h('div', { class: 'big' }, '✓ Battery found'), h('div', {}, 'Battery shows the cells and graphs; Devices → JK BMS the limits and settings.')) :
-    b.installed ? h('div', { class: 'banner warn' }, 'dbus-serialbattery is installed but no battery is connected yet. Open Devices → JK BMS → Settings and add your BMS (the Bluetooth address of the JK BMS), then reboot.') :
+    b.installed ? h('div', { class: 'banner warn' }, 'dbus-serialbattery is installed but no battery is connected yet. Open Home → Battery → Settings and add your BMS (the Bluetooth address of the JK BMS), then reboot.') :
       h('div', { class: 'banner' }, 'The JK BMS is read by a separate, well-known driver: dbus-serialbattery (github.com/mr-manuel/venus-os_dbus-serialbattery). Install it by its own instructions, then come back: this page finds it and shows the cell data and all its settings.'),
   h('div', { class: 'card' }, h('h3', {}, 'Where you will see it'), h('div', {}, VENUS_WHERE.battery)),
   nav(plain('Back to the list', () => w.back()), plain('Close', w.close)));
@@ -4695,9 +5012,10 @@ async function boot() {
     if (S.tab === 'heater' && !onSettings() && !S.schedDraft && heaterOn() && !busy && !$('#dlg').open && !$('#savebar:not([hidden])')) {
       await heaterRefresh();
     }
-    if (['overview', 'venus', 'pi'].includes(S.tab) && !$('#dlg').open) {   // build off-screen and swap, so the page never goes blank
+    if (S.tab === 'home') await homeRefresh();
+    if (['devices', 'venus', 'pi'].includes(S.tab) && !$('#dlg').open) {   // build off-screen and swap, so the page never goes blank
       const tab = S.tab, next = h('div', {}, tabHead());
-      await (tab === 'venus' ? tabVenus : tab === 'pi' ? async el => { el.append(await systemCard(S.state)); } : tabOverview)(next);
+      await (tab === 'venus' ? tabVenus : tab === 'pi' ? async el => { el.append(await systemCard(S.state)); } : tabDevices)(next);
       if (S.tab === tab && !$('#dlg').open) $('#main').replaceChildren(...next.childNodes);
     }
   }, 5000);
