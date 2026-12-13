@@ -2156,7 +2156,9 @@ class FirmwareListTests(unittest.TestCase):
         by = {r['name']: r for r in rows}
         self.assertEqual([r['name'] for r in rows], ['Venus OS', 'Venus OS mods', 'I/O extension', 'Bedroom', 'Solar'])
         self.assertEqual(by['I/O extension']['state'], 'update')
-        self.assertEqual(by['I/O extension']['page'], 'ioext')
+        self.assertEqual(by['I/O extension']['card'], 'sendercard')    # every firmware is updated on the Update page
+        self.assertEqual(by['Bedroom']['card'], 'msfwcard')
+        self.assertFalse(any('page' in r for r in rows))
         self.assertEqual(by['Bedroom']['state'], 'ok')
         self.assertEqual(by['Venus OS mods']['state'], 'update')
         self.assertEqual(by['Solar']['installed'], '1.63')

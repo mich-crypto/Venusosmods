@@ -2265,7 +2265,12 @@ async function tabDevice(kind, main, part) {
   const add = c => { if (c) main.append(c); };
   if (kind === 'esp32' && part === 'fresh') add(await levelHistoryCard('Fresh water over time', '/api/tank_history?tank=fresh', 'fresh'));
   if (kind === 'esp32' && part === 'grey') add(await levelHistoryCard('Grey water over time', '/api/tank_history?tank=grey', 'grey', true));
-  if (kind === 'esp32' && part === 'device') main.append(h('div', { id: 'sendercard' }, senderCard()), ...waterFolds());
+  if (kind === 'esp32' && part === 'device') {
+    // its firmware is updated under Settings → Updates (and nowhere else)
+    if (senderUpdate()) main.append(h('div', { class: 'banner warn row' }, h('span', { style: 'flex:1' }, 'New firmware ' + S.senderFw.latest + ' for the I/O extension.'),
+      h('button', { type: 'button', class: 'btn small primary', onclick: () => goUpdate('sendercard') }, 'Updates ›')));
+    main.append(...waterFolds());
+  }
   if (kind === 'fridge' && part === 'control') main.append(fridgeControls());
   if (kind === 'mopeka' && part === 'level') add(await gasHistoryCard());
   if (kind === 'mopeka' && part === 'device') add(await mopekaBatteryCard());
@@ -4132,22 +4137,33 @@ function renderUpdateBanner() {
       h('button', { type: 'button', class: 'btn small', onclick: () => { S.updHidden = key; renderUpdateBanner(); } }, 'Later'))));
 }
 
+// Settings → Updates: every firmware in one place (the mods, the I/O extension, the micro sensors), nowhere else
 async function tabUpdate(main) {
   main.append(await updatePanel());
   main.append(await firmwareListCard());
-  // the I/O extension's firmware is updated on its own page (Devices → I/O extension): the list links there
+  if (!S.driver) await loadDriver();
+  const esp = S.driver && (S.driver.sections || []).find(x => x.kind === 'esp32');
+  if (esp || deviceOf(S.state, 'water')) {
+    if (!S.senderFw) { const r = await api('/api/sender_fw'); if (r.ok) S.senderFw = r.data; }
+    main.append(h('div', { id: 'sendercard' }, senderCard()));
+    const c = $('#sendercard h3', main);
+    if (c) c.firstChild.textContent = 'I/O extension firmware ';
+  }
   const ms = await api('/api/microsensors');
   if (ms.ok && ms.data.nodes.length) {
-    main.append(msFwCard(ms.data));
+    main.append(h('div', { id: 'msfwcard' }, msFwCard(ms.data)));
     if (!ms.data.fw_latest && !ms.data.fw_error) api('/api/microsensor_fw');   // look up the newest firmware
   }
+  if (S.goCard) { const id = S.goCard; S.goCard = null; const el = $('#' + id); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
 }
+// open Updates at one device's card
+function goUpdate(card) { S.goCard = card; selectTab('update'); }
 
 // Every device with its firmware: installed, latest and whether it is up to date
 async function firmwareListCard(again) {
   if (!again) await Promise.all([api('/api/sender_fw'), api('/api/microsensor_fw')]);   // starts the checks of GitHub (every 6 h)
   const r = await api('/api/firmware');
-  const card = h('div', { class: 'card', id: 'fwlist' }, h('h3', {}, 'Devices'));
+  const card = h('div', { class: 'card', id: 'fwlist' }, h('h3', {}, 'Firmware of every device'));
   if (!again && r.ok && r.data.devices.some(x => x.state === 'unknown' && x.installed))   // a check is running: show its answer
     setTimeout(async () => { const old = $('#fwlist'); if (S.tab === 'update' && old) old.replaceWith(await firmwareListCard(true)); }, 5000);
   if (!r.ok) { card.append(h('div', { class: 'muted' }, r.data.error || 'Could not read the devices')); return card; }
@@ -4160,12 +4176,13 @@ async function firmwareListCard(again) {
       h('span', {}, h('b', {}, x.name), h('small', { class: 'muted' }, x.kind)),
       h('span', { class: 'mono' }, x.installed || '–'),
       h('span', { class: 'mono' }, x.latest || '–'),
-      h('span', { style: 'white-space:nowrap' }, chip(x), x.page ? h('button', { type: 'button', class: 'btn small', style: 'margin-left:6px', onclick: () => selectTab(x.page) }, x.state === 'update' ? 'Update ›' : 'Open ›') : null)))));
+      h('span', { style: 'white-space:nowrap' }, chip(x), x.card && x.state === 'update' ? h('button', { type: 'button', class: 'btn small primary', style: 'margin-left:6px',
+        onclick: () => { const el = $('#' + x.card); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }, 'Update ↓') : null)))));
   return card;
 }
 
 async function updatePanel() {
-  const card = h('div', { class: 'card' }, h('h3', {}, 'Software update'));
+  const card = h('div', { class: 'card' }, h('h3', {}, 'Venus OS mods'));
   const body = h('div', { id: 'updbody' });
   card.append(body);
   const draw = async (refresh) => {
@@ -4882,8 +4899,7 @@ function msCard(n, d) {
     msChart(n),
     n.error ? h('div', { class: 'banner warn', style: 'margin:8px 0 0' }, n.error) : null,
     h('div', { class: 'row', style: 'margin-top:10px' },
-      n.update ? h('button', { type: 'button', class: 'btn primary small', disabled: off || !!(d.fw_job && ['downloading', 'offered'].includes(d.fw_job.state)),
-        onclick: () => confirmThen('Update ' + n.name + ' to ' + d.fw_latest + '?', async () => { await post('/api/microsensor_update', { id: n.id }); setTimeout(renderTab, 4000); }) }, 'Update ' + d.fw_latest) : null,
+      n.update ? h('button', { type: 'button', class: 'btn small', onclick: () => goUpdate('msfwcard') }, 'New firmware ' + d.fw_latest + ' ›') : null,
       h('button', { type: 'button', class: 'btn small', disabled: busy, onclick: () => msSettings(n) }, 'Settings'),
       menu));
 }

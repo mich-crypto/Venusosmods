@@ -58,7 +58,7 @@ from web_core import (  # noqa: E402,F401  re-exported: other modules and the te
 
 log = logging.getLogger('web_ui')
 
-VERSION = '2.32.0'   # Venus OS mods version, shown at the top of the page
+VERSION = '2.32.1'   # Venus OS mods version, shown at the top of the page
 # digitalinput /State as Venus OS shows it; DI_ACTIVE: the states that mean "on" / "active"
 DI_STATES = {0: 'low', 1: 'high', 2: 'off', 3: 'on', 4: 'no', 5: 'yes', 6: 'open', 7: 'closed',
              8: 'ok', 9: 'alarm', 10: 'running', 11: 'stopped'}
@@ -641,7 +641,7 @@ def firmware_list(services, venus, mods, io_latest, ms_nodes, ms_latest):
         if proc == 'esp32_hydro_tank.py':
             if io is None or (fw and not io['installed']):           # one row for the board, not one per tank
                 io = {'name': 'I/O extension', 'kind': 'ESP32 at the tanks', 'installed': fw or None,
-                      'latest': io_latest, 'note': '', 'page': 'ioext'}    # updated on its own page
+                      'latest': io_latest, 'note': '', 'card': 'sendercard'}   # its update card, below the list
             continue
         if proc in OUR_PROCESSES:
             continue
@@ -659,7 +659,8 @@ def firmware_list(services, venus, mods, io_latest, ms_nodes, ms_latest):
         fw = n.get('fw')
         rows.insert(3 + i if io else 2 + i, {
             'name': n.get('name') or 'Micro sensor', 'kind': 'micro sensor', 'installed': fw, 'latest': ms_latest,
-            'state': 'update' if fw and ms.newer(ms_latest, fw) else 'ok' if fw and ms_latest else 'unknown', 'note': ''})
+            'state': 'update' if fw and ms.newer(ms_latest, fw) else 'ok' if fw and ms_latest else 'unknown', 'note': '',
+            'card': 'msfwcard'})
     return rows
 
 

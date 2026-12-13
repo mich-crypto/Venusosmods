@@ -4,6 +4,14 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.32.1 – 2026-12-13
+- **Every firmware update is under Settings → Updates, and nowhere else:**
+  - the I/O extension's firmware card moved there from its device page; the device page only says when a new
+    firmware is out, with a link;
+  - the micro sensors' Update button moved there too;
+  - "Update ↓" in the list jumps to the device's card;
+  - the orange dot on Settings shows that an update waits.
+
 ## 2.32.0 – 2026-12-13
 - **New layout, like a smart-home app (Homey style), in the look of the dashboard:**
   - five sections: **Home**, **Devices**, **Automations**, **History**, **Settings**. On a laptop they are a rail on
