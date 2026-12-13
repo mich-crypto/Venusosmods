@@ -172,6 +172,11 @@ details.msmenu .lockmenu { display:flex; flex-direction:column; gap:4px; min-wid
 .switch input:disabled { opacity:.4; }
 .field > label.switch { display:inline-flex; margin:0; font-size:.92rem; letter-spacing:0; line-height:1.3; }
 .field > label.switch + .help { margin-left:56px; margin-top:3px; }
+.swrow { display:flex; align-items:center; gap:6px; }
+.itip { all:unset; cursor:pointer; display:inline-grid; place-items:center; width:18px; height:18px; margin-left:6px; border-radius:50%;
+  border:1px solid var(--line); color:var(--faint); font:italic 600 11px/1 Georgia, serif; vertical-align:middle; letter-spacing:0; }
+.itip:hover, .itip[aria-expanded="true"] { color:var(--ink); border-color:var(--muted); }
+.field .help { margin-top:4px; }
 .entry { padding:12px 0; border-bottom:1px solid var(--line-soft); }
 .entry:last-child { border-bottom:0; }
 .entry .top { display:flex; gap:8px; align-items:baseline; flex-wrap:wrap; margin-bottom:6px; }
@@ -611,11 +616,11 @@ function changePin() {
     const r = await api('/api/driver_config', { section: 'web', 'f.pin': a.value });
     if (!r.ok) { err.textContent = r.data.error || 'Not saved'; err.hidden = false; return; }
     setAuth(basicAuth(a.value), !!(function () { try { return localStorage.getItem(AUTH_KEY); } catch (e) { return null; } })());
-    w.show(h('div', {}, 'PIN saved. This page restarts in a moment and asks for the new PIN. The I/O extension gets it at the Pi\'s next check-in (within 5 minutes).'),
+    w.show(h('div', {}, 'PIN saved. The page restarts.'),
       nav(primary('OK', () => location.reload())));
   };
   b.addEventListener('keydown', ev => { if (ev.key === 'Enter') go(); });
-  w.show(h('div', { class: 'muted' }, '6 digits. It unlocks this page and protects the I/O extension: switching, settings and firmware updates need it there too.'),
+  w.show(h('div', { class: 'muted' }, '6 digits'),
     h('div', { style: 'margin:12px 0 6px' }, a), h('div', { style: 'margin:0 0 12px' }, b), err, nav(primary('Save PIN', go)));
   setTimeout(() => a.focus(), 50);
 }
@@ -639,7 +644,7 @@ function setupPin() {
     renderTab();
   };
   b.addEventListener('keydown', ev => { if (ev.key === 'Enter') go(); });
-  w.show(h('div', { class: 'muted' }, 'Choose 6 digits. From now on this page, the dashboard and the I/O extension ask for it before anything can be changed. Readings stay open. Write it down: it is also in /data/shared_drivers/config.ini on the Pi.'),
+  w.show(h('div', { class: 'muted' }, '6 digits'),
     h('div', { style: 'margin:12px 0 6px' }, a), h('div', { style: 'margin:0 0 12px' }, b),
     h('label', { class: 'row', style: 'gap:8px;align-items:center' }, remember, 'Remember on this device'),
     err, nav(primary('Set PIN', go)));
@@ -657,7 +662,7 @@ async function loginOn() {
 }
 function loginOffCard() {
   return h('div', { class: 'banner warn' }, h('b', {}, 'The login is off. '),
-    'Anyone on the van Wi-Fi can switch things, change the battery settings and install firmware. ',
+    'Anyone on the Wi-Fi can change things. ',
     h('button', { type: 'button', class: 'btn primary small', onclick: loginOn }, 'Turn the login on'));
 }
 
@@ -748,6 +753,9 @@ function renderDevices() {
 function renderLock() {
   const st = S.state, box = clear($('#lockchip'));
   if (!st) return;
+  const host = location.hostname, oct = host.split('.').map(Number);
+  const viaTs = /\.ts\.net$/.test(host) || (oct.length === 4 && oct[0] === 100 && oct[1] >= 64 && oct[1] <= 127);
+  box.append(h('span', { class: 'chip', id: 'connchip', title: host }, viaTs ? 'Tailscale' : 'Van Wi-Fi'));
   if (st.demo) box.append(h('button', { type: 'button', class: 'chip chipbtn', style: 'background:#f59e0b;color:#111;border-color:#f59e0b;font-weight:700',
     title: 'Demo mode: all values are simulated. Tap to turn it off in Settings.', onclick: () => selectTab('settings') }, 'DEMO'));
   if (st.login === false) {                          // [web] login = no: nothing to unlock
@@ -909,7 +917,6 @@ async function tabIo(main) {
     section.fields.forEach(f => { byKey[f.key] = f; });
     for (const [title, keys] of IOB_NAMES) main.append(h('div', { class: 'card' }, h('h3', {}, 'I/O extender · ' + title.toLowerCase()),
       ...keys.map(k => byKey[k]).filter(Boolean).map(f => f.type === 'bool' ? toggleRow(form, f, section) : fieldRow(form, f, section))));
-    main.append(h('div', { class: 'muted' }, 'Venus OS switches and inputs keep the names they have in Venus OS (Settings → I/O on the Venus screen).'));
     return;
   }
   const outCard = h('div', { class: 'card ovg' }), inCard = h('div', { class: 'card ovg' }), note = h('div', { class: 'muted', style: 'min-height:1.4em' });
@@ -1078,7 +1085,7 @@ function outlookTile(tile, big, sm, u) {
   const at = (tomorrow ? 'tomorrow ' : 'today ') + when.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   const color = o.soc_morning < 20 ? 'var(--bad)' : o.soc_morning < 40 ? 'var(--warn)' : null;
   const today = (u.rows || []).find(x => x.today);
-  return tile('chart', 'Outlook', 'history', [big(o.soc_morning, '%', color), sm('by ' + at + (o.basis === 'pattern' ? ', like the last days' : ', at today\'s rate')),
+  return tile('chart', 'Outlook', 'history', [big(o.soc_morning, '%', color), sm(at),
     h('div', { class: 'hkv' }, h('span', {}, 'Last 24 h'), h('b', {}, o.net_w == null ? '–' : (o.net_w >= 0 ? '+' : '') + Math.round(o.net_w) + ' W')),
     o.days_left != null ? h('div', { class: 'hkv' }, h('span', {}, 'To ' + 20 + ' %'), h('b', {}, fmtDays(o.days_left))) : null,
     today ? h('div', { class: 'hkv' }, h('span', {}, 'Today'), h('b', {}, '☀ ' + num(today.solar_kwh, 1) + ' · used ' + num(today.used_kwh, 1) + ' kWh')) : null]);
@@ -1107,7 +1114,7 @@ async function tabHome(main) {
     const pr = hl.data.problems || [], bad = pr.some(p => p.level === 'bad');
     tiles.push(tile('chip', 'System', 'system', pr.length
       ? [big(pr.length, pr.length === 1 ? 'to check' : 'to check', bad ? 'var(--bad)' : 'var(--warn)'), ...pr.slice(0, 2).map(p => sm(p.text))]
-      : [big('OK', '', 'var(--ok)'), sm('Devices, drivers and the Pi are fine')]));
+      : [big('OK', '', 'var(--ok)')]));
   }
   const tank = f => (d.tanks || []).find(t => t.fluid === f);
   const fresh = tank('fresh'), grey = tank('waste'), gas = tank('lpg');
@@ -1203,22 +1210,21 @@ async function tabAuto(main) {
   };
   const rule = (icon, title, sub, body, go) => h('div', { class: 'card rule' },
     h(go ? 'button' : 'div', { type: go ? 'button' : null, class: 'lrow', style: 'border:0;padding:0', onclick: go || null },
-      h('span', { class: 'lic' }, ico(icon)), h('span', { class: 'lt' }, h('b', {}, title), h('small', {}, sub)), go ? h('span', { class: 'lgo' }, '›') : null),
+      h('span', { class: 'lic' }, ico(icon)), h('span', { class: 'lt' }, h('b', {}, title), sub ? h('small', {}, sub) : null), go ? h('span', { class: 'lgo' }, '›') : null),
     body);
   const t = d.truma, sec = d.security;
   const out = [];
-  if (t) out.push(rule('flame', 'Heater schedules', t.sch && t.sch.active ? 'A schedule is heating right now. Set the times on the Heater page.' : 'Times when the heater warms the van. Set them on the Heater page.', null, () => selectTab('heater')));
+  if (t) out.push(rule('flame', 'Heater schedules', t.sch && t.sch.active ? 'Heating now' : '', null, () => selectTab('heater')));
   const frost = fields('esp32', ['heater_frost_guard', 'heater_frost_c']);
-  if (frost.length) out.push(rule('snow', 'Frost guard', 'When the room gets colder than the limit and the heater is off: heat.', frost));
+  if (frost.length) out.push(rule('snow', 'Frost guard', '', frost));
   const fa = fields('esp32', ['frost_alarm', 'frost_alarm_c', 'frost_alarm_min_l']);
-  if (fa.length) out.push(rule('drop', 'Frost alarm', 'When the water gets close to freezing and the tank is not empty: alarm in Venus OS.', fa));
-  if (sec) out.push(rule('lock', 'Alarm', 'Now: ' + (sec.armed ? 'armed' : { auto: 'auto, arms when your phone leaves', off: 'off', on: 'on' }[sec.mode] || sec.mode)
-    + '. What sets it off (camera, engine, van moved, radar) and the geofence.', null, () => selectTab('geofence', 'settings')));
+  if (fa.length) out.push(rule('drop', 'Frost alarm', '', fa));
+  if (sec) out.push(rule('lock', 'Alarm', 'Now: ' + (sec.armed ? 'armed' : { auto: 'auto', off: 'off', on: 'on' }[sec.mode] || sec.mode), null, () => selectTab('geofence', 'settings')));
   const mv = fields('io_board', ['movement_alarm']);
-  if (mv.length) out.push(rule('move', 'Van moving', 'When the tilt sensor feels the van move: alarm in Venus OS.', mv));
+  if (mv.length) out.push(rule('move', 'Van moving', '', mv));
   const dew = fields('io_board', ['dew_warning', 'dew_margin']);
-  if (dew.length) out.push(rule('air', 'Condensation', 'When the room comes close to the dew point: warning.', dew));
-  out.push(rule('bell', 'Telegram messages', 'Which alarms, forecasts and Starlink events send you a message.', null, () => selectTab('notify')));
+  if (dew.length) out.push(rule('air', 'Condensation', '', dew));
+  out.push(rule('bell', 'Telegram messages', '', null, () => selectTab('notify')));
   main.append(rulesCard(), h('div', { class: 'hcols' }, out));
 }
 
@@ -1237,8 +1243,6 @@ function rulesCard() {
       if (s.ok) fill();
       return s.ok;
     };
-    card.append(h('p', { class: 'muted', style: 'margin-top:0' }, 'When something in the van happens, do something: switch a light, set the heater, send a message. '
-      + (S.state && S.state.demo ? 'In demo mode the rules are saved but do not run.' : 'The Pi checks them every 30 seconds.')));
     if (!u.rules.length) card.append(h('div', { class: 'muted', style: 'margin:6px 0 10px' }, 'No rules yet.'));
     u.rules.forEach((x, i) => {
       const on = h('input', { type: 'checkbox', checked: x.enabled, disabled: !canEdit(), 'aria-label': 'Rule on',
@@ -1371,7 +1375,7 @@ function usageCards(u) {
     h('span', { class: 'lt' }, h('b', {}, label), h('small', {}, sub)), h('b', { style: 'font-size:18px;font-weight:400;white-space:nowrap' }, val));
   const per = (v, unit) => v == null ? 'no data yet' : num(v, v < 10 ? 1 : 0) + ' ' + unit + ' a day on average';
   const stayCard = h('div', { class: 'card' }, h('h3', {}, 'How long can we stay?'),
-    h('div', { class: 'muted', style: 'margin:2px 0 6px' }, sm.days ? 'From the last ' + sm.days + ' full day' + (sm.days === 1 ? '' : 's') + '.' : 'The page records the van\'s use every minute: the estimates appear after the first full day.'),
+    h('div', { class: 'muted', style: 'margin:2px 0 6px' }, sm.days ? sm.days + ' day' + (sm.days === 1 ? '' : 's') : 'After the first full day'),
     stay('bat', 'Battery', o.days_left != null ? fmtDays(o.days_left) : o.net_w != null && o.net_w >= 0 ? 'charging' : '–',
       o.net_w != null ? (o.net_w >= 0 ? 'more in than out: +' : 'net ') + Math.round(o.net_w) + ' W over the last 24 h, down to 20 %' : 'no data yet'),
     stay('drop', 'Fresh water', fmtDays(sm.water_days), per(sm.water_l, 'L')),
@@ -1398,7 +1402,7 @@ function usageCards(u) {
 async function tabSystem(main) {
   const st = S.state, d = S.upd || {};
   const item = (icon, title, sub, to, right) => h('button', { type: 'button', class: 'lrow', onclick: () => selectTab(to) },
-    h('span', { class: 'lic' }, ico(icon)), h('span', { class: 'lt' }, h('b', {}, title), h('small', {}, sub)), right || null, h('span', { class: 'lgo' }, '›'));
+    h('span', { class: 'lic' }, ico(icon)), h('span', { class: 'lt' }, h('b', {}, title), sub ? h('small', {}, sub) : null), right || null, h('span', { class: 'lgo' }, '›'));
   const upd = (d.available && d.installed) || senderUpdate();
   const login = st.login === false ? 'no login' : !st.password_set ? 'read-only: no PIN set' : canEdit() ? 'unlocked' : 'locked';
   if (st.login === false) main.append(loginOffCard());
@@ -1408,10 +1412,10 @@ async function tabSystem(main) {
   main.append(h('div', { class: 'card' }, h('h3', {}, 'System health'),
     pr.length ? pr.map(p => h('div', { class: 'lrow', style: 'cursor:default' }, h('span', { class: 'lic', style: 'color:' + (p.level === 'bad' ? 'var(--bad)' : 'var(--warn)') }, ico('warn')),
       h('span', { class: 'lt' }, h('b', {}, p.text), h('small', {}, p.fix))))
-      : h('div', { class: 'muted', style: 'margin-top:4px' }, 'All good: every device answers, the drivers run, the Pi has room, voltage and air. A problem that lasts 5 minutes also goes to Telegram (Settings → Telegram → System health).')));
+      : h('div', { class: 'muted', style: 'margin-top:4px' }, 'All good')));
   main.append(h('div', { class: 'hcols' },
     h('div', { class: 'card' },
-      item('update', 'Updates', 'Venus OS mods ' + (st.version || '') + ', the I/O extension and the micro sensors', 'update', upd ? h('span', { class: 'chip warn' }, 'update') : null),
+      item('update', 'Updates', 'Mods ' + (st.version || ''), 'update', upd ? h('span', { class: 'chip warn' }, 'update') : null),
       item('lock', 'Page and demo', 'Login: ' + login + (st.demo ? ' · demo on' : '') + ' · dashboard look · setup guide', 'settings', st.demo ? h('span', { class: 'chip warn' }, 'demo') : null),
       item('bell', 'Telegram', 'Messages to your phone', 'notify'),
       item('chip', 'Raspberry Pi', 'Temperature, memory, storage, reboot', 'pi'),
@@ -1449,22 +1453,21 @@ function backupCard() {
     });
   };
   return h('div', { class: 'card' }, h('h3', {}, 'Backup'),
-    h('div', { class: 'muted', style: 'margin:4px 0 10px' }, 'Every setting in one file: config.ini, the battery settings (dbus-serialbattery), heater schedules, alarm, paired micro sensors and your rules. Keep one on your phone: after a new SD card or a Venus OS reinstall, install the mods and put it back. The tank calibration stays on the I/O extension itself.'),
     h('div', { class: 'row' },
       h('button', { type: 'button', class: 'btn primary', disabled: !canEdit(), onclick: download }, 'Download backup'),
       h('button', { type: 'button', class: 'btn', disabled: !canEdit(), onclick: () => file.click() }, 'Restore…'), file),
     canEdit() ? msg : h('div', { class: 'muted', style: 'margin-top:8px' }, 'Unlock the page to make or restore a backup.'));
 }
 
-// how to put the page and the dashboard on the iPhone's home screen
+// the iPhone app: open the page at the address the icon should keep (Tailscale works in the van and away)
 function iphoneCard() {
-  return h('div', { class: 'card' }, h('h3', {}, 'On your iPhone'),
-    h('div', { class: 'muted', style: 'margin:4px 0 10px' }, 'Both pages work as an app on the iPhone: full screen, with their own icon. The PIN stays remembered when you tick "Remember".'),
-    h('ol', { class: 'steps' },
-      h('li', {}, 'Open the page in Safari (on the van Wi-Fi).'),
-      h('li', {}, 'Tap Share ', h('b', {}, '⬆'), ', then ', h('b', {}, 'Add to Home Screen'), '.'),
-      h('li', {}, 'Do the same for the dashboard if you want it too.')),
-    h('div', { class: 'row' }, h('a', { class: 'btn primary', href: '/dashboard', target: '_blank' }, 'Open the dashboard')));
+  const ad = (S.state && S.state.addresses) || {};
+  const link = (url, label, main) => url ? h('a', { class: 'btn' + (main ? ' primary' : ''), href: url + '/', target: '_blank' }, label) : null;
+  const dash = (url, label) => url ? h('a', { class: 'btn small', href: url + '/dashboard', target: '_blank' }, label) : null;
+  return h('div', { class: 'card', id: 'iphone' }, h('h3', {}, 'iPhone app'),
+    h('div', { class: 'row' }, link(ad.tailscale, 'Open via Tailscale', true), link(ad.local, 'Open in the van', !ad.tailscale)),
+    h('div', { class: 'row', style: 'margin-top:8px' }, dash(ad.tailscale, 'Dashboard via Tailscale'), dash(ad.local, 'Dashboard in the van')),
+    h('div', { class: 'muted', style: 'margin-top:10px' }, 'Open, then Share ⬆ → Add to Home Screen'));
 }
 
 async function tabOverview(main) {
@@ -1477,7 +1480,7 @@ async function tabOverview(main) {
     const su = S.setup || { ok: false };
     const missing = su.ok ? ['gas', 'fridge', 'water'].filter(k => !su.data[k].configured) : [];
     if (missing.length) main.append(h('div', { class: 'card', style: 'display:flex;gap:14px;align-items:center;flex-wrap:wrap' }, h('div', { style: 'flex:1;min-width:220px' },
-      h('h3', {}, su.data.first_run ? 'Welcome' : 'Add more devices'), h('div', {}, su.data.first_run ? 'Let\'s add your devices. The guide finds them over Bluetooth and puts them in Venus OS.' : 'Not added yet: ' + missing.map(k => ({ gas: 'gas sensor', fridge: 'fridge', water: 'water tank' })[k]).join(', ') + '.')),
+      h('h3', {}, su.data.first_run ? 'Welcome' : 'Add more devices'), h('div', {}, su.data.first_run ? '' : 'Not added yet: ' + missing.map(k => ({ gas: 'gas sensor', fridge: 'fridge', water: 'water tank' })[k]).join(', ') + '.')),
       primary(su.data.first_run ? 'Start the setup guide' : 'Open the setup guide', () => openSetup())));
   }
   const [ms, io] = await Promise.all([api('/api/microsensors'), api('/api/ioboard')]);
@@ -1578,7 +1581,7 @@ async function tabSettings(main) {
   const login = st.login === false ? 'off: anyone on the van Wi-Fi can change settings'
     : !st.password_set ? 'no PIN set: the page is read-only' : st.pin_login ? 'PIN (6 digits)' : 'password';
   main.append(h('div', { class: 'card' }, h('h3', {}, 'Page login'),
-    h('div', { class: 'muted', style: 'margin:4px 0 10px' }, 'Login: ' + login + '. The PIN also locks the I/O extension.'),
+    h('div', { class: 'muted', style: 'margin:4px 0 10px' }, 'Login: ' + login),
     h('div', { class: 'row' },
       !st.password_set && st.login !== false ? primary('Choose a PIN', setupPin) : null,
       st.login === false ? primary('Turn the login on', loginOn) : null,
@@ -1600,7 +1603,6 @@ async function tabSettings(main) {
     await refreshState(); renderTab();
   };
   main.append(h('div', { class: 'card' }, h('h3', {}, 'Demo mode'),
-    h('div', { class: 'muted', style: 'margin:4px 0 10px' }, 'All values simulated, on this page and the dashboard. Nothing is switched for real, no alarms or Telegram.'),
     h('label', { class: 'switch' }, demoBox, h('span', {}, 'Demo mode'))));
   // the dashboard's Home screen (the Van Display app and /dashboard): five looks, the other pages stay the same
   const DASH = [['classic', 'Classic', 'Four big tiles: battery, levels, heater, inside'],
@@ -1615,14 +1617,12 @@ async function tabSettings(main) {
     await refreshState(); renderTab();
   };
   main.append(h('div', { class: 'card' }, h('h3', {}, 'Dashboard'),
-    h('div', { class: 'muted', style: 'margin:4px 0 10px' }, 'The Home screen of the dashboard (Van Display app). It changes within a few seconds.'),
     ...DASH.map(([v, name, sub]) => h('div', { class: 'row', style: 'align-items:center;margin-top:6px' },
       (v === cur ? primary : plain)(v === cur ? '✓ ' + name : name, () => pick(v), !canEdit() || v === cur),
-      h('span', { class: 'muted', style: 'flex:1' }, sub),
+      h('span', { style: 'flex:1' }),
       h('a', { class: 'btn small', href: '/dashboard?style=' + v, target: '_blank' }, 'Preview'))),
-    st.demo ? h('label', { class: 'switch', style: 'display:flex;margin-top:12px' }, engBox, h('span', {}, 'Demo: engine running (the Orion XS charges; the dashboard shows the driving view)')) : null));
+    st.demo ? h('label', { class: 'switch', style: 'display:flex;margin-top:12px' }, engBox, h('span', {}, 'Demo: engine running')) : null));
   main.append(h('div', { class: 'card' }, h('h3', {}, 'Setup guide'),
-    h('div', { class: 'muted', style: 'margin:4px 0 10px' }, 'Finds the gas sensor, fridge, I/O extension, Starlink and battery and adds them to Venus OS.'),
     h('div', { class: 'row' }, primary('Open the setup guide', () => openSetup(), !canEdit()))));
 }
 
@@ -1708,7 +1708,7 @@ async function systemCard(st) {
     h('h4', { class: 'group' }, 'Status messages'),
     msgs.length ? msgs.map(m => h('div', { class: 'sysm' }, h('i', { class: m.lvl === 'e' ? 'bad' : 'warn' }), h('span', {}, m.text)))
       : h('div', { class: 'muted', style: 'margin:4px 0' }, r.ok ? 'Nothing to report' : 'Unlock the page to see the Pi\'s status'),
-    h('div', { class: 'row', style: 'margin-top:12px' }, h('span', { class: 'muted' }, 'Reboot the Raspberry Pi (needed after changing Bluetooth settings of dbus-serialbattery).'), h('span', { class: 'spacer' }),
+    h('div', { class: 'row', style: 'margin-top:12px' }, h('b', {}, 'Reboot'), h('span', { class: 'spacer' }),
       h('button', { class: 'btn', style: 'margin-right:8px', disabled: !canEdit(), onclick: () => openSetup() }, 'Setup guide'),
       h('button', { class: 'btn danger', disabled: !canEdit() || senderBusy(), onclick: () => confirmThen('Reboot the Pi now? The page will be unavailable for about a minute.', () => post('/api/reboot', {})) }, 'Reboot')));
 }
@@ -1832,9 +1832,10 @@ function fieldRow(form, f, section) {
   const chips = f.presets ? h('div', { class: 'row', style: 'margin-top:6px' }, f.presets.map(p =>
     h('button', { type: 'button', class: 'btn small', disabled: !canEdit(), onclick: () => { input.value = p; input.dispatchEvent(new Event('input')); } },
       p >= 60 && f.key === 'poll_interval' ? (p / 60) + ' min' : p))) : null;
-  const box = h('div', { class: 'field' }, h('label', {}, f.label),
+  const [ib, ht] = infoTip(f.help);
+  const box = h('div', { class: 'field' }, h('label', {}, f.label, ib),
     f.unit ? h('div', { class: 'with-unit' }, input, h('span', { class: 'unit' }, f.unit)) : input,
-    chips, f.help && !CLEAN_TABS.includes(S.tab) ? h('div', { class: 'help' }, f.help) : null, err);
+    chips, ht, err);
   form.fields[f.key] = { input, orig, err, def: f };
   return box;
 }
@@ -2004,8 +2005,7 @@ async function mopekaBatteryCard() {
     h('div', { class: 'bar-level' }, h('i', { style: 'width:' + Math.max(0, Math.min(100, d.percent || 0)) + '%;' + (low ? 'background:var(--bad)' : '') })));
   const rows = d.series.filter(x => x[1] != null);
   if (rows.length >= 3) card.append(timeChart({ title: 'Voltage over time', unit: 'V', t: rows.map(x => x[0]), dec: 2, series: [{ id: 'v', name: 'Battery', color: 'var(--ink)', vals: rows.map(x => x[1]) }] }));
-  else card.append(h('div', { class: 'muted' }, 'The history fills in as the page records the voltage every 10 minutes.'));
-  card.append(h('div', { class: 'muted' }, 'You get a Telegram message when the charge falls to ' + d.low_at + ' % (set up on the Notifications tab).'));
+  else card.append(h('div', { class: 'muted' }, 'No history yet'));
   return card;
 }
 
@@ -2380,9 +2380,15 @@ const DEV = {
   fridge: { title: 'Fridge', what: 'fridge', add: flowFridge, simple: ['poll_interval'] },
 };
 
+// the explanation of a setting: hidden, shown by tapping ⓘ next to its name. [button, text] (both null without text)
+function infoTip(text) {
+  if (!text) return [null, null];
+  const t = h('div', { class: 'help', hidden: true }, text);
+  return [h('button', { type: 'button', class: 'itip', 'aria-label': 'What is this?', 'aria-expanded': 'false',
+    onclick: ev => { ev.preventDefault(); ev.stopPropagation(); t.hidden = !t.hidden; ev.currentTarget.setAttribute('aria-expanded', String(!t.hidden)); } }, 'i'), t];
+}
+const switchField = (box, label, help) => { const [ib, ht] = infoTip(help); return h('div', { class: 'field' }, h('div', { class: 'swrow' }, h('label', { class: 'switch' }, box, h('span', {}, label)), ib), ht); };
 // a yes/no setting as a switch; the hidden select keeps the save bar working
-// tabs kept clean: settings without their explanation lines
-const CLEAN_TABS = ['water', 'grey', 'heater'];
 function toggleRow(form, f, section) {
   const raw = section.values[f.key] || f.default || '';
   const orig = raw === '' ? '' : (truthy(raw) ? 'yes' : 'no');
@@ -2391,7 +2397,7 @@ function toggleRow(form, f, section) {
   const box = h('input', { type: 'checkbox', checked: orig === 'yes', disabled: !canEdit() });
   box.addEventListener('change', () => { select.value = box.checked ? 'yes' : 'no'; updateFormBar(); });
   form.fields[f.key] = { input: select, orig, err: h('div'), def: f };
-  return h('div', { class: 'field' }, h('label', { class: 'switch' }, box, h('span', {}, f.label)), f.help && !CLEAN_TABS.includes(S.tab) ? h('div', { class: 'help' }, f.help) : null);
+  return switchField(box, f.label, f.help);
 }
 
 function emptyDevice(spec) {
@@ -2481,7 +2487,6 @@ function ioExtCard(section) {
       h('h3', { style: 'margin:0;white-space:nowrap' }, 'I/O extension ', dev ? statusChip(dev) : h('span', { class: 'chip' }, 'no data yet')),
       h('span', { class: 'lights' }, dev ? sensorLights(dev) : null,
         ip && sameNetwork(ip) ? h('a', { href: 'http://' + ip, target: '_blank', class: 'lpill', title: 'The I/O extension\'s own page' }, ip + ' ↗') : null)),
-    h('div', { class: 'muted', style: 'margin:6px 0 10px' }, 'The ESP32 at the tanks: fresh water (pressure sensor), grey water (rods), two temperature probes and the Truma heater (LIN).'),
     h('div', { class: 'stats' },
       kv('Connection', dev ? (wifi ? 'Wi-Fi' : 'Bluetooth') : null),
       kv('Wi-Fi network', v['/Hydro/WifiSsid'] || (v['/Hydro/AccessPoint'] ? 'own access point' : null)),
@@ -2496,7 +2501,6 @@ function gasSensorCard() {
   const dev = deviceOf(S.state, 'gas'), v = dev ? dev.values : {};
   const n = (x, d) => x == null ? null : Number(x).toFixed(d);
   return h('div', { class: 'card' }, h('h3', {}, (v['/CustomName'] || 'Gas sensor') + ' ', dev ? statusChip(dev) : h('span', { class: 'chip' }, 'no data yet')),
-    h('div', { class: 'muted', style: 'margin:6px 0 10px' }, 'Ultrasonic sensor under the bottle, read over Bluetooth.'),
     h('div', { class: 'stats' },
       kv('Sensor reads', n(v['/Mopeka/DistanceMm'], 0) && n(v['/Mopeka/DistanceMm'], 0) + ' mm'),
       kv('Echo quality', v['/Mopeka/EchoQuality']),
@@ -2509,7 +2513,6 @@ function fridgeDeviceCard() {
   const zones = (S.state.devices || []).filter(d => d.kind === 'temperature' && '/Fridge/PoweredOn' in d.values).sort((a, b) => a.service < b.service ? -1 : 1);
   const z = zones[0], v = z ? z.values : {};
   return h('div', { class: 'card' }, h('h3', {}, (v['/ProductName'] || 'Fridge') + ' ', z ? statusChip(z) : h('span', { class: 'chip' }, 'no data yet')),
-    h('div', { class: 'muted', style: 'margin:6px 0 10px' }, 'Compressor fridge, read and switched over Bluetooth.'),
     h('div', { class: 'stats' },
       kv('Supply', v['/Fridge/SupplyVoltage'] == null ? null : v['/Fridge/SupplyVoltage'].toFixed(1) + ' V'),
       kv('Compressor', z ? (v['/Fridge/PoweredOn'] ? 'running' : 'off') : null),
@@ -2690,13 +2693,13 @@ async function openSetup() {
     if (!r.ok) { w.show(h('div', { class: 'banner bad' }, r.data.error || 'Could not read the setup state')); return; }
     const d = r.data;
     const state = k => d[k].configured ? (d[k].connected ? ['working', 'ok'] : ['added, waiting for data', 'warn']) : ['not added', ''];
-    w.show(h('div', { class: 'muted', style: 'margin-bottom:12px' }, 'Pick what you want to add. Each step explains what to do. Added devices show up in Venus OS within a minute.'),
+    w.show(
       !d.bluetooth ? h('div', { class: 'banner warn' }, 'No Bluetooth adapter found. Switch Bluetooth on in Venus OS (Settings → General) or connect a USB Bluetooth adapter.') : null,
       h('div', { class: 'choices' },
         choice('Gas bottle level', 'Mopeka Check sensor under the bottle', () => flowGas(w), state('gas')),
         choice('Fridge', 'Hyckes / Alpicool Bluetooth fridge', () => flowFridge(w), state('fridge')),
         choice('I/O extension', 'Self-built ESP32: fresh and grey water tank, temperatures, heater', () => flowWater(w), state('water')),
-        choice('Micro sensors', 'CO₂ cube and presence radar on the van Wi-Fi: they pop up by themselves', () => { w.close(); selectTab('sensors'); }),
+        choice('Micro sensors', 'Found by themselves', () => { w.close(); selectTab('sensors'); }),
         choice('Starlink', 'Connection quality and speed', () => flowStarlink(w), d.starlink.reachable ? ['dish found', 'ok'] : ['not reached', '']),
         choice('Battery (JK BMS)', 'Needs the dbus-serialbattery driver', () => flowBattery(w), d.battery.found ? ['found', 'ok'] : (d.battery.installed ? ['installed', 'warn'] : ['not installed', ''])),
         choice('Where do I see it in Venus OS?', 'A short tour of the Remote Console', () => flowWhere(w))),
@@ -2878,8 +2881,8 @@ async function flowWaterCalibrate(w) {
   const home = async () => {
     await refresh();
     w.show(live, h('div', { class: 'choices' },
-      choice('Quick: empty and full', 'Pick the tank size, then press when empty and when full. Good for a straight-sided tank.', quick),
-      choice('Accurate: fill it in steps', 'Pour in known amounts and press each time. Best for tanks with an odd shape, like a wheel-arch tank.', stepwise),
+      choice('Quick: empty and full', 'Straight-sided tank', quick),
+      choice('Accurate: fill it in steps', 'Odd-shaped tank', stepwise),
       choice('Use the I/O extension\'s own table again', 'Removes the calibration made here', async () => { if (await api('/api/driver_config', { section: section.section, restart: '1', 'f.level_table': '', 'f.capacity_l': '' }).then(r => r.ok)) done('Back to the I/O extension\'s own calibration.'); })),
     nav(plain('Close', w.close)));
   };
@@ -2921,7 +2924,7 @@ async function flowWaterCalibrate(w) {
     };
     const fill = () => {
       draw();
-      w.show(h('h4', {}, 'Step 2: add water in portions'), h('div', { class: 'muted' }, 'Pour in a known amount, tap how much you added, wait a few seconds for the reading to settle, then press "Record". Repeat. When the tank is full press "Finish".'),
+      w.show(h('h4', {}, 'Step 2: add water in portions'), h('div', { class: 'muted' }, 'Add water → pick the amount → Record. Full → Finish.'),
         live, h('div', { class: 'muted', style: 'margin-top:10px' }, 'Total added so far'), totalEl,
         h('div', { class: 'row', style: 'margin:8px 0' }, [1, 2, 5, 10, 20].map(n => h('button', { type: 'button', class: 'btn', onclick: () => add(n) }, '+' + n + ' L')),
           h('button', { type: 'button', class: 'btn', onclick: () => { total = Math.max(points[points.length - 1][1], total - 1); draw(); } }, '−1')),
@@ -3318,7 +3321,7 @@ async function tabBattery(main) {
       await tabBatteryLimits(box);
       if (S.tab !== 'battery' || S.sbView !== 'control') return;
       const all = h('div', {});
-      const fold = foldCard('All dbus-serialbattery settings', all, !!S.sbSearch, 'Bluetooth BMS, logging, every other setting');
+      const fold = foldCard('All dbus-serialbattery settings', all, !!S.sbSearch);
       box.append(fold);
       if (S.sbSearch) fold.open = true;
       return await tabBatterySettings(all, true);
@@ -3407,7 +3410,6 @@ async function liveView(box) {
   const rows = Object.entries(info.values).sort((a, b) => a[0] < b[0] ? -1 : 1);
   out.append(h('details', { class: 'group', open: S.openAll, ontoggle: ev => { S.openAll = ev.target.open; } }, h('summary', {}, 'All values from the BMS ', h('span', { class: 'muted' }, '(' + rows.length + ')')),
     h('div', { class: 'body' }, h('table', { class: 'kv' }, rows.map(([k, v]) => h('tr', {}, h('td', {}, h('code', {}, k)), h('td', {}, typeof v === 'number' ? String(Math.round(v * 1000) / 1000) : String(v))))))));
-  out.append(h('div', { class: 'muted', style: 'margin-top:8px' }, 'The Pi records a point every ' + d.interval + ' s and keeps up to 6 hours in memory (since ' + clock(info.since, false) + ', restarting the settings page starts it over). Updates every 10 s.'));
   clear(box).append(out);
 }
 
@@ -3448,7 +3450,7 @@ function findingsCard(info, hist, cellsNow, balNow) {
   if (known.length > 1) {
     const mn = Math.min(...known), mx = Math.max(...known), diff = (mx - mn) * 1000;
     if (mx >= 3.40) add(diff <= 20 ? 'ok' : (diff <= 50 ? 'warn' : 'bad'), 'Cells are ' + (diff <= 20 ? 'well balanced' : (diff <= 50 ? 'a bit apart' : 'far apart')) + ' near full: ' + diff.toFixed(0) + ' mV between the best and worst cell.' + (diff > 20 ? ' Charge to full and keep it there for some hours so the balancer can work.' : ''));
-    else add(diff <= 60 ? 'ok' : 'warn', 'Spread is ' + diff.toFixed(0) + ' mV. It only says something near full (cells above 3.40 V); in the middle of the range LiFePO4 cells are naturally further apart.');
+    else add(diff <= 60 ? 'ok' : 'warn', 'Spread ' + diff.toFixed(0) + ' mV');
     if (mx > 3.65) add('bad', 'A cell is at ' + mx.toFixed(3) + ' V, above the 3.65 V a LiFePO4 cell may reach.');
     if (mn < 2.8) add('bad', 'A cell is at ' + mn.toFixed(3) + ' V, below 2.8 V (LiFePO4).');
     const st = S.cellStats;
@@ -3589,7 +3591,7 @@ async function tabBatteryLimits(box) {
   const step = (n, title, text, keys, extra) => {
     keys = keys.filter(has);
     if (!keys.length && !extra) return null;
-    return h('div', { class: 'card bstep' }, h('div', { class: 'bsh' }, h('span', { class: 'bsn' }, ++shownSteps), h('div', {}, h('b', {}, title), h('div', { class: 'muted' }, text))),
+    return h('div', { class: 'card bstep' }, h('div', { class: 'bsh' }, h('span', { class: 'bsn' }, ++shownSteps), h('div', {}, h('b', {}, title), text ? h('div', { class: 'muted' }, text) : null)),
       extra || null, keys.map(k => sbEntry(byKey[k], ro)));
   };
   const win = h('div', {});
@@ -3604,19 +3606,17 @@ async function tabBatteryLimits(box) {
   };
   const steps = h('div', { class: 'bsteps' },
     h('div', { class: 'card' }, h('h3', {}, 'Charge control'),
-      h('div', { style: 'margin:4px 0 10px' }, 'dbus-serialbattery tells Venus OS how much current the battery may take and give, and up to which voltage it may be charged. Go through the steps: each says what the setting does. The values of a LiFePO4 battery'
-        + (cells ? ' (' + cells + ' cells)' : '') + ' are one tap away. Nothing changes until you tap Save at the bottom.'),
-      h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn primary', disabled: ro, onclick: useLfp }, 'Use the recommended LiFePO4 voltages'),
+      h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn primary', disabled: ro, onclick: useLfp }, 'Recommended LiFePO4 voltages'),
         h('span', { class: 'muted' }, 'full 3.45 V · float 3.375 V · empty 2.9 V · SOC reset 3.65 V per cell'))),
-    step(1, 'Your battery', 'How big it is: the state of charge is counted from it.', ['BATTERY_CAPACITY']),
-    step(2, 'Charging', 'The most current the chargers (solar, Orion, MultiPlus) may push into the battery together, the voltage per cell at which it counts as full, and the lower voltage it is held at afterwards (float).',
+    step(1, 'Your battery', '', ['BATTERY_CAPACITY']),
+    step(2, 'Charging', '',
       ['MAX_BATTERY_CHARGE_CURRENT', 'MAX_CELL_VOLTAGE', 'FLOAT_CELL_VOLTAGE'], h('div', { class: 'card', style: 'background:var(--soft);margin:10px 0 0' },
-        h('h3', {}, 'Cell voltages'), h('div', { class: 'muted' }, 'The green part is the working range; the orange frame is where your cells are now.'), win)),
-    step(3, 'Discharging', 'The most current the van may draw, and the voltage per cell at which the battery counts as empty: below it Venus OS stops the loads.',
+        h('h3', {}, 'Cell voltages'), win)),
+    step(3, 'Discharging', '',
       ['MAX_BATTERY_DISCHARGE_CURRENT', 'MIN_CELL_VOLTAGE', 'SOC_LOW_WARNING', 'SOC_LOW_ALARM']),
-    step(4, 'State of charge', 'Whether the driver counts the state of charge itself (more exact than many BMS), and how often the battery is charged up to the reset voltage, so 100 % is 100 % again and the cells balance.',
+    step(4, 'State of charge', '',
       ['SOC_CALCULATION', 'SOC_RESET_CELL_VOLTAGE', 'SOC_RESET_AFTER_DAYS']),
-    step(5, 'Venus OS', 'Use these limits in Venus OS (DVCC): the chargers then follow the battery. Leave it on.', ['USE_BMS_DVCC_VALUES']));
+    step(5, 'Venus OS', '', ['USE_BMS_DVCC_VALUES']));
   steps.addEventListener('input', drawWin); steps.addEventListener('change', drawWin);
   box.append(steps);
 
@@ -3630,9 +3630,7 @@ async function tabBatteryLimits(box) {
       h('div', { class: 'muted' }, live != null ? 'Now ' + live + ' ' + xlabel.replace(/.*\(/, '').replace(')', '') + ' → limit ' + lerp(pts, live).toFixed(1) + ' A of ' + max + ' A' : 'Max ' + max + ' A'),
       curveChart({ xs, ys, max, xlabel, live, off: !on }), h('div', { class: 'row' }, link(xk), link(yk), byKey[ek] ? link(ek, 'on/off') : null));
   });
-  if (cards.length) box.append(foldCard('Current curves', [h('div', { class: 'muted', style: 'margin-bottom:10px' },
-    'The driver tells Venus OS the highest current each curve allows and uses the lowest one. Between the dots it draws a straight line. Orange shows where you are right now.'),
-    h('div', { class: 'two' }, cards)], false, 'how the current is limited near full and empty'));
+  if (cards.length) box.append(foldCard('Current curves', [h('div', { class: 'two' }, cards)], false));
 
   // what you changed
   const changed = [];
@@ -3657,7 +3655,6 @@ async function bmsDeviceView(box) {
       .map(k => h('span', { class: 'chip ' + (info.values[k] >= 2 ? 'bad' : 'warn'), style: 'margin:2px 4px 0 0' }, pretty(k.slice(8))));
     box.append(h('div', { class: 'card' }, h('h3', {}, (V('/CustomName') || V('/ProductName') || 'Battery'), ' ',
         h('span', { class: 'chip ' + (info.age > 60 ? 'bad' : 'ok') }, info.age > 60 ? 'last reading ' + ago(info.age) + ' ago' : 'connected')),
-      h('div', { class: 'muted', style: 'margin:2px 0 8px' }, 'What the BMS reports through Venus OS.'),
       h('div', { class: 'stats' }, [['Product', V('/ProductName')], ['Hardware', V('/HardwareVersion')], ['Firmware', V('/FirmwareVersion')],
         ['Serial', V('/Serial')], ['Connection', V('/Connection')], ['Cells', V('/System/NrOfCellsPerBattery')],
         ['Capacity', V('/InstalledCapacity') == null ? null : num(V('/InstalledCapacity'), 0) + ' Ah'],
@@ -3682,7 +3679,7 @@ async function bmsDeviceView(box) {
       byKey.BATTERY_CELL_DATA_FORMAT ? h('tr', {}, h('td', {}, 'Cell voltages on D-Bus'), h('td', {}, ({ 0: 'off (only min/max)', 1: 'on (format 1)', 2: 'format 2', 3: 'both formats' })[eff('BATTERY_CELL_DATA_FORMAT')] || eff('BATTERY_CELL_DATA_FORMAT'), link('BATTERY_CELL_DATA_FORMAT'))) : null)));
 
   }
-  box.append(h('div', { class: 'card row' }, h('div', {}, h('b', {}, 'dbus-serialbattery'), h('div', { class: 'muted' }, 'The driver that reads the BMS for Venus OS. Its settings (charge control): Battery → Settings.')),
+  box.append(h('div', { class: 'card row' }, h('div', {}, h('b', {}, 'dbus-serialbattery'), null),
     h('span', { class: 'spacer' }),
     h('button', { class: 'btn small', onclick: () => showLog('dbus-serialbattery') }, 'Log'),
     h('button', { class: 'btn small', disabled: !canEdit(), onclick: () => confirmThen('Restart dbus-serialbattery?', () => post('/api/restart', { target: 'serialbattery' })) }, 'Restart')));
@@ -3795,12 +3792,11 @@ async function slDashboard(box) {
       d.wan && d.wan.ip ? h('span', {}, 'Public IP ', h('b', {}, d.wan.ip)) : null,
       d.speedtest_every ? h('span', {}, 'Every ', h('b', {}, d.speedtest_every / 60 + ' min')) : h('span', {}, 'Tests run when you press the button (about ' + d.test_mb + ' MB each)')));
   } else {
-    out.append(h('div', { class: 'banner' }, 'No speed test yet. Press "Run speed test": it downloads about ' + d.test_mb + ' MB from Cloudflare, so it uses some of your Starlink data. Set an interval under Settings to repeat it automatically.'));
+    out.append(h('div', { class: 'banner' }, 'No speed test yet (about ' + d.test_mb + ' MB)'));
     if (sm.state) out.append(h('div', { class: 'hero' }, metric('Downlink', fmtMbps(sm.down_bps), 'Mbps', 'live from the dish'), metric('Uplink', fmtMbps(sm.up_bps), 'Mbps', 'live from the dish'),
       metric('PoP latency', sm.latency_ms == null ? '–' : sm.latency_ms.toFixed(0), 'ms', 'live from the dish')));
   }
-  out.append(h('h2', {}, 'Network health'), h('div', { class: 'hzgrid' }, d.icmp.map(t => icmpTile(t, d.icmp_good, d.icmp_warn))),
-    h('div', { class: 'muted' }, 'Ping every few seconds: Dish is the link to the dish itself, the others are the internet. If only the internet targets turn red the problem is upstream of the dish.'));
+  out.append(h('h2', {}, 'Network health'), h('div', { class: 'hzgrid' }, d.icmp.map(t => icmpTile(t, d.icmp_good, d.icmp_warn))));
 
   const ok = d.tests.filter(t => t.ok), t = ok.map(x => x.time);
   if (ok.length >= 2) out.append(h('div', { class: 'two', style: 'margin-top:12px' },
@@ -3891,8 +3887,8 @@ async function starlinkView(box) {
 
   const items = [], add = (level, text) => items.push({ level, text });
   if (st.outage) add('bad', 'Outage: ' + st.outage.cause + (st.outage.seconds ? ' (' + Math.round(st.outage.seconds) + ' s so far)' : '') + '.');
-  if (st.obstructed_pct != null && st.obstructed_pct > 10) add('bad', 'The dish sees ' + st.obstructed_pct.toFixed(0) + ' % obstruction. Trees, a roof edge or the van itself are in the way.');
-  else if (st.obstructed_pct != null && st.obstructed_pct > 3) add('warn', 'About ' + st.obstructed_pct.toFixed(1) + ' % of the sky is blocked. A few percent is normal; short dropouts come from this.');
+  if (st.obstructed_pct != null && st.obstructed_pct > 10) add('bad', st.obstructed_pct.toFixed(0) + ' % obstructed');
+  else if (st.obstructed_pct != null && st.obstructed_pct > 3) add('warn', st.obstructed_pct.toFixed(1) + ' % obstructed');
   if (st.drop_rate != null && st.drop_rate > 0.01) add('warn', 'Packet loss is ' + (st.drop_rate * 100).toFixed(1) + ' %.');
   if (st.latency_ms != null && st.latency_ms > 100) add('warn', 'Ping to Starlink is high (' + st.latency_ms.toFixed(0) + ' ms).');
   if (d.throttled) add('warn', 'The dish says your speed is limited: ' + d.limit + '.');
@@ -3913,7 +3909,6 @@ async function starlinkView(box) {
     stat('Dish ID', st.id || '–', '', true), st.update ? stat('Update', st.update, '', true) : null,
     st.ready ? stat('Ready', Object.entries(st.ready).map(([k, v]) => k + (v ? ' ✓' : ' ✗')).join(' '), '', true) : null,
     stat('Read via', d.via || '–', d.host, true)));
-  out.append(h('div', { class: 'muted', style: 'margin-top:8px' }, 'Read every ' + d.interval + ' s from the dish. Starlink does not publish this interface, so a dish update can change what is shown.'));
   clear(box).append(out);
 }
 
@@ -3944,11 +3939,10 @@ async function slSky(box) {
     plot.append(root);
   });
   out.append(h('div', { class: 'card' }, h('h3', {}, 'Where the dish points'), az == null ? h('div', { class: 'muted' }, 'The dish does not report its pointing.') : plot,
-    h('div', { class: 'muted', style: 'text-align:center' }, 'Centre = straight up, outer ring = horizon. The dot is the dish\'s boresight.')));
+    null));
   out.append(h('div', { class: 'stats' }, stat('Azimuth', az == null ? '–' : az.toFixed(1) + '°'), stat('Elevation', el == null ? '–' : el.toFixed(1) + '°'),
     stat('Tilt', st.tilt == null ? '–' : st.tilt.toFixed(1) + '°', 'from vertical'), stat('GPS', st.gps_sats == null ? '–' : st.gps_sats + ' satellites', st.gps_valid === false ? 'no fix' : 'fix'),
     stat('Obstructed', st.obstructed_pct == null ? '–' : st.obstructed_pct.toFixed(1) + ' %')));
-  out.append(h('div', { class: 'muted' }, 'Tracking which satellite serves you needs orbit data from the internet and a lot of maths; it is not part of this page.'));
   clear(box).append(out);
 }
 
@@ -3970,7 +3964,6 @@ async function slEnergy(box) {
   if (e.daily.length > 1) out.append(h('div', { class: 'card' }, barChart({ title: 'Energy per day', unit: 'kWh', labels: e.daily.map(x => x.day.slice(5)), values: e.daily.map(x => x.wh / 1000), dec: 2 })));
   if (!e.price) out.append(h('div', { class: 'muted' }, 'Set an electricity price under Settings to see the cost.'));
   out.append(h('h2', {}, 'Data usage'), usageBlock(d.usage));
-  out.append(h('div', { class: 'muted', style: 'margin-top:8px' }, 'Counted from the dish\'s own per-second readings (its last 15 minutes are read every minute), so the Pi being off for a while loses that stretch.'));
   clear(box).append(out);
 }
 
@@ -3991,7 +3984,6 @@ async function slTests(box) {
       h('td', {}, t.latency_ms == null ? '–' : t.latency_ms.toFixed(0) + ' ms'), h('td', {}, t.jitter_ms == null ? '–' : t.jitter_ms.toFixed(1) + ' ms'),
       h('td', {}, t.bloat || '–'), h('td', {}, t.colo || '–'), h('td', {}, fmtBytes(t.bytes)))))) :
     h('div', { class: 'muted' }, 'No tests yet.')));
-  out.append(h('div', { class: 'muted' }, 'A failed test is listed as failed, never as 0 Mbps. Bloat grades how much the ping rises while the line is busy (A+ is best).'));
   clear(box).append(out);
 }
 
@@ -4036,7 +4028,7 @@ async function slLog(box) {
   if (causes.length) out.append(h('div', { class: 'row', style: 'margin:0 0 10px' }, causes.map(([c, s]) => h('span', { class: 'chip' }, c + ' ' + fmtDuration(s)))));
   out.append(h('div', { class: 'card' }, timelineBand(d)));
   out.append(h('h2', {}, 'Incidents'), h('div', { class: 'card', style: 'overflow-x:auto' }, d.outages.length ? h('table', {}, h('thead', {}, h('tr', {}, ['Start', 'Duration', 'Cause'].map(x => h('th', {}, x)))),
-    h('tbody', {}, d.outages.slice().reverse().map(o => h('tr', {}, h('td', {}, fmtTime(o.start)), h('td', {}, fmtDuration(o.duration_s)), h('td', {}, o.cause))))) : h('div', { class: 'muted' }, 'No outages recorded' + (d.first_seen ? ' since ' + fmtTime(d.first_seen) : '') + '. The dish keeps the last 15 minutes and this page reads them every minute.')));
+    h('tbody', {}, d.outages.slice().reverse().map(o => h('tr', {}, h('td', {}, fmtTime(o.start)), h('td', {}, fmtDuration(o.duration_s)), h('td', {}, o.cause))))) : h('div', { class: 'muted' }, 'No outages recorded' + (d.first_seen ? ' since ' + fmtTime(d.first_seen) : ''))));
   out.append(h('h2', {}, 'Public IP history'), h('div', { class: 'card', style: 'overflow-x:auto' }, d.wan.length ? h('table', {}, h('thead', {}, h('tr', {}, ['Since', 'Address', 'Edge'].map(x => h('th', {}, x)))),
     h('tbody', {}, d.wan.slice().reverse().map(w => h('tr', {}, h('td', {}, fmtTime(w.time)), h('td', {}, w.ip), h('td', {}, [w.colo, w.loc].filter(Boolean).join(' · ') || '–'))))) : h('div', { class: 'muted' }, 'Nothing recorded yet (the address is checked every 5 minutes through Cloudflare).')));
   clear(box).append(out);
@@ -4069,7 +4061,6 @@ async function slDebug(box) {
   out.append(h('div', { class: 'card' }, h('h3', {}, 'Network tools'), h('div', { class: 'row' }, sel, target, h('button', { class: 'btn primary', onclick: run }, 'Run')),
     h('div', { class: 'row', style: 'margin:10px 0' }, [['ping', '192.168.100.1', 'Dish'], ['ping', '1.1.1.1', 'Cloudflare'], ['dns', 'example.com', 'DNS'], ['traceroute', '1.1.1.1', 'Route to 1.1.1.1']].map(([tool, tg, label]) =>
       h('button', { class: 'btn small', onclick: () => { sel.value = tool; S.dbgTool = tool; target.value = tg; placeholder(); run(); } }, label))), result));
-  out.append(h('div', { class: 'muted' }, 'These run on the Pi, so they test the Pi\'s own connection. Only a plain host name, address or http(s) address is accepted.'));
   clear(box).append(out);
 }
 
@@ -4089,7 +4080,6 @@ async function slSettings(box) {
     if (adv.length) card.append(h('details', { class: 'adv' }, h('summary', {}, 'Advanced'), adv.map(x => fieldRow(form, x, section))));
     out.append(card);
   }
-  out.append(h('div', { class: 'muted' }, 'Telegram messages are set up on the Notifications tab. Saving restarts this page (a few seconds): these settings are read when it starts. Settings that are not in config.ini use the defaults shown.'));
 }
 
 // ------------------------------------------------------------------ update
@@ -4251,7 +4241,7 @@ function drawSensorWifi(box) {
           : h('button', { type: 'button', class: 'btn small primary', disabled: off, onclick: () => join(n) }, 'Connect'),
         h('button', { type: 'button', class: 'btn small', disabled: off, title: 'Forget', 'aria-label': 'Forget ' + n,
           onclick: () => confirmThen('Forget “' + n + '” on the I/O extension?', () => sensorCmd('wifi forget ' + n)) }, '✕'));
-    })) : h('div', { class: 'muted' }, mode ? 'None saved on the I/O extension yet: scan and pick your network.' : 'Not known yet (the Pi reads them at its next check-in).'));
+    })) : h('div', { class: 'muted' }, mode ? 'No networks saved' : 'Not known yet'));
     items.push(h('div', { class: 'row', style: 'margin-top:6px' },
       h('button', { type: 'button', class: 'btn small', disabled: off, onclick: async () => {
         const r = await sensorCmd('wifi scan', 'The I/O extension looks for networks… (about 10 s)');
@@ -4517,7 +4507,7 @@ async function updatePanel() {
     if (d.previous && d.previous.version) {
       const when = d.previous.time ? new Date(d.previous.time * 1000).toLocaleDateString() : '';
       body.append(h('div', { class: 'row', style: 'margin-top:8px;align-items:center' },
-        h('span', { class: 'muted', style: 'flex:1;min-width:180px' }, 'Kept from before the last update: ' + d.previous.version + (when ? ' (' + when + ')' : '') + '. Something wrong since? Go back with one tap; your settings stay.'),
+        h('span', { class: 'muted', style: 'flex:1;min-width:180px' }, 'Previous: ' + d.previous.version + (when ? ' (' + when + ')' : '')),
         h('button', { class: 'btn small', disabled: d.running || !canEdit(), onclick: () => confirmThen('Go back to ' + d.previous.version + ' and restart the services?', async () => {
           const x = await api('/api/update_rollback', {});
           toast(x.ok ? x.data.message : x.data.error, !x.ok);
@@ -4655,17 +4645,13 @@ async function rawView(box) {
   const out = h('div', {});
   if (!r.ok) { clear(box).append(h('div', { class: 'banner bad' }, r.data.error || 'Could not read the log')); return; }
   const lines = r.data.lines, old = $('.rawbox'), stick = !old || old.scrollTop + old.clientHeight >= old.scrollHeight - 30;
-  const note = { gas: 'Every Mopeka advertisement of your sensor: the raw bytes (data=), what they decode to, and the level that was published.',
-    fridge: 'What the Pi sends to the fridge (tx) and what comes back (rx), with the decoded status. A status payload is a row of bytes; the table below names them.',
-    water: 'Every new reading of the I/O extension: over the Wi-Fi network (wifi: when it changes, else once a minute) or a Bluetooth broadcast (adv: its raw bytes and what they decode to).',
-    link: 'The connection to the I/O extension, step by step, over the Wi-Fi network (wifi lines: which way, address, no answer) or Bluetooth (adv: broadcast gaps; step: connect, services): what the Pi sent (tx), the answer (rx), what the I/O extension itself logged (sensor, at every check-in) and a summary every hour (stats). Kept across reboots; Download gives the whole file.' }[S.rawSource];
-  out.append(h('div', { class: 'row', style: 'margin-bottom:8px' }, h('div', { class: 'muted' }, note), h('span', { class: 'spacer' }),
+  out.append(h('div', { class: 'row', style: 'margin-bottom:8px' }, h('span', { class: 'spacer' }),
     h('button', { type: 'button', class: 'btn small', onclick: () => { S.rawPaused = !S.rawPaused; renderTab(); } }, S.rawPaused ? 'Resume' : 'Pause'),
     S.rawSource === 'link' ? h('button', { type: 'button', class: 'btn small', disabled: !canEdit(), onclick: ev => fetchSensorLog(ev.target, box) }, 'Get the I/O extension\'s log') : null,
     h('button', { type: 'button', class: 'btn small', onclick: () => copyText(lines.join('\n') + (S.rawSource === 'link' && S.sensorLog ? '\n\n--- I/O extension ---\n' + S.sensorLog : '')) }, 'Copy'),
     h('button', { type: 'button', class: 'btn small', onclick: () => downloadLog(S.rawSource) }, 'Download'),
     h('button', { type: 'button', class: 'btn small danger', disabled: !canEdit(), onclick: async () => { await api('/api/rawlog_clear', { source: S.rawSource }); rawView(box); } }, 'Clear')));
-  const view = h('div', { class: 'rawbox' }, lines.length ? lines.map(rawLine) : h('div', { class: 'muted' }, 'Nothing logged yet. The log lives in ' + r.data.dir + ' on the Pi (' + (S.rawSource === 'link' ? 'kept across reboots' : 'lost at a reboot') + ') and fills as the I/O extension sends data. Update the drivers and restart them if it stays empty.'));
+  const view = h('div', { class: 'rawbox' }, lines.length ? lines.map(rawLine) : h('div', { class: 'muted' }, 'Nothing logged yet'));
   out.append(view);
   if (S.rawSource === 'link' && S.sensorLog) out.append(h('div', { class: 'muted', style: 'margin-top:10px' }, 'The I/O extension\'s own log (times since it started):'),
     h('pre', { class: 'rawbox', style: 'height:auto;max-height:40vh' }, S.sensorLog));
@@ -4713,7 +4699,6 @@ async function rawEditor(which, title) {
 
 async function tabFiles(main) {
   if (!canEdit() && S.state.password_set) { main.append(lockedNotice()); return; }
-  main.append(h('div', { class: 'banner' }, 'For experts: the raw files. A file is checked before it is saved; a wrong value is refused.'));
   main.append(await rawEditor('driver', 'Drivers: config.ini'));
   if (S.state.serialbattery) main.append(await rawEditor('serialbattery', 'dbus-serialbattery: config.ini'));
   main.append(h('h2', {}, 'Logs'));
@@ -4881,7 +4866,7 @@ function securityCard() {
     let phone;
     const via = d.phone_how === 'shortcut' || d.webhook_until_in != null ? ' (Shortcuts: joined the Wi-Fi ' + ago(d.webhook_last ? d.webhook_last.ago : null) + ')'
       : d.phone_how === 'bluetooth' ? ' (Bluetooth' + (d.ble && d.ble.rssi ? ', ' + d.ble.rssi + ' dBm' : '') + ')' : d.phone_ip ? ' (Wi-Fi ' + d.phone_ip + ')' : '';
-    if (!d.phone_set) phone = 'iPhone not set up (needed for Auto): Settings';
+    if (!d.phone_set) phone = 'iPhone not set up';
     else if (d.phone_away === null) phone = 'iPhone: searching…';
     else if (d.phone_here) phone = 'iPhone in the van' + via;
     else if (!d.phone_away) phone = 'iPhone not found (last seen ' + ago(d.phone_seen_ago) + '): Auto arms after ' + d.away_min + ' min away';
@@ -4889,10 +4874,7 @@ function securityCard() {
     box.append(h('div', { class: 'fenceline' }, state, h('span', { class: 'muted' }, phone),
       ...(d.telegram ? [] : [h('span', { class: 'chip warn' }, 'Telegram not set up')]),
       ...(d.camera_age == null || d.camera_age > 180 ? [h('span', { class: 'chip warn' }, 'Dashboard phone not reporting')] : [])));
-    box.append(h('div', { class: 'help' }, d.mode === 'auto'
-      ? 'Auto: armed while your iPhone has not been on the van Wi-Fi for ' + d.away_min + ' min; off again when it is back.'
-      : d.mode === 'on' ? 'On: armed until you switch it off here, on the dashboard or with "disarm" to the Telegram bot.'
-        : 'Off: nothing happens. Telegram commands to the bot: arm, auto, disarm, status.'));
+    if (d.mode === 'auto') box.append(h('div', { class: 'help' }, 'Arms after ' + d.away_min + ' min without your iPhone'));
     return;
     }
     // the Settings screen
@@ -4970,7 +4952,7 @@ async function tabGeofence(main) {
     clear(statusBox);
     if (!d.gps_found) statusBox.append(h('span', { class: 'chip bad' }, 'No GPS found'), h('span', { class: 'muted' }, 'Check Settings → GPS on the Venus screen.'));
     else if (!d.gps) statusBox.append(h('span', { class: 'chip warn' }, 'GPS has no fix yet'), h('span', { class: 'muted' }, 'Put it where it sees the sky.'));
-    else if (!d.armed) statusBox.append(h('span', { class: 'chip' }, 'Alarm not armed'), h('span', { class: 'muted' }, 'When the alarm is armed, the geofence is set around where the van is then.'));
+    else if (!d.armed) statusBox.append(h('span', { class: 'chip' }, 'Alarm not armed'));
     else if (!d.on) statusBox.append(h('span', { class: 'chip warn' }, 'Geofence switched off'), h('span', { class: 'muted' }, 'Settings → "The van moves".'));
     else if (!d.home) statusBox.append(h('span', { class: 'chip warn' }, 'Waiting for a position'));
     else statusBox.append(h('span', { class: 'chip ' + (out ? 'bad' : 'ok') }, out ? 'Outside the geofence' : 'Inside the geofence'),
@@ -4981,10 +4963,8 @@ async function tabGeofence(main) {
   const sec = securityCard();
   const load = async () => { sec.load(); const r = await api('/api/geofence'); if (r.ok) { data = r.data; paint(); } };
   main.append(sec.node);
-  if (!onSettings()) main.append(h('div', { class: 'card' }, h('h3', {}, 'Where is the camper?'), statusBox, map.node,
-    h('div', { class: 'muted', style: 'margin-top:6px' }, 'Drag to move the map, + and − to zoom. The blue line is where the camper has been; the circle is the alarm\'s geofence.')));
+  if (!onSettings()) main.append(h('div', { class: 'card' }, h('h3', {}, 'Where is the camper?'), statusBox, map.node));
   else main.append(h('div', { class: 'card' }, h('h3', {}, 'Geofence'),
-    h('div', { class: 'help', style: 'margin-bottom:8px' }, 'Part of the alarm: while it is armed, the van moving further than this from where it was when the alarm was armed raises the alarm ("movement (geofence)"). The spot is set by itself when the alarm is armed.'),
     h('div', { class: 'field' }, h('div', { class: 'lbl' }, 'How far the van may move'), radius.node)));
   if (onSettings()) main.append(await movementCard());
   await load();
@@ -5027,8 +5007,8 @@ async function tabNotify(main) {
   const rule = (title, keys, ...extra) => h('div', { class: 'card' }, h('h3', {}, title), keys.map(row), extra);
   const note = text => h('div', { class: 'muted', style: 'margin:6px 0' }, text);
 
-  main.append(ready ? h('div', { class: 'banner' }, 'Telegram is connected. Messages go to your chat.')
-    : h('div', { class: 'banner warn' }, 'Telegram is not connected yet. Follow the three steps below.'));
+  main.append(ready ? h('div', { class: 'banner' }, 'Connected')
+    : h('div', { class: 'banner warn' }, 'Not connected'));
 
   const token = byKey.token;
   const conn = h('div', { class: 'card' }, h('h3', {}, 'Telegram'),
@@ -5046,17 +5026,15 @@ async function tabNotify(main) {
   }
   conn.append(h('div', { class: 'row' }, h('button', { class: 'btn small', disabled: !canEdit() || !ready, onclick: async () => {
     const x = await api('/api/telegram_test', {}); toast(x.ok ? x.data.message : x.data.error, !x.ok);
-  } }, 'Send a test message'), ready ? null : h('span', { class: 'muted' }, 'Save first; the test works once Telegram is connected.')));
+  } }, 'Send a test message'), null));
   main.append(conn);
 
   main.append(rule('Any alarm', ['alert_alarms'],
-    note((live.active_alarms || []).length ? 'Active now: ' + live.active_alarms.join(', ') : 'No alarm is active now. Every Venus OS device is watched, the battery\'s low charge alarm too.')));
+    note((live.active_alarms || []).length ? 'Active now: ' + live.active_alarms.join(', ') : 'No alarm active')));
   main.append(rule('Gas sensor battery', ['alert_sensor', 'sensor_pct']));
-  main.append(h('div', { class: 'card' }, h('h3', {}, 'Alarm, geofence, engine start'),
-    note('These are part of the alarm now: the Alarm & geofence tab. While armed, the van moving away or the Orion XS starting raises the alarm.')));
   const fc = live.forecast;
   main.append(rule('Frost', ['alert_freeze', 'alert_cold'],
-    note(live.temp == null ? 'No temperature yet. The forecast needs the GPS (or a position seen before), and the internet.'
+    note(live.temp == null ? 'No temperature yet'
       : 'It is ' + live.temp.toFixed(1) + ' °C at the camper (from ' + live.temp_from + ').'),
     fc ? note('Forecast, next 24 hours: lowest ' + fc.min.toFixed(0) + ' °C' + (fc.at ? ' around ' + String(fc.at).slice(11, 16) : '') + '.') : null));
   main.append(h('details', { class: 'group' }, h('summary', {}, 'Starlink messages'), h('div', { class: 'body' },
@@ -5066,7 +5044,6 @@ async function tabNotify(main) {
   main.append(h('div', { class: 'card' }, h('h3', {}, 'Recent messages'), recent.length
     ? recent.map(([t, text]) => h('div', { class: 'row', style: 'margin:4px 0;align-items:flex-start' }, h('span', { class: 'muted', style: 'min-width:110px' }, new Date(t * 1000).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })), h('span', {}, text)))
     : h('div', { class: 'muted' }, 'Nothing sent yet.')));
-  main.append(note('Saving restarts this page for a few seconds. A message that could not be sent is tried again every minute.'));
 }
 
 // ============================================================ micro sensors (microsensor.py, microsensor_link.py)
@@ -5124,9 +5101,6 @@ function msAddPopup(n, more) {
     const j = await msWait(r.data.job);
     if (!j.success) { w.show(h('div', { class: 'banner bad' }, j.text), nav(plain('Close', w.close))); return; }
     w.show(h('div', { class: 'banner ok' }, h('b', {}, j.text)),
-      h('div', { class: 'muted' }, n.type === 'presence'
-        ? 'It now follows the van alarm: armed = its LED flashes red, then blue while Venus Mods is connected. Movement while armed raises the alarm (trigger "Presence sensor" on the Alarm card).'
-        : 'Its LED shows the air: green, orange, red = open a window. CO₂, temperature and humidity are in Venus OS as a temperature sensor.'),
       nav(plain('Close', w.close), primary('Open Micro sensors', () => { w.close(); selectTab('sensors'); })));
   };
   w.show(h('div', {},
@@ -5244,8 +5218,9 @@ async function msSettings(n) {
     else if (f.t === 'e') el = h('select', {}, (f.o || '').split('|').map(o => o.split(':')).map(([v, l]) => h('option', { value: v, selected: f.v === v }, l)));
     else el = h('input', { type: f.t === 's' ? 'text' : 'number', value: f.v, min: f.min, max: f.max, step: f.step });
     inputs[f.k] = [f, el];
-    return f.t === 'b' ? h('div', { class: 'field' }, h('label', { class: 'switch' }, el, h('span', {}, f.l)), h('div', { class: 'help' }, f.h))
-      : h('div', { class: 'field' }, h('label', {}, f.l), h('div', { class: 'with-unit' }, el, f.u ? h('span', { class: 'unit' }, f.u) : null), h('div', { class: 'help' }, f.h));
+    if (f.t === 'b') return switchField(el, f.l, f.h);
+    const [ib, ht] = infoTip(f.h);
+    return h('div', { class: 'field' }, h('label', {}, f.l, ib), h('div', { class: 'with-unit' }, el, f.u ? h('span', { class: 'unit' }, f.u) : null), ht);
   };
   const notify = n.type === 'air' ? h('select', {}, [['warning', 'Warning'], ['alarm', 'Alarm'], ['off', 'Off']].map(([v, l]) => h('option', { value: v, selected: n.co2_notify === v }, l))) : null;
   const intr = n.type === 'presence' ? h('input', { type: 'checkbox', checked: n.intrusion_alarm === 'yes' }) : null;
@@ -5265,8 +5240,8 @@ async function msSettings(n) {
     conf ? null : h('div', { class: 'banner warn' }, 'The sensor did not answer (' + (j.text || 'offline') + '): only the Venus Mods settings below.'),
     order.filter(g => groups[g]).map(g => [h('h4', { class: 'group' }, g), groups[g].map(field)]),
     h('h4', { class: 'group' }, 'Venus OS'),
-    notify ? h('div', { class: 'field' }, h('label', {}, 'CO₂ notification while red'), notify, h('div', { class: 'help' }, 'A Venus OS notification on the CO₂ alarm input and a Telegram message (at most once an hour).')) : null,
-    intr ? h('div', { class: 'field' }, h('label', { class: 'switch' }, intr, h('span', {}, 'Own alarm input')), h('div', { class: 'help' }, 'Also show an intrusion as an alarm on this sensor in Venus OS. The "Van alarm" device reports it anyway.')) : null,
+    notify ? h('div', { class: 'field' }, h('label', {}, 'CO₂ notification while red'), notify) : null,
+    intr ? switchField(intr, 'Own alarm input') : null,
     groups.Advanced ? h('details', { class: 'adv' }, h('summary', {}, 'Advanced'), groups.Advanced.map(field)) : null,
     nav(plain('Cancel', w.close), primary('Save', save))));
 }
@@ -5310,7 +5285,7 @@ async function tabSensors(main) {
     h('button', { type: 'button', class: 'btn primary small', disabled: !canEdit(), onclick: () => msAddPopup(n, 0) }, 'Add'))));
   if (d.nodes.length) main.append(msHero(d.nodes), h('div', { class: 'grid' }, d.nodes.map(n => msCard(n, d))));
   else if (!d.found.length) main.append(h('div', { class: 'banner' }, h('b', {}, 'No micro sensor yet. '),
-    'Plug one in: its LED flashes green and it opens a Wi-Fi "microsensor-…". Join it with your phone, pick the van Wi-Fi on the page that opens. A minute later it pops up here.'));
+    'Plug one in → join Wi-Fi "microsensor-…" → pick the van Wi-Fi'));
   S.msTimer = setInterval(async () => {
     if (document.hidden || S.tab !== 'sensors' || onSettings() || $('#wiz').open || $('#dlg').open) return;
     const next = h('div', {}, tabHead());

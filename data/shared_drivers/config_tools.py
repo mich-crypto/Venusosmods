@@ -496,6 +496,9 @@ SCHEMA = {
             F('port', 'int', 'Port', 'Applied after a restart of the page.', min=1024, max=65535),
             F('bind', 'text', 'Listen on', '0.0.0.0 = all networks, 127.0.0.1 = this device only.',
               advanced=True),
+            F('tailscale_host', 'text', 'Tailscale name',
+              'Optional: the Pi\'s MagicDNS name (e.g. venus.tail1234.ts.net) for the iPhone link. Empty: its Tailscale '
+              'address.', advanced=True),
             F('open_firewall', 'bool', 'Open the port in the firewall',
               'For the local network only (192.168/16, 10/8, 172.16/12).', options=YES_NO,
               advanced=True),

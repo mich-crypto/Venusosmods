@@ -48,6 +48,21 @@ async function newPage(width, headers) {
 }
 const noHScroll = page => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1);
 const section = async (page, name) => { await page.locator('#tabs button.nv', { hasText: name }).click(); await page.waitForTimeout(400); };
+// explanation text on screen: blocks of 8+ words that are mostly plain words (not values like "13.1 V · 4 A")
+const WORD_BUDGET = 25;
+function explanationWords() {
+  const counts = [], hits = [];
+  const walk = el => {
+    if (!el.offsetParent) return;
+    if (['BUTTON', 'SELECT', 'INPUT', 'TEXTAREA', 'svg', 'TABLE', 'PRE', 'CODE', 'NAV', 'OL'].includes(el.tagName) || el.closest('#tabs, .chart, table, pre')) return;
+    const txt = (el.children.length === 0 ? el.innerText : [...el.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join(' ')).trim();
+    const tok = txt.split(/\s+/).filter(Boolean);
+    if (tok.length >= 8 && tok.filter(x => /[a-z]{2,}/i.test(x) && !/\d/.test(x)).length / tok.length >= 0.7) { counts.push(tok.length); hits.push(txt.slice(0, 60)); }
+    [...el.children].forEach(walk);
+  };
+  walk(document.querySelector('main') || document.body);
+  return [counts.reduce((a, x) => a + x, 0), hits];
+}
 const card = (page, title) => page.locator('.card', { has: page.locator('h3', { hasText: title }) }).first();
 
 try {
@@ -117,6 +132,11 @@ try {
     check(true, `${w}: Settings has the backup card`);
     check((await card(page, 'System health').count()) === 1, `${w}: Settings has the system health card`);
     check(await noHScroll(page), `${w}: Settings fits the width`);
+    const iphone = page.locator('#iphone');
+    check(await iphone.getByRole('link', { name: 'Open via Tailscale' }).getAttribute('href') === 'http://100.79.242.32:8088/'
+      && await iphone.getByRole('link', { name: 'Open in the van' }).getAttribute('href') === 'http://192.168.1.10:8088/',
+      `${w}: the iPhone card opens the page via Tailscale and in the van`);
+    check(await page.locator('#connchip').textContent() === 'Van Wi-Fi', `${w}: the header says the page is on the van network`);
     await shot(page, `${w}-06-settings`);
 
     // a few pages behind the sections
@@ -127,6 +147,31 @@ try {
     }
     await shot(page, `${w}-07-pi`);
     check(page.errors.length === 0, `${w}: no errors on the unlocked pages: ` + page.errors.join(' | '));
+    await page.context().close();
+  }
+
+  // ---- 2b. little text: every page at phone width stays under a budget of explanation words, help is behind ⓘ
+  {
+    const page = await newPage(390, { Authorization: auth });
+    await page.goto(base + '/#home');
+    await page.locator('#tabs button.nv').first().waitFor();
+    const ids = await page.evaluate(() => TABS.map(t => t[0]));
+    const over = [];
+    for (const id of ids) for (const view of ['', '/settings']) {
+      await page.goto(base + '/#' + id + view);
+      await page.waitForTimeout(900);
+      const [n, hits] = await page.evaluate(explanationWords);
+      if (n > WORD_BUDGET) over.push(`#${id}${view}: ${n} words (${hits.join(' | ')})`);
+    }
+    check(over.length === 0, `every page has at most ${WORD_BUDGET} words of explanation` + (over.length ? ': ' + over.join('; ') : ''));
+    await page.goto(base + '/#water/settings');
+    const tip = page.locator('.itip').first();
+    await tip.waitFor();
+    const help = page.locator('.field .help').first();
+    check(await help.isHidden(), 'setting help is hidden');
+    await tip.click();
+    check(await help.isVisible(), 'ⓘ shows the setting help');
+    check(page.errors.length === 0, 'no errors while walking every page: ' + page.errors.join(' | '));
     await page.context().close();
   }
 

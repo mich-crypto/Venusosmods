@@ -673,6 +673,17 @@ The installer prints a random 6-digit **PIN** and the address, for example
 `http://192.168.1.50:8088`. The PIN is also in `config.ini` under `[web]` (`pin = …`)
 if you forget it (older installs have `password = …` instead, which still works). Open the address in Safari and add it to the home screen.
 
+**iPhone: one icon, in the van and away (Tailscale)**
+1. Tailscale on the Pi and on the iPhone, both in the same tailnet. In the iPhone's Tailscale app, switch on
+   *VPN On Demand* so it is always connected.
+2. Mods page → Settings → **iPhone app** → *Open via Tailscale*, then Share ⬆ → *Add to Home Screen*. Tick
+   "Remember" at the PIN once.
+3. That icon works on the van Wi-Fi (Tailscale goes straight over the local network) and from anywhere else.
+
+Prefer the MagicDNS name over the 100.x address? Set `tailscale_host = venus.tailXXXX.ts.net` under `[web]`.
+The header says which way the page is connected (*Van Wi-Fi* or *Tailscale*). With no internet in the van at all,
+Tailscale may not connect: then use *Open in the van* (a second icon, if you like).
+
 **What is on the page**
 * **Overview** – live values and the state of every driver (running, restarts,
   last log line). Anyone on your network can look; nobody can change anything

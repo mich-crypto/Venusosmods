@@ -1365,8 +1365,7 @@ function pSwitches(d) {
 // ---- Venus OS: the full Venus OS screen for everything else
 function pVenus(d) {
   $('page').innerHTML = pageHead('Venus OS', '') + '<div class="venus panel" style="height:calc(100% - 42px)">' + icon('venus', css('--blue')).replace('<svg ', '<svg style="width:48px;height:48px" ') +
-    '<div class="big">Venus OS</div><div class="sub" style="max-width:380px">The complete Venus OS screen, for all settings that are not on this dashboard. ' +
-    'Back to the dashboard with the button at the top, or automatically after 2 minutes.</div>' +
+    '<div class="big">Venus OS</div>' +
     '<button class="btn" data-act="openvenus">' + icon('ext') + 'Open Venus OS</button></div>';
 }
 
@@ -1408,8 +1407,8 @@ document.addEventListener('click', ev => {
   if (!d.authed && !DEMO) { askPassword(); return; }
   if (act === 'multimode') {
     const v = +b.dataset.v, l = MULTI_MODES.find(m => m[0] === v)[1], go = () => victron('multi_mode', d.multi.service, v, 'MultiPlus: ' + l);
-    if (v === 4) return confirmAsk('MultiPlus off', 'The 230 V sockets go off and the battery is no longer charged from shore.', go);
-    if (v === 1) return confirmAsk('Charger only', 'The 230 V sockets only work while shore power is connected.', go);
+    if (v === 4) return confirmAsk('MultiPlus off', '230 V sockets off, no charging from shore.', go);
+    if (v === 1) return confirmAsk('Charger only', '230 V only with shore power.', go);
     return go();
   }
   if (act === 'limit') {                                // collect taps, send once
@@ -1422,17 +1421,17 @@ document.addEventListener('click', ev => {
   if (act === 'solarmode' || act === 'orionmode') {
     const src = d.sources.find(x => x.kind === (act === 'solarmode' ? 'solar' : 'alternator')), v = +b.dataset.v;
     const go = () => victron(act === 'solarmode' ? 'solar_mode' : 'dcdc_mode', src.service, v, src.name + (v === 1 ? ' on' : ' off'));
-    return v === 4 ? confirmAsk(src.name + ' off', 'It stops charging the battery until you switch it on again.', go) : go();
+    return v === 4 ? confirmAsk(src.name + ' off', 'No charging until switched on again.', go) : go();
   }
   if (act === 'switch') {
     const x = d.switches.find(y => y.output === b.dataset.o), v = x.state ? 0 : 1;
     const go = () => post('/api/ioboard_set', { output: x.output, value: v }, (x.output === 'usb' ? 'Phone charging' : x.name) + (v ? ' on' : ' off'), () => { x.state = v; });
-    return x.output === 'ebl' && !v ? confirmAsk('12 V system off', 'Everything on the EBL goes off: lights, pump, sockets.', go) : go();
+    return x.output === 'ebl' && !v ? confirmAsk('12 V system off', 'Lights, pump and sockets go off.', go) : go();
   }
   if (act === 'ac') {
     const m = d.multi, on = acOn(m);
     const go = () => victron('multi_mode', m.service, on ? 1 : 3, on ? '230 V off (charger only)' : '230 V on');
-    return on ? confirmAsk('230 V off', 'The inverter stops: the 230 V sockets only work while shore power is connected. Charging from shore goes on.', go) : go();
+    return on ? confirmAsk('230 V off', 'Inverter off: 230 V only with shore power.', go) : go();
   }
   if (act === 'secmode' || act === 'disarm' || act === 'homealarm') {
     const sec = d.security || {};
@@ -1448,7 +1447,7 @@ document.addEventListener('click', ev => {
     const x = (d.vswitches || []).find(y => y.service === b.dataset.s && y.output === b.dataset.o), v = x.state ? 0 : 1;
     const go = () => post('/api/dashboard_set', { what: x.service === 'relay' ? 'relay' : 'switch', service: x.service, output: x.output, value: v },
       x.name + (v ? ' on' : ' off'), () => { x.state = v; });
-    if (!v && /starlink/i.test(x.name)) return confirmAsk(x.name + ' off', 'If the van Wi-Fi comes from Starlink, it goes off too: this display then loses the Pi until Starlink is on again (switch it on in Venus OS or by hand).', go);
+    if (!v && /starlink/i.test(x.name)) return confirmAsk(x.name + ' off', 'The van Wi-Fi may go off with it.', go);
     return v ? go() : confirmAsk(x.name + ' off', 'Switch ' + x.name + ' off?', go);
   }
   if (act === 'fz') {                                   // fridge set point: collect taps, send once

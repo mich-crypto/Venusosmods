@@ -67,8 +67,12 @@ it has **‹ back** to its section and, where it has settings, a **⚙ Settings*
 
 ### On the iPhone
 
-Open the page (or `/dashboard`) in Safari, tap Share → **Add to Home Screen**. It opens full screen with its own
-icon, like an app. Tick "Remember" at the PIN so it stays unlocked.
+Settings → **iPhone app** → *Open via Tailscale* (or *Open in the van*), then Share → **Add to Home Screen**. It
+opens full screen with its own icon, like an app. Tick "Remember" at the PIN so it stays unlocked. The Tailscale
+icon works both on the van Wi-Fi and away (Tailscale with *VPN On Demand* on the iPhone; see the GUIDE). Optional:
+`[web] tailscale_host` for the MagicDNS name.
+
+The pages show values and controls, not explanations: a setting's help is behind the small **i** next to its name.
 
 ### Demo mode
 

@@ -30,6 +30,7 @@ The contracts between them are in [protocols/](protocols/README.md).
 | Firmware rollback after a failed update | – | 5.10 (`fw_ota`) | firmware 1.0.3 | – |
 | Previous mods version, backup and restore | 2.33.0 | – | – | – |
 | Energy outlook, usage statistics, system health, your own rules | 2.34.0 | – | – | – |
+| iPhone app via Tailscale, less text | 2.35.0 | – | – | – |
 
 **Last check (mods 2.31.1):**
 - I/O board 5.8: every `io` field `io_board.py` reads is written by the firmware (`power`, `ebl`, `out`, `in`, `usb`,

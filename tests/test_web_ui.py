@@ -2280,3 +2280,36 @@ class DashboardStyleTests(AppTestCase):
         self.assertEqual(body_of(self.get('/api/state'))['dashboard_style'], 'flow')
         self.app = self.make_app(self.PASSWORD)
         self.assertEqual(body_of(self.get('/api/dashboard'))['style'], 'flow')      # kept (state/dashboard_style)
+
+
+IP_OUT = ('1: lo    inet 127.0.0.1/8 scope host lo\n'
+          '2: eth0    inet 192.168.1.10/24 brd 192.168.1.255 scope global eth0\n'
+          '3: wlan0    inet 172.24.24.1/24 scope global wlan0\n'
+          '4: tailscale0    inet 100.79.242.32/32 scope global tailscale0\n')
+
+
+class AddressTests(AppTestCase):
+    """The iPhone link: the page's address on the van network and over Tailscale."""
+
+    def test_van_network_only(self):
+        a = web_ui.parse_addresses(IP_OUT.replace('tailscale0    inet 100.79.242.32', 'tun9    inet 10.0.0.1'), 8088)
+        self.assertEqual(a, {'local': 'http://192.168.1.10:8088', 'tailscale': None})
+
+    def test_van_network_and_tailscale(self):
+        a = web_ui.parse_addresses(IP_OUT, 8088, prefer='172.24.24.1')
+        self.assertEqual(a, {'local': 'http://172.24.24.1:8088', 'tailscale': 'http://100.79.242.32:8088'})
+
+    def test_tailscale_range_without_the_interface_name(self):
+        a = web_ui.parse_addresses('5: ts9    inet 100.101.2.3/32 scope global ts9\n', 8090)
+        self.assertEqual(a, {'local': None, 'tailscale': 'http://100.101.2.3:8090'})
+        self.assertFalse(web_ui.is_tailscale_ip('100.128.0.1'))
+        self.assertFalse(web_ui.is_tailscale_ip('100.63.0.1'))
+
+    def test_magicdns_name_wins(self):
+        a = web_ui.parse_addresses(IP_OUT, 8088, tailscale_host=' venus.tail1234.ts.net ')
+        self.assertEqual(a['tailscale'], 'http://venus.tail1234.ts.net:8088')
+
+    def test_state_has_addresses_only_when_unlocked(self):
+        self.app._addresses = (time.time() + 1000, web_ui.parse_addresses(IP_OUT, 8088))
+        self.assertEqual(body_of(self.get('/api/state'))['addresses']['tailscale'], 'http://100.79.242.32:8088')
+        self.assertIsNone(body_of(self.get('/api/state', auth=False))['addresses'])

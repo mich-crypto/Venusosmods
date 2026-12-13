@@ -4,6 +4,14 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.35.0 – 2026-12-13
+- **Less text:** the pages show names, values and controls. The explanations under each setting are behind a small
+  **i** next to its name; the sentences under rules, cards and in the guides are gone or a few words. A browser
+  check keeps every page under 25 words of explanation.
+- **iPhone app in the van and away:** Settings → iPhone app opens the page via Tailscale or on the van Wi-Fi; add
+  the Tailscale one to the home screen and it works in both places (Tailscale with VPN On Demand on the iPhone).
+  The header shows *Van Wi-Fi* or *Tailscale*. Optional `[web] tailscale_host` for the MagicDNS name.
+
 ## 2.34.0 – 2026-12-13
 - **How long can we stay?** Home has an Outlook tile: the battery in the morning and the days left at today's use
   (from the last days' solar and use, hour by hour). History starts with the same answer and a day-by-day table:

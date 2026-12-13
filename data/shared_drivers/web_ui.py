@@ -61,7 +61,7 @@ from web_core import (  # noqa: E402,F401  re-exported: other modules and the te
 
 log = logging.getLogger('web_ui')
 
-VERSION = '2.34.0'   # Venus OS mods version, shown at the top of the page
+VERSION = '2.35.0'   # Venus OS mods version, shown at the top of the page
 # digitalinput /State as Venus OS shows it; DI_ACTIVE: the states that mean "on" / "active"
 DI_STATES = {0: 'low', 1: 'high', 2: 'off', 3: 'on', 4: 'no', 5: 'yes', 6: 'open', 7: 'closed',
              8: 'ok', 9: 'alarm', 10: 'running', 11: 'stopped'}
@@ -697,6 +697,7 @@ class App(routes_system.SystemRoutes, routes_truma.TrumaRoutes, routes_maint.Mai
         self.recorder = battery_debug.Recorder(interval=opts.get('sample_s', 10))
         self.state_dir = opts.get('state_dir') or os.path.join(HERE, 'state')
         self.http_port = int(opts.get('port') or 8088)
+        self.tailscale_host = opts.get('tailscale_host') or ''      # [web] tailscale_host: a MagicDNS name, optional
         self.fw_job = None                       # the running sensor firmware update, see api_sender_update
         self.starlink = starlink_hub.Hub(opts.get('starlink') or {}, opts.get('telegram') or {},
                                          netmon.Store(os.path.join(self.state_dir, 'starlink.json')))
@@ -3429,7 +3430,22 @@ class App(routes_system.SystemRoutes, routes_truma.TrumaRoutes, routes_maint.Mai
             'microsensors_new': self.ms_new(),
             'device_list': self.device_list(),
             'dashboard_style': self.dashboard_style(), 'demo': self.demo, 'demo_engine': bool(self.demo and self.bus.van.engine),
+            'addresses': self.pi_addresses() if self.authed(req) else None,
         })
+
+    _addresses = (0, None)
+
+    def pi_addresses(self):
+        """Where the page can be reached: the van network and Tailscale (parse_addresses), read every 60 s."""
+        if time.time() - self._addresses[0] > 60:
+            out = ''
+            try:
+                out = subprocess.run(['ip', '-o', '-4', 'addr', 'show'], stdout=subprocess.PIPE,
+                                     stderr=subprocess.DEVNULL, timeout=3).stdout.decode(errors='replace')
+            except (OSError, subprocess.SubprocessError):
+                pass
+            self._addresses = (time.time(), parse_addresses(out, self.http_port, self.own_ip(), self.tailscale_host))
+        return self._addresses[1]
 
     def device_list(self):
         try:
@@ -3878,6 +3894,35 @@ class Server(object):
         return True
 
 
+def is_tailscale_ip(ip):
+    """An address in Tailscale's range (100.64.0.0/10)."""
+    try:
+        a, b = [int(x) for x in ip.split('.')[:2]]
+    except ValueError:
+        return False
+    return a == 100 and 64 <= b <= 127
+
+
+def parse_addresses(ip_output, port, prefer=None, tailscale_host=''):
+    """`ip -o -4 addr show` -> the page's addresses: {'local': url or None, 'tailscale': url or None}.
+    local: the van network (prefer: the address with the route out, else the first private one); tailscale: the
+    tailscale0 interface or any 100.64/10 address, or [web] tailscale_host (a MagicDNS name) when set."""
+    local, ts = [], []
+    for line in (ip_output or '').splitlines():
+        m = re.search(r'^\d+:\s+(\S+)\s+inet (\d+\.\d+\.\d+\.\d+)/', line.strip())
+        if not m or m.group(2).startswith('127.'):
+            continue
+        dev, ip = m.groups()
+        (ts if dev.startswith('tailscale') or is_tailscale_ip(ip) else local).append(ip)
+    if prefer in local:
+        local.remove(prefer)
+        local.insert(0, prefer)
+    url = lambda host: 'http://%s:%d' % (host, port)
+    host = (tailscale_host or '').strip()
+    return {'local': url(local[0]) if local else None,
+            'tailscale': url(host) if host else (url(ts[0]) if ts else None)}
+
+
 def login_options(get):
     """The login of the page from [web]: the PIN (2.8.0+), the password of older installs, and whether a login is
     needed at all (login = no: off). On by default since 2.33.0: without a PIN the page asks for one the first time
@@ -3950,7 +3995,7 @@ def main():
                'log_dir': args.log_dir, 'rc_local': args.rc_local, **login,
                'serialbattery_dir': args.serialbattery_dir, 'sample_s': max(1, args.sample_s),
                'starlink': starlink_cfg, 'telegram': telegram_cfg, 'security': security_cfg, 'rawlog_dir': args.rawlog_dir,
-               'state_dir': args.state_dir, 'port': port, 'weather': get('weather', 'yes').lower() in ct.TRUE})
+               'state_dir': args.state_dir, 'port': port, 'tailscale_host': get('tailscale_host', ''), 'weather': get('weather', 'yes').lower() in ct.TRUE})
     server = Server(app, host, port)
     log.info('Settings page on http://%s:%d/', host, server.port)
     if not args.no_firewall and get('open_firewall', 'yes').lower() in ct.TRUE:

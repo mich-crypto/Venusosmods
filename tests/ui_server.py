@@ -12,6 +12,7 @@ without the password are locked, like on the Pi.
 import http.server
 import os
 import sys
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -21,6 +22,11 @@ import test_web_ui as T   # noqa: E402
 import web_ui            # noqa: E402
 
 
+FAKE_IP = ('1: lo    inet 127.0.0.1/8 scope host lo\n'
+           '2: wlan0    inet 192.168.1.10/24 brd 192.168.1.255 scope global wlan0\n'
+           '3: tailscale0    inet 100.79.242.32/32 scope global tailscale0\n')
+
+
 def make_app():
     tc = T.AppTestCase('setUp')
     tc.setUp()
@@ -28,6 +34,8 @@ def make_app():
     app.demo = True
     app._demo_bus = None
     app.poll_dumps()
+    # the Pi's addresses as `ip -o -4 addr show` would give them: the van network and Tailscale
+    app._addresses = (time.time() + 10 ** 9, web_ui.parse_addresses(FAKE_IP, 8088, '192.168.1.10'))
     return app, tc.PASSWORD
 
 
