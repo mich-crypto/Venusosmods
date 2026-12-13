@@ -1,10 +1,13 @@
-# I/O board firmware 5.8
+# I/O board firmware 5.9
 
 Firmware for the **I/O extension**: the I/O board (`hardware/io-board`, ESP32-S3-WROOM-1-N8), **rev 0.5**. 5.8 follows rev 0.5: the RJ45 expansion
 port is gone, the USB-C charger's output voltage is read (GPIO3) and the charger safety rules of
 [BENCH-TEST.md](../../hardware/io-board/BENCH-TEST.md) are in `dev_usb.cpp`, and the battery reading
 takes a 2-point calibration.
 The only firmware in this repository; the ESP32 dev-board firmware (4.x) has been removed.
+
+5.9: the board's own page (http://192.168.4.1) has the look of the Pi's dashboard and mods page (dark, rounded
+panels, blue pill tabs and buttons). Only the page changed; the `io` answer and the commands are the same as 5.8.
 
 ## Tabs
 
@@ -53,7 +56,7 @@ Partition Scheme *8M with spiffs (3MB APP/1.5MB SPIFFS)*. Libraries: OneWire, Da
 arduino-cli compile --fqbn esp32:esp32:esp32s3:FlashSize=8M,PartitionScheme=default_8MB,CDCOnBoot=cdc,PSRAM=disabled firmware/io_board
 ```
 
-Checked: compiles without errors with core 3.3.13 (1.47 MB of the 3 MB app slot, 59 kB RAM; the
+Checked (5.9): compiles without errors with core 3.3.13 (1.47 MB of the 3 MB app slot, 59 kB RAM; the
 only warnings come from the OneWire library, the core's gpio.h and one in `dev_phone.cpp`). The page was checked in a browser against made-up data (all tabs, no script errors).
 **Not run on the board yet**: it has not been built.
 

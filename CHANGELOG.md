@@ -4,6 +4,14 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## Firmware: I/O extension 5.9, micro sensor 1.0.2 – 2026-12-13
+- **The I/O extension's own page (http://192.168.4.1) and the micro sensors' own page look like the dashboard:**
+  black background, rounded panels without borders, light big numbers, small upper-case titles, blue pill tabs,
+  buttons and choices. Always dark, also when the phone is in light mode.
+- Micro sensor: the radar sensitivity fields (9 gates) fit on a phone again.
+- Only the pages changed: the `io` answer, the micro sensor status and every command stay the same, so mods 2.32.x
+  works with both the old and the new firmware. Update under Settings → Updates.
+
 ## 2.32.2 – 2026-12-13
 - **Battery → Settings is a guided setup:**
   - steps in plain words: your battery, charging, discharging, state of charge, Venus OS (DVCC); each shows only
