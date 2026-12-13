@@ -24,6 +24,16 @@ The contracts between them are in [protocols/](protocols/README.md).
 | System card, Devices dropdown | 2.21.0 | – | – | – |
 | Micro sensor updates from this repository | 2.21.0 | – | firmware 1.0.1 | – |
 | Settings page, Wi-Fi picker, factory phone | – | – | – | Next `display-v*` release |
+| Output names set on the Pi (`ebl_name`, `out1_name` …) | 2.30.6 | 5.0 (names stay on the Pi) | – | – |
+| Mods page reorganised (Systems / Devices, Battery charge control, JK BMS) | 2.31.0 | 5.0 | proto 1 | – |
+
+**Last check (mods 2.31.1):**
+- I/O board 5.8: every `io` field `io_board.py` reads is written by the firmware (`power`, `ebl`, `out`, `in`, `usb`,
+  `tilt`, `climate`, `phone`).
+- The `truma` fields the heater page reads match `dev_truma.cpp`, including `truma set` with the presets' values.
+- Micro sensor protocol 1: `air`, `radar` and `alarm` match `scd40.cpp`, `radar.cpp` and `logic.cpp`; its host
+  tests pass.
+- No firmware change is needed.
 
 **Rule:** when the Pi sees an older firmware than a feature needs, it says "update the firmware" for that
 feature. It does not hide the feature silently or show wrong values.

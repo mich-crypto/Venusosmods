@@ -4,6 +4,14 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.31.1 – 2026-12-13
+- **Compatibility check** of the mods against the I/O board firmware (5.8) and the micro sensor firmware
+  (protocol 1):
+  - every field the Pi reads is written by the firmware; no firmware change is needed;
+  - details are in `docs/COMPATIBILITY.md`.
+- Heater: the status line said "gas burning" for electric heating too. It now says what burns (gas, electric, or
+  both).
+
 ## 2.31.0 – 2026-12-13
 - **Battery and JK BMS split:**
   - **Battery → Settings** is the charge control: cell voltage limits, max currents, current-limit curves, what you

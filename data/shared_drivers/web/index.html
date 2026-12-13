@@ -1633,7 +1633,7 @@ async function tabHeater(main) {
   const seg = (items, cur, cmd) => h('div', { class: 'seg', role: 'radiogroup', style: 'display:flex;margin:4px 0 0' }, items.map(([m, l]) =>
     h('button', { type: 'button', role: 'radio', 'aria-checked': cur === m, class: 'segbtn' + (cur === m ? ' on' : ''), style: 'flex:1', disabled: !canEdit() || !live, onclick: () => cmd(m, l) }, l)));
   const status = t ? [{ off: 'Off', on: 'On', starting: 'Starting', warning: 'Warning', error: 'Error' }[t.op] || t.op,
-    t.burn ? 'gas burning' : '', t.v != null ? Number(t.v).toFixed(1) + ' V' : '', t.pend ? 'change on its way (up to a minute)' : '',
+    t.burn ? ({ el: 'heating electrically', mix: 'gas and electric' }[t.burn] || 'gas burning') : '', t.v != null ? Number(t.v).toFixed(1) + ' V' : '', t.pend ? 'change on its way (up to a minute)' : '',
     t.ago >= 0 ? 'report ' + ago(t.ago) + ' ago' : ''].filter(Boolean).join(' · ') : '';
   const tm = (t && t.tmr) || {};
   const heatGrid = h('div', { class: 'heatgrid' });
