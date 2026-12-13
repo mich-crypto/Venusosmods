@@ -4,6 +4,16 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.31.0 – 2026-12-13
+- **Battery and JK BMS split:**
+  - **Battery → Settings** is the charge control: cell voltage limits, max currents, current-limit curves, what you
+    changed, and all dbus-serialbattery settings.
+  - **JK BMS** (Devices) shows only what the BMS reports through Venus OS:
+    - product, firmware, cells, capacity, cycles, MOSFET temperature;
+    - what it allows, and its alarms;
+    - how it is connected, and the driver's Log and Restart.
+- The **Venus OS** page is now **Venus OS mods** (the mods' drivers). The dbus-serialbattery card moved to JK BMS.
+
 ## 2.30.7 – 2026-12-12
 - **Demo mode shows micro sensors:**
   - an air sensor ("Van air", CO₂ / °C / %) and a presence radar ("Cab radar"), each with a simulated week of

@@ -350,12 +350,12 @@ const TABS = [['overview', 'Overview', '', false],
   // Systems: what the van does (data, controls, the settings of that function)
   ['water', 'Fresh water', 'Systems', true], ['grey', 'Grey water', 'Systems', true], ['climate', 'Climate', 'Systems', true],
   ['heater', 'Heater', 'Systems', true], ['fridge', 'Fridge control', 'Systems', false], ['gas', 'Gas level', 'Systems', false],
-  ['starlink', 'Starlink', 'Systems', true], ['battery', 'Battery', 'Systems', false], ['geofence', 'Alarm & geofence', 'Systems', true],
+  ['starlink', 'Starlink', 'Systems', true], ['battery', 'Battery', 'Systems', true], ['geofence', 'Alarm & geofence', 'Systems', true],
   ['io', 'Inputs & outputs', 'Systems', true],
   // Devices: the hardware (connection, Wi-Fi, firmware, restart, logs, change the device, its own settings)
   ['ioext', 'I/O extension', 'Devices', true], ['ioboard', 'I/O extender', 'Devices', true], ['fridgedev', 'Fridge', 'Devices', true],
-  ['gasdev', 'Gas sensor', 'Devices', true], ['sensors', 'Micro sensors', 'Devices', false], ['venus', 'Venus OS', 'Devices', false],
-  ['bms', 'JK BMS', 'Devices', true],
+  ['gasdev', 'Gas sensor', 'Devices', true], ['sensors', 'Micro sensors', 'Devices', false], ['venus', 'Venus OS mods', 'Devices', false],
+  ['bms', 'JK BMS', 'Devices', false],
   // System: the Pi and this page itself
   ['pi', 'Raspberry Pi', 'System', false], ['settings', 'Settings', 'System', false], ['notify', 'Notifications', 'System', false], ['debug', 'Debug', 'System', false], ['update', 'Update', 'System', false]];
 S.view = 'info';                                    // 'info' | 'settings': the two screens of a tab
@@ -948,7 +948,7 @@ function overviewGroups(st, nodes, io) {
   return out.filter(Boolean);
 }
 
-// Devices → Venus OS: the drivers (the Pi itself: System → Raspberry Pi)
+// Devices → Venus OS mods: the mods' drivers (the Pi itself: System → Raspberry Pi)
 async function tabVenus(main) {
   const st = S.state;
   main.append(h('h2', {}, 'Drivers'));
@@ -965,12 +965,6 @@ async function tabVenus(main) {
         s.name !== 'web_ui' ? h('button', { class: 'btn small', disabled: !canEdit() || held, onclick: () => svcToggle(s) }, s.enabled ? 'Turn off' : 'Turn on') : null)));
   });
   main.append(h('div', { class: 'card' }, h('table', { class: 'svc' }, h('tr', {}, h('th', {}, 'Driver'), h('th', {}, 'Status'), h('th', {}, '')), rows)));
-  if (st.serialbattery) {
-    main.append(h('div', { class: 'card row' }, h('div', {}, h('b', {}, 'dbus-serialbattery'), h('div', { class: 'muted' }, 'Battery driver (JK BMS etc.), settings under Devices → JK BMS')),
-      h('span', { class: 'spacer' }),
-      h('button', { class: 'btn small', onclick: () => showLog('dbus-serialbattery') }, 'Log'),
-      h('button', { class: 'btn small', disabled: !canEdit(), onclick: () => confirmThen('Restart dbus-serialbattery?', () => post('/api/restart', { target: 'serialbattery' })) }, 'Restart')));
-  }
   if (!canEdit()) main.append(lockedNotice());
 }
 
@@ -2708,18 +2702,23 @@ function cellBars(cells, bal) {
 const BAT_WINDOWS = [[900, '15 min'], [3600, '1 hour'], [21600, '6 hours']];
 function stopBattery() { clearInterval(S.bTimer); S.bTimer = null; clearInterval(S.slTimer); S.slTimer = null; clearInterval(S.rawTimer); S.rawTimer = null; clearInterval(S.fridgeTimer); S.fridgeTimer = null; clearInterval(S.ioTimer); S.ioTimer = null; }
 
-// JK BMS (a device): Info = limits & curves, Settings = all settings of dbus-serialbattery
+// Battery (a system): Info = live & cells, Settings = charge control (limits, curves) and every dbus-serialbattery
+// setting. JK BMS (a device): what the BMS reports through Venus OS, how it is connected, its driver.
 async function tabBms(main) { return tabBattery(main); }
 async function tabBattery(main) {
   stopBattery();
   if (!canEdit() && S.state.password_set) { main.append(lockedNotice()); return; }
-  // Battery (a system) = live & cells; the BMS's limits and settings are on Devices → JK BMS
-  S.sbView = S.tab === 'bms' ? (onSettings() ? 'settings' : 'limits') : 'live';
+  S.sbView = S.tab === 'bms' ? 'device' : onSettings() ? 'control' : 'live';
   const box = h('div', {}), loading = h('div', { class: 'muted', style: 'padding:24px 4px' }, 'Loading…');
   main.append(loading, box);                      // the history takes a moment on a Pi
   try {
-    if (S.sbView === 'settings') return await tabBatterySettings(box);
-    if (S.sbView === 'limits') return await tabBatteryLimits(box);
+    if (S.sbView === 'device') return await bmsDeviceView(box);
+    if (S.sbView === 'control') {
+      await tabBatteryLimits(box);
+      if (S.tab !== 'battery' || S.sbView !== 'control') return;
+      box.append(h('h2', {}, 'All dbus-serialbattery settings'));
+      return await tabBatterySettings(box);
+    }
     await liveView(box);
   } finally { loading.remove(); }
   S.bTimer = setInterval(() => {
@@ -2927,7 +2926,7 @@ const CURVES = [
   ['Discharge current vs state of charge', 'SOC_WHILE_DISCHARGING', 'MAX_DISCHARGE_CURRENT_SOC_FRACTION', 'DCCM_SOC_ENABLE', 'MAX_BATTERY_DISCHARGE_CURRENT', 'state of charge (%)', 'soc'],
 ];
 
-function goSetting(key) { S.sbView = 'settings'; S.view = 'settings'; S.sbSearch = key; renderTab(); }
+function goSetting(key) { S.sbSearch = key; selectTab('battery', 'settings'); }
 
 function voltageWindow(eff, live, cells) {
   const marks = [['MIN_CELL_VOLTAGE', 'empty (min)', 'var(--bad)'], ['FLOAT_CELL_VOLTAGE', 'float', 'var(--ok)'], ['MAX_CELL_VOLTAGE', 'full (max)', 'var(--accent)'], ['SOC_RESET_CELL_VOLTAGE', 'SOC reset', 'var(--warn)']]
@@ -2962,7 +2961,7 @@ function voltageWindow(eff, live, cells) {
 
 async function tabBatteryLimits(box) {
   const [sb, lv] = await Promise.all([api('/api/serialbattery'), api('/api/battery?window=60' + (S.bService ? '&service=' + encodeURIComponent(S.bService) : ''))]);
-  if (S.tab !== 'bms' || S.sbView !== 'limits') return;
+  if (S.tab !== 'battery' || S.sbView !== 'control') return;
   if (!sb.ok) { box.append(h('div', { class: 'banner bad' }, sb.data.error || 'Could not read the settings')); return; }
   if (!sb.data.installed) { box.append(h('div', { class: 'banner' }, 'dbus-serialbattery was not found in /data/apps/dbus-serialbattery. Install it first (see mr-manuel/venus-os_dbus-serialbattery).')); return; }
   S.sb = sb.data;
@@ -2972,16 +2971,6 @@ async function tabBatteryLimits(box) {
   const liveInfo = lv.ok && lv.data.info ? lv.data.info.values : {}, L = p => liveInfo[p];
   const cells = lv.ok && lv.data.history && lv.data.history.cells.length ? lv.data.history.cells.length : (L('/System/NrOfCellsPerBattery') || 0);
   const liveVals = { cmax: L('/System/MaxCellVoltage'), cmin: L('/System/MinCellVoltage'), temp: L('/Dc/0/Temperature'), mos: L('/System/MOSTemperature'), soc: L('/Soc') };
-
-  // connection
-  const bms = String(eff('BLUETOOTH_BMS')).split(',').map(s => s.trim()).filter(Boolean);
-  box.append(h('div', { class: 'card' }, h('h3', {}, 'How the BMS is connected'),
-    h('table', { class: 'kv' },
-      h('tr', {}, h('td', {}, 'Bluetooth BMS'), h('td', {}, bms.length ? bms.map(b => h('div', {}, h('code', {}, b))) : '(none)', link('BLUETOOTH_BMS'))),
-      byKey.BMS_TYPE ? h('tr', {}, h('td', {}, 'BMS type (cable)'), h('td', {}, eff('BMS_TYPE') || '(auto)', link('BMS_TYPE'))) : null,
-      byKey.BLUETOOTH_USE_USB ? h('tr', {}, h('td', {}, 'USB Bluetooth adapter'), h('td', {}, truthy(eff('BLUETOOTH_USE_USB')) ? 'yes' : 'no (Pi built-in)', link('BLUETOOTH_USE_USB'))) : null,
-      byKey.POLL_INTERVAL ? h('tr', {}, h('td', {}, 'Read every'), h('td', {}, (eff('POLL_INTERVAL') || 'default') + (eff('POLL_INTERVAL') ? ' ms' : ''), link('POLL_INTERVAL'))) : null,
-      byKey.BATTERY_CELL_DATA_FORMAT ? h('tr', {}, h('td', {}, 'Cell voltages on D-Bus'), h('td', {}, ({ 0: 'off (only min/max)', 1: 'on (format 1)', 2: 'format 2', 3: 'both formats' })[eff('BATTERY_CELL_DATA_FORMAT')] || eff('BATTERY_CELL_DATA_FORMAT'), link('BATTERY_CELL_DATA_FORMAT'))) : null)));
 
   // voltage window
   box.append(h('div', { class: 'card' }, h('h3', {}, 'Cell voltage limits'),
@@ -3019,6 +3008,50 @@ async function tabBatteryLimits(box) {
       h('tbody', {}, changed.map(e => h('tr', {}, h('td', {}, h('div', {}, e.label), h('code', {}, e.key)), h('td', {}, e.secret ? '–' : (e.default === '' ? '(empty)' : e.default)),
         h('td', { style: 'font-weight:600' }, e.secret ? '••••' : (e.value === '' ? '(empty)' : e.value)), h('td', {}, link(e.key, 'edit')))))) : h('div', { class: 'muted' }, 'Nothing: all settings use the defaults of dbus-serialbattery.'),
     Object.keys(sb.data.view.unknown || {}).length ? h('div', { class: 'muted', style: 'margin-top:8px' }, 'Also in your config.ini, not known to this page: ' + Object.keys(sb.data.view.unknown).join(', ')) : null));
+}
+
+// Devices → JK BMS: only what the BMS itself reports (Venus OS battery service of dbus-serialbattery), how it is
+// connected and the driver. What limits the current is under Battery → Settings.
+async function bmsDeviceView(box) {
+  const [lv, sb] = await Promise.all([api('/api/battery?window=60' + (S.bService ? '&service=' + encodeURIComponent(S.bService) : '')), api('/api/serialbattery')]);
+  if (S.tab !== 'bms' || S.sbView !== 'device') return;
+  const info = lv.ok && lv.data.info ? lv.data.info : null, V = p => info ? info.values[p] : null;
+  if (!info) box.append(h('div', { class: 'banner warn' }, 'No battery found on the Pi. Is dbus-serialbattery running and connected to the BMS? Look at its log below.'));
+  else {
+    const allow = [['charge', V('/Io/AllowToCharge')], ['discharge', V('/Io/AllowToDischarge')], ['balance', V('/Io/AllowToBalance')]].filter(x => x[1] != null);
+    const alarms = Object.keys(info.values).filter(k => /^\/Alarms\//.test(k) && info.values[k] > 0)
+      .map(k => h('span', { class: 'chip ' + (info.values[k] >= 2 ? 'bad' : 'warn'), style: 'margin:2px 4px 0 0' }, pretty(k.slice(8))));
+    box.append(h('div', { class: 'card' }, h('h3', {}, (V('/CustomName') || V('/ProductName') || 'Battery'), ' ',
+        h('span', { class: 'chip ' + (info.age > 60 ? 'bad' : 'ok') }, info.age > 60 ? 'last reading ' + ago(info.age) + ' ago' : 'connected')),
+      h('div', { class: 'muted', style: 'margin:2px 0 8px' }, 'What the BMS reports through Venus OS.'),
+      h('div', { class: 'stats' }, [['Product', V('/ProductName')], ['Hardware', V('/HardwareVersion')], ['Firmware', V('/FirmwareVersion')],
+        ['Serial', V('/Serial')], ['Connection', V('/Connection')], ['Cells', V('/System/NrOfCellsPerBattery')],
+        ['Capacity', V('/InstalledCapacity') == null ? null : num(V('/InstalledCapacity'), 0) + ' Ah'],
+        ['Charge cycles', V('/History/ChargeCycles')], ['MOSFET', V('/System/MOSTemperature') == null ? null : num(V('/System/MOSTemperature'), 1) + ' °C']]
+        .filter(x => x[1] != null && x[1] !== '').map(([k, v]) => kv(k, v))),
+      h('div', { style: 'margin-top:10px' }, h('span', { class: 'muted' }, 'BMS allows '), allow.length ? allow.map(([n, on]) => h('span', { class: 'chip ' + (on ? 'pill-on' : 'pill-off'), style: 'margin:2px 4px 0 0' }, n + (on ? ' ✓' : ' ✗'))) : '–'),
+      h('div', { style: 'margin-top:6px' }, h('span', { class: 'muted' }, 'Alarms '), alarms.length ? alarms : h('span', {}, 'none'))));
+  }
+  if (sb.ok && sb.data.installed) {
+    S.sb = sb.data;
+    const byKey = {};
+    sb.data.view.groups.forEach(g => g.entries.forEach(e => { byKey[e.key] = e; }));
+    const eff = k => byKey[k] ? sbEffective(byKey[k]) : '';
+  // connection
+  const bms = String(eff('BLUETOOTH_BMS')).split(',').map(s => s.trim()).filter(Boolean);
+  box.append(h('div', { class: 'card' }, h('h3', {}, 'How the BMS is connected'),
+    h('table', { class: 'kv' },
+      h('tr', {}, h('td', {}, 'Bluetooth BMS'), h('td', {}, bms.length ? bms.map(b => h('div', {}, h('code', {}, b))) : '(none)', link('BLUETOOTH_BMS'))),
+      byKey.BMS_TYPE ? h('tr', {}, h('td', {}, 'BMS type (cable)'), h('td', {}, eff('BMS_TYPE') || '(auto)', link('BMS_TYPE'))) : null,
+      byKey.BLUETOOTH_USE_USB ? h('tr', {}, h('td', {}, 'USB Bluetooth adapter'), h('td', {}, truthy(eff('BLUETOOTH_USE_USB')) ? 'yes' : 'no (Pi built-in)', link('BLUETOOTH_USE_USB'))) : null,
+      byKey.POLL_INTERVAL ? h('tr', {}, h('td', {}, 'Read every'), h('td', {}, (eff('POLL_INTERVAL') || 'default') + (eff('POLL_INTERVAL') ? ' ms' : ''), link('POLL_INTERVAL'))) : null,
+      byKey.BATTERY_CELL_DATA_FORMAT ? h('tr', {}, h('td', {}, 'Cell voltages on D-Bus'), h('td', {}, ({ 0: 'off (only min/max)', 1: 'on (format 1)', 2: 'format 2', 3: 'both formats' })[eff('BATTERY_CELL_DATA_FORMAT')] || eff('BATTERY_CELL_DATA_FORMAT'), link('BATTERY_CELL_DATA_FORMAT'))) : null)));
+
+  }
+  box.append(h('div', { class: 'card row' }, h('div', {}, h('b', {}, 'dbus-serialbattery'), h('div', { class: 'muted' }, 'The driver that reads the BMS for Venus OS. Its settings (charge control): Battery → Settings.')),
+    h('span', { class: 'spacer' }),
+    h('button', { class: 'btn small', onclick: () => showLog('dbus-serialbattery') }, 'Log'),
+    h('button', { class: 'btn small', disabled: !canEdit(), onclick: () => confirmThen('Restart dbus-serialbattery?', () => post('/api/restart', { target: 'serialbattery' })) }, 'Restart')));
 }
 
 function link(key, label) {

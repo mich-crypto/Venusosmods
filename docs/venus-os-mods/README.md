@@ -35,12 +35,27 @@ update (or use the Update tab); your settings are kept.
 All pages sit in a side panel on the left, in three groups. Each page opens on its **Info** screen (live data,
 controls); where it has settings, they are on the **Settings** screen next to it.
 
-* **Systems** (what the van does): Fresh water, Grey water (Settings: the rods' wet threshold in mV), Climate
-  (temperatures and humidity), Heater (dial and week schedule; Settings: name, frost guard, LIN bus log), Fridge,
-  Gas, Starlink, Battery, Alarm & geofence (the alarm: Off / Auto / On, Telegram `disarm`), **Inputs & outputs**
-  (the I/O board's switches and inputs).
-* **Devices** (the hardware): I/O extender (the I/O board), Micro sensors, Venus OS (the drivers),
-  JK BMS (dbus-serialbattery limits, curves and all settings).
+* **Overview**: one card per device (battery, I/O extension, I/O extender, gas sensor, fridge, micro sensors,
+  Starlink) with the values it delivers.
+* **Systems** (what the van does, and only that function's settings):
+  * **Fresh water:** level, graph; Settings: frost alarm, calibrate.
+  * **Grey water:** level, graph; Settings: the tank and the rods' wet threshold in mV.
+  * **Climate:** every temperature and humidity, with the device that measures it.
+  * **Heater:** dial, presets, week schedule, frost guard; Settings: on/off, name, LIN bus log.
+  * **Fridge control** and **Gas level** (with its graph).
+  * **Starlink.**
+  * **Battery:** Info shows live values and cells; Settings holds the charge control (limits, current curves) and
+    all dbus-serialbattery settings.
+  * **Alarm & geofence:** the alarm Off / Auto / On, Telegram `disarm`; Settings also has the tilt sensor's
+    movement alarm.
+  * **Inputs & outputs:** every output and input with its source (I/O extender or Venus OS); Settings: names.
+* **Devices** (the hardware: connection, firmware, restart, logs, change or forget):
+  * **I/O extension:** the ESP32 at the tanks.
+  * **I/O extender:** the I/O board.
+  * **Fridge** and **Gas sensor.**
+  * **Micro sensors.**
+  * **Venus OS mods:** the drivers.
+  * **JK BMS:** what the BMS reports through Venus OS, how it is connected, and the dbus-serialbattery driver.
 * **System**: Raspberry Pi (processor, temperature, memory, storage, power, status messages, reboot), Settings (PIN, login, the dashboard's Home style, setup guide, demo mode), Notifications (Telegram), Debug (raw data, ping, logs), Update (every device's
   firmware with its latest version, Venus OS mods, the I/O board firmware over Wi-Fi or Bluetooth, the micro sensors' firmware).
 
