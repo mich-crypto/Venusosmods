@@ -4,6 +4,12 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## Van Display app 1.3.3 – 2026-12-13
+- **Power button** on the dedicated phone (kiosk): a long press shows Android's power menu (Power off, Restart).
+  Status bar, home and recent apps stay blocked. New in Settings → Phone: **Restart phone**.
+- **While driving** (Settings → Screen): the driving view or the normal dashboard. While the driving view is up, the
+  screen stays on, also at night.
+
 ## 2.31.1 – 2026-12-13
 - **Compatibility check** of the mods against the I/O board firmware (5.8) and the micro sensor firmware
   (protocol 1):
@@ -109,7 +115,7 @@ Mods page: **Systems** show the function, **Devices** hold the hardware.
   Alarm and other tabs). Before, a second *Save* sent the same change again.
 - **The page restarts after a save** (Telegram, Starlink, page login): the page now waits until the Pi answers again
   and then reloads the tab, instead of leaving buttons that went nowhere for a few seconds.
-- Van Display app (next release): the phone's **power button** works again on the dedicated phone (kiosk): a long
+- Van Display app 1.3.3: the phone's **power button** works again on the dedicated phone (kiosk): a long
   press shows Android's power menu (Power off, Restart). Status bar, home and recent apps stay blocked. New in the
   app's Settings → Phone: **Restart phone**.
 - **Save bar on the phone:** one row (*1 change · Discard · Save · Save & restart*); the "Saved" message sits above
@@ -142,7 +148,7 @@ Mods page: **Systems** show the function, **Devices** hold the hardware.
   Charging is read the Victron way: `/Mode` on and `/State` Bulk to Equalize; when it is off, `/DeviceOffReason` says
   why (e.g. *engine off*). It comes after 10 s of charging and goes 60 s after it stops; a tap shows the normal
   dashboard for 2 minutes. Test it without driving: demo mode → *Engine running*, or `dashboard?driving=1`.
-- Van Display app 1.3.3 (when released): Settings → Screen → *While driving*: driving view or normal dashboard; while
+- Van Display app 1.3.3: Settings → Screen → *While driving*: driving view or normal dashboard; while
   the driving view is up the screen stays on, also at night.
 
 ## 2.26.0 – 2026-12-10
