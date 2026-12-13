@@ -3445,7 +3445,9 @@ class App(routes_system.SystemRoutes, routes_truma.TrumaRoutes, routes_maint.Mai
         out = []
         for nid, v in sorted(self.ms_configured().items()):
             st = ms.read_json(ms.state_path(self.state_dir, nid), {}) or {}
+            net = (st.get('status') or {}).get('net') or {}
             out.append({'id': nid, 'name': v.get('custom_name') or nid, 'fw': (st.get('status') or {}).get('fw'),
+                        'rssi': net.get('rssi') if net.get('up', True) else None,
                         'age': int(time.time() - st['ok_time']) if st.get('ok_time') else None})
         return out
 
@@ -3979,6 +3981,7 @@ def main():
     app.poll_dumps()
     GLib.timeout_add_seconds(5, app.poll_dumps)
     GLib.timeout_add_seconds(60, app.record_usage)              # the energy outlook and the statistics
+    GLib.timeout_add_seconds(60, app.health_tick)               # what needs attention (Home, Settings, Telegram)
     GLib.timeout_add_seconds(15, app.notify_check)
     app.security_sync()
     GLib.timeout_add_seconds(app.SECURITY_TICK_S, app.security_tick)

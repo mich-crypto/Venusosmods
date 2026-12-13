@@ -124,7 +124,7 @@ class Hub(object):
                    'offline_min': _num(telegram.get('offline_min'), 5, 1),
                    'sensor_pct': _num(telegram.get('sensor_pct'), 20, 1, 100),
                    'kinds': dict((k, _bool(telegram.get('alert_' + k), True)) for k in
-                                 ('offline', 'drop', 'hardware', 'wan', 'test', 'sensor'))}
+                                 ('offline', 'drop', 'hardware', 'wan', 'test', 'sensor', 'health'))}
         # live state
         self.status = None
         self.time = None

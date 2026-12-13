@@ -17,6 +17,7 @@ import time
 from gi.repository import GLib
 
 import config_tools as ct
+import health
 from web_core import Response, jsonr
 
 log = logging.getLogger('web_ui')
@@ -25,6 +26,7 @@ ROUTES = {
     'POST /api/update_rollback': 'api_update_rollback',
     'GET /api/backup': 'api_backup',
     'POST /api/restore': 'api_restore',
+    'GET /api/health': 'api_health',
 }
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -183,6 +185,51 @@ def check_backup(obj):
 
 class MaintRoutes(object):
     """Mixin for web_ui.App."""
+    _health = None             # health.Tracker
+    _health_now = None         # the last list of problems
+    _started = None
+
+    # ------------------------------------------------ system health
+
+    def health_problems(self, now=None):
+        now = now or time.time()
+        if self._health is None:
+            self._health = health.Tracker()
+        if self._started is None:
+            self._started = now
+        if self.demo:
+            return []                                  # the made-up van is always fine
+        services = self.service_states()
+        restarts = self._health.note_services(services, now)
+        rssi = {n['name']: n.get('rssi') for n in self.ms_nodes_brief() if n.get('rssi') is not None}
+        return health.checks(self.device_list(), services, self.system_status(), self.pi_power(), restarts,
+                             now - self._started, rssi)
+
+    def health_tick(self):
+        """Timer (60 s): what needs attention; Telegram hears of what lasts 5 minutes, and of its end."""
+        try:
+            now = time.time()
+            if self._health is None:
+                self._health = health.Tracker()
+            problems = self._health_now = self.health_problems(now)
+            send, cleared = self._health.update(problems, now)
+            for p in send:
+                text = '⚠️ %s. %s' % (p['text'], p['fix'])
+                self._notify_record(text)
+                if self.starlink.tg['kinds'].get('health', True):
+                    self._notify_send('health:' + p['key'], text, 6 * 3600)
+            for t in cleared:
+                text = '✅ Back to normal: %s' % t[0].lower() + t[1:]
+                self._notify_record(text)
+                if self.starlink.tg['kinds'].get('health', True):
+                    self._notify_send('health-ok:' + t, text, 0)
+        except Exception:                                  # noqa: BLE001 - never stop the timer
+            log.exception('health check failed')
+        return True
+
+    def api_health(self, req):
+        problems = self._health_now if self._health_now is not None and req.query.get('fresh') != '1' else self.health_problems()
+        return jsonr({'ok': True, 'problems': problems, 'checked': int(time.time())})
 
     # ------------------------------------------------ previous version
 

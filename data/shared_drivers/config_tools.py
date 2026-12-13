@@ -422,6 +422,8 @@ SCHEMA = {
               options=YES_NO, default='yes'),
             F('alert_wan', 'bool', 'Public IP changed', '', options=YES_NO, default='yes'),
             F('alert_test', 'bool', 'Speed test failed', '', options=YES_NO, default='yes'),
+            F('alert_health', 'bool', 'System health', 'A device silent, a driver down, the SD card full, the Pi too hot or '
+              'short of voltage: once it lasts 5 minutes, and again when it is over.', options=YES_NO, default='yes'),
             F('offline_min', 'int', 'Offline after', 'Minutes without an answer from the dish.', unit='min', min=1,
               max=1440, advanced=True, default='5'),
             F('drop_pct', 'float', 'Packet loss alert at', '', unit='%', min=0.1, max=100, advanced=True, default='5'),
