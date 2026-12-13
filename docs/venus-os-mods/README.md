@@ -44,8 +44,9 @@ it has **‹ back** to its section and, where it has settings, a **⚙ Settings*
   * **Heater:** dial, presets, week schedule; Settings: on/off, name, LIN bus log.
   * **Fridge** and **Gas** (with its graph).
   * **Starlink.**
-  * **Battery:** Info shows live values and cells; Settings holds the charge control and all dbus-serialbattery
-    settings.
+  * **Battery:** Info shows live values and cells; Settings is a guided setup of the charge control (your battery,
+    charging, discharging, state of charge, Venus OS) with the recommended LiFePO4 voltages one tap away; the
+    current curves and all other dbus-serialbattery settings are folded below.
   * **Alarm & geofence:** the alarm Off / Auto / On, Telegram `disarm`; Settings: what sets it off, the geofence.
   * **Switches & inputs:** every output and input with its source (I/O extender or Venus OS); Settings: names.
 * **Devices:** one card per device with what it delivers (battery, I/O extension, I/O extender, gas sensor,

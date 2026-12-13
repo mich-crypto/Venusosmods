@@ -4,6 +4,16 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.32.2 – 2026-12-13
+- **Battery → Settings is a guided setup:**
+  - steps in plain words: your battery, charging, discharging, state of charge, Venus OS (DVCC); each shows only
+    the settings that matter;
+  - **Use the recommended LiFePO4 voltages** fills in full 3.45 V, float 3.375 V, empty 2.9 V and SOC reset 3.65 V
+    per cell. Nothing is saved until you tap Save;
+  - the cell voltage bar follows what you type;
+  - the current curves, what you changed, and all other dbus-serialbattery settings are folded away below;
+  - an "edit" link jumps to its field.
+
 ## 2.32.1 – 2026-12-13
 - **Every firmware update is under Settings → Updates, and nowhere else:**
   - the I/O extension's firmware card moved there from its device page; the device page only says when a new

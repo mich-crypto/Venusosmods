@@ -415,6 +415,10 @@ button.lrow { cursor:pointer; } button.lrow:hover .lt b { color:var(--accent); }
 .hcols { columns:330px; column-gap:10px; }
 .hcols > * { break-inside:avoid; margin:0 0 10px; display:block; }
 .hcols > .card.rule { display:block; }
+.bsteps { display:flex; flex-direction:column; gap:10px; margin-bottom:10px; } .bsteps > .card { margin:0; }
+.bsh { display:flex; gap:14px; align-items:flex-start; margin-bottom:4px; } .bsh b { font-weight:500; font-size:1.05rem; }
+.bsn { flex:none; width:34px; height:34px; border-radius:50%; background:var(--accent); color:#fff; display:grid; place-items:center; font-weight:500; }
+.bstep .entry { margin-left:48px; } @media (max-width:520px) { .bstep .entry { margin-left:0; } }
 a.btn { text-decoration:none; display:inline-flex; align-items:center; }
 .htile.sw { min-height:0; }
 @media (max-width:520px) { .rule .field { margin-left:0; } .htile.sw { grid-column:1 / -1; } }
@@ -2802,8 +2806,10 @@ function sbEntry(e, ro) {
   return row;
 }
 
-async function tabBatterySettings(main) {
-  S.sbCtl = {};
+// keep: the guided steps above already show some settings; they are left out here and stay in the save bar
+async function tabBatterySettings(main, keep) {
+  if (!keep) S.sbCtl = {};
+  const shownAbove = new Set(keep ? Object.keys(S.sbCtl) : []);
   if (!canEdit() && S.state.password_set) { main.append(lockedNotice()); return; }
   const r = await api('/api/serialbattery');
   if (!r.ok) { main.append(h('div', { class: 'banner bad' }, r.data.error || 'Could not read the settings')); return; }
@@ -2828,10 +2834,11 @@ async function tabBatterySettings(main) {
     groups.push({ det, entries });
     main.append(det);
   };
-  addGroup('Most used settings', view.essentials.map(k => byKey[k]), true);
+  const essentials = view.essentials.filter(k => byKey[k] && !shownAbove.has(k));
+  if (essentials.length) addGroup('Most used settings', essentials.map(k => byKey[k]), true);
   const essential = new Set(view.essentials);
   view.groups.forEach(g => {
-    const rest = g.entries.filter(e => !essential.has(e.key));
+    const rest = g.entries.filter(e => !essential.has(e.key) && !shownAbove.has(e.key));
     if (rest.length) addGroup(g.title, rest, false);
   });
   const filter = () => {
@@ -3038,8 +3045,11 @@ async function tabBattery(main) {
     if (S.sbView === 'control') {
       await tabBatteryLimits(box);
       if (S.tab !== 'battery' || S.sbView !== 'control') return;
-      box.append(h('h2', {}, 'All dbus-serialbattery settings'));
-      return await tabBatterySettings(box);
+      const all = h('div', {});
+      const fold = foldCard('All dbus-serialbattery settings', all, !!S.sbSearch, 'Bluetooth BMS, logging, every other setting');
+      box.append(fold);
+      if (S.sbSearch) fold.open = true;
+      return await tabBatterySettings(all, true);
     }
     await liveView(box);
   } finally { loading.remove(); }
@@ -3248,7 +3258,11 @@ const CURVES = [
   ['Discharge current vs state of charge', 'SOC_WHILE_DISCHARGING', 'MAX_DISCHARGE_CURRENT_SOC_FRACTION', 'DCCM_SOC_ENABLE', 'MAX_BATTERY_DISCHARGE_CURRENT', 'state of charge (%)', 'soc'],
 ];
 
-function goSetting(key) { S.sbSearch = key; selectTab('battery', 'settings'); }
+function goSetting(key) {
+  const c = S.tab === 'battery' && S.sbCtl[key];
+  if (c && c.row.isConnected && !c.row.closest('details:not([open])')) { c.row.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
+  S.sbSearch = key; selectTab('battery', 'settings');
+}
 
 function voltageWindow(eff, live, cells) {
   const marks = [['MIN_CELL_VOLTAGE', 'empty (min)', 'var(--bad)'], ['FLOAT_CELL_VOLTAGE', 'float', 'var(--ok)'], ['MAX_CELL_VOLTAGE', 'full (max)', 'var(--accent)'], ['SOC_RESET_CELL_VOLTAGE', 'SOC reset', 'var(--warn)']]
@@ -3294,19 +3308,45 @@ async function tabBatteryLimits(box) {
   const cells = lv.ok && lv.data.history && lv.data.history.cells.length ? lv.data.history.cells.length : (L('/System/NrOfCellsPerBattery') || 0);
   const liveVals = { cmax: L('/System/MaxCellVoltage'), cmin: L('/System/MinCellVoltage'), temp: L('/Dc/0/Temperature'), mos: L('/System/MOSTemperature'), soc: L('/Soc') };
 
-  // voltage window
-  box.append(h('div', { class: 'card' }, h('h3', {}, 'Cell voltage limits'),
-    h('div', { class: 'muted' }, 'Per cell' + (cells ? ', and for all ' + cells + ' cells together' : '') + '. The green part is the working range; the orange frame is where your cells are right now.'),
-    voltageWindow(eff, liveVals.cmin != null ? { min: liveVals.cmin, max: liveVals.cmax } : null, cells)));
-
-  // tiles
-  const t = (k, label, unit, fmt) => { if (!byKey[k]) return null; const shown = String(fmt ? fmt(eff(k)) : (eff(k) === '' ? '–' : eff(k))); return h('div', { class: 'tile' }, h('div', { class: 'k' }, label), h('div', { class: 'v' }, shown, unit && /^[\d.]+$/.test(shown) ? h('small', {}, ' ' + unit) : null),
-    h('div', { class: 's' }, byKey[k].value != null ? 'default ' + (byKey[k].default === '' ? 'empty' : byKey[k].default) : 'default', ' ', link(k))); };
-  box.append(h('div', { class: 'tiles' },
-    t('MAX_BATTERY_CHARGE_CURRENT', 'Max charge current', 'A'), t('MAX_BATTERY_DISCHARGE_CURRENT', 'Max discharge current', 'A'),
-    t('BATTERY_CAPACITY', 'Capacity', 'Ah'), t('SOC_CALCULATION', 'Own SOC calculation', '', v => truthy(v) ? 'on' : 'off'),
-    t('SOC_RESET_AFTER_DAYS', 'SOC reset after', 'days', v => v === '' ? 'never' : v), t('SOC_LOW_WARNING', 'Low SOC warning', '%'), t('SOC_LOW_ALARM', 'Low SOC alarm', '%'),
-    t('USE_BMS_DVCC_VALUES', 'Use BMS limits in DVCC', '', v => truthy(v) ? 'yes' : 'no')));
+  // the guided setup: five steps with the settings that matter, in plain words; the save bar saves them
+  S.sbCtl = {};
+  const ro = !canEdit();
+  const has = k => !!byKey[k];
+  const now = k => S.sbCtl[k] ? S.sbCtl[k].get() : eff(k);          // what is in the field right now
+  let shownSteps = 0;                                // a step whose settings this driver version lacks is left out
+  const step = (n, title, text, keys, extra) => {
+    keys = keys.filter(has);
+    if (!keys.length && !extra) return null;
+    return h('div', { class: 'card bstep' }, h('div', { class: 'bsh' }, h('span', { class: 'bsn' }, ++shownSteps), h('div', {}, h('b', {}, title), h('div', { class: 'muted' }, text))),
+      extra || null, keys.map(k => sbEntry(byKey[k], ro)));
+  };
+  const win = h('div', {});
+  const drawWin = () => win.replaceChildren(voltageWindow(now, liveVals.cmin != null ? { min: liveVals.cmin, max: liveVals.cmax } : null, cells));
+  drawWin();
+  const LFP = { MAX_CELL_VOLTAGE: '3.45', FLOAT_CELL_VOLTAGE: '3.375', MIN_CELL_VOLTAGE: '2.9', SOC_RESET_CELL_VOLTAGE: '3.65' };
+  const useLfp = () => {
+    for (const [k, v] of Object.entries(LFP)) if (S.sbCtl[k]) S.sbCtl[k].set(v);
+    updateSbBar(); drawWin();
+    const diff = Object.keys(LFP).filter(k => S.sbCtl[k] && !sameSb(S.sbCtl[k].entry, LFP[k], S.sbCtl[k].orig));
+    toast(diff.length ? 'Recommended LiFePO4 voltages filled in (' + diff.length + ' changed). Check them, then tap Save.' : 'Your voltages already are the recommended LiFePO4 values.');
+  };
+  const steps = h('div', { class: 'bsteps' },
+    h('div', { class: 'card' }, h('h3', {}, 'Charge control'),
+      h('div', { style: 'margin:4px 0 10px' }, 'dbus-serialbattery tells Venus OS how much current the battery may take and give, and up to which voltage it may be charged. Go through the steps: each says what the setting does. The values of a LiFePO4 battery'
+        + (cells ? ' (' + cells + ' cells)' : '') + ' are one tap away. Nothing changes until you tap Save at the bottom.'),
+      h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn primary', disabled: ro, onclick: useLfp }, 'Use the recommended LiFePO4 voltages'),
+        h('span', { class: 'muted' }, 'full 3.45 V · float 3.375 V · empty 2.9 V · SOC reset 3.65 V per cell'))),
+    step(1, 'Your battery', 'How big it is: the state of charge is counted from it.', ['BATTERY_CAPACITY']),
+    step(2, 'Charging', 'The most current the chargers (solar, Orion, MultiPlus) may push into the battery together, the voltage per cell at which it counts as full, and the lower voltage it is held at afterwards (float).',
+      ['MAX_BATTERY_CHARGE_CURRENT', 'MAX_CELL_VOLTAGE', 'FLOAT_CELL_VOLTAGE'], h('div', { class: 'card', style: 'background:var(--soft);margin:10px 0 0' },
+        h('h3', {}, 'Cell voltages'), h('div', { class: 'muted' }, 'The green part is the working range; the orange frame is where your cells are now.'), win)),
+    step(3, 'Discharging', 'The most current the van may draw, and the voltage per cell at which the battery counts as empty: below it Venus OS stops the loads.',
+      ['MAX_BATTERY_DISCHARGE_CURRENT', 'MIN_CELL_VOLTAGE', 'SOC_LOW_WARNING', 'SOC_LOW_ALARM']),
+    step(4, 'State of charge', 'Whether the driver counts the state of charge itself (more exact than many BMS), and how often the battery is charged up to the reset voltage, so 100 % is 100 % again and the cells balance.',
+      ['SOC_CALCULATION', 'SOC_RESET_CELL_VOLTAGE', 'SOC_RESET_AFTER_DAYS']),
+    step(5, 'Venus OS', 'Use these limits in Venus OS (DVCC): the chargers then follow the battery. Leave it on.', ['USE_BMS_DVCC_VALUES']));
+  steps.addEventListener('input', drawWin); steps.addEventListener('change', drawWin);
+  box.append(steps);
 
   // curves
   const cards = CURVES.filter(c => byKey[c[1]] && byKey[c[2]]).map(([title, xk, yk, ek, mk, xlabel, lk]) => {
@@ -3318,18 +3358,18 @@ async function tabBatteryLimits(box) {
       h('div', { class: 'muted' }, live != null ? 'Now ' + live + ' ' + xlabel.replace(/.*\(/, '').replace(')', '') + ' → limit ' + lerp(pts, live).toFixed(1) + ' A of ' + max + ' A' : 'Max ' + max + ' A'),
       curveChart({ xs, ys, max, xlabel, live, off: !on }), h('div', { class: 'row' }, link(xk), link(yk), byKey[ek] ? link(ek, 'on/off') : null));
   });
-  box.append(h('h2', {}, 'Current limits'), h('div', { class: 'muted', style: 'margin-bottom:10px' },
+  if (cards.length) box.append(foldCard('Current curves', [h('div', { class: 'muted', style: 'margin-bottom:10px' },
     'The driver tells Venus OS the highest current each curve allows and uses the lowest one. Between the dots it draws a straight line. Orange shows where you are right now.'),
-  h('div', { class: 'two' }, cards));
+    h('div', { class: 'two' }, cards)], false, 'how the current is limited near full and empty'));
 
   // what you changed
   const changed = [];
   sb.data.view.groups.forEach(g => g.entries.forEach(e => { if (e.value !== null && e.value !== undefined) changed.push(e); }));
-  box.append(h('h2', {}, 'What you changed from the defaults'),
-    h('div', { class: 'card', style: 'overflow-x:auto' }, changed.length ? h('table', {}, h('thead', {}, h('tr', {}, ['Setting', 'Default', 'Yours', ''].map(x => h('th', {}, x)))),
+  box.append(foldCard('What you changed from the defaults',
+    h('div', { style: 'overflow-x:auto' }, changed.length ? h('table', {}, h('thead', {}, h('tr', {}, ['Setting', 'Default', 'Yours', ''].map(x => h('th', {}, x)))),
       h('tbody', {}, changed.map(e => h('tr', {}, h('td', {}, h('div', {}, e.label), h('code', {}, e.key)), h('td', {}, e.secret ? '–' : (e.default === '' ? '(empty)' : e.default)),
         h('td', { style: 'font-weight:600' }, e.secret ? '••••' : (e.value === '' ? '(empty)' : e.value)), h('td', {}, link(e.key, 'edit')))))) : h('div', { class: 'muted' }, 'Nothing: all settings use the defaults of dbus-serialbattery.'),
-    Object.keys(sb.data.view.unknown || {}).length ? h('div', { class: 'muted', style: 'margin-top:8px' }, 'Also in your config.ini, not known to this page: ' + Object.keys(sb.data.view.unknown).join(', ')) : null));
+    Object.keys(sb.data.view.unknown || {}).length ? h('div', { class: 'muted', style: 'margin-top:8px' }, 'Also in your config.ini, not known to this page: ' + Object.keys(sb.data.view.unknown).join(', ')) : null), false, changed.length + ' changed'));
 }
 
 // Devices → JK BMS: only what the BMS itself reports (Venus OS battery service of dbus-serialbattery), how it is
