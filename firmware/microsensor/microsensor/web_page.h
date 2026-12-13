@@ -238,7 +238,7 @@ function render(){if(!S)return;$('name').textContent=S.name;pills();
   $('s-fw').textContent=S.fw;$('s-id').textContent=S.id;$('s-up').textContent=Math.floor(S.up/3600)+' h '+Math.floor(S.up/60%60)+' m';
   $('s-det').textContent=S.detect;$('s-rfw').textContent=S.radar?S.radar.fw||'–':'–';
   $('s-ip').textContent=n.up?n.ip:'–';$('s-pi').textContent=l.pi||'–';
-  const o=S.ota;$('s-gh').textContent='GitHub: '+(o.err?o.err:o.latest?o.latest+(o.newer?' (new)':' (up to date)'):'not checked');$('ghInstall').classList.toggle('hide',!o.newer);
+  const o=S.ota;$('s-gh').textContent='GitHub: '+(o.err?o.err:o.latest?o.latest+(o.newer?' (new)':' (up to date)'):'not checked')+(o.rolled_back?' · the last update did not start: the sensor went back to this firmware':'')+(o.trial?' · new firmware on trial (kept after a minute)':'');$('ghInstall').classList.toggle('hide',!o.newer);
   if(o.state.startsWith('install')||o.state==='downloading')$('m-sys').textContent='Update: '+o.state;}
 async function poll(){try{const r=await fetch('/api/status');S=await r.json();if(!C)loadCfg(true);render()}catch(e){}}
 async function loadCfg(quiet){const r=await fetch('/api/config');C=await r.json();if(!quiet||tab==='Settings')renderCfg();render()}

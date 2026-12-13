@@ -230,8 +230,33 @@ class LoginTests(AppTestCase):
         self.assertTrue(body_of(self.call('GET', '/api/state', None, basic('123456'), app=app))['authed'])
         self.assertEqual(self.call('GET', '/api/dashboard', None, basic('000000'), app=app).status, 401)
 
-    def test_login_off_by_default(self):
-        opts = self.options('pin = 123456\n')
+    def test_login_on_by_default(self):
+        # 2.33.0: the login is on unless config.ini says login = no
+        self.assertTrue(self.options('pin = 123456\n')['login'])
+        self.assertTrue(self.options('')['login'])
+
+    def test_first_pin_on_the_page(self):
+        # no PIN yet: the page is read-only and offers to choose one, once
+        with open(self.config, 'w') as f:
+            f.write(self.config_text().replace('password = %s\n' % self.PASSWORD, ''))
+        app = self.make_app_with(**self.options(''))
+        st = body_of(self.call('GET', '/api/state', None, {}, app=app))
+        self.assertFalse(st['password_set'])
+        self.assertEqual(self.call('POST', '/api/camera_arm', {'armed': '1'}, dict(CSRF), app=app).status, 403)
+        self.assertEqual(self.call('POST', '/api/pin_setup', {'pin': '123456'}, {}, app=app).status, 403)   # header
+        self.assertEqual(self.call('POST', '/api/pin_setup', {'pin': '12345'}, dict(CSRF), app=app).status, 400)
+        r = self.call('POST', '/api/pin_setup', {'pin': '123456'}, dict(CSRF), app=app)
+        self.assertEqual(r.status, 200)
+        self.assertIn('pin = 123456', self.config_text())
+        self.assertIn('login = yes', self.config_text())
+        self.assertTrue(body_of(self.call('GET', '/api/state', None, basic('123456'), app=app))['authed'])
+        self.assertFalse(body_of(self.call('GET', '/api/state', None, {}, app=app))['authed'])
+        # a second "first" PIN is refused: changing it needs the old one
+        self.assertEqual(self.call('POST', '/api/pin_setup', {'pin': '999999'}, dict(CSRF), app=app).status, 409)
+        self.assertIn('pin = 123456', self.config_text())
+
+    def test_login_off_when_asked(self):
+        opts = self.options('pin = 123456\nlogin = no\n')
         self.assertFalse(opts['login'])
         app = self.make_app_with(**opts)
         r = self.call('GET', '/api/dashboard', None, {}, app=app)

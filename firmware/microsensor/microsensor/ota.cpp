@@ -108,6 +108,6 @@ void ota_poll() {
 String ota_json() {
   String j = "\"ota\":{\"state\":\"" + state + "\",\"err\":\"" + jsonEsc(lastError) + "\"";
   j += ",\"latest\":\"" + jsonEsc(ghLatest) + "\",\"newer\":" + jb(ghLatest.length() && versionCmp(ghLatest.c_str(), FW_VERSION) > 0);
-  j += ",\"checked_s\":" + String(ghChecked ? (long)((millis() - ghChecked) / 1000) : -1L) + "}";
+  j += ",\"checked_s\":" + String(ghChecked ? (long)((millis() - ghChecked) / 1000) : -1L) + "," + ota_guard_json() + "}";
   return j;
 }

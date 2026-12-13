@@ -93,6 +93,9 @@ No PIN: the request is checked against the sensor's key. Wrong keys count toward
 - **Update:**
   - The Pi serves the image once at `http://<pi>:8088/fw/<random>.bin`.
   - It then sends `fwget <url>`.
+- **Rollback (firmware 1.0.3+):** a new image runs on trial for a minute; if it crashes or hangs before that, the
+  bootloader starts the previous firmware again. The status reports it in `ota.rolled_back` and `ota.trial`
+  (added fields; the Pi does not need them).
 
 ## Still to settle for the new firmware
 

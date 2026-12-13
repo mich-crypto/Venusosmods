@@ -1,10 +1,14 @@
-# I/O board firmware 5.9
+# I/O board firmware 5.10
 
 Firmware for the **I/O extension**: the I/O board (`hardware/io-board`, ESP32-S3-WROOM-1-N8), **rev 0.5**. 5.8 follows rev 0.5: the RJ45 expansion
 port is gone, the USB-C charger's output voltage is read (GPIO3) and the charger safety rules of
 [BENCH-TEST.md](../../hardware/io-board/BENCH-TEST.md) are in `dev_usb.cpp`, and the battery reading
 takes a 2-point calibration.
 The only firmware in this repository; the ESP32 dev-board firmware (4.x) has been removed.
+
+5.10: the PIN lock is on again (see "PIN"), and a firmware update is kept only once it runs: after an update the
+board runs the new firmware on trial for a minute; if it crashes or hangs before that, the bootloader starts the
+previous firmware again (`ota_guard.h`). The `io` answer reports it in `fw_ota` (`rolled_back`, `trial`).
 
 5.9: the board's own page (http://192.168.4.1) has the look of the Pi's dashboard and mods page (dark, rounded
 panels, blue pill tabs and buttons). Only the page changed; the `io` answer and the commands are the same as 5.8.
@@ -56,15 +60,15 @@ Partition Scheme *8M with spiffs (3MB APP/1.5MB SPIFFS)*. Libraries: OneWire, Da
 arduino-cli compile --fqbn esp32:esp32:esp32s3:FlashSize=8M,PartitionScheme=default_8MB,CDCOnBoot=cdc,PSRAM=disabled firmware/io_board
 ```
 
-Checked (5.9): compiles without errors with core 3.3.13 (1.47 MB of the 3 MB app slot, 59 kB RAM; the
+Checked (5.10): compiles without errors with core 3.3.13 (1.47 MB of the 3 MB app slot, 59 kB RAM; the
 only warnings come from the OneWire library, the core's gpio.h and one in `dev_phone.cpp`). The page was checked in a browser against made-up data (all tabs, no script errors).
 **Not run on the board yet**: it has not been built.
 
 ## PIN
 
-**Switched off in 5.2** (`USE_PIN 0` in `config.h`): a stored PIN is ignored (it stays stored), `pin set` is declined,
-everything is open as before 5.0. The Pi's mods page has no login either for now (`[web] login = no`). `USE_PIN 1`
-brings the lock below back.
+**On again since 5.10** (`USE_PIN 1` in `config.h`; it was off in 5.2 - 5.9). The Pi's mods page has its login on
+again too (mods 2.33.0): without a PIN it asks for one the first time it is opened, and sends it here by itself.
+`USE_PIN 0` switches the lock off: a stored PIN is then ignored (it stays stored) and `pin set` is declined.
 
 A 6-digit PIN protects every change (switching, settings, calibration, firmware); readings stay
 open. Wi-Fi: the `X-Pin` request header (the page asks once per browser tab; a website can't add the

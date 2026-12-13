@@ -19,6 +19,7 @@ static const HelpFn helps[] = {
 
 String ioJson() {
   String j = "{\"io\":1,\"fw\":\"" FW_VERSION "\",\"board\":\"" + String(BOARD_DEVKIT ? "devkit" : "io") + "\"";
+  j += ",\"fw_ota\":{" + ota_guard_json() + "}";
   j += ",\"power\":" + power_json();
   j += ",\"ebl\":" + ebl_json();
   j += ",\"fresh\":" + fresh_json();

@@ -13,6 +13,7 @@
  * Partition Scheme "No FS 4MB (2MB APP x2)". No extra libraries. See ../README.md.
  */
 #include "common.h"
+#include "ota_guard.h"
 
 static uint32_t bootCountClearAt = 0, buttonDown = 0;
 
@@ -45,6 +46,7 @@ static void pollSerial() {
 
 void setup() {
   Serial.begin(115200);
+  ota_guard_begin();
   uint64_t mac = ESP.getEfuseMac();         // bytes in the order they're sent: last 3 = the end of the MAC
   char id[7];
   snprintf(id, sizeof(id), "%02x%02x%02x", (uint8_t)(mac >> 24), (uint8_t)(mac >> 32), (uint8_t)(mac >> 40));
@@ -92,6 +94,7 @@ void loop() {
   link_poll();
   ota_poll();
   led_poll();
+  ota_guard_poll();
   pollSerial();
   if (rebootAt && (int32_t)(now - rebootAt) >= 0) ESP.restart();
   delay(2);

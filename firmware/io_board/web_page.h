@@ -50,6 +50,8 @@ table{border-collapse:collapse;width:100%;font-size:13px}td,th{text-align:left;p
 </style></head><body><main>
 <header><h1>I/O extension</h1><div id="pills"></div></header>
 <div class="card" id="nopin" style="display:none;border-color:var(--warn)"><b>No PIN set.</b> <span class="mut">Anyone on this Wi-Fi can switch things and install firmware. Set a 6-digit PIN under System, or on the Pi's mods page (the Pi then sets it here by itself).</span></div>
+<div class="card" id="rbk" style="display:none;border-color:var(--warn)"><b>The last firmware update did not start.</b> <span class="mut">The board went back to this firmware by itself. Try the update again; if it keeps failing, keep this version.</span></div>
+<div class="card" id="trial" style="display:none;border-color:var(--bt)"><b>New firmware on trial.</b> <span class="mut">It is kept once it has run for a minute; a crash before that starts the previous firmware again.</span></div>
 <dialog id="pind" style="border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--fg);max-width:320px">
  <h2>PIN</h2><p class="mut" id="pinmsg">This change needs the board's 6-digit PIN.</p>
  <div class="row"><input id="pinin" type="password" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6 digits" style="letter-spacing:.3em"></div>
@@ -300,7 +302,7 @@ function render(){const s=S,io=s.io||{},pw=io.power||{},e=io.ebl||{},fr=io.fresh
  // system
  $('wf-st').textContent=(s.sta_ip?'Connected to '+s.sta_ssid+' ('+s.sta_ip+')':'Not connected to a Wi-Fi network')+' · own Wi-Fi '+(s.ap_on?'on':'off')+' · Bluetooth '+(s.bt?'on':'off');
  $('wf-mode').innerHTML=[['auto','Bluetooth only'],['van','Wi-Fi network'],['ap','Own Wi-Fi always'],['off','Off']].map(([m,n])=>`<button class="${s.wifi_mode===m?'on':''}" onclick="cmd('wifi mode ${m}',1)">${n}</button>`).join('');
- $('nopin').style.display=s.pin===false&&!s.pin_off?'block':'none';
+ $('nopin').style.display=s.pin===false&&!s.pin_off?'block':'none';const fo=(s.io||{}).fw_ota||{};$('rbk').style.display=fo.rolled_back?'block':'none';$('trial').style.display=fo.trial?'block':'none';
  $('pinst').textContent=s.pin?('PIN set'+(s.pin_lock_s?' · locked for '+s.pin_lock_s+' s after wrong tries':'')+(pinGet()?' · this device knows it':'')):(s.pin_off?'PIN switched off in this firmware: no PIN is needed.':'No PIN set: everyone on this Wi-Fi can change things.');
  $('fw').textContent='Firmware '+s.version+' · device '+s.device_id+' · up '+Math.floor(s.uptime_s/3600)+' h '+Math.floor(s.uptime_s/60)%60+' min · MAC '+(s.mac||'–');
  const ph=io.phone||{};$('ph-st').textContent=ph.pairing?'Pairing mode: '+(ph.msg||''):ph.paired?'Paired: '+(ph.seen>=0?'seen '+ph.seen+' s ago, '+ph.rssi+' dBm':'not seen yet'):'Not paired.';}

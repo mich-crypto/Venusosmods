@@ -612,6 +612,47 @@ function changePin() {
   setTimeout(() => a.focus(), 50);
 }
 
+// The first PIN (no PIN set yet): anyone on the van network may choose it once, like a new router
+function setupPin() {
+  const w = wizOpen('Choose a PIN');
+  const opts = { type: 'password', inputmode: 'numeric', maxlength: 6, autocomplete: 'new-password', style: 'width:100%;letter-spacing:.3em' };
+  const a = h('input', Object.assign({ placeholder: 'PIN, 6 digits' }, opts)), b = h('input', Object.assign({ placeholder: 'the same again' }, opts));
+  const remember = h('input', { type: 'checkbox', checked: true });
+  const err = h('div', { class: 'banner bad', hidden: true });
+  const go = async () => {
+    err.hidden = true;
+    if (!/^\d{6}$/.test(a.value)) { err.textContent = 'The PIN needs 6 digits.'; err.hidden = false; a.focus(); return; }
+    if (a.value !== b.value) { err.textContent = 'The two PINs differ.'; err.hidden = false; b.select(); return; }
+    const r = await api('/api/pin_setup', { pin: a.value });
+    if (!r.ok) { err.textContent = r.data.error || 'Not saved'; err.hidden = false; return; }
+    setAuth(basicAuth(a.value), remember.checked);
+    await refreshState();
+    w.close(); toast('PIN set: the page is locked for others');
+    renderTab();
+  };
+  b.addEventListener('keydown', ev => { if (ev.key === 'Enter') go(); });
+  w.show(h('div', { class: 'muted' }, 'Choose 6 digits. From now on this page, the dashboard and the I/O extension ask for it before anything can be changed. Readings stay open. Write it down: it is also in /data/shared_drivers/config.ini on the Pi.'),
+    h('div', { style: 'margin:12px 0 6px' }, a), h('div', { style: 'margin:0 0 12px' }, b),
+    h('label', { class: 'row', style: 'gap:8px;align-items:center' }, remember, 'Remember on this device'),
+    err, nav(primary('Set PIN', go)));
+  setTimeout(() => a.focus(), 50);
+}
+
+// [web] login = no: turn it back on (with the PIN that is set, or choose one first)
+async function loginOn() {
+  if (!S.state.password_set || !S.state.pin_login && !S.state.authed) return setupPin();
+  if (!confirm('Turn the login on? This page restarts and then asks for the PIN.')) return;
+  const r = await api('/api/driver_config', { section: 'web', 'f.login': 'yes' });
+  if (!r.ok) return toast(r.data.error || 'Not saved', true);
+  toast('Login on: the page restarts');
+  setTimeout(() => location.reload(), 2500);
+}
+function loginOffCard() {
+  return h('div', { class: 'banner warn' }, h('b', {}, 'The login is off. '),
+    'Anyone on the van Wi-Fi can switch things, change the battery settings and install firmware. ',
+    h('button', { type: 'button', class: 'btn primary small', onclick: loginOn }, 'Turn the login on'));
+}
+
 function lock() {
   setAuth(null);
   refreshState().then(() => renderTab());
@@ -702,9 +743,9 @@ function renderLock() {
   if (st.demo) box.append(h('button', { type: 'button', class: 'chip chipbtn', style: 'background:#f59e0b;color:#111;border-color:#f59e0b;font-weight:700',
     title: 'Demo mode: all values are simulated. Tap to turn it off in Settings.', onclick: () => selectTab('settings') }, 'DEMO'));
   if (st.login === false) {                          // [web] login = no: nothing to unlock
-    // nothing to show
+    box.append(h('button', { type: 'button', class: 'chip warn chipbtn', title: 'Anyone on the van Wi-Fi can change settings', onclick: () => selectTab('settings') }, 'No login'));
   } else if (!st.password_set) {
-    box.append(h('span', { class: 'chip warn', title: 'Set a PIN in config.ini ([web] pin = 6 digits) to be able to change settings' }, 'Read-only'));
+    box.append(h('button', { type: 'button', class: 'btn primary small', onclick: setupPin }, 'Choose a PIN'));
   } else if (st.authed) {
     // "Unlocked" opens a small menu with Lock, so the bar keeps two buttons
     const menu = h('div', { class: 'lockmenu', hidden: true },
@@ -751,7 +792,7 @@ function lockedNotice() {
   const st = S.state;
   return h('div', { class: 'banner warn' },
     st && !st.password_set
-      ? 'No PIN is set, so this page is read-only. Set one with: nano /data/shared_drivers/config.ini  ([web] pin = 6 digits) and restart the page.'
+      ? ['No PIN is set yet, so this page is read-only. ', h('button', { type: 'button', class: 'btn primary small', onclick: setupPin }, 'Choose a PIN')]
       : ['Settings are hidden until you unlock the page with the ' + (st && st.pin_login === false ? 'password' : 'PIN')
          + ' (the install command printed it; it is in /data/shared_drivers/config.ini under [web]). ',
          h('a', { href: '#', onclick: ev => { ev.preventDefault(); unlock(); } }, 'Unlock')]);
@@ -1177,6 +1218,7 @@ async function tabSystem(main) {
     h('span', { class: 'lic' }, ico(icon)), h('span', { class: 'lt' }, h('b', {}, title), h('small', {}, sub)), right || null, h('span', { class: 'lgo' }, '›'));
   const upd = (d.available && d.installed) || senderUpdate();
   const login = st.login === false ? 'no login' : !st.password_set ? 'read-only: no PIN set' : canEdit() ? 'unlocked' : 'locked';
+  if (st.login === false) main.append(loginOffCard());
   main.append(h('div', { class: 'hcols' },
     h('div', { class: 'card' },
       item('update', 'Updates', 'Venus OS mods ' + (st.version || '') + ', the I/O extension and the micro sensors', 'update', upd ? h('span', { class: 'chip warn' }, 'update') : null),
@@ -1184,8 +1226,46 @@ async function tabSystem(main) {
       item('bell', 'Telegram', 'Messages to your phone', 'notify'),
       item('chip', 'Raspberry Pi', 'Temperature, memory, storage, reboot', 'pi'),
       item('bug', 'Debug', 'Logs and raw data of the devices', 'debug')),
+    backupCard(),
     iphoneCard()));
 }
+// every setting in one file: download, and put back (a new SD card, a Venus OS reinstall)
+function backupCard() {
+  const msg = h('div', { class: 'muted', style: 'margin-top:8px' });
+  const download = async () => {
+    const opts = { headers: { 'X-Requested-With': 'venussettings' } };
+    if (S.auth) opts.headers['Authorization'] = S.auth;
+    let r;
+    try { r = await fetch('/api/backup', opts); } catch (e) { return toast('No connection to the Pi', true); }
+    if (!r.ok) return toast(r.status === 401 ? 'Unlock the page first' : 'Could not make the backup', true);
+    const name = ((r.headers.get('Content-Disposition') || '').match(/filename="([^"]+)"/) || [])[1] || 'venusosmods-backup.json';
+    const url = URL.createObjectURL(await r.blob());
+    const a = h('a', { href: url, download: name }); document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+    msg.textContent = 'Saved as ' + name + '. It holds the PIN and the Telegram key: keep it private.';
+  };
+  const file = h('input', { type: 'file', accept: '.json,application/json', hidden: true });
+  file.onchange = async () => {
+    const f = file.files[0]; file.value = '';
+    if (!f) return;
+    const text = await f.text();
+    let info;
+    try { info = JSON.parse(text); } catch (e) { return toast('This is not a Venus OS mods backup', true); }
+    const when = info.created ? new Date(info.created * 1000).toLocaleString() : '?';
+    confirmThen('Put back the settings from ' + when + ' (version ' + (info.version || '?') + ')? Your current settings are replaced (a copy is kept on the Pi) and the drivers restart.', async () => {
+      const r = await api('/api/restore', { backup: text });
+      toast(r.ok ? r.data.message : (r.data.error || 'Not restored'), !r.ok);
+      if (r.ok) { msg.textContent = 'Restored: ' + r.data.files.join(', ') + '. The page reloads in a moment.'; setTimeout(() => location.reload(), 6000); }
+    });
+  };
+  return h('div', { class: 'card' }, h('h3', {}, 'Backup'),
+    h('div', { class: 'muted', style: 'margin:4px 0 10px' }, 'Every setting in one file: config.ini, the battery settings (dbus-serialbattery), heater schedules, alarm, paired micro sensors and your rules. Keep one on your phone: after a new SD card or a Venus OS reinstall, install the mods and put it back. The tank calibration stays on the I/O extension itself.'),
+    h('div', { class: 'row' },
+      h('button', { type: 'button', class: 'btn primary', disabled: !canEdit(), onclick: download }, 'Download backup'),
+      h('button', { type: 'button', class: 'btn', disabled: !canEdit(), onclick: () => file.click() }, 'Restore…'), file),
+    canEdit() ? msg : h('div', { class: 'muted', style: 'margin-top:8px' }, 'Unlock the page to make or restore a backup.'));
+}
+
 // how to put the page and the dashboard on the iPhone's home screen
 function iphoneCard() {
   return h('div', { class: 'card' }, h('h3', {}, 'On your iPhone'),
@@ -1310,6 +1390,8 @@ async function tabSettings(main) {
   main.append(h('div', { class: 'card' }, h('h3', {}, 'Page login'),
     h('div', { class: 'muted', style: 'margin:4px 0 10px' }, 'Login: ' + login + '. The PIN also locks the I/O extension.'),
     h('div', { class: 'row' },
+      !st.password_set && st.login !== false ? primary('Choose a PIN', setupPin) : null,
+      st.login === false ? primary('Turn the login on', loginOn) : null,
       !canEdit() && st.password_set ? primary('Unlock', unlock) : null,
       canEdit() && st.login !== false ? plain(st.pin_login ? 'Change PIN' : 'Set a PIN', changePin) : null,
       canEdit() && S.auth ? plain('Lock this page', lock) : null)));
@@ -4242,6 +4324,16 @@ async function updatePanel() {
         toast(x.ok ? x.data.message : x.data.error, !x.ok);
         if (x.ok) watchUpdate();
       }) }, d.available ? 'Update now' : 'Reinstall latest'), d.available ? h('span', { class: 'chip warn' }, 'update available') : (d.installed && d.latest ? h('span', { class: 'chip ok' }, 'up to date') : null)));
+    if (d.previous && d.previous.version) {
+      const when = d.previous.time ? new Date(d.previous.time * 1000).toLocaleDateString() : '';
+      body.append(h('div', { class: 'row', style: 'margin-top:8px;align-items:center' },
+        h('span', { class: 'muted', style: 'flex:1;min-width:180px' }, 'Kept from before the last update: ' + d.previous.version + (when ? ' (' + when + ')' : '') + '. Something wrong since? Go back with one tap; your settings stay.'),
+        h('button', { class: 'btn small', disabled: d.running || !canEdit(), onclick: () => confirmThen('Go back to ' + d.previous.version + ' and restart the services?', async () => {
+          const x = await api('/api/update_rollback', {});
+          toast(x.ok ? x.data.message : x.data.error, !x.ok);
+          if (x.ok) watchUpdate();
+        }) }, 'Go back to ' + d.previous.version)));
+    }
     if (!canEdit()) body.append(h('div', { class: 'muted', style: 'margin-top:6px' }, ['Unlock the page to update. ', h('a', { href: '#', onclick: ev => { ev.preventDefault(); unlock(); } }, 'Unlock')]));
     const logView = await updateLogView();
     if (logView) body.append(logView);

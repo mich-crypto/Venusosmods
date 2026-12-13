@@ -4,6 +4,20 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.33.0 – 2026-12-13 (with firmware I/O extension 5.10, micro sensor 1.0.3)
+- **The login is on again by default.** A page without a PIN asks for one the first time it is opened ("Choose a
+  PIN"); from then on the page, the dashboard and the I/O extension need it before anything can be changed.
+  Readings stay open. With `login = no` in config.ini the page says so and offers "Turn the login on".
+- **One tap back after an update:** the page keeps the version that ran before each update. Settings → Updates →
+  "Go back to 2.x.y" puts it back and restarts the drivers; settings and history stay. (Kept from the next update
+  on; `sh /data/shared_drivers/rollback.sh` does the same over SSH.)
+- **Backup:** Settings → Backup downloads every setting in one file (config.ini, dbus-serialbattery, heater
+  schedules, alarm, paired micro sensors, rules) and puts it back. A copy of the settings before a restore stays on
+  the Pi (`state/before-restore.json`).
+- **Firmware updates roll back by themselves:** the I/O extension (5.10) and the micro sensors (1.0.3) keep a new
+  firmware only once it has run for a minute. If it crashes or hangs before that, the previous firmware starts
+  again, and the device's own page says so. The I/O extension's PIN lock is on again in 5.10.
+
 ## Firmware: I/O extension 5.9, micro sensor 1.0.2 – 2026-12-13
 - **The I/O extension's own page (http://192.168.4.1) and the micro sensors' own page look like the dashboard:**
   black background, rounded panels without borders, light big numbers, small upper-case titles, blue pill tabs,

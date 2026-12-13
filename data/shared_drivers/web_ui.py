@@ -51,6 +51,7 @@ import starlink  # noqa: E402
 import starlink_hub  # noqa: E402
 import wifi_power  # noqa: E402
 import routes_system  # noqa: E402
+import routes_maint  # noqa: E402
 import routes_truma  # noqa: E402
 from web_core import (  # noqa: E402,F401  re-exported: other modules and the tests use web_ui.<name>
     TAI64_OFFSET, json_str, to_json, _B64, b64decode, urldecode, parse_form, tai64n_to_epoch, decode_log, SVSTAT_RE, parse_svstat, Response, jsonr, Request, STATUS, build_response, BUS_ITEM,
@@ -58,7 +59,7 @@ from web_core import (  # noqa: E402,F401  re-exported: other modules and the te
 
 log = logging.getLogger('web_ui')
 
-VERSION = '2.32.2'   # Venus OS mods version, shown at the top of the page
+VERSION = '2.33.0'   # Venus OS mods version, shown at the top of the page
 # digitalinput /State as Venus OS shows it; DI_ACTIVE: the states that mean "on" / "active"
 DI_STATES = {0: 'low', 1: 'high', 2: 'off', 3: 'on', 4: 'no', 5: 'yes', 6: 'open', 7: 'closed',
              8: 'ok', 9: 'alarm', 10: 'running', 11: 'stopped'}
@@ -531,7 +532,7 @@ def starlink_view(summary, stats):
 # ---------------------------------------------------------------- the app
 
 # Route groups living in their own modules (one per area); App inherits their methods.
-ROUTE_MODULES = (routes_system, routes_truma)
+ROUTE_MODULES = (routes_system, routes_truma, routes_maint)
 
 
 FW_SKIP = ('com.victronenergy.system', 'com.victronenergy.settings', 'com.victronenergy.platform',
@@ -664,7 +665,7 @@ def firmware_list(services, venus, mods, io_latest, ms_nodes, ms_latest):
     return rows
 
 
-class App(routes_system.SystemRoutes, routes_truma.TrumaRoutes):
+class App(routes_system.SystemRoutes, routes_truma.TrumaRoutes, routes_maint.MaintRoutes):
     demo = False                          # demo mode (see api_demo); set from state/demo in __init__
     _demo_bus = None
     _demo_recorder = None
@@ -682,6 +683,8 @@ class App(routes_system.SystemRoutes, routes_truma.TrumaRoutes):
         # so other websites cannot send any); the I/O extension keeps its PIN, the Pi sends it by itself
         self.login = opts.get('login', True)
         self.weather_on = opts.get('weather', True)        # the dashboard's weather (position goes to Open-Meteo)
+        self.code_root = opts.get('code_dir')                # tests: where the code is (default: this folder)
+        self.previous_dir = opts.get('previous_dir')         # tests: where the previous version is kept
         self.html = opts.get('html', os.path.join(HERE, 'web', 'index.html'))
         self.dashboard_html = opts.get('dashboard_html', os.path.join(HERE, 'web', 'dashboard.html'))
         self.failures = {}                  # ip -> [count, first time]
@@ -894,6 +897,8 @@ class App(routes_system.SystemRoutes, routes_truma.TrumaRoutes):
             return self.api_presence(req, ip)          # the iPhone's Shortcuts: its own token, no PIN
         if req.method == 'POST' and req.path == '/api/microsensor':
             return self.api_microsensor_event(req, ip)  # a micro sensor: its own key, no PIN
+        if req.method == 'POST' and req.path == '/api/pin_setup':
+            return self.api_pin_setup(req)             # the first PIN: only while none is set
         if req.method not in ('GET', 'POST'):
             return jsonr({'ok': False, 'error': 'method not allowed'}, 405)
         if not req.path.startswith('/api/'):
@@ -2628,7 +2633,7 @@ class App(routes_system.SystemRoutes, routes_truma.TrumaRoutes):
         return jsonr({'ok': True, 'installed': installed, 'latest': info.get('latest'), 'message': info.get('message'),
                       'date': info.get('date'), 'error': info.get('error'), 'checking': bool(info.get('checking')),
                       'available': bool(info.get('latest') and installed != info.get('latest')),
-                      'running': self.update_running()})
+                      'running': self.update_running(), 'previous': routes_maint.previous_info(self.prev_dir())})
 
     UPDATE_LOG = '/tmp/venusosmods-update.log'
 
@@ -3047,6 +3052,7 @@ class App(routes_system.SystemRoutes, routes_truma.TrumaRoutes):
         script = os.path.join(HERE, 'update.sh')
         if not os.path.isfile(script):
             return jsonr({'ok': False, 'error': 'update.sh not found'}, 400)
+        self.keep_previous()                     # one tap back if the new version misbehaves
         try:
             log_file = open(self.UPDATE_LOG, 'w')
             self.update_proc = subprocess.Popen(['sh', script], stdout=log_file, stderr=subprocess.STDOUT,
@@ -3541,6 +3547,29 @@ class App(routes_system.SystemRoutes, routes_truma.TrumaRoutes):
                 result['message'] = 'Saved (the service is not enabled, nothing to restart)'
         return jsonr(result)
 
+    def api_pin_setup(self, req):
+        """The first PIN, chosen on the page: only while no PIN and no password is set (the first person on the van
+        network sets it, like a new router). Turns the login on. Later changes go through the settings (PIN needed)."""
+        if req.headers.get(CSRF_HEADER) != CSRF_VALUE:
+            return jsonr({'ok': False, 'error': 'missing request header'}, 403)
+        if self.password:
+            return jsonr({'ok': False, 'error': 'a PIN is already set: change it in the settings'}, 409)
+        pin = (req.form.get('pin') or '').strip()
+        if not (pin.isdigit() and len(pin) == 6):
+            return jsonr({'ok': False, 'error': 'the PIN needs 6 digits'}, 400)
+        text = self.read_text(self.driver_config)
+        new = ct.set_values(text, 'web', {'pin': pin, 'login': 'yes'})
+        problem = ct.check_syntax(new)
+        if problem:
+            return jsonr({'ok': False, 'error': 'file would be invalid: ' + problem}, 400)
+        ct.write_file(self.driver_config, new)
+        if ct.parse_ini(self.read_text(self.driver_config)).get('web', {}).get('pin') != pin:
+            return jsonr({'ok': False, 'error': 'the PIN is not in config.ini after saving: not saved'}, 500)
+        self.pin = self.password = pin           # at once: no restart needed; the drivers read the file themselves
+        self.login = True
+        log.info('first PIN set on the page')
+        return jsonr({'ok': True, 'message': 'PIN set'})
+
     def _restart_self(self):
         self.restart_service('web_ui')
         return False
@@ -3846,9 +3875,10 @@ class Server(object):
 
 def login_options(get):
     """The login of the page from [web]: the PIN (2.8.0+), the password of older installs, and whether a login is
-    needed at all (login = no: off; the default for now). get(key, default) reads [web]."""
+    needed at all (login = no: off). On by default since 2.33.0: without a PIN the page asks for one the first time
+    (/api/pin_setup). get(key, default) reads [web]."""
     return {'pin': (get('pin') or '').strip(), 'password': get('password') or '',
-            'login': (get('login', 'no') or 'no').strip().lower() in ct.TRUE}
+            'login': (get('login', 'yes') or 'yes').strip().lower() in ct.TRUE}
 
 
 def open_firewall(port, proto='tcp'):

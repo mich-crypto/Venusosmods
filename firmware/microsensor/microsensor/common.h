@@ -116,3 +116,4 @@ bool ota_busy();
 String ota_fwget(const String &url);            // download from an http:// address (the Pi)
 String ota_github(bool install);                // check (or install) the latest GitHub release
 String ota_json();
+String ota_guard_json();          // ota_guard.h: "rolled_back":…,"trial":…

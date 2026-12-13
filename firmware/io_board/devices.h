@@ -36,6 +36,7 @@ float capacityL();
 bool fresh_simActive();
 void fresh_statusJson(String &j);                // the tank fields of /api/status (no braces)
 String fresh_liveJson();
+String ota_guard_json();          // ota_guard.h: "rolled_back":…,"trial":…
 // temperatures: slot 0 = water (DS18B20), slot 1 = climate (SHT40)
 #define MAX_TEMPS 2
 float temp_c(uint8_t i);

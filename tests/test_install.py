@@ -78,7 +78,8 @@ class InstallTests(unittest.TestCase):
         self.assertEqual(sorted(os.listdir(self.service)), ['fridge', 'web_ui'])
 
     def test_scripts_are_valid_shell(self):
-        for path in ('get.sh', 'data/shared_drivers/install.sh', 'data/shared_drivers/update.sh', 'data/shared_drivers/uninstall.sh'):
+        for path in ('get.sh', 'data/shared_drivers/install.sh', 'data/shared_drivers/update.sh', 'data/shared_drivers/uninstall.sh',
+                     'data/shared_drivers/rollback.sh'):
             p = subprocess.run(['sh', '-n', os.path.join(REPO, path)], stderr=subprocess.PIPE)
             self.assertEqual(p.returncode, 0, path + p.stderr.decode())
 

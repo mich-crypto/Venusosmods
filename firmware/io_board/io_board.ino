@@ -1,5 +1,5 @@
 /*
- * I/O board rev 0.5 for Victron Venus OS - firmware 5.8 (version: FW_VERSION in config.h)
+ * I/O board rev 0.5 for Victron Venus OS - firmware 5.10 (version: FW_VERSION in config.h)
  * (BOARD_DEVKIT 1 in config.h: the same firmware on an ESP32-S3 dev board, for testing)
  *
  * One tab per device (dev_*.cpp), the links in link_ble.cpp / link_wifi.cpp, commands in
@@ -17,6 +17,7 @@
  *   dev_climate    SHT40: room temperature, humidity, dew point
  *   dev_truma      Truma CP plus over LIN: answers like an iNet box; simulation
  *   dev_led        status LED
+ *   ota_guard.h    a new firmware stays only once it runs (else the previous one starts again)
  *
  * Venus OS: the "VH" v1 19-byte Bluetooth broadcast (name "VHT"), the GATT link and the
  * commands of esp32_hydro_tank.py; /api/status for the water driver plus "io" for io_board.py.
@@ -26,6 +27,7 @@
  * Libraries: OneWire, DallasTemperature.
  */
 #include "devices.h"
+#include "ota_guard.h"
 
 static const char *resetReason() {
   switch (esp_reset_reason()) {
@@ -48,6 +50,7 @@ void setup() {
   usb_begin();
 
   setCpuFrequencyMhz(CPU_MHZ);
+  ota_guard_begin();
   esp_reset_reason_t rr = esp_reset_reason();
   dlogInit(rr != ESP_RST_POWERON && rr != ESP_RST_BROWNOUT);
   if (dlogLineCount()) dlog("---- restart; the lines above are from before it ----");
@@ -93,5 +96,6 @@ void loop() {
   pollSerial();
   wifi_poll();
   led_poll();
+  ota_guard_poll();
   delay(2);
 }
