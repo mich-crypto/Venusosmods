@@ -4,10 +4,14 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
-## 2.35.0 – 2026-12-13
+## 2.35.0 – 2026-12-13 (with firmware I/O extension 5.11, micro sensor 1.0.4)
+- **No PIN again:** the page, the dashboard and the I/O extension (5.11) need no PIN, as before 2.33.0. The login
+  is off unless config.ini says `[web] login = yes`. Set a PIN in 2.33.0 or 2.34.0? That wrote `login = yes`:
+  Settings → Page and demo → turn the login off, or delete the line in config.ini.
 - **Less text:** the pages show names, values and controls. The explanations under each setting are behind a small
   **i** next to its name; the sentences under rules, cards and in the guides are gone or a few words. A browser
-  check keeps every page under 25 words of explanation.
+  check keeps every page under 25 words of explanation. The I/O extension's and the micro sensors' own pages too
+  (firmware 5.11 and 1.0.4: only the pages changed).
 - **iPhone app in the van and away:** Settings → iPhone app opens the page via Tailscale or on the van Wi-Fi; add
   the Tailscale one to the home screen and it works in both places (Tailscale with VPN On Demand on the iPhone).
   The header shows *Van Wi-Fi* or *Tailscale*. Optional `[web] tailscale_host` for the MagicDNS name.

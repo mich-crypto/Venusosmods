@@ -41,6 +41,7 @@ dialog{border:0!important;border-radius:18px!important;padding:20px}dialog::back
 .save{position:sticky;bottom:0;background:linear-gradient(transparent,var(--bg) 30%);padding:14px 0 10px;margin:0}
 .item .v{text-align:right}.item input:not([type=checkbox]){width:130px}
 .item small{flex-basis:100%;color:var(--mut);font-size:13px;margin-top:-4px}
+.itip{all:unset;cursor:pointer;display:inline-grid;place-items:center;width:18px;height:18px;margin-left:8px;border-radius:50%;border:1px solid #333;color:var(--mut);font:italic 600 11px/1 Georgia,serif;vertical-align:middle}[hidden]{display:none!important}
 .gates{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:3px;flex-basis:100%}.item .gates input{padding:6px 0;text-align:center;width:100%;min-width:0;border-radius:8px;font-size:14px;-moz-appearance:textfield}.gates input::-webkit-inner-spin-button,.gates input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
 .msg{font-size:14px;color:var(--mut);min-height:1em;margin-top:6px}.msg.err{color:var(--bad)}.msg.ok{color:var(--ok)}
 .scale{position:relative;height:10px;border-radius:5px;margin:14px 0 4px;background:linear-gradient(90deg,var(--ok) 0 var(--w1),var(--warn) var(--w1) var(--w2),var(--bad) var(--w2))}
@@ -238,7 +239,7 @@ function render(){if(!S)return;$('name').textContent=S.name;pills();
   $('s-fw').textContent=S.fw;$('s-id').textContent=S.id;$('s-up').textContent=Math.floor(S.up/3600)+' h '+Math.floor(S.up/60%60)+' m';
   $('s-det').textContent=S.detect;$('s-rfw').textContent=S.radar?S.radar.fw||'–':'–';
   $('s-ip').textContent=n.up?n.ip:'–';$('s-pi').textContent=l.pi||'–';
-  const o=S.ota;$('s-gh').textContent='GitHub: '+(o.err?o.err:o.latest?o.latest+(o.newer?' (new)':' (up to date)'):'not checked')+(o.rolled_back?' · the last update did not start: the sensor went back to this firmware':'')+(o.trial?' · new firmware on trial (kept after a minute)':'');$('ghInstall').classList.toggle('hide',!o.newer);
+  const o=S.ota;$('s-gh').textContent='GitHub: '+(o.err?o.err:o.latest?o.latest+(o.newer?' (new)':' (up to date)'):'not checked')+(o.rolled_back?' · last update did not start':'')+(o.trial?' · new firmware on trial':'');$('ghInstall').classList.toggle('hide',!o.newer);
   if(o.state.startsWith('install')||o.state==='downloading')$('m-sys').textContent='Update: '+o.state;}
 async function poll(){try{const r=await fetch('/api/status');S=await r.json();if(!C)loadCfg(true);render()}catch(e){}}
 async function loadCfg(quiet){const r=await fetch('/api/config');C=await r.json();if(!quiet||tab==='Settings')renderCfg();render()}
@@ -248,14 +249,14 @@ function renderCfg(){const groups={};C.fields.forEach(f=>(groups[f.g]=groups[f.g
     (groups.Advanced?`<details class="card"><summary>Advanced</summary>${groups.Advanced.map(field).join('')}</details>`:'');
   $('cfg-wifi').innerHTML=(groups['Wi-Fi']||[]).map(field).join('');}
 function segPick(b){b.parentNode.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));b.parentNode.dataset.v=b.dataset.v}
-function field(f){const id='c-'+f.k,u=f.u&&f.t!=='e'?` <span class="mut">${esc(f.u)}</span>`:'',h=f.h?`<small>${esc(f.h)}</small>`:'';let inp;
+function field(f){const id='c-'+f.k,u=f.u&&f.t!=='e'?` <span class="mut">${esc(f.u)}</span>`:'',h=f.h?`<small hidden>${esc(f.h)}</small>`:'',ib=f.h?`<button type="button" class="itip" aria-label="What is this?" onclick="const s=this.closest('.item').querySelector('small');s.hidden=!s.hidden">i</button>`:'';let inp;
   if(f.t==='b')inp=`<input type="checkbox" id="${id}" ${f.v?'checked':''}>`;
   else if(f.t==='e')inp=`<span class="seg${f.o.split('|').length>3?' wide':''}" id="${id}" data-v="${esc(f.v)}">${f.o.split('|').map(o=>{const[k,n]=o.split(':');return `<button type="button" data-v="${esc(k)}" class="${k===f.v?'on':''}" onclick="segPick(this)">${esc(n)}</button>`}).join('')}</span>`;
   else if(f.t==='g')inp=`<div class="gates">${f.v.map((v,i)=>`<input id="${id}-${i}" type="number" min="0" max="100" value="${v}" title="${(i*0.75).toFixed(2)} m">`).join('')}</div>`;
   else if(f.t==='p')inp=`<input id="${id}" type="password" placeholder="${f.set?'••••':'–'}">`;
   else if(f.t==='s')inp=`<input id="${id}" value="${esc(f.v)}">`;
   else inp=`<input id="${id}" type="number" min="${f.min}" max="${f.max}" step="${f.step}" value="${f.v}">`;
-  return `<div class="item"><span class="nm">${esc(f.l)}${u}</span>${inp}${h}</div>`;}
+  return `<div class="item"><span class="nm">${esc(f.l)}${u}${ib}</span>${inp}${h}</div>`;}
 async function save(group,out){const body={};C.fields.forEach(f=>{const id='c-'+f.k;
   if(group?f.g!==group:f.g==='Wi-Fi')return;
   if(f.t==='b')body[f.k]=$(id).checked?'1':'0';

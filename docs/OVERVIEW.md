@@ -71,8 +71,9 @@ van Wi-Fi)
 
 * Everything talks over the **van Wi-Fi** (the Starlink Mini's router; it stays on while the dish sleeps). The
   sensors also work over Bluetooth, without Wi-Fi.
-* The **mods page and the dashboard** are on the Pi at `http://<pi>:8088` and `/dashboard`. Looking is free on the
-  van network; **changing anything needs the 6-digit PIN** (the same PIN also locks the I/O extension).
+* The **mods page and the dashboard** are on the Pi at `http://<pi>:8088` and `/dashboard`. No PIN (since mods
+  2.35.0 and I/O extension 5.11): anyone on the van network can look and change things. `[web] login = yes` turns the
+  PIN login on.
 * From far away: over **Tailscale** to the Pi (the firewall rule of the mods page lets its addresses in).
 
 ## Updates

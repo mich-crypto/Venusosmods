@@ -1,10 +1,13 @@
-# I/O board firmware 5.10
+# I/O board firmware 5.11
 
 Firmware for the **I/O extension**: the I/O board (`hardware/io-board`, ESP32-S3-WROOM-1-N8), **rev 0.5**. 5.8 follows rev 0.5: the RJ45 expansion
 port is gone, the USB-C charger's output voltage is read (GPIO3) and the charger safety rules of
 [BENCH-TEST.md](../../hardware/io-board/BENCH-TEST.md) are in `dev_usb.cpp`, and the battery reading
 takes a 2-point calibration.
 The only firmware in this repository; the ESP32 dev-board firmware (4.x) has been removed.
+
+5.11: the PIN lock is off again (see "PIN"), and the board's page has less text: explanations sit behind a small
+**i**. Nothing else changed: the `io` answer and every command stay the same.
 
 5.10: the PIN lock is on again (see "PIN"), and a firmware update is kept only once it runs: after an update the
 board runs the new firmware on trial for a minute; if it crashes or hangs before that, the bootloader starts the
@@ -66,9 +69,9 @@ only warnings come from the OneWire library, the core's gpio.h and one in `dev_p
 
 ## PIN
 
-**On again since 5.10** (`USE_PIN 1` in `config.h`; it was off in 5.2 - 5.9). The Pi's mods page has its login on
-again too (mods 2.33.0): without a PIN it asks for one the first time it is opened, and sends it here by itself.
-`USE_PIN 0` switches the lock off: a stored PIN is then ignored (it stays stored) and `pin set` is declined.
+**Off** (`USE_PIN 0` in `config.h`): a stored PIN is ignored (it stays stored) and `pin set` is declined; everything
+is open, as in 5.2 - 5.9. It was on only in 5.10. The Pi's mods page has no login either (`[web] login = no`, the
+default again since mods 2.35.0). `USE_PIN 1` brings the lock below back.
 
 A 6-digit PIN protects every change (switching, settings, calibration, firmware); readings stay
 open. Wi-Fi: the `X-Pin` request header (the page asks once per browser tab; a website can't add the

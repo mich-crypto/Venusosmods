@@ -758,8 +758,7 @@ function renderLock() {
   box.append(h('span', { class: 'chip', id: 'connchip', title: host }, viaTs ? 'Tailscale' : 'Van Wi-Fi'));
   if (st.demo) box.append(h('button', { type: 'button', class: 'chip chipbtn', style: 'background:#f59e0b;color:#111;border-color:#f59e0b;font-weight:700',
     title: 'Demo mode: all values are simulated. Tap to turn it off in Settings.', onclick: () => selectTab('settings') }, 'DEMO'));
-  if (st.login === false) {                          // [web] login = no: nothing to unlock
-    box.append(h('button', { type: 'button', class: 'chip warn chipbtn', title: 'Anyone on the van Wi-Fi can change settings', onclick: () => selectTab('settings') }, 'No login'));
+  if (st.login === false) {                          // [web] login = no (the default): nothing to unlock, nothing shown
   } else if (!st.password_set) {
     box.append(h('button', { type: 'button', class: 'btn primary small', onclick: setupPin }, 'Choose a PIN'));
   } else if (st.authed) {

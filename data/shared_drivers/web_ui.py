@@ -3925,10 +3925,10 @@ def parse_addresses(ip_output, port, prefer=None, tailscale_host=''):
 
 def login_options(get):
     """The login of the page from [web]: the PIN (2.8.0+), the password of older installs, and whether a login is
-    needed at all (login = no: off). On by default since 2.33.0: without a PIN the page asks for one the first time
-    (/api/pin_setup). get(key, default) reads [web]."""
+    needed at all (login = no: off). Off by default (on in 2.33.0 - 2.34.0 only); with login = yes and no PIN the page asks
+    for one the first time (/api/pin_setup). get(key, default) reads [web]."""
     return {'pin': (get('pin') or '').strip(), 'password': get('password') or '',
-            'login': (get('login', 'yes') or 'yes').strip().lower() in ct.TRUE}
+            'login': (get('login', 'no') or 'no').strip().lower() in ct.TRUE}
 
 
 def open_firewall(port, proto='tcp'):

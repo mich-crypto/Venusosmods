@@ -23,6 +23,7 @@ nav button{flex:none;padding:8px 15px;border-radius:999px;font-size:14px;backgro
 section{display:none;animation:in .25s ease}section.on{display:block}@keyframes in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 .card{background:var(--card);border:1px solid transparent;border-radius:18px;padding:18px;margin-bottom:12px}
 .big{font-size:clamp(32px,9vw,46px);font-weight:300;line-height:1.05;letter-spacing:-.01em}.mut{color:var(--mut);font-size:14px}
+.itip{all:unset;cursor:pointer;display:inline-grid;place-items:center;width:20px;height:20px;margin-top:8px;border-radius:50%;border:1px solid #333;color:var(--mut);font:italic 600 12px/1 Georgia,serif}[hidden]{display:none!important}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px 14px}.grid b{display:block;font-size:20px;font-weight:400}
 .tile{background:var(--soft);border:0;border-radius:14px;padding:10px 12px}
 button,input,select{font:inherit;border-radius:12px;border:1px solid transparent;padding:9px 14px;background:var(--soft);color:var(--fg)}
@@ -49,9 +50,9 @@ table{border-collapse:collapse;width:100%;font-size:13px}td,th{text-align:left;p
 .on-txt{color:var(--ok);font-weight:600}.off-txt{color:var(--mut)}.bad-txt{color:var(--bad);font-weight:600}
 </style></head><body><main>
 <header><h1>I/O extension</h1><div id="pills"></div></header>
-<div class="card" id="nopin" style="display:none;border-color:var(--warn)"><b>No PIN set.</b> <span class="mut">Anyone on this Wi-Fi can switch things and install firmware. Set a 6-digit PIN under System, or on the Pi's mods page (the Pi then sets it here by itself).</span></div>
-<div class="card" id="rbk" style="display:none;border-color:var(--warn)"><b>The last firmware update did not start.</b> <span class="mut">The board went back to this firmware by itself. Try the update again; if it keeps failing, keep this version.</span></div>
-<div class="card" id="trial" style="display:none;border-color:var(--bt)"><b>New firmware on trial.</b> <span class="mut">It is kept once it has run for a minute; a crash before that starts the previous firmware again.</span></div>
+<div class="card" id="nopin" style="display:none;border-color:var(--warn)"><b>No PIN set</b> <span class="mut">· System → PIN</span></div>
+<div class="card" id="rbk" style="display:none;border-color:var(--warn)"><b>Last update did not start</b> <span class="mut">· back on this firmware</span></div>
+<div class="card" id="trial" style="display:none;border-color:var(--bt)"><b>New firmware on trial</b></div>
 <dialog id="pind" style="border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--fg);max-width:320px">
  <h2>PIN</h2><p class="mut" id="pinmsg">This change needs the board's 6-digit PIN.</p>
  <div class="row"><input id="pinin" type="password" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6 digits" style="letter-spacing:.3em"></div>
@@ -62,15 +63,15 @@ table{border-collapse:collapse;width:100%;font-size:13px}td,th{text-align:left;p
 
 <section id="t-power"><div class="card"><h2>Leisure battery</h2>
  <div class="big" id="pw-v">–</div><div id="pw-st"></div>
- <p class="mut">Measured on the EBL cable's blue wire (ST1). Warning below <span id="pw-low"></span> V; the EBL itself cuts the loads at 10.5 V.</p>
+ <p class="mut">Warning below <span id="pw-low"></span> V</p>
  <div class="row"><input id="pw-cal" type="number" step="0.01" placeholder="voltage a meter shows now"><button onclick="cmd('vbat cal '+$('pw-cal').value)">Calibrate</button><button onclick="cmd('vbat cal reset')">Reset</button></div>
- <p class="mut">For the best reading calibrate at two voltages, e.g. 11.0 V and 14.0 V on a bench supply (the last two points are kept). The USB charger pauses for a moment during each point.</p>
+ <p class="mut tip">For the best reading calibrate at two voltages, e.g. 11.0 V and 14.0 V on a bench supply (the last two points are kept). The USB charger pauses for a moment during each point.</p>
  <div class="mut" id="pw-calv"></div></div></section>
 
 <section id="t-ebl"><div class="card"><h2>12 V system (EBL 119)</h2>
  <div class="big" id="ebl-on">–</div><div id="ebl-st"></div>
  <div class="row"><button class="p" onclick="cmd('ebl on')">12 V on</button><button onclick="cmd('ebl off')">12 V off</button></div>
- <p class="mut">Sends a short pulse on the green (on) or yellow (off) wire, like the LT 100's buttons; the white wire confirms. The button on the front plate toggles the same way (wait about 15 s between presses), also when the board's software is off.</p></div></section>
+ <p class="mut tip">Sends a short pulse on the green (on) or yellow (off) wire, like the LT 100's buttons; the white wire confirms. The button on the front plate toggles the same way (wait about 15 s between presses), also when the board's software is off.</p></div></section>
 
 <section id="t-fresh"><div class="card"><h2>Fresh water</h2>
  <div class="big" id="fr-pct">–</div><div class="bar"><i id="fr-bar" style="width:0"></i></div>
@@ -80,7 +81,7 @@ table{border-collapse:collapse;width:100%;font-size:13px}td,th{text-align:left;p
  <div class="card"><h2>Tank</h2><div class="row"><select id="fr-tank" onchange="cmd('tank use '+this.value)"></select></div>
  <div class="row"><button onclick="if(confirm('Is the tank EMPTY?'))cmd('zero')">Zero (tank empty)</button><span class="mut" id="fr-zero"></span></div></div>
  <div class="card"><h2>Calibrate a tank</h2>
- <p class="mut">Empty tank: Start. Then pour in a known amount, wait about 30 s and Add the litres. Repeat up to full, then Save with a name.</p>
+ <p class="mut">Start (empty) → pour → Add litres → Save</p>
  <div class="row"><button onclick="cmd('cal start')">Start (empty)</button><input id="cal-l" type="number" step="0.1" placeholder="litres poured in"><button onclick="cmd('cal add '+$('cal-l').value)">Add</button></div>
  <div class="row"><button onclick="cmd('cal undo')">Undo</button><input id="cal-n" placeholder="name of the tank"><button class="p" onclick="cmd('cal save '+$('cal-n').value)">Save</button><button onclick="cmd('cal cancel')">Cancel</button></div>
  <div id="cal-pts" class="mut"></div></div>
@@ -91,25 +92,25 @@ table{border-collapse:collapse;width:100%;font-size:13px}td,th{text-align:left;p
  <div class="big" id="gr-lv">–</div><div id="gr-flags"></div>
  <div class="rods" id="gr-rods" style="margin-top:10px"></div>
  <div class="row"><input id="gr-thr" type="number" placeholder="threshold mV"><button onclick="cmd('grey threshold '+$('gr-thr').value)">Set threshold</button></div>
- <p class="mut">A rod counts as wet above the threshold (wet about 3200 mV, dry 0). A wet rod above a dry one is a fault (grease, a broken wire).</p></div></section>
+ <p class="mut tip">A rod counts as wet above the threshold (wet about 3200 mV, dry 0). A wet rod above a dry one is a fault (grease, a broken wire).</p></div></section>
 
 <section id="t-outputs"><div class="card"><h2>Outputs</h2><div id="outs"></div></div>
  <div class="card"><h2>Settings</h2><div class="row"><select id="o-n"><option value="1">Output 1</option><option value="2">Output 2</option></select>
  <span class="seg"><button onclick="cmd('out '+$('o-n').value+' mode direct')">Direct</button><button onclick="cmd('out '+$('o-n').value+' mode twoway')">Two-way</button></span></div>
  <div class="row"><input id="o-name" placeholder="new name"><button onclick="cmd('out '+$('o-n').value+' name '+$('o-name').value)">Rename</button></div>
- <p class="mut">Direct: the load on NO. Two-way: an ON-ON wall switch on NO and NC (stairway circuit); the state comes from the load current, so the wall switch keeps working.</p></div></section>
+ <p class="mut tip">Direct: the load on NO. Two-way: an ON-ON wall switch on NO and NC (stairway circuit); the state comes from the load current, so the wall switch keeps working.</p></div></section>
 
 <section id="t-inputs"><div class="card"><h2>Inputs</h2><div id="ins"></div></div>
  <div class="card"><h2>Settings</h2><div class="row"><select id="i-n"><option>1</option><option>2</option><option>3</option></select>
  <span class="seg"><button onclick="cmd('in '+$('i-n').value+' active high')">Active with voltage</button><button onclick="cmd('in '+$('i-n').value+' active low')">Active without</button></span></div>
  <div class="row"><input id="i-name" placeholder="new name"><button onclick="cmd('in '+$('i-n').value+' name '+$('i-name').value)">Rename</button></div>
- <p class="mut">9–30 V between the input and COM switches an input on. What an active input does (alarm, warning, status) is set on the Venus OS mods page.</p></div></section>
+ <p class="mut tip">9–30 V between the input and COM switches an input on. What an active input does (alarm, warning, status) is set on the Venus OS mods page.</p></div></section>
 
 <section id="t-usb"><div class="card"><h2>USB-C charging socket</h2>
  <div class="big" id="usb-on">–</div><div id="usb-st"></div>
  <div class="row"><button class="p" onclick="cmd('usb on')">On</button><button onclick="cmd('usb off')">Off</button><button onclick="cmd('usb reset')">Clear fault</button></div>
  <div class="row"><input id="usb-low" type="number" step="0.1" placeholder="switch off below, V"><button onclick="cmd('usb low '+$('usb-low').value)">Set</button></div>
- <p class="mut">The tablet socket J2 in the front plate: IP6520 USB PD charger (up to 20 W) fed from 12 V AUX. The setting is kept over a restart. The charger switches itself off when the board is too warm, when the battery is below the set voltage, or when the battery reading drops as it starts (a loose ground on J5: clear the fault after fixing it).</p></div></section>
+ <p class="mut tip">The tablet socket J2 in the front plate: IP6520 USB PD charger (up to 20 W) fed from 12 V AUX. The setting is kept over a restart. The charger switches itself off when the board is too warm, when the battery is below the set voltage, or when the battery reading drops as it starts (a loose ground on J5: clear the fault after fixing it).</p></div></section>
 
 <section id="t-tilt"><div class="card"><h2>Tilt</h2>
  <div class="grid"><div><span class="mut">Pitch (front up +)</span><b id="tl-p">–</b></div><div><span class="mut">Roll (left up +)</span><b id="tl-r">–</b></div></div>
@@ -128,7 +129,7 @@ table{border-collapse:collapse;width:100%;font-size:13px}td,th{text-align:left;p
  <div id="cl-flags"></div>
  <div class="row"><input id="cl-off" type="number" step="0.1" placeholder="offset °C"><button onclick="cmd('climate offset '+$('cl-off').value)">Set offset</button></div>
  <div class="row"><input id="cl-nm" placeholder="name"><button onclick="cmd('name 2 '+$('cl-nm').value)">Rename</button></div>
- <p class="mut">SHT40 on the board, behind the vent slot. It is also temperature 2 for Venus OS.</p></div></section>
+ <p class="mut tip">SHT40 on the board, behind the vent slot. It is also temperature 2 for Venus OS.</p></div></section>
 
 <section id="t-truma"><div class="card"><h2>Truma heater</h2>
  <div id="tr-st"></div>
@@ -153,13 +154,13 @@ table{border-collapse:collapse;width:100%;font-size:13px}td,th{text-align:left;p
  <div class="row"><input id="ap-p" type="password" placeholder="new password for this board's Wi-Fi"><button onclick="appass()">Save</button></div></div>
  <div class="card"><h2>PIN</h2><div class="mut" id="pinst"></div>
  <div class="row"><input id="pinnew" type="password" inputmode="numeric" maxlength="6" placeholder="new PIN, 6 digits"><button onclick="pinSet()">Set PIN</button><button onclick="pinForget()">Forget on this device</button></div>
- <p class="mut">Every change needs the PIN; readings stay open. Forgotten: <code>pin clear</code> in the Serial Monitor over the USB cable.</p></div>
+ <p class="mut tip">Forgotten: <code>pin clear</code> in the Serial Monitor over the USB cable.</p></div>
  <div class="card"><h2>Firmware</h2><div class="mut" id="fw"></div>
  <div class="row"><input type="file" id="fwfile" accept=".bin"><button class="p" onclick="upload()">Upload</button></div>
  <div class="row"><button onclick="if(confirm('Restart the board?'))cmd('reboot')">Restart</button></div></div>
  <div class="card"><h2>Phone (alarm)</h2><div class="mut" id="ph-st"></div>
  <div class="row"><button onclick="if(confirm('Restart into pairing mode for 3 minutes? Then on the iPhone: Settings → Bluetooth, tap \'Van alarm\', Pair.'))cmd('phone pair')">Pair the iPhone</button><button onclick="if(confirm('Forget the paired iPhone?'))cmd('phone forget')">Forget</button></div>
- <p class="mut">For the alarm's Auto mode: the board recognises your iPhone over Bluetooth, also while it sleeps. Pairing restarts the board as "Van alarm" for 3 minutes; on the iPhone open Settings → Bluetooth and tap "Van alarm" under Other devices.</p></div>
+ <p class="mut tip">For the alarm's Auto mode: the board recognises your iPhone over Bluetooth, also while it sleeps. Pairing restarts the board as "Van alarm" for 3 minutes; on the iPhone open Settings → Bluetooth and tap "Van alarm" under Other devices.</p></div>
  <div class="card"><h2>Pins (GPIO)</h2><p class="mut" id="pins-hw"></p><table><thead><tr><th>GPIO</th><th>Function</th><th>Plug</th><th>Type</th><th>Level</th></tr></thead><tbody id="pins"></tbody></table>
  <div class="row"><button onclick="pins()">Refresh</button></div></div>
  <div class="card"><h2>Console</h2><div class="row"><input id="con" placeholder="command, e.g. help" onkeydown="if(event.key==='Enter')cmd(this.value)"><button onclick="cmd($('con').value)">Send</button></div>
@@ -194,7 +195,7 @@ async function pfetch(url,opt){opt=opt||{};for(let i=0;i<3;i++){opt.headers=Obje
  if(!/^denied: PIN/.test(t))return t;
  if(!await askPin(pinGet()?'Wrong PIN, try again.':''))return 'Cancelled: no PIN.'}return 'denied: PIN needed'}
 async function pinSet(){const v=$('pinnew').value.trim();if(!/^\d{6}$/.test(v)){alert('The PIN needs 6 digits.');return}
- const t=await cmd('pin set '+v);if(t&&t.startsWith('ok')){pinPut(v);$('pinnew').value='';alert('PIN set. Set the same PIN on the Pi\'s mods page (Settings → Page) if you use one.')}}
+ const t=await cmd('pin set '+v);if(t&&t.startsWith('ok')){pinPut(v);$('pinnew').value='';alert('PIN set')}}
 function pinForget(){pinPut('');alert('This device forgot the PIN.')}
 async function upload(){const f=$('fwfile').files[0];if(!f){alert('Choose the WEBPAGE-UPDATE-ONLY_… file first.');return}
  const fd=new FormData();fd.append('f',f,f.name);$('reply').textContent='Uploading…';$('replyc').style.display='block';
@@ -303,11 +304,14 @@ function render(){const s=S,io=s.io||{},pw=io.power||{},e=io.ebl||{},fr=io.fresh
  $('wf-st').textContent=(s.sta_ip?'Connected to '+s.sta_ssid+' ('+s.sta_ip+')':'Not connected to a Wi-Fi network')+' · own Wi-Fi '+(s.ap_on?'on':'off')+' · Bluetooth '+(s.bt?'on':'off');
  $('wf-mode').innerHTML=[['auto','Bluetooth only'],['van','Wi-Fi network'],['ap','Own Wi-Fi always'],['off','Off']].map(([m,n])=>`<button class="${s.wifi_mode===m?'on':''}" onclick="cmd('wifi mode ${m}',1)">${n}</button>`).join('');
  $('nopin').style.display=s.pin===false&&!s.pin_off?'block':'none';const fo=(s.io||{}).fw_ota||{};$('rbk').style.display=fo.rolled_back?'block':'none';$('trial').style.display=fo.trial?'block':'none';
- $('pinst').textContent=s.pin?('PIN set'+(s.pin_lock_s?' · locked for '+s.pin_lock_s+' s after wrong tries':'')+(pinGet()?' · this device knows it':'')):(s.pin_off?'PIN switched off in this firmware: no PIN is needed.':'No PIN set: everyone on this Wi-Fi can change things.');
+ $('pinst').textContent=s.pin?('PIN set'+(s.pin_lock_s?' · locked for '+s.pin_lock_s+' s after wrong tries':'')+(pinGet()?' · this device knows it':'')):(s.pin_off?'PIN switched off in this firmware: no PIN is needed.':'No PIN set');
  $('fw').textContent='Firmware '+s.version+' · device '+s.device_id+' · up '+Math.floor(s.uptime_s/3600)+' h '+Math.floor(s.uptime_s/60)%60+' min · MAC '+(s.mac||'–');
  const ph=io.phone||{};$('ph-st').textContent=ph.pairing?'Pairing mode: '+(ph.msg||''):ph.paired?'Paired: '+(ph.seen>=0?'seen '+ph.seen+' s ago, '+ph.rssi+' dBm':'not seen yet'):'Not paired.';}
 async function refresh(){try{const r=await fetch('/api/status');S=await r.json();render()}catch(e){}}
 function loop(){refresh().finally(()=>setTimeout(loop,2000))}
+// explanations: hidden behind a small i in front of them
+document.querySelectorAll('p.tip').forEach(p=>{p.hidden=true;const b=document.createElement('button');b.type='button';b.className='itip';b.textContent='i';
+ b.setAttribute('aria-label','What is this?');b.onclick=()=>{p.hidden=!p.hidden};p.before(b)});
 show(tab);loop();
 </script></body></html>
 )HTML";

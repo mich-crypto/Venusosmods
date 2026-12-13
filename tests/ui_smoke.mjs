@@ -217,12 +217,16 @@ try {
       await page.goto('http://fw.test/');
       await page.getByText(marker).first().waitFor();
       let fits = true;
+      const wordy = [];
       for (const t of tabs) {
         await page.evaluate(([n, t]) => { if (n === 'io') show(t); else [...document.querySelectorAll('nav button')].find(x => x.textContent === t).click(); }, [name, t]);
         await page.waitForTimeout(150);
         if (!await noHScroll(page)) { fits = false; console.log('     too wide:', name, t, w); }
+        const [n, hits] = await page.evaluate(explanationWords);
+        if (n > WORD_BUDGET) wordy.push(`${t}: ${n} words (${hits.join(' | ')})`);
       }
       check(fits, `${name} firmware page at ${w}: every tab fits the width`);
+      check(wordy.length === 0, `${name} firmware page at ${w}: at most ${WORD_BUDGET} words of explanation per tab` + (wordy.length ? ': ' + wordy.join('; ') : ''));
       await shot(page, `${w}-fw-${name}`);
       check(page.errors.length === 0, `${name} firmware page at ${w}: no errors: ` + page.errors.join(' | '));
       await page.context().close();
