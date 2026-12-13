@@ -415,6 +415,11 @@ button.lrow { cursor:pointer; } button.lrow:hover .lt b { color:var(--accent); }
 .hcols { columns:330px; column-gap:10px; }
 .hcols > * { break-inside:avoid; margin:0 0 10px; display:block; }
 .hcols > .card.rule { display:block; }
+.ustable { display:flex; flex-direction:column; font-size:14px; }
+.ushead, .usrow { display:grid; grid-template-columns:62px minmax(0,1fr) 48px 44px 50px; gap:8px; align-items:center; padding:7px 0; }
+.ushead { color:var(--muted); font-size:11px; text-transform:uppercase; letter-spacing:.08em; padding-top:0; }
+.usrow { border-top:1px solid var(--line); } .usrow > span:nth-child(n+3), .ushead > span:nth-child(n+3) { text-align:right; }
+.usrow small { color:var(--muted); font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; display:block; }
 .bsteps { display:flex; flex-direction:column; gap:10px; margin-bottom:10px; } .bsteps > .card { margin:0; }
 .bsh { display:flex; gap:14px; align-items:flex-start; margin-bottom:4px; } .bsh b { font-weight:500; font-size:1.05rem; }
 .bsn { flex:none; width:34px; height:34px; border-radius:50%; background:var(--accent); color:#fff; display:grid; place-items:center; font-weight:500; }
@@ -470,6 +475,7 @@ const ICONS = {
   drop: '<path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/>',
   flame: '<path d="M12 3c1 4 5 5 5 10a5 5 0 0 1-10 0c0-3 2-4 2-6 2 1 3 2 3-4z"/>',
   therm: '<path d="M10 14V5a2 2 0 0 1 4 0v9a4 4 0 1 1-4 0z"/>',
+  chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M5 19l1.5-1.5M17.5 6.5 19 5"/>',
   snow: '<path d="M12 2v20M4 7l16 10M20 7 4 17"/>',
   lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
@@ -1055,8 +1061,29 @@ function homeRing(pct, color, label) {
         'stroke-dasharray': (c * p / 100).toFixed(1) + ' ' + c.toFixed(1), transform: 'rotate(-90 50 50)' })),
     h('div', {}, h('b', {}, pct == null ? '–' : Math.round(pct), h('small', {}, '%')), label));
 }
+// /api/usage (the energy outlook and the statistics): at most every 2 minutes, it changes slowly
+async function usageCached(force) {
+  if (!force && S.usage && Date.now() - S.usageAt < 120000) return S.usage;
+  const r = await api('/api/usage');
+  if (r.ok) { S.usage = r.data; S.usageAt = Date.now(); }
+  return S.usage || null;
+}
+const fmtDays = d => d == null ? '–' : d < 1 ? Math.round(d * 24) + ' h' : d < 10 ? num(d, 1) + ' days' : Math.round(d) + ' days';
+function outlookTile(tile, big, sm, u) {
+  const o = u && u.outlook;
+  if (!o || o.soc_morning == null) return null;
+  const when = new Date(o.morning * 1000), tomorrow = when.getDate() !== new Date().getDate();
+  const at = (tomorrow ? 'tomorrow ' : 'today ') + when.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const color = o.soc_morning < 20 ? 'var(--bad)' : o.soc_morning < 40 ? 'var(--warn)' : null;
+  const today = (u.rows || []).find(x => x.today);
+  return tile('chart', 'Outlook', 'history', [big(o.soc_morning, '%', color), sm('by ' + at + (o.basis === 'pattern' ? ', like the last days' : ', at today\'s rate')),
+    h('div', { class: 'hkv' }, h('span', {}, 'Last 24 h'), h('b', {}, o.net_w == null ? '–' : (o.net_w >= 0 ? '+' : '') + Math.round(o.net_w) + ' W')),
+    o.days_left != null ? h('div', { class: 'hkv' }, h('span', {}, 'To ' + 20 + ' %'), h('b', {}, fmtDays(o.days_left))) : null,
+    today ? h('div', { class: 'hkv' }, h('span', {}, 'Today'), h('b', {}, '☀ ' + num(today.solar_kwh, 1) + ' · used ' + num(today.used_kwh, 1) + ' kWh')) : null]);
+}
+
 async function tabHome(main) {
-  const r = await api('/api/dashboard');
+  const [r, u] = await Promise.all([api('/api/dashboard'), usageCached()]);
   if (!r.ok) { main.append(h('div', { class: 'banner bad' }, r.data.error || 'The Pi does not answer')); return; }
   const d = r.data, tiles = [];
   const tile = (icon, label, to, kids, cls, right) => h(to ? 'button' : 'div', { type: to ? 'button' : null, class: 'htile' + (cls ? ' ' + cls : ''),
@@ -1071,6 +1098,8 @@ async function tabHome(main) {
       h('div', { class: 'hkv' }, h('span', {}, 'Voltage'), h('b', {}, num(b.v, 2) + ' V')),
       h('div', { class: 'hkv' }, h('span', {}, 'Current'), h('b', {}, num(b.a, 1) + ' A · ' + num(b.w, 0) + ' W')),
       b.ttg ? h('div', { class: 'hkv' }, h('span', {}, b.a > 0 ? 'Full in' : 'Time left'), h('b', {}, fmtTtg(b.ttg))) : null], 'tall'));
+    const ot = outlookTile(tile, big, sm, u);
+    if (ot) tiles.push(ot);
   }
   const tank = f => (d.tanks || []).find(t => t.fluid === f);
   const fresh = tank('fresh'), grey = tank('waste'), gas = tank('lpg');
@@ -1197,6 +1226,9 @@ async function tabHistory(main) {
     levelHistoryCard('Gas', '/api/gas_history', 'gas'), api('/api/microsensors')]);
   if (S.tab !== 'history') return;
   const cards = [];
+  const u = await usageCached(true);
+  if (S.tab !== 'history') return;
+  if (u) cards.push(...usageCards(u));
   const hs = bat.ok && bat.data.history, soc = hs && hs.series && hs.series.soc;
   if (soc && soc.some(x => x != null)) cards.push(h('div', { class: 'card' }, h('h3', {}, 'Battery · last 6 hours'),
     timeChart({ title: 'State of charge', unit: '%', t: hs.t, min: Math.max(0, Math.min(...soc.filter(x => x != null)) - 5), max: 100, dec: 0, height: 200,
@@ -1209,6 +1241,36 @@ async function tabHistory(main) {
   }
   const shown = cards.filter(Boolean);
   main.append(shown.length ? h('div', { class: 'hcols' }, shown) : h('div', { class: 'banner' }, 'No graphs yet: the page records the levels every 10 minutes.'));
+}
+
+// History: how long the van can stay, and the days one by one (usage_stats.py)
+function usageCards(u) {
+  const sm = u.summary || {}, rows = u.rows || [], o = u.outlook || {};
+  const stay = (icon, label, val, sub) => h('div', { class: 'lrow', style: 'cursor:default' }, h('span', { class: 'lic' }, ico(icon)),
+    h('span', { class: 'lt' }, h('b', {}, label), h('small', {}, sub)), h('b', { style: 'font-size:18px;font-weight:400;white-space:nowrap' }, val));
+  const per = (v, unit) => v == null ? 'no data yet' : num(v, v < 10 ? 1 : 0) + ' ' + unit + ' a day on average';
+  const stayCard = h('div', { class: 'card' }, h('h3', {}, 'How long can we stay?'),
+    h('div', { class: 'muted', style: 'margin:2px 0 6px' }, sm.days ? 'From the last ' + sm.days + ' full day' + (sm.days === 1 ? '' : 's') + '.' : 'The page records the van\'s use every minute: the estimates appear after the first full day.'),
+    stay('bat', 'Battery', o.days_left != null ? fmtDays(o.days_left) : o.net_w != null && o.net_w >= 0 ? 'charging' : '–',
+      o.net_w != null ? (o.net_w >= 0 ? 'more in than out: +' : 'net ') + Math.round(o.net_w) + ' W over the last 24 h, down to 20 %' : 'no data yet'),
+    stay('drop', 'Fresh water', fmtDays(sm.water_days), per(sm.water_l, 'L')),
+    stay('drop', 'Grey water until full', fmtDays(sm.grey_days), per(sm.grey_l, 'L')),
+    stay('flame', 'Gas', fmtDays(sm.gas_days), per(sm.gas_pct, '%')),
+    stay('sun', 'Solar', sm.solar_kwh != null ? num(sm.solar_kwh, 1) + ' kWh' : '–', 'a day; the van uses ' + (sm.used_kwh != null ? num(sm.used_kwh, 1) + ' kWh' : '–')),
+    stay('chart', 'Battery cycles', num(sm.cycles || 0, 1), 'full cycles counted since ' + (u.since || 'today')));
+  if (!rows.length) return [stayCard];
+  const maxE = Math.max(0.5, ...rows.map(r => Math.max(r.solar_kwh + r.alt_kwh, r.used_kwh)));
+  const ebar = (v, color) => h('i', { style: 'display:block;height:6px;border-radius:3px;margin:2px 0;background:' + color + ';width:' + Math.max(2, v / maxE * 100) + '%' });
+  const day = r => r.today ? 'Today' : new Date(r.day + 'T12:00').toLocaleDateString([], { weekday: 'short', day: 'numeric' });
+  const table = h('div', { class: 'ustable' },
+    h('div', { class: 'ushead' }, h('span', {}, 'Day'), h('span', {}, 'Energy (kWh)'), h('span', {}, 'Water'), h('span', {}, 'Grey'), h('span', {}, 'Gas')),
+    rows.map(r => h('div', { class: 'usrow' }, h('span', {}, day(r)),
+      h('span', { title: 'solar ' + r.solar_kwh + ' kWh, alternator ' + r.alt_kwh + ' kWh, used ' + r.used_kwh + ' kWh' },
+        ebar(r.solar_kwh + r.alt_kwh, 'var(--warn)'), ebar(r.used_kwh, 'var(--accent)'),
+        h('small', {}, '☀ ' + num(r.solar_kwh + r.alt_kwh, 1) + ' · used ' + num(r.used_kwh, 1) + (r.soc_min != null ? ' · ' + Math.round(r.soc_min) + '–' + Math.round(r.soc_max) + ' %' : ''))),
+      h('span', {}, num(r.water_l, 0) + ' L'), h('span', {}, num(r.grey_l, 0) + ' L'), h('span', {}, num(r.gas_pct, 1) + ' %'))));
+  return [stayCard, h('div', { class: 'card' }, h('h3', {}, 'Day by day'),
+    h('div', { class: 'muted', style: 'margin:2px 0 8px' }, h('b', { style: 'color:var(--warn)' }, '■'), ' charged (solar, alternator)  ', h('b', { style: 'color:var(--accent)' }, '■'), ' used'), table)];
 }
 
 // Settings: updates, this page, Telegram, the Pi, debug; the iPhone app

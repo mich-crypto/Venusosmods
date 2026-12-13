@@ -52,6 +52,7 @@ import starlink_hub  # noqa: E402
 import wifi_power  # noqa: E402
 import routes_system  # noqa: E402
 import routes_maint  # noqa: E402
+import routes_usage  # noqa: E402
 import routes_truma  # noqa: E402
 from web_core import (  # noqa: E402,F401  re-exported: other modules and the tests use web_ui.<name>
     TAI64_OFFSET, json_str, to_json, _B64, b64decode, urldecode, parse_form, tai64n_to_epoch, decode_log, SVSTAT_RE, parse_svstat, Response, jsonr, Request, STATUS, build_response, BUS_ITEM,
@@ -532,7 +533,7 @@ def starlink_view(summary, stats):
 # ---------------------------------------------------------------- the app
 
 # Route groups living in their own modules (one per area); App inherits their methods.
-ROUTE_MODULES = (routes_system, routes_truma, routes_maint)
+ROUTE_MODULES = (routes_system, routes_truma, routes_maint, routes_usage)
 
 
 FW_SKIP = ('com.victronenergy.system', 'com.victronenergy.settings', 'com.victronenergy.platform',
@@ -665,7 +666,7 @@ def firmware_list(services, venus, mods, io_latest, ms_nodes, ms_latest):
     return rows
 
 
-class App(routes_system.SystemRoutes, routes_truma.TrumaRoutes, routes_maint.MaintRoutes):
+class App(routes_system.SystemRoutes, routes_truma.TrumaRoutes, routes_maint.MaintRoutes, routes_usage.UsageRoutes):
     demo = False                          # demo mode (see api_demo); set from state/demo in __init__
     _demo_bus = None
     _demo_recorder = None
@@ -3977,6 +3978,7 @@ def main():
     GLib.timeout_add_seconds(60, hub.flush)                     # Telegram messages that could not be sent are retried
     app.poll_dumps()
     GLib.timeout_add_seconds(5, app.poll_dumps)
+    GLib.timeout_add_seconds(60, app.record_usage)              # the energy outlook and the statistics
     GLib.timeout_add_seconds(15, app.notify_check)
     app.security_sync()
     GLib.timeout_add_seconds(app.SECURITY_TICK_S, app.security_tick)
@@ -3995,6 +3997,7 @@ def main():
         GLib.unix_signal_add(GLib.PRIORITY_HIGH, sig, loop.quit)
     loop.run()
     hub.store.save(force=True)                    # the books survive a restart of the page
+    app.save_usage()
 
 
 if __name__ == '__main__':
