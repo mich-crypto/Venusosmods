@@ -54,4 +54,9 @@ jobs:
         working-directory: android
         run: |
           echo "sdk.dir=$ANDROID_HOME" > local.properties
-          gradle --no-daemon -q assembleDebug
+          # Maven Central sometimes answers GitHub's runners with 429 (too many requests): try again after a pause
+          for i in 1 2 3; do
+            gradle --no-daemon -q assembleDebug testDebugUnitTest && exit 0
+            [ "$i" = 3 ] || { echo "Gradle failed (try $i of 3), again in $((i * 60)) s"; sleep $((i * 60)); }
+          done
+          exit 1

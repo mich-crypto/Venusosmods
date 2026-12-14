@@ -73,7 +73,13 @@ jobs:
         working-directory: android
         run: |
           echo "sdk.dir=$ANDROID_HOME" > local.properties
-          gradle --no-daemon testDebugUnitTest assembleRelease
+          # Maven Central sometimes answers GitHub's runners with 429 (too many requests): try again after a pause
+          ok=no
+          for i in 1 2 3; do
+            if gradle --no-daemon testDebugUnitTest assembleRelease; then ok=yes; break; fi
+            [ "$i" = 3 ] || { echo "Gradle failed (try $i of 3), again in $((i * 60)) s"; sleep $((i * 60)); }
+          done
+          [ "$ok" = yes ]
           cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/VanDisplay-$DISPLAY_VERSION.apk"
 
       - name: Set-up QR code
