@@ -63,6 +63,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     private long darkSince, lastTouch = System.currentTimeMillis();
     private long sunRise, sunSet;                           // epoch ms from the Pi (GPS), 0 = unknown
     private String dashboard;
+    private long hotspotOnAt;                               // the status line: since when the hotspot is on
     static volatile String lastAuth;                        // the same, for Settings (sending the hotspot to the Pi)
     private volatile String piAuth;                         // the mods page login, from the dashboard
     private CameraWatch camera;
@@ -291,9 +292,17 @@ public class MainActivity extends Activity implements SensorEventListener {
             if (!Prefs.statusLine(MainActivity.this)) { statusLine.setVisibility(View.GONE); return; }
             boolean on = Hotspot.isOn(MainActivity.this), up = Fallback.wifiUp(MainActivity.this);
             String ssid = up ? Fallback.ssid(MainActivity.this) : null;
-            String wifi = on ? "Hotspot ON" : !up ? "No Wi-Fi" : ssid != null ? "Wi-Fi " + ssid : "Wi-Fi (name hidden)";
-            long age = Fallback.lastTick == 0 ? -1 : (System.currentTimeMillis() - Fallback.lastTick) / 1000;
-            statusLine.setText(wifi + "  ·  " + Fallback.piLine + "  ·  " + (Fallback.status.isEmpty() ? "backup: –" : Fallback.status)
+            String wifi = !up ? "No Wi-Fi" : ssid != null ? "Wi-Fi " + ssid : "Wi-Fi (name hidden)";
+            long now = System.currentTimeMillis();
+            if (on && hotspotOnAt == 0) hotspotOnAt = now;
+            if (!on) hotspotOnAt = 0;
+            java.text.DateFormat hm = android.text.format.DateFormat.getTimeFormat(MainActivity.this);
+            String hs = on ? "Hotspot ON since " + hm.format(new java.util.Date(hotspotOnAt))
+                : "Hotspot off" + (Hotspot.lastResultAt == 0 ? ""
+                    : ", last try " + hm.format(new java.util.Date(Hotspot.lastResultAt)) + (Hotspot.lastOk ? " OK" : " failed: " + Hotspot.lastError));
+            if (!Hotspot.canControl(MainActivity.this)) hs += " (app not allowed to switch it)";
+            long age = Fallback.lastTick == 0 ? -1 : (now - Fallback.lastTick) / 1000;
+            statusLine.setText(wifi + "  ·  " + hs + "  ·  " + Fallback.piLine + "  ·  " + (Fallback.status.isEmpty() ? "backup: –" : Fallback.status)
                 + "  ·  " + (age < 0 ? "first check soon" : "checked " + age + " s ago"));
             statusLine.setVisibility(View.VISIBLE);
         }

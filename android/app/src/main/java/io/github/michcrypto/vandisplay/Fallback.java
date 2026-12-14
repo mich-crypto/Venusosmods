@@ -186,8 +186,10 @@ final class Fallback {
         }
         FallbackRule.In in = new FallbackRule.In();
         in.auto = Prefs.autoHotspot(a) && p.getBoolean("bk_auto", true);
-        // the hotspot is set on the Pi; the van network's name is not needed: without it, "connected to a Wi-Fi" counts
-        in.configured = p.getBoolean("bk_set", false) || !p.getString("bk_ssid_sent", "").isEmpty();
+        // The phone's hotspot needs nothing from the Pi: it goes on whenever the Wi-Fi is gone. Whether the Pi knows
+        // the hotspot only decides if the Pi follows (the status says so).
+        boolean piKnows = p.getBoolean("bk_set", false) || !p.getString("bk_ssid_sent", "").isEmpty();
+        in.configured = true;
         in.vanConnected = up && !on && (van == null || ssid == null || van.equals(ssid));
         in.vanInScan = vanInScan;
         in.hotspotOn = on;
@@ -203,13 +205,13 @@ final class Fallback {
             Log.i(TAG, "hotspot off: " + rule.why);
             Hotspot.stop(a);
         }
-        if (manual && (in.vanConnected || on || !in.auto || !in.configured)) showManual(false);
+        if (manual && (in.vanConnected || on || !in.auto)) showManual(false);
         long left = Math.max(0, FallbackRule.GONE_MS - (now - rule.vanSeenAt)) / 1000;
         status = !Prefs.autoHotspot(a) ? "Backup hotspot switched off (Settings)"
             : !p.getBoolean("bk_auto", true) ? "Backup hotspot switched off on the Pi"
-            : !in.configured ? "Backup hotspot not set up: app Settings → Backup Wi-Fi → Send to the Pi"
-            : on ? "Hotspot on" + (rule.ours ? "" : " (by hand)")
+            : on ? "Hotspot on" + (rule.ours ? "" : " (by hand)") + (piKnows ? "" : ", but the Pi doesn't know it: app Settings → Backup Wi-Fi → Send to the Pi")
             : in.vanConnected ? (p.getBoolean("bk_set", false) ? "Van Wi-Fi OK"
+                : !piKnows ? "Van Wi-Fi OK. Pi has no hotspot: app Settings → Backup Wi-Fi → Send to the Pi"
                 : "Van Wi-Fi OK, but the Pi has no hotspot yet" + (sendError.isEmpty() ? " (sending it)" : ": " + sendError))
             : !Hotspot.canControl(a) ? "Van Wi-Fi gone. Allow \"Modify system settings\" (Settings → Backup Wi-Fi)"
             : Hotspot.lastResultAt != 0 && !Hotspot.lastOk && Hotspot.lastResultAt >= rule.lastOnTry ? "Hotspot failed: " + Hotspot.lastError
