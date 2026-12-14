@@ -287,6 +287,13 @@ class Esp32HydroDriver(BleDriver):
             return 'wifi'
         return 'bluetooth'
 
+    def _scan_when_needed(self):
+        """Automatic mode: no Bluetooth scan while the sensor answers over Wi-Fi (it only costs the Pi's radio
+        air time, e.g. VictronConnect's connection to the Pi); scanning again as soon as Bluetooth takes over."""
+        sc = getattr(self, 'scanner', None)
+        if sc is not None and hasattr(sc, 'idle'):
+            sc.idle(self.conn_mode == 'auto' and bool(self._wifi_ok))
+
     def _reachable(self):
         return self.transport == 'wifi' or bool(self.seen_mac)
 
@@ -934,6 +941,7 @@ class Esp32HydroDriver(BleDriver):
             self.link_log.write('wifi', 'sensor answers at %s: reading it over the Wi-Fi network' % self.sensor_host)
             self._wifi_ok = True
             self.tank['/Hydro/Transport'] = self.transport
+            self._scan_when_needed()
         self._last_adv = now
         self.stats['wifi'] += 1
         self.tank['/Hydro/ReadTime'] = int(time.time())
@@ -1020,6 +1028,7 @@ class Esp32HydroDriver(BleDriver):
                 self.stats['fallbacks'] += 1
             self._wifi_ok = False
             self.tank['/Hydro/Transport'] = self.transport
+            self._scan_when_needed()
         if self.conn_mode == 'wifi':
             self.tank['/Hydro/LinkStatus'] = 'no answer over Wi-Fi from %s' % self.sensor_host
             # Wi-Fi only, address learned: the board may be on another network now (the phone hotspot), so

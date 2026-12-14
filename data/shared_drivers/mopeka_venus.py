@@ -17,6 +17,8 @@ neighbours at a campsite are ignored.
 import collections
 import logging
 
+from gi.repository import GLib
+
 import mopeka_std_parser
 import rawlog
 from venus_service import (BleDriver, SettingsDevice, TankDevice, TemperatureDevice, FLUID_LPG,
@@ -86,6 +88,26 @@ class MopekaStandardDriver(BleDriver):
                 custom_name=config.get('temperature_name', 'Gas bottle temperature'),
                 timeout_s=config.getint('timeout', 900))
             self.devices.append(self.temp)
+
+        # Scan in bursts, not all the time: scan_window seconds every scan_every seconds (0 = always). The level
+        # of a gas bottle changes slowly; the Pi's one radio is then free for others (VictronConnect to the Pi).
+        self.scan_every = max(0, config.getint('scan_every', 300))
+        self.scan_window = max(30, config.getint('scan_window', 75))
+
+    def start(self):
+        if self.scan_every > self.scan_window and getattr(self, 'scanner', None) is not None:
+            GLib.timeout_add_seconds(self.scan_window, self._scan_rest)
+            GLib.timeout_add_seconds(self.scan_every, self._scan_burst)
+
+    def _scan_burst(self):
+        self.scanner.idle(False)
+        GLib.timeout_add_seconds(self.scan_window, self._scan_rest)
+        return True
+
+    def _scan_rest(self):
+        if self.mac:                            # not paired yet: keep listening for the sync button
+            self.scanner.idle(True)
+        return False
 
     def distance_to_level(self, distance_mm):
         if self.level_table:

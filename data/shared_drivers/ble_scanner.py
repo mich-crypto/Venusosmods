@@ -99,6 +99,7 @@ class BlueZScanner(object):
         self._rssi = {}
         self._paused = False         # paused by our own GATT client
         self._ext_paused = False     # paused because another process connects
+        self._idle = False           # the driver needs no scan now (idle()): Bluetooth's air time goes to others
         self._stuck = 0              # checks in a row where BlueZ said "in progress" but was not scanning
         self.last_any = None         # monotonic time of the last advertisement from any device
 
@@ -126,6 +127,8 @@ class BlueZScanner(object):
         return None
 
     def _ensure_discovery(self, force=False):
+        if self._idle:
+            return
         try:
             if self._adapter_path is None:
                 self._adapter_path = self._find_adapter()
@@ -191,6 +194,20 @@ class BlueZScanner(object):
         except dbus.exceptions.DBusException as e:
             log.warning('Could not unstick BLE discovery: %s', e)
 
+    def idle(self, on):
+        """on: this driver needs no scan for now (its device answers over Wi-Fi, or no reading is due), so this
+        process stops its discovery session. Each running scan costs the Pi's one radio air time, which
+        VictronConnect's connection to the Pi (and every other Bluetooth user) needs. off: scan again."""
+        on = bool(on)
+        if on == self._idle:
+            return
+        self._idle = on
+        if on:
+            self._stop_discovery()
+            log.info('BLE discovery stopped: not needed now')
+        elif not (self._paused or self._ext_paused):
+            self._ensure_discovery(force=True)
+
     def heard_any_within(self, seconds):
         """True when some device (not only ours) was heard lately: the scan itself works."""
         return self.last_any is not None and time.monotonic() - self.last_any < seconds
@@ -198,7 +215,7 @@ class BlueZScanner(object):
     def restart(self):
         """Stop and start this process's own discovery session. BlueZ keeps one session per
         client, so the other drivers and Venus OS keep scanning meanwhile."""
-        if self._paused or self._ext_paused:
+        if self._paused or self._ext_paused or self._idle:
             return
         try:
             if self._adapter_path is None:
@@ -228,6 +245,8 @@ class BlueZScanner(object):
         Returns the reason when it did nothing."""
         if self._paused or self._ext_paused:
             return 'a connection is being made'
+        if self._idle:
+            return 'this driver is not scanning now'
         since = None if self.last_any is None else time.monotonic() - self.last_any
         if since is not None and since < DEAD_S:
             return 'other devices are heard (%d s ago)' % since

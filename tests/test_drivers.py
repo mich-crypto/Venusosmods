@@ -487,6 +487,30 @@ class DriverTests(unittest.TestCase):
                          fridge.set_target_frame(1, -20) + fridge.query_frame())
         self.assertEqual(d._want, {})
 
+    def test_fridge_scans_only_around_a_reading(self):
+        d = FridgeDriver('s', section('mac = 11:22:33:44:55:66\npoll_interval = 120\n'))
+        calls = []
+        d.scanner = types.SimpleNamespace(idle=calls.append, _idle=True)
+        d.gatt.exchange = lambda chunks, cb: calls.append('read')
+        d._poll()                                                 # scan first, read SCAN_BEFORE_S later
+        self.assertEqual(calls, [False])
+        d._poll_once()
+        d._on_done(True, None)
+        self.assertEqual(calls, [False, 'read', True])
+        fast = FridgeDriver('s', section('mac = 11:22:33:44:55:66\npoll_interval = 20\n'))
+        fast.scanner = types.SimpleNamespace(idle=calls.append, _idle=False)
+        self.assertFalse(fast._scan_between_readings())           # short interval: the scan stays on
+
+    def test_tank_driver_does_not_scan_while_wifi_answers(self):
+        d = Esp32HydroDriver('s', section('connection = auto\nsensor_host = 192.168.1.41\n'))
+        calls = []
+        d.scanner = types.SimpleNamespace(idle=calls.append)
+        d._wifi_ok = True
+        d._scan_when_needed()
+        d._wifi_ok = False
+        d._scan_when_needed()
+        self.assertEqual(calls, [True, False])
+
     def test_fridge_control_off(self):
         d = FridgeDriver('s', section('mac = 11:22:33:44:55:66\ncontrol = no\n'))
         self.assertNotIn('/SwitchableOutput/power/State', d.zones[0].service)
@@ -576,6 +600,18 @@ class StuckAdapterTests(unittest.TestCase):
         self.assertEqual(st['sets'], [('Powered', False)])
         self.assertIn('less than 30 min', sc.power_cycle_if_dead())  # once per 30 min, for all drivers
         self.assertEqual(st['sets'], [('Powered', False)])
+
+    def test_idle_stops_the_scan_and_keeps_it_stopped(self):
+        sc, st = self.make(discovering_after_restart=True)
+        st['starts'] = 1                                          # StartDiscovery works from now on
+        sc.idle(True)
+        self.assertEqual(st['stops'], 1)
+        sc._ensure_discovery(force=True)                          # the watchdog, a resume after a connection
+        sc.restart()
+        self.assertEqual(st['starts'], 1)
+        self.assertIn('not scanning', sc.power_cycle_if_dead())   # an idle driver never resets the adapter
+        sc.idle(False)
+        self.assertEqual(st['starts'], 2)
 
     def test_own_session_is_not_a_problem(self):
         sc, st = self.make(discovering_after_restart=True)

@@ -45,6 +45,10 @@ full_mm = 254
 # empty_mm/full_mm and level_curve.
 #level_table = 20:0, 60:15, 120:45, 180:75, 240:100
 median_window = 5
+# Bluetooth scan in bursts: scan_window seconds every scan_every seconds (0 = scan all the time).
+# Leaves the Pi's radio free for VictronConnect and the other Bluetooth devices.
+# scan_every = 300
+# scan_window = 75
 # The sensor's temperature as its own temperature sensor
 # (com.victronenergy.temperature.mopeka_standard_temp, shown with the environment sensors).
 temperature_service = yes

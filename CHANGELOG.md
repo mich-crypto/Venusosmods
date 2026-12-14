@@ -4,6 +4,15 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.36.5 – 2026-12-14
+- **Bluetooth: less scanning, more room for VictronConnect.** The Pi has one Bluetooth radio, and the drivers kept it
+  scanning all the time, which can get in the way of VictronConnect connecting straight to the Pi. Now:
+  - the I/O extension (connection *Automatic*) stops scanning while it answers over Wi-Fi, and scans again as
+    soon as Bluetooth takes over;
+  - the fridge scans only for 12 s before each reading (and before a change you make);
+  - the gas sensor scans 75 s every 5 minutes (`scan_every`, `scan_window`; `scan_every = 0` scans all the time);
+  - a driver that is not scanning never switches the Bluetooth adapter off and on.
+
 ## 2.36.4 – 2026-12-14
 - **Dashboard from the iPhone home screen:** the top row (weather, buttons, clock) sat under the iPhone's status bar;
   the page now leaves room for it. On an upright phone the quick buttons sit two by two (*All ›* no longer alone

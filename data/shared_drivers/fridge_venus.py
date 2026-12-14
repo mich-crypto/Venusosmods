@@ -20,6 +20,7 @@ values age out after `timeout` seconds.
 """
 
 import logging
+import time
 
 import alpicool_protocol as proto
 import rawlog
@@ -38,6 +39,7 @@ EXTRA_PATHS = ('/Fridge/TargetTemperature', '/Fridge/PoweredOn', '/Fridge/EcoMod
 class FridgeDriver(BleDriver):
     DEFAULT_SECTION = 'fridge'
     USES_SCANNER = True   # keeps BlueZ aware of the fridge between connections
+    SCAN_BEFORE_S = 12    # the scan runs only this long before each reading (not all the time)
 
     def __init__(self, section, config):
         super(FridgeDriver, self).__init__(section, config)
@@ -181,6 +183,12 @@ class FridgeDriver(BleDriver):
     def _send(self):
         if not self._want:
             return False
+        if self._scan_between_readings():
+            if self.scanner._idle:                 # a change between readings: find the fridge first
+                self.scanner.idle(False)
+                self._ready_at = time.monotonic() + self.SCAN_BEFORE_S
+            if time.monotonic() < getattr(self, '_ready_at', 0):
+                return True                        # try again in 300 ms
         if self.gatt.busy:
             return True                        # try again in 300 ms
         st = self._status
@@ -203,6 +211,8 @@ class FridgeDriver(BleDriver):
         return False
 
     def _on_sent(self, ok, error, sent):
+        if self._scan_between_readings() and not self._want and (ok or self._send_tries >= 3):
+            self.scanner.idle(True)
         if ok:
             log.info('Fridge updated: %s', sent)
             return
@@ -223,10 +233,24 @@ class FridgeDriver(BleDriver):
         GLib.timeout_add_seconds(self.poll_s, self._poll)
 
     def _poll_once(self):
-        self._poll()
+        self._read()
         return False
 
+    def _scan_between_readings(self):
+        # Scanning only around a reading leaves the Pi's radio free for others (VictronConnect to the Pi).
+        # Not with stay_connected or a short interval: then the scan simply stays on.
+        return (getattr(self, 'scanner', None) is not None and not self.gatt.keep_connected
+                and self.poll_s > 3 * self.SCAN_BEFORE_S)
+
     def _poll(self):
+        if self._scan_between_readings():
+            self.scanner.idle(False)                          # find the fridge first, then read it
+            GLib.timeout_add_seconds(self.SCAN_BEFORE_S, self._poll_once)
+        else:
+            self._read()
+        return True
+
+    def _read(self):
         if not self.gatt.busy:
             self._assembler = proto.FrameAssembler()
             self.raw.write('tx', 'query %s' % rawlog.hexs(proto.query_frame()))
@@ -234,6 +258,8 @@ class FridgeDriver(BleDriver):
         return True
 
     def _on_done(self, ok, error):
+        if self._scan_between_readings() and not self._want:
+            self.scanner.idle(True)
         if ok:
             self._failures = 0
             return
