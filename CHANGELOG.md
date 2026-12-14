@@ -4,6 +4,11 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.36.4 – 2026-12-14
+- **Dashboard from the iPhone home screen:** the top row (weather, buttons, clock) sat under the iPhone's status bar;
+  the page now leaves room for it. On an upright phone the quick buttons sit two by two (*All ›* no longer alone
+  on its own line), with an alarm across the full width above them.
+
 ## 2.36.3 – 2026-12-14
 - **Settings → Updates fits an iPhone:** the list of every device's firmware ran off the right edge, and it listed
   Venus OS and the Victron devices, which this page does not update. The list is gone: Updates has one card each
