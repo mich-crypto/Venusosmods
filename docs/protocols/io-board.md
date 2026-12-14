@@ -77,6 +77,7 @@ The command `io` (and `GET /api/io`) returns one JSON object: `io <json>` over t
 | 5.1 | PIN for changes (`auth <PIN>` on the link, `X-Pin` over HTTP) |
 | 5.4 / 5.5 | Owner's phone over Bluetooth (`phone`) |
 | 5.8 | `usb.state` (`charging` / `idle` / `blocked` / `off`), `usb.v`, `usb.block` |
+| 5.12 | Backup network (the phone hotspot, joined only while the van Wi-Fi is out of range): command `wifi backup <name>[TAB<password>]` / `wifi backup -`; the `wifi` answer adds `bk` (its name, `""` = none) and `onbk` (1 = on it now), `/api/status` adds `on_backup` and shows the hotspot in `sta_ssid` while on it. The Pi sends the hotspot set on its Backup Wi-Fi page (`routes_wifi.py`) |
 | 5.11 | No change to the answer or the commands. The PIN lock is off again (`auth` is accepted and ignored, `pin set` declined) |
 | 5.10 | `fw_ota`: `rolled_back` (the last update did not start and the previous firmware runs again), `trial` (a new firmware runs its first minute). The PIN lock is on again |
 | – | Truma schedules run on the Pi (`routes_truma.py`), not in the firmware: the CP plus clock has no weekday. The Pi sends `truma set heat=on room=<n>` / `heat=off` at a schedule's edges. A firmware that sends `truma.sch` itself still wins on the dashboard |

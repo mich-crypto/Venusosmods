@@ -11,6 +11,8 @@ FQBN="esp32:esp32:esp32c3:CDCOnBoot=cdc,FlashSize=4M,PartitionScheme=no_fs"
 OUT=$(mktemp -d)
 python3 tools/embed_page.py
 g++ -std=c++17 -Wall -Wextra -Imicrosensor tests/test_logic.cpp microsensor/logic.cpp microsensor/ld2410_proto.cpp -o "$OUT/test_logic"
+g++ -std=c++17 -Wall -Wextra -Imicrosensor ../../tests/firmware/test_wifi_backup.cpp -o "$OUT/test_wifi_backup"
+"$OUT/test_wifi_backup"
 "$OUT/test_logic"
 "$CLI" compile --fqbn "$FQBN" --output-dir "$OUT" microsensor
 VERSION=$(sed -n 's/^#define FW_VERSION "\(.*\)"/\1/p' microsensor/config.h)

@@ -256,7 +256,7 @@ const BOARD_ONLY=['power','ebl','outputs','inputs','usb','tilt','climate'];
 function render(){const s=S,io=s.io||{},pw=io.power||{},e=io.ebl||{},fr=io.fresh||{},g=s.grey||{},cl=io.climate||{},tl=io.tilt||{},tr=s.truma||{},lin=io.lin||{};
  const venus=s.pi_ago_s>=0&&s.pi_ago_s<300;
  if((io.board==='devkit')!==devkit){devkit=io.board==='devkit';show(devkit&&BOARD_ONLY.includes(tab)?'overview':tab);}
- $('pills').innerHTML=`<span class="pill"><span class="dot ${venus?'bt':''}"></span>Venus OS</span> <span class="pill"><span class="dot ${s.ap_on||s.sta_ip?'ok':''}"></span>${s.sta_ip?esc(s.sta_ssid):s.ap_on?'own Wi-Fi':'Wi-Fi off'}</span> <span class="pill">${esc(s.version)}${devkit?' dev board':''}</span>`;
+ $('pills').innerHTML=`<span class="pill"><span class="dot ${venus?'bt':''}"></span>Venus OS</span> <span class="pill"><span class="dot ${s.ap_on||s.sta_ip?'ok':''}"></span>${s.sta_ip?esc(s.sta_ssid)+(s.on_backup?' (hotspot)':''):s.ap_on?'own Wi-Fi':'Wi-Fi off'}</span> <span class="pill">${esc(s.version)}${devkit?' dev board':''}</span>`;
  // overview
  const outs=io.out||[],ins=io.in||[];
  const T=(t,label,val,sub='')=>devkit&&BOARD_ONLY.includes(t)?'':`<div class="tile" onclick="show('${t}')"><span class="mut">${label}</span><b>${val}</b>${sub?`<span class="mut">${sub}</span>`:''}</div>`;

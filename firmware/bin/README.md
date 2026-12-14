@@ -1,4 +1,4 @@
-# Ready-made firmware: I/O extension 5.11
+# Ready-made firmware: I/O extension 5.12
 
 Built from `firmware/io_board`, esp32 core 3.3.13, board *ESP32S3 Dev Module*, USB CDC On Boot
 enabled, PSRAM disabled. Device id 1, own Wi-Fi `IOextension-1` / password `watertank`.
@@ -15,6 +15,7 @@ right update file by itself (the board reports which hardware it is; firmware 4.
 * First flash in the browser: https://espressif.github.io/esptool-js/ (Chrome/Edge on a computer).
 * Board's own page: join `IOextension-1` (or `Watertank-1` while it still runs 4.x), open
   http://192.168.4.1, *Firmware update* (System → Firmware in 5.0), upload the `WEBPAGE-UPDATE-ONLY_…` file.
+* 5.12 joins the dashboard phone's hotspot while the van Wi-Fi is gone (Venus OS mods 2.36.0: Settings → Backup Wi-Fi).
 * 5.11 has the PIN lock off (it was on only in 5.10) (`firmware/io_board/README.md`, "PIN"): no PIN is needed on the board's page,
   and the Pi connects without one.
 * The dev-board build only uses GPIO4, 5, 6 (water), 1, 2, 7, 8, 9 (grey rods), 17, 18 (Truma LIN),

@@ -399,6 +399,17 @@ SCHEMA = {
         ],
         'presets': [],
     },
+    'backup_wifi': {
+        'title': 'Backup Wi-Fi',
+        'fields': [
+            F('ssid', 'text', 'Hotspot name', 'The dashboard phone\'s hotspot name, as set on the phone. The Pi, the '
+              'I/O extension and the micro sensors join it only while the van Wi-Fi is gone.'),
+            F('password', 'secret', 'Hotspot password', '8 to 63 characters, as set on the phone.'),
+            F('auto', 'bool', 'Phone hotspot by itself', 'The dashboard phone switches its hotspot on when the van '
+              'Wi-Fi is gone and off when it is back.', options=YES_NO, default='yes'),
+        ],
+        'presets': [],
+    },
     'telegram': {
         'title': 'Notifications (Telegram)',
         'fields': [
@@ -511,7 +522,8 @@ SCHEMA = {
 def kind_of(section, values=None):
     """Which driver a config section belongs to, by its `driver =` key or its name."""
     name = ((values or {}).get('driver') or section).lower()
-    for prefix in ('mopeka', 'esp32', 'io_board', 'microsensor', 'fridge', 'starlink', 'telegram', 'security', 'web'):
+    for prefix in ('mopeka', 'esp32', 'io_board', 'microsensor', 'fridge', 'starlink', 'telegram', 'security', 'web',
+                   'backup_wifi'):
         if name.startswith(prefix):
             return prefix
     return None
@@ -621,6 +633,12 @@ def validate_section(kind, values):
         if lo and hi and 'empty_mm' not in errors and 'full_mm' not in errors \
                 and float(hi) <= float(lo):
             errors['full_mm'] = 'Reading when full must be larger than reading when empty'
+    if kind == 'backup_wifi':
+        if len(clean.get('ssid') or '') > 32 or '\t' in (clean.get('ssid') or ''):
+            errors['ssid'] = 'Hotspot name: up to 32 characters'
+        pw = clean.get('password')
+        if pw and (not 8 <= len(pw) <= 63 or '\t' in pw):
+            errors['password'] = 'Hotspot password: 8 to 63 characters'
     return clean, errors
 
 

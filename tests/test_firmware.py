@@ -26,6 +26,24 @@ class TrumaLinTests(unittest.TestCase):
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
 
+class WifiBackupTests(unittest.TestCase):
+    """The backup network (phone hotspot) logic, shared by the I/O board and the micro sensor."""
+
+    def test_same_file_in_both_firmwares(self):
+        with open(os.path.join(FW, 'wifi_backup.h')) as a, \
+                open(os.path.join(ROOT, 'firmware', 'microsensor', 'microsensor', 'wifi_backup.h')) as b:
+            self.assertEqual(a.read(), b.read())
+
+    @unittest.skipUnless(shutil.which('g++'), 'g++ not installed')
+    def test_wifi_backup(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            exe = os.path.join(tmp, 'test_wifi_backup')
+            subprocess.run(['g++', '-std=c++17', '-Wall', '-Wextra', '-Werror', '-I', FW,
+                            os.path.join(HERE, 'firmware', 'test_wifi_backup.cpp'), '-o', exe], check=True)
+            r = subprocess.run([exe], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+
 def _block(text, start):
     """The balanced (...) expression of a KiCad file that starts at index start."""
     depth = 0

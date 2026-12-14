@@ -79,7 +79,10 @@ No PIN: the request is checked against the sensor's key. Wrong keys count toward
 
 - **Commands:** `POST /api/cmd` with `c=<command>`. The commands are `arm`, `disarm`, `reboot`,
   `factory-reset`, `calibrate <s>`, `frc <ppm>`, `led on|off`, `fwget <url>`, `github-check`,
-  `github-install` and `unpair`.
+  `github-install`, `unpair` and (firmware 1.0.5+) `backup` with the form fields `ssid` and `pass`: the backup
+  network (the phone hotspot), joined only while the van Wi-Fi is out of range; an empty `ssid` removes it. The
+  status then has `net.bk` (its name) and `net.on_bk` (on it now); the Pi sends it when `net.bk` differs from
+  the hotspot on its Backup Wi-Fi page (`routes_wifi.py`). Older firmware has no `net.bk`: the Pi sends nothing.
 - **Settings:** `GET|POST /api/config`. It is a schema with the types `i f b s p g e`; `e` is a choice whose
   options in `o` are written `key:Label|…`. The mods page builds its settings dialog from it, leaving out the
   `Wi-Fi` group and folding `Advanced`. A new setting therefore needs no change on the Pi.

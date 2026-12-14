@@ -684,6 +684,22 @@ Prefer the MagicDNS name over the 100.x address? Set `tailscale_host = venus.tai
 The header says which way the page is connected (*Van Wi-Fi* or *Tailscale*). With no internet in the van at all,
 Tailscale may not connect: then use *Open in the van* (a second icon, if you like).
 
+**Backup Wi-Fi: the dashboard phone's hotspot while the van Wi-Fi is gone**
+
+When the Starlink Wi-Fi disappears (switched off, broken), the dashboard phone switches on its hotspot, and the
+Pi, the I/O extension and the micro sensors join it by themselves. When the Starlink Wi-Fi is back, the hotspot
+goes off again and everything returns. Needs I/O extension 5.12, micro sensor 1.0.5 and Van Display 1.4.0.
+1. On the phone, set the hotspot's name and password once (Android Settings → Hotspot).
+2. Mods page → Settings → **Backup Wi-Fi**: the same name and password, Save. The Devices list shows ✓ for each
+   device that has it.
+3. Van Display → Settings → **Backup Wi-Fi** → *Allow* (Android's "Modify system settings" for the app), then
+   *Test hotspot*. If the phone refuses it, the dashboard shows a big *Hotspot on* button when the van Wi-Fi is
+   gone instead: one tap opens Android's hotspot switch.
+
+The van Wi-Fi is learned: it is the network the Pi is on while it is not on the hotspot. The phone switches the
+hotspot on after the van Wi-Fi has been gone for 90 s and off when the Pi has seen it again for a minute; a hotspot
+you switched on by hand is left alone. Telegram tells you when the Pi moves to the hotspot and back.
+
 **What is on the page**
 * **Overview** – live values and the state of every driver (running, restarts,
   last log line). Anyone on your network can look; nobody can change anything

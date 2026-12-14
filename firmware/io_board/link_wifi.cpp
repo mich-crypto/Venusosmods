@@ -14,6 +14,7 @@
 #include <ESPmDNS.h>
 #include <esp_coexist.h>
 #include "web_page.h"
+#include "wifi_backup.h"
 
 String apPassword;
 uint32_t lastPiHeard = 0, lastPiWifi = 0, lastPiBt = 0;
@@ -25,6 +26,9 @@ static volatile bool webOtaActive = false;
 static String wifiMode = WIFI_MODE_DEFAULT;
 static String staSsid, staPass;
 static String knownSsid[MAX_KNOWN], knownPass[MAX_KNOWN];
+static String bkSsid, bkPass;            // the backup network (phone hotspot): only while the van Wi-Fi is gone
+static BackupState bk;
+static bool bkScanOwn = false;           // the running scan is ours (not the page's)
 static bool staDirty = false, apOn = false, staOn = false, webUp = false;
 static uint32_t apOnSince = 0, buttonUntil = 0, lastWebUse = 0;
 static const char *wifiReason = "";
@@ -86,6 +90,8 @@ void wifi_loadSettings() {
     knownSsid[i] = prefs.getString(("k" + String(i)).c_str(), "");
     knownPass[i] = prefs.getString(("q" + String(i)).c_str(), "");
   }
+  bkSsid = prefs.getString("bkssid", "");
+  bkPass = prefs.getString("bkpass", "");
   prefs.end();
   if (apPassword.length() < 8) apPassword = AP_PASSWORD_DEFAULT;
   if (wifiMode != "auto" && wifiMode != "van" && wifiMode != "ap" && wifiMode != "off") wifiMode = WIFI_MODE_DEFAULT;
@@ -107,6 +113,7 @@ String infoJson() {
   j += ",\"pi_ago\":" + String(lastPiHeard ? (long)((millis() - lastPiHeard) / 1000) : -1L);
   j += ",\"fw_err\":\"" + jsonEsc(fwError) + "\",\"bt\":" + String(btEnabled ? 1 : 0);
   j += ",\"kn\":" + knownJson();
+  j += ",\"bk\":\"" + jsonEsc(bkSsid) + "\",\"onbk\":" + String(bk.onBackup ? 1 : 0);
   j += ",\"tn\":[";
   for (uint8_t i = 0; i < MAX_TEMPS; i++) { if (i) j += ','; j += "\"" + jsonEsc(temp_present(i) ? temp_name(i) : String()) + "\""; }
   j += "]";
@@ -135,7 +142,8 @@ static void handleStatus() {
   j += String(",\"pin\":") + jb(pin_set()) + ",\"pin_lock_s\":" + String(pin_lock_s()) + ",\"pin_off\":" + jb(!USE_PIN);
   j += ",\"mac\":\"" + ble_mac() + "\",\"uptime_s\":" + String(millis() / 1000);
   j += ",\"wifi_mode\":\"" + wifiMode + "\",\"pi_ago_s\":" + String(lastPiHeard ? (long)((millis() - lastPiHeard) / 1000) : -1L);
-  j += ",\"sta_ip\":\"" + staIp() + "\",\"ap_on\":" + jb(apOn) + ",\"sta_ssid\":\"" + jsonEsc(staSsid) + "\"";
+  j += ",\"sta_ip\":\"" + staIp() + "\",\"ap_on\":" + jb(apOn) + ",\"sta_ssid\":\"" + jsonEsc(bk.onBackup ? bkSsid : staSsid) + "\"";
+  j += ",\"on_backup\":" + String(jb(bk.onBackup));
   j += String(",\"bt\":") + jb(btEnabled) + ",\"ble_adv\":" + jb(ble_advertising()) + ",\"ble_conn\":" + String(ble_connections());
   j += ",\"ble_restarts\":" + String(ble_restarts()) + ",\"wifi_reason\":\"" + String(wifiReason) + "\",";
   fresh_statusJson(j);
@@ -336,6 +344,9 @@ static void fwGet() {
 
 static String wifiScanJson(int maxN) {
   if (!(WiFi.getMode() & WIFI_STA)) WiFi.enableSTA(true);
+  for (int i = 0; i < 80 && WiFi.scanComplete() == WIFI_SCAN_RUNNING; i++) delay(100);   // our own scan first
+  bkScanOwn = false;
+  WiFi.scanDelete();
   int n = WiFi.scanNetworks();
   String j = "[";
   int shown = 0;
@@ -351,6 +362,32 @@ static String wifiScanJson(int maxN) {
   WiFi.scanDelete();
   staDirty = !staOn;
   return j + "]";
+}
+
+// The backup network: joined only while the van Wi-Fi is out of range (wifi_backup.h decides)
+static void backupApply(BackupAction a) {
+  if (a == BK_TO_BACKUP) { dlog("van Wi-Fi '%s' gone: joining the backup '%s'", staSsid.c_str(), bkSsid.c_str()); staDirty = true; }
+  else if (a == BK_TO_VAN) { dlog("back to the van Wi-Fi '%s'", staSsid.c_str()); staDirty = true; }
+}
+
+static void backupCheck(uint32_t now, bool wantSta) {
+  if (fwBusy) return;
+  int16_t n = WiFi.scanComplete();
+  if (n == WIFI_SCAN_RUNNING) return;
+  if (bkScanOwn) {
+    bkScanOwn = false;
+    if (n >= 0) {
+      bool van = false, back = false;
+      for (int i = 0; i < n; i++) { String s = WiFi.SSID(i); if (s == staSsid) van = true; if (s == bkSsid) back = true; }
+      WiFi.scanDelete();
+      backupApply(backup_scanned(bk, now, van, back, staConnected()));
+    }
+    return;
+  }
+  bool have = wantSta && staOn && bkSsid.length() && bkSsid != staSsid;
+  BackupAction a = backup_tick(bk, now, staConnected(), have);
+  if (a == BK_SCAN) { WiFi.scanNetworks(true); bkScanOwn = true; }
+  else backupApply(a);
 }
 
 // Decide every second which Wi-Fi is on
@@ -383,8 +420,9 @@ static void updateWifi() {
     if (wantAp && !apOn) { startAp(); apOnSince = now; dlog("own Wi-Fi (AP) on: %s", wifiReason); }
     if (wantSta && (!staOn || staDirty)) {
       WiFi.setAutoReconnect(true);
-      WiFi.begin(staSsid.c_str(), staPass.c_str());
-      dlog("joining Wi-Fi '%s'", staSsid.c_str());
+      const String &s = bk.onBackup ? bkSsid : staSsid;
+      WiFi.begin(s.c_str(), (bk.onBackup ? bkPass : staPass).c_str());
+      dlog("joining Wi-Fi '%s'%s", s.c_str(), bk.onBackup ? " (backup)" : "");
     }
     apOn = wantAp; staOn = wantSta; staDirty = false;
     if (m == WIFI_OFF && mdnsUp) { MDNS.end(); mdnsUp = false; }
@@ -396,6 +434,7 @@ static void updateWifi() {
     else dlog("Wi-Fi network lost");
   }
   webUp = apOn || staConnected();
+  backupCheck(now, wantSta);
 }
 
 void wifi_begin() {
@@ -469,6 +508,7 @@ bool wifi_cmd(const String &cmd, String &rest) {
       if (arg.length() > 32) { out->println("ssid too long"); return true; }
       if (arg != staSsid) {
         staSsid = arg; saveWifiSetting("ssid", arg); staDirty = true;
+        bk = BackupState();
         int k = knownIndex(arg);
         staPass = k < 0 ? String() : knownPass[k];
         saveWifiSetting("pass", staPass);
@@ -489,10 +529,25 @@ bool wifi_cmd(const String &cmd, String &rest) {
       if (t < 0 && knownIndex(ssid) >= 0) pass = knownPass[knownIndex(ssid)];
       staSsid = ssid; staPass = pass;
       saveWifiSetting("ssid", ssid); saveWifiSetting("pass", pass);
+      bk = BackupState();
       rememberNetwork(ssid, pass);
       if (wifiMode != "van") { wifiMode = "van"; saveWifiSetting("mode", "van"); }
       staDirty = true;
       out->printf("ok joining '%s'\n", ssid.c_str());
+    } else if (sub == "backup") {
+      // wifi backup <name>[TAB<password>] | wifi backup -   the phone hotspot, used only while the van Wi-Fi is gone
+      int t = arg.indexOf('\t');
+      String ssid = t < 0 ? arg : arg.substring(0, t);
+      String pass = t < 0 ? String() : arg.substring(t + 1);
+      ssid.trim();
+      if (ssid == "-") { ssid = ""; pass = ""; }
+      if (ssid.length() > 32 || pass.length() > 63) { out->println("Usage: wifi backup <name>[TAB<password>] | wifi backup -"); return true; }
+      if (ssid != bkSsid || pass != bkPass) {
+        bkSsid = ssid; bkPass = pass;
+        saveWifiSetting("bkssid", ssid); saveWifiSetting("bkpass", pass);
+        if (bk.onBackup) staDirty = true;
+      }
+      out->printf("ok wifi backup '%s'\n", bkSsid.c_str());
     } else if (sub == "forget") {
       if (!forgetNetwork(arg)) { out->printf("'%s' is not a known network\n", arg.c_str()); return true; }
       if (arg == staSsid) { staSsid = ""; staPass = ""; saveWifiSetting("ssid", ""); saveWifiSetting("pass", ""); staDirty = true; }

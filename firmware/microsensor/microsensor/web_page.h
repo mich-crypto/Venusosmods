@@ -189,7 +189,7 @@ const pill=(dot,text)=>`<span class="pill">${dot!==null?`<span class="dot ${dot}
 const cfgV=k=>C&&(C.fields.find(f=>f.k===k)||{}).v;
 function pills(){const c=[],l=S.link,n=S.net;
   c.push(pill(l.connected?'bt':l.paired?'warn':'','Venus OS'));
-  c.push(pill(n.up?'ok':n.ssid?'warn':'',n.up?esc(n.ssid):'Wi-Fi'));
+  c.push(pill(n.up?'ok':n.ssid?'warn':'',n.up?esc(n.on_bk?n.bk:n.ssid)+(n.on_bk?' (hotspot)':''):'Wi-Fi'));
   if(n.ap)c.push(pill('ok','AP'));
   if(S.ota.newer)c.push(pill('warn','Update'));
   $('pills').innerHTML=c.join('');}

@@ -882,7 +882,7 @@ class StarlinkApiTests(AppTestCase):
 
     def test_optional_sections_can_be_created(self):
         d = body_of(self.get('/api/driver_config'))
-        self.assertEqual(sorted(s['kind'] for s in d['optional']), ['starlink', 'telegram'])
+        self.assertEqual(sorted(s['kind'] for s in d['optional']), ['backup_wifi', 'starlink', 'telegram'])
         r = self.post('/api/driver_config', {'section': 'telegram', 'f.enabled': 'yes', 'f.token': 'SECRET-TOKEN', 'f.chat_id': '42'})
         self.assertEqual(r.status, 200, r.body)
         text = self.config_text()
@@ -2314,3 +2314,82 @@ class AddressTests(AppTestCase):
         self.app._addresses = (time.time() + 1000, web_ui.parse_addresses(IP_OUT, 8088))
         self.assertEqual(body_of(self.get('/api/state'))['addresses']['tailscale'], 'http://100.79.242.32:8088')
         self.assertIsNone(body_of(self.get('/api/state', auth=False))['addresses'])
+
+
+class BackupWifiTests(AppTestCase):
+    """The phone hotspot while the van Wi-Fi is gone (routes_wifi.py)."""
+
+    def setUp(self):
+        super(BackupWifiTests, self).setUp()
+        with open(self.config, 'a') as f:
+            f.write('\n[backup_wifi]\nssid = Van phone\npassword = secret123\n')
+        self.connman = os.path.join(self.tmp, 'connman')
+        os.makedirs(self.connman)
+        self.app.CONNMAN_DIRS = (self.connman,)
+        self.nets = [{'name': 'Starlink', 'id': 'wifi_a', 'state': 'online', 'strength': 70, 'security': ['psk']},
+                     {'name': 'Van phone', 'id': 'wifi_b', 'state': 'idle', 'strength': 60, 'security': ['psk']}]
+        self.app.wifi_services = lambda: self.nets
+        self.sent = []
+        self.app._notify_send = lambda key, text, cooldown: self.sent.append(text)
+        self.app.backup_scan = lambda: None
+        self.app.backup_devices = lambda: []
+
+    def test_connman_file_and_van_learned(self):
+        self.app.backup_tick(now=1000)
+        with open(os.path.join(self.connman, 'vanmods-backup.config')) as f:
+            text = f.read()
+        self.assertIn('Name = Van phone\n', text)
+        self.assertIn('Passphrase = secret123\n', text)
+        with open(os.path.join(self.tmp, 'state', 'wifi_van')) as f:
+            self.assertEqual(f.read().strip(), 'Starlink')
+        # removed again with the setting
+        with open(self.config, 'w') as f:
+            f.write('[web]\nport = 8088\npassword = %s\n' % self.PASSWORD)
+        self.app.backup_tick(now=1030)
+        self.assertFalse(os.path.exists(os.path.join(self.connman, 'vanmods-backup.config')))
+
+    def test_on_the_hotspot_and_back(self):
+        self.app.backup_tick(now=1000)
+        self.nets = [dict(self.nets[1], state='online')]
+        self.app.backup_tick(now=1200)
+        self.assertEqual(self.sent, ['Van Wi-Fi gone · on the phone hotspot'])
+        st = body_of(self.get('/api/state', auth=False))['backup']
+        self.assertTrue(st['on'])
+        self.assertFalse(st['van_seen'])
+        self.assertNotIn('ssid', st)                        # no names without the login
+        # the van Wi-Fi in range again: reported after a minute, the Pi moves back after 5
+        connected = []
+        self.app.backup_connect = connected.append
+        self.nets.append({'name': 'Starlink', 'id': 'wifi_a', 'state': 'idle', 'strength': 70, 'security': ['psk']})
+        self.app.backup_tick(now=1230)
+        self.app.backup_tick(now=1300)
+        self.assertTrue(web_ui.backup_wifi.report(self.app._bk, 1300)['van_seen'])
+        self.app.backup_tick(now=1230 + web_ui.backup_wifi.BACK_S)
+        self.assertEqual(connected, ['Starlink'])
+        self.nets = [dict(self.nets[1], state='online')]
+        self.app.backup_tick(now=1600)
+        self.assertEqual(self.sent[-1], 'Back on the van Wi-Fi')
+
+    def test_devices_get_the_hotspot(self):
+        cmds, jobs = [], []
+        self.app.send_sender_command = lambda c: cmds.append(c) or (True, None, 200)
+        self.app.ms_job = lambda nid, method, path, data=None, token=None, then=None, label='': jobs.append((nid, path, data, token))
+        self.app.backup_devices = lambda: [
+            {'key': 'io', 'name': 'I/O extension', 'kind': 'io', 'reported': '', 'on': False},
+            {'key': 'ms_a1', 'name': 'Air', 'kind': 'ms', 'nid': 'a1', 'token': 'tok', 'reported': 'Old', 'on': False},
+            {'key': 'ms_b2', 'name': 'Old one', 'kind': 'ms', 'nid': 'b2', 'token': 't2', 'reported': None, 'on': False}]
+        self.app.backup_tick(now=1000)
+        self.assertEqual(cmds, ['wifi backup Van phone\tsecret123'])
+        self.assertEqual(jobs, [('a1', '/api/cmd', 'c=backup&ssid=Van%20phone&pass=secret123', 'tok')])
+        self.app.backup_tick(now=1030)                       # not again within 10 minutes
+        self.assertEqual(len(cmds), 1)
+        r = body_of(self.get('/api/backup_wifi'))
+        self.assertEqual([d['status'] for d in r['devices']], ['ready', 'wait', 'wait', 'old'])
+        self.assertEqual(r['van'], 'Starlink')
+
+    def test_setting_checks(self):
+        r = self.post('/api/driver_config', {'section': 'backup_wifi', 'f.ssid': 'Phone', 'f.password': 'short'})
+        self.assertEqual(r.status, 400)
+        r = self.post('/api/driver_config', {'section': 'backup_wifi', 'f.ssid': 'Phone', 'f.password': 'longenough'})
+        self.assertEqual(r.status, 200)
+        self.assertIn('[backup_wifi]', self.config_text())

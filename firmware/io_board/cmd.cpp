@@ -49,6 +49,7 @@ static void printHelp() {
     "  wifi                Wi-Fi state;  wifi mode auto | van | ap | off\n"
     "  wifi join <name>[TAB<password>] | wifi ssid <name> | wifi pass <text>\n"
     "  wifi known | wifi forget <name> | wifi scan\n"
+    "  wifi backup <name>[TAB<password>] | wifi backup -   phone hotspot while the van Wi-Fi is gone\n"
     "  bt on | off         Bluetooth on/off (off: the Pi talks over Wi-Fi; restarts)\n"
     "  fwget <url>[\\t<wifi>\\t<password>]  download and install firmware over Wi-Fi\n"
     "  ota begin|status|end|abort   firmware over Bluetooth (used by the Pi)");

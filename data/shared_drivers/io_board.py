@@ -278,6 +278,7 @@ class IoBoardDriver(BleDriver):
         if not ok:
             log.debug('exchange failed: %s', error)
             self._queue = self._sent + self._queue      # try the commands again next time
+            self._follow_host()
             return
         for cmd, reply in zip(self._sent, replies):
             self.last_result = '%s: %s' % (cmd, reply.strip()[:80])
@@ -286,6 +287,16 @@ class IoBoardDriver(BleDriver):
             d = parse(reply)
             if d is not None:
                 self.apply(d)
+
+    def _follow_host(self):
+        """Wi-Fi, no fixed address: the water driver learns the board's new address (e.g. on the phone
+        hotspot) and saves it; use it too."""
+        if self.transport != 'wifi' or self._client is None or self.cfg.get('sensor_host', '').strip():
+            return
+        host = saved_host(self.cfg.get('water_service', 'esp32_hydro'))
+        if host and host != self._client.host:
+            log.info('board address is now %s', host)
+            self.host = self._client.host = host
 
     # ------------------------------------------------------------ publishing
     def apply(self, d):

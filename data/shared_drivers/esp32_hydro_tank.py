@@ -156,6 +156,7 @@ class Esp32HydroDriver(BleDriver):
                          # Bluetooth link (firmware 2.7+)
                          '/Hydro/WifiMode', '/Hydro/AccessPoint', '/Hydro/WifiIp',
                          '/Hydro/WifiSsid', '/Hydro/WifiKnown', '/Hydro/Uptime', '/Hydro/Board', '/Hydro/PinSet',
+                         '/Hydro/WifiBackup', '/Hydro/WifiOnBackup',   # the phone hotspot (5.12+): name, 1 = on it now
                          '/Hydro/Bluetooth',   # the sensor's own Bluetooth: 1 on, 0 off ("bt off"), None not known
                          '/Hydro/Truma',   # the heater's last status as JSON, for the settings page
                          '/Hydro/Transport',   # 'bluetooth' or 'wifi': how the Pi reaches the sensor
@@ -297,9 +298,12 @@ class Esp32HydroDriver(BleDriver):
             self.poller.start(GLib)
 
     def _set_host(self, ip):
-        """The sensor reported its address (auto, no fixed address): use it from now on."""
-        if self.conn_mode != 'auto' or self._fixed_host or not ip or ip == self.sensor_host:
+        """The sensor reported its address (no fixed address): use it from now on."""
+        if self.conn_mode == 'bluetooth' or self._fixed_host or not ip or ip == self.sensor_host:
             return
+        self._use_host(ip)
+
+    def _use_host(self, ip):
         self.link_log.write('wifi', 'sensor address is now %s' % ip)
         self.sensor_host = ip
         if self.poller is not None:
@@ -906,6 +910,9 @@ class Esp32HydroDriver(BleDriver):
         self.tank['/Hydro/Uptime'] = info.get('up')       # seconds since the sensor started: a restart shows
         if 'kn' in info:
             self.tank['/Hydro/WifiKnown'] = json.dumps(info.get('kn') or [])
+        if 'bk' in info:
+            self.tank['/Hydro/WifiBackup'] = info.get('bk') or ''
+            self.tank['/Hydro/WifiOnBackup'] = int(bool(info.get('onbk')))
         self.tank['/Hydro/TempNames'] = json.dumps(info.get('tn') or [])
         self.tank['/Hydro/FwError'] = info.get('fw_err') or ''
         self.tank['/Hydro/LinkStatus'] = 'ok'
@@ -1015,6 +1022,12 @@ class Esp32HydroDriver(BleDriver):
             self.tank['/Hydro/Transport'] = self.transport
         if self.conn_mode == 'wifi':
             self.tank['/Hydro/LinkStatus'] = 'no answer over Wi-Fi from %s' % self.sensor_host
+            # Wi-Fi only, address learned: the board may be on another network now (the phone hotspot), so
+            # try its mDNS name and the saved address in turn; its answer then gives the new address
+            if not self._fixed_host and self._wifi_fails % (2 * self.WIFI_FAILS) == 0:
+                alt = 'watertank.local' if self.sensor_host != 'watertank.local' else self._saved_ip()
+                if alt and alt != self.sensor_host:
+                    self._use_host(alt)
 
     def _wifi_upload(self, path):
         """Firmware over Wi-Fi: the whole file to the sensor's /update, like its own page does."""

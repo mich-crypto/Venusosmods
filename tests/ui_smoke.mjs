@@ -146,6 +146,13 @@ try {
       check(await noHScroll(page), `${w}: #${hash} shows "${text}" and fits the width`);
     }
     await shot(page, `${w}-07-pi`);
+    await page.goto(base + '/#backupwifi');
+    await page.getByText('Hotspot password').first().waitFor();
+    await page.locator('#bkdevices .lrow').nth(3).waitFor();
+    check((await page.locator('#bkdevices .lrow').count()) >= 4 && (await page.locator('#bkdevices').getByText('Update firmware').count()) === 1,
+      `${w}: Backup Wi-Fi lists the devices with their status`);
+    check(await noHScroll(page), `${w}: Backup Wi-Fi fits the width`);
+    await shot(page, `${w}-07b-backupwifi`);
     check(page.errors.length === 0, `${w}: no errors on the unlocked pages: ` + page.errors.join(' | '));
     await page.context().close();
   }

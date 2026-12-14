@@ -4,6 +4,15 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.36.0 – 2026-12-14 (with firmware I/O extension 5.12, micro sensor 1.0.5, Van Display 1.4.0)
+- **Backup Wi-Fi:** when the van Wi-Fi (Starlink) is gone, the dashboard phone switches its hotspot on and the
+  Pi, the I/O extension and the micro sensors join it by themselves; when the van Wi-Fi is back, the hotspot goes
+  off and everything returns. Settings → Backup Wi-Fi: the hotspot's name and password, once, and a list of the
+  devices that have it. The header shows *Hotspot* while the Pi is on it; Telegram reports the change.
+  The Pi keeps the hotspot as a second network in connman and moves back by itself 5 minutes after it sees the
+  van Wi-Fi again. The I/O extension (5.12) and the micro sensors (1.0.5) get the hotspot from the Pi and switch
+  after 90 s without the van Wi-Fi. A water driver set to Wi-Fi only finds the board at its new address.
+
 ## 2.35.0 – 2026-12-13 (with firmware I/O extension 5.11, micro sensor 1.0.4)
 - **No PIN again:** the page, the dashboard and the I/O extension (5.11) need no PIN, as before 2.33.0. The login
   is off unless config.ini says `[web] login = yes`. Set a PIN in 2.33.0 or 2.34.0? That wrote `login = yes`:

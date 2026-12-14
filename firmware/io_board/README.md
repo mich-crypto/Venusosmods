@@ -1,10 +1,14 @@
-# I/O board firmware 5.11
+# I/O board firmware 5.12
 
 Firmware for the **I/O extension**: the I/O board (`hardware/io-board`, ESP32-S3-WROOM-1-N8), **rev 0.5**. 5.8 follows rev 0.5: the RJ45 expansion
 port is gone, the USB-C charger's output voltage is read (GPIO3) and the charger safety rules of
 [BENCH-TEST.md](../../hardware/io-board/BENCH-TEST.md) are in `dev_usb.cpp`, and the battery reading
 takes a 2-point calibration.
 The only firmware in this repository; the ESP32 dev-board firmware (4.x) has been removed.
+
+5.12: a backup network, the dashboard phone's hotspot (`wifi backup`, set by the Pi): when the van Wi-Fi has been
+gone for 90 s and the hotspot is in range, the board joins it; it goes back when it sees the van Wi-Fi again
+(`wifi_backup.h`, the same logic as the micro sensors, tested on the PC). Only in Wi-Fi mode `van`.
 
 5.11: the PIN lock is off again (see "PIN"), and the board's page has less text: explanations sit behind a small
 **i**. Nothing else changed: the `io` answer and every command stay the same.
