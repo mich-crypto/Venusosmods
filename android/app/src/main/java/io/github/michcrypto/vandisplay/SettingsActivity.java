@@ -277,11 +277,11 @@ public class SettingsActivity extends Activity {
             if (pass.length() < 8 || pass.length() > 63) { sendState.setText("The password has 8 to 63 characters."); sendState.setTextColor(RED); return; }
             busy(send, "Sending");
             new Thread(() -> {
-                String err = sendBackup(name, pass);
+                String err = Fallback.sendBackup(this, name, pass);
                 ui.post(() -> {
                     done(send);
                     if (err == null) {
-                        Prefs.of(this).edit().putString("bk_ssid_sent", name).putBoolean("bk_set", true).apply();
+                        Prefs.of(this).edit().putString("bk_ssid_sent", name).putString("bk_pass_sent", pass).putBoolean("bk_set", true).apply();
                         bkPass.setText("");
                         sendState.setText("Saved on the Pi. It gives it to the I/O extension and the micro sensors within 10 minutes.");
                         sendState.setTextColor(TEXT);
@@ -329,42 +329,6 @@ public class SettingsActivity extends Activity {
         r.addView(button("Hotspot settings", false, v -> Hotspot.openSettings(this)));
         c.addView(r);
         return c;
-    }
-
-    /** The hotspot's name and password to the Pi's [backup_wifi] (the mods page's own save); null = saved, else why not. */
-    private String sendBackup(String name, String pass) {
-        String a = Prefs.address(this);
-        if (a.isEmpty() || a.equalsIgnoreCase("demo")) return "Set the Pi's address first (Venus OS above).";
-        try {
-            HttpURLConnection h = (HttpURLConnection) new URL("http://" + ipOnly(a) + ":8088/api/driver_config").openConnection();
-            h.setConnectTimeout(4000);
-            h.setReadTimeout(10000);
-            h.setDoOutput(true);
-            h.setRequestMethod("POST");
-            h.setRequestProperty("Content-Type", "application/x-www-form-urlencoded");
-            h.setRequestProperty("X-Requested-With", "venussettings");
-            String auth = MainActivity.lastAuth;
-            if (auth != null && !auth.isEmpty()) h.setRequestProperty("Authorization", auth);
-            String body = "section=backup_wifi&f.auto=yes&f.ssid=" + java.net.URLEncoder.encode(name, "UTF-8")
-                + "&f.password=" + java.net.URLEncoder.encode(pass, "UTF-8");
-            try (java.io.OutputStream o = h.getOutputStream()) { o.write(body.getBytes("UTF-8")); }
-            int code = h.getResponseCode();
-            if (code == 200) return null;
-            if (code == 401) return "The Pi wants its PIN: unlock the dashboard once, then send again.";
-            String msg = "";
-            try (InputStream in = h.getErrorStream()) {
-                if (in != null) {
-                    java.io.ByteArrayOutputStream buf = new java.io.ByteArrayOutputStream();
-                    byte[] b = new byte[4096];
-                    int n;
-                    while ((n = in.read(b)) > 0 && buf.size() < 65536) buf.write(b, 0, n);
-                    msg = new org.json.JSONObject(buf.toString("UTF-8")).optString("error", "");
-                }
-            } catch (Exception ignored) { }
-            return code == 404 ? "The Pi's mods are too old: update Venus OS mods first." : "The Pi said no (" + code + (msg.isEmpty() ? "" : ": " + msg) + ").";
-        } catch (Exception e) {
-            return "No answer from the Pi at " + ipOnly(a) + ". Is the phone on the van Wi-Fi?";
-        }
     }
 
     private View phoneCard() {

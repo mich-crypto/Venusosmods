@@ -43,6 +43,8 @@ final class Fallback {
     private final Host host;
     private final FallbackRule rule = new FallbackRule();
     private int piFails;
+    private long resentAt;
+    static volatile String sendError = "";            // the last try to give the Pi the hotspot failed: why
     private boolean busy, searching, manual;
 
     Fallback(Activity a, Handler ui, Host host) { this.a = a; this.ui = ui; this.host = host; }
@@ -118,6 +120,21 @@ final class Fallback {
         }
     }
 
+    /** The Pi answers without a hotspot although this app sent one (config reset, another Pi, a failed save):
+     *  send it again, at most every 10 minutes. */
+    private void resendIfLost(boolean piHasIt) {
+        android.content.SharedPreferences p = Prefs.of(a);
+        String name = p.getString("bk_ssid_sent", ""), pass = p.getString("bk_pass_sent", "");
+        long now = System.currentTimeMillis();
+        if (piHasIt || name.isEmpty() || pass.isEmpty() || now - resentAt < 10 * 60_000) return;
+        resentAt = now;
+        new Thread(() -> {
+            String err = sendBackup(a, name, pass);
+            Log.i(TAG, "hotspot sent to the Pi again: " + (err == null ? "saved" : err));
+            sendError = err == null ? "" : err;
+        }).start();
+    }
+
     /** The phone is a Wi-Fi client of some network (works without the location permission, unlike the name). */
     @SuppressWarnings("deprecation")
     static boolean wifiUp(Context c) {
@@ -153,7 +170,10 @@ final class Fallback {
         if (demo) { status = ""; return; }
         android.content.SharedPreferences p = Prefs.of(a);
         if (bk != null) {
-            p.edit().putBoolean("bk_set", bk.optBoolean("set", false)).putBoolean("bk_auto", bk.optBoolean("auto", true)).apply();
+            if (bk.has("set")) {                            // older mods answer without it: keep what we know
+                p.edit().putBoolean("bk_set", bk.optBoolean("set", false)).putBoolean("bk_auto", bk.optBoolean("auto", true)).apply();
+                resendIfLost(bk.optBoolean("set", false));
+            }
             if (ssid != null && !on && !bk.optBoolean("on", false)) p.edit().putString("van_ssid", ssid).apply();   // learned
         }
         String van = p.getString("van_ssid", null);
@@ -167,7 +187,7 @@ final class Fallback {
         FallbackRule.In in = new FallbackRule.In();
         in.auto = Prefs.autoHotspot(a) && p.getBoolean("bk_auto", true);
         // the hotspot is set on the Pi; the van network's name is not needed: without it, "connected to a Wi-Fi" counts
-        in.configured = p.getBoolean("bk_set", false);
+        in.configured = p.getBoolean("bk_set", false) || !p.getString("bk_ssid_sent", "").isEmpty();
         in.vanConnected = up && !on && (van == null || ssid == null || van.equals(ssid));
         in.vanInScan = vanInScan;
         in.hotspotOn = on;
@@ -187,12 +207,49 @@ final class Fallback {
         long left = Math.max(0, FallbackRule.GONE_MS - (now - rule.vanSeenAt)) / 1000;
         status = !Prefs.autoHotspot(a) ? "Backup hotspot switched off (Settings)"
             : !p.getBoolean("bk_auto", true) ? "Backup hotspot switched off on the Pi"
-            : !in.configured ? "Backup hotspot not set up: mods page → Settings → Backup Wi-Fi"
+            : !in.configured ? "Backup hotspot not set up: app Settings → Backup Wi-Fi → Send to the Pi"
             : on ? "Hotspot on" + (rule.ours ? "" : " (by hand)")
-            : in.vanConnected ? "Van Wi-Fi OK"
+            : in.vanConnected ? (p.getBoolean("bk_set", false) ? "Van Wi-Fi OK"
+                : "Van Wi-Fi OK, but the Pi has no hotspot yet" + (sendError.isEmpty() ? " (sending it)" : ": " + sendError))
             : !Hotspot.canControl(a) ? "Van Wi-Fi gone. Allow \"Modify system settings\" (Settings → Backup Wi-Fi)"
             : Hotspot.lastResultAt != 0 && !Hotspot.lastOk && Hotspot.lastResultAt >= rule.lastOnTry ? "Hotspot failed: " + Hotspot.lastError
             : left > 0 ? "Van Wi-Fi gone: hotspot in " + left + " s" : "Van Wi-Fi gone: switching the hotspot on";
+    }
+
+    /** The hotspot's name and password to the Pi's [backup_wifi] (the mods page's own save); null = saved, else why not. */
+    static String sendBackup(Context c, String name, String pass) {
+        String a = Prefs.address(c);
+        if (a.isEmpty() || a.equalsIgnoreCase("demo")) return "Set the Pi's address first (Venus OS above).";
+        try {
+            HttpURLConnection h = (HttpURLConnection) new URL("http://" + SettingsActivity.ipOnly(a) + ":8088/api/driver_config").openConnection();
+            h.setConnectTimeout(4000);
+            h.setReadTimeout(10000);
+            h.setDoOutput(true);
+            h.setRequestMethod("POST");
+            h.setRequestProperty("Content-Type", "application/x-www-form-urlencoded");
+            h.setRequestProperty("X-Requested-With", "venussettings");
+            String auth = MainActivity.lastAuth;
+            if (auth != null && !auth.isEmpty()) h.setRequestProperty("Authorization", auth);
+            String body = "section=backup_wifi&f.auto=yes&f.ssid=" + java.net.URLEncoder.encode(name, "UTF-8")
+                + "&f.password=" + java.net.URLEncoder.encode(pass, "UTF-8");
+            try (java.io.OutputStream o = h.getOutputStream()) { o.write(body.getBytes("UTF-8")); }
+            int code = h.getResponseCode();
+            if (code == 200) return null;
+            if (code == 401) return "The Pi wants its PIN: unlock the dashboard once, then send again.";
+            String msg = "";
+            try (InputStream in = h.getErrorStream()) {
+                if (in != null) {
+                    java.io.ByteArrayOutputStream buf = new java.io.ByteArrayOutputStream();
+                    byte[] b = new byte[4096];
+                    int n;
+                    while ((n = in.read(b)) > 0 && buf.size() < 65536) buf.write(b, 0, n);
+                    msg = new org.json.JSONObject(buf.toString("UTF-8")).optString("error", "");
+                }
+            } catch (Exception ignored) { }
+            return code == 404 ? "The Pi's mods are too old: update Venus OS mods first." : "The Pi said no (" + code + (msg.isEmpty() ? "" : ": " + msg) + ").";
+        } catch (Exception e) {
+            return "No answer from the Pi at " + SettingsActivity.ipOnly(a) + ". Is the phone on the van Wi-Fi?";
+        }
     }
 
     private void showManual(boolean show) {
