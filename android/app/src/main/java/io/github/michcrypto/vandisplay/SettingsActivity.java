@@ -252,7 +252,9 @@ public class SettingsActivity extends Activity {
             String van = Prefs.of(this).getString("van_ssid", null);
             String s = !Hotspot.supported() ? "Needs Android 11" : !Hotspot.permitted(this) ? "Not allowed yet"
                 : Hotspot.lastResultAt == 0 ? "Allowed" : Hotspot.lastOk ? "Works" : Hotspot.lastError;
-            st.setText(s + (van != null ? "  ·  van Wi-Fi " + van : "") + (Fallback.status.isEmpty() ? "" : "  ·  " + Fallback.status));
+            boolean up = Fallback.wifiUp(this);
+            String now = Hotspot.isOn(this) ? "hotspot on" : !up ? "no Wi-Fi" : Fallback.ssid(this) != null ? "on " + Fallback.ssid(this) : "on a Wi-Fi (name hidden)";
+            st.setText(s + "  ·  " + now + (van != null ? "  ·  van Wi-Fi " + van : "") + (Fallback.status.isEmpty() ? "" : "\n" + Fallback.status));
             st.setTextColor(Hotspot.lastResultAt != 0 && !Hotspot.lastOk ? RED : TEXT);
         };
         show.run();
@@ -265,6 +267,11 @@ public class SettingsActivity extends Activity {
         r.setPadding(0, dp(10), 0, 0);
         if (!Hotspot.permitted(this)) {
             r.addView(button("Allow", true, v -> Hotspot.askPermission(this)));
+            r.addView(space(dp(8)));
+        }
+        // Android tells the Wi-Fi's name only with the location permission (a kiosk phone gets it by itself)
+        if (checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            r.addView(button("Allow location", true, v -> requestPermissions(new String[] {android.Manifest.permission.ACCESS_FINE_LOCATION}, 7)));
             r.addView(space(dp(8)));
         }
         TextView test = button("Test hotspot", false, null);

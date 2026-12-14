@@ -2,6 +2,9 @@ package io.github.michcrypto.vandisplay;
 
 import android.app.Activity;
 import android.content.Context;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
 import android.net.wifi.ScanResult;
 import android.net.wifi.WifiManager;
 import android.os.Handler;
@@ -30,7 +33,8 @@ final class Fallback {
         void manualHotspot(boolean show);
     }
 
-    static volatile String status = "";               // for the settings screen
+    static volatile String status = "";               // for the settings screen and the waiting screen: why (not) the hotspot
+    static volatile String wifiLine = "";             // the waiting screen: which Wi-Fi the phone is on
 
     private final Activity a;
     private final Handler ui;
@@ -107,17 +111,39 @@ final class Fallback {
         }
     }
 
+    /** The phone is a Wi-Fi client of some network (works without the location permission, unlike the name). */
+    @SuppressWarnings("deprecation")
+    static boolean wifiUp(Context c) {
+        try {
+            ConnectivityManager cm = (ConnectivityManager) c.getSystemService(Context.CONNECTIVITY_SERVICE);
+            for (Network n : cm.getAllNetworks()) {
+                NetworkCapabilities nc = cm.getNetworkCapabilities(n);
+                if (nc != null && nc.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) return true;
+            }
+        } catch (RuntimeException ignored) { }
+        return false;
+    }
+
+    /** The name of the Wi-Fi the phone is on; null when not connected or Android hides it (no location permission). */
+    @SuppressWarnings("deprecation")
+    static String ssid(Context c) {
+        try {
+            String s = ((WifiManager) c.getApplicationContext().getSystemService(Context.WIFI_SERVICE)).getConnectionInfo().getSSID();
+            if (s == null || s.contains("unknown ssid")) return null;
+            s = s.replaceAll("^\"|\"$", "");
+            return s.isEmpty() ? null : s;
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
     @SuppressWarnings("deprecation")
     private void decide(JSONObject bk, boolean demo) {
-        if (demo) return;
         WifiManager wm = wifi();
-        boolean on = Hotspot.isOn(a);
-        String ssid = null;
-        try {
-            String s = wm.getConnectionInfo().getSSID();
-            if (s != null && !s.contains("unknown ssid")) ssid = s.replaceAll("^\"|\"$", "");
-        } catch (RuntimeException ignored) { }
-        if (ssid != null && ssid.isEmpty()) ssid = null;
+        boolean on = Hotspot.isOn(a), up = wifiUp(a);
+        String ssid = up ? ssid(a) : null;
+        wifiLine = on ? "This phone's hotspot is on" : !up ? "No Wi-Fi" : ssid != null ? "Wi-Fi: " + ssid : "Wi-Fi connected";
+        if (demo) { status = ""; return; }
         android.content.SharedPreferences p = Prefs.of(a);
         if (bk != null) {
             p.edit().putBoolean("bk_set", bk.optBoolean("set", false)).putBoolean("bk_auto", bk.optBoolean("auto", true)).apply();
@@ -133,13 +159,15 @@ final class Fallback {
         }
         FallbackRule.In in = new FallbackRule.In();
         in.auto = Prefs.autoHotspot(a) && p.getBoolean("bk_auto", true);
-        in.configured = p.getBoolean("bk_set", false) && van != null;
-        in.vanConnected = van != null && van.equals(ssid);
+        // the hotspot is set on the Pi; the van network's name is not needed: without it, "connected to a Wi-Fi" counts
+        in.configured = p.getBoolean("bk_set", false);
+        in.vanConnected = up && !on && (van == null || ssid == null || van.equals(ssid));
         in.vanInScan = vanInScan;
         in.hotspotOn = on;
         in.scansWhileOn = Hotspot.scansWhileOn(a);
         in.piVanSeen = bk == null ? null : bk.optBoolean("van_seen", false);
-        FallbackRule.Act act = rule.step(System.currentTimeMillis(), in);
+        long now = System.currentTimeMillis();
+        FallbackRule.Act act = rule.step(now, in);
         if (act == FallbackRule.Act.ON) {
             Log.i(TAG, "hotspot on: " + rule.why);
             if (Hotspot.canControl(a)) Hotspot.start(a, ui::post, ok -> { if (!ok) showManual(true); });
@@ -149,7 +177,15 @@ final class Fallback {
             Hotspot.stop(a);
         }
         if (manual && (in.vanConnected || on || !in.auto || !in.configured)) showManual(false);
-        status = !in.configured ? "" : on ? "Hotspot on" + (rule.ours ? "" : " (by hand)") : in.vanConnected ? "On " + van : "Looking for " + van;
+        long left = Math.max(0, FallbackRule.GONE_MS - (now - rule.vanSeenAt)) / 1000;
+        status = !Prefs.autoHotspot(a) ? "Backup hotspot switched off (Settings)"
+            : !p.getBoolean("bk_auto", true) ? "Backup hotspot switched off on the Pi"
+            : !in.configured ? "Backup hotspot not set up: mods page → Settings → Backup Wi-Fi"
+            : on ? "Hotspot on" + (rule.ours ? "" : " (by hand)")
+            : in.vanConnected ? "Van Wi-Fi OK"
+            : !Hotspot.canControl(a) ? "Van Wi-Fi gone. Allow \"Modify system settings\" (Settings → Backup Wi-Fi)"
+            : Hotspot.lastResultAt != 0 && !Hotspot.lastOk && Hotspot.lastResultAt >= rule.lastOnTry ? "Hotspot failed: " + Hotspot.lastError
+            : left > 0 ? "Van Wi-Fi gone: hotspot in " + left + " s" : "Van Wi-Fi gone: switching the hotspot on";
     }
 
     private void showManual(boolean show) {

@@ -66,6 +66,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     private volatile String piAuth;                         // the mods page login, from the dashboard
     private CameraWatch camera;
     private Fallback fallback;
+    private boolean loadFailed;                  // the last load of the Pi's page failed (the waiting screen shows)
     private Button hotspotBtn;                   // the van Wi-Fi is gone and the app can't switch the hotspot itself
 
     @SuppressLint({"SetJavaScriptEnabled", "ClickableViewAccessibility"})
@@ -88,12 +89,22 @@ public class MainActivity extends Activity implements SensorEventListener {
         s.setTextZoom(100);
         s.setAllowFileAccess(false);                    // the demo page is an asset (file:///android_asset), allowed anyway
         web.setBackgroundColor(Color.BLACK);
+        // a kiosk: no text selection, no Copy / Share menu on a long press (the page gets its touches as before)
+        web.setOnLongClickListener(v -> true);
+        web.setLongClickable(false);
+        web.setHapticFeedbackEnabled(false);
         web.addJavascriptInterface(new Bridge(), "VanApp");
         web.setWebViewClient(new WebViewClient() {
             @Override
+            public void onPageStarted(WebView v, String url, android.graphics.Bitmap icon) {
+                if (url != null && url.startsWith("http")) loadFailed = false;
+            }
+
+            @Override
             public void onPageFinished(WebView v, String url) {
                 showBack(url);
-                if (url != null && !url.startsWith("data:") && !url.startsWith("about:")) offlineSettings.setVisibility(View.GONE);
+                // the Pi answered: Settings back in the hidden corner. A failed load also "finishes": keep the button then.
+                if (url != null && url.startsWith("http") && !loadFailed) offlineSettings.setVisibility(View.GONE);
             }
 
             /** Only the Pi (dashboard, Venus OS screen) and the built-in demo: VanApp must not reach other sites. */
@@ -104,7 +115,7 @@ public class MainActivity extends Activity implements SensorEventListener {
 
             @Override
             public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
-                if (r.isForMainFrame()) waitForPi();
+                if (r.isForMainFrame()) { loadFailed = true; waitForPi(); }
             }
         });
         root.addView(web, new FrameLayout.LayoutParams(-1, -1));
@@ -125,6 +136,8 @@ public class MainActivity extends Activity implements SensorEventListener {
         offlineSettings = new Button(this);
         offlineSettings.setText("Settings");
         offlineSettings.setAllCaps(false);
+        offlineSettings.setTextSize(18);
+        offlineSettings.setPadding(dp(32), dp(14), dp(32), dp(14));
         offlineSettings.setTextColor(Color.WHITE);
         offlineSettings.setBackgroundColor(0xE0387DC5);
         offlineSettings.setVisibility(View.GONE);
@@ -241,9 +254,15 @@ public class MainActivity extends Activity implements SensorEventListener {
 
     /** The Pi does not answer (yet): a quiet page, and try again every 10 seconds. */
     private void waitForPi() {
-        web.loadDataWithBaseURL(null, "<body style='background:#000;color:#777;font:16px sans-serif;display:flex;height:90vh;"
-            + "align-items:center;justify-content:center;text-align:center'><div>Waiting for Venus OS at " + TextUtils.htmlEncode(Prefs.address(this)) + " …"
-            + "<br><small style='color:#555'>Wrong address or Wi-Fi? Tap Settings below.</small></div></body>", "text/html", "utf-8", null);
+        boolean on = Hotspot.isOn(this), up = Fallback.wifiUp(this);
+        String ssid = up ? Fallback.ssid(this) : null;
+        String wifi = on ? "This phone's hotspot is on" : !up ? "No Wi-Fi" : ssid != null ? "Wi-Fi: " + ssid : "Wi-Fi connected (name hidden: allow location in Settings)";
+        web.loadDataWithBaseURL(null, "<body style='background:#000;color:#777;font:16px sans-serif;display:flex;height:80vh;"
+            + "align-items:center;justify-content:center;text-align:center;-webkit-user-select:none;user-select:none'><div>"
+            + "Waiting for Venus OS at " + TextUtils.htmlEncode(Prefs.address(this)) + " …"
+            + "<div style='margin-top:14px;color:#bbb'>" + TextUtils.htmlEncode(wifi) + "</div>"
+            + (Fallback.status.isEmpty() ? "" : "<div style='margin-top:4px;color:#f59e0b;font-size:14px'>" + TextUtils.htmlEncode(Fallback.status) + "</div>")
+            + "</div></body>", "text/html", "utf-8", null);
         offlineSettings.setVisibility(View.VISIBLE);
         ui.removeCallbacks(retry);                     // one retry pending at a time, however many errors came in
         ui.postDelayed(retry, 10_000);
