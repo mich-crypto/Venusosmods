@@ -65,6 +65,8 @@ public class MainActivity extends Activity implements SensorEventListener {
     private String dashboard;
     private volatile String piAuth;                         // the mods page login, from the dashboard
     private CameraWatch camera;
+    private Fallback fallback;
+    private Button hotspotBtn;                   // the van Wi-Fi is gone and the app can't switch the hotspot itself
 
     @SuppressLint({"SetJavaScriptEnabled", "ClickableViewAccessibility"})
     @Override
@@ -131,6 +133,18 @@ public class MainActivity extends Activity implements SensorEventListener {
         ol.setMargins(0, 0, 0, dp(28));
         root.addView(offlineSettings, ol);
 
+        // backup Wi-Fi by hand: one tap to Android's hotspot switch (when this phone does not let the app do it)
+        hotspotBtn = new Button(this);
+        hotspotBtn.setText("Van Wi-Fi gone  ·  Hotspot on");
+        hotspotBtn.setAllCaps(false);
+        hotspotBtn.setTextSize(20);
+        hotspotBtn.setTextColor(Color.BLACK);
+        hotspotBtn.setBackgroundColor(0xF0F59E0B);
+        hotspotBtn.setPadding(dp(28), dp(18), dp(28), dp(18));
+        hotspotBtn.setVisibility(View.GONE);
+        hotspotBtn.setOnClickListener(v -> Hotspot.openSettings(this));
+        root.addView(hotspotBtn, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
+
         // sleep: black (AMOLED pixels off), a touch wakes it
         black = new View(this);
         black.setBackgroundColor(Color.BLACK);
@@ -153,6 +167,17 @@ public class MainActivity extends Activity implements SensorEventListener {
         });
         ui.postDelayed(tick, 15_000);
         ui.postDelayed(update, 60_000);
+        fallback = new Fallback(this, ui, new Fallback.Host() {
+            @Override public void piMoved() {
+                dashboard = Prefs.dashboardUrl(MainActivity.this);
+                load();
+            }
+            @Override public void manualHotspot(boolean show) {
+                hotspotBtn.setVisibility(show ? View.VISIBLE : View.GONE);
+                if (show && asleep) wake();
+            }
+        });
+        fallback.start();
     }
 
     @Override
@@ -335,6 +360,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     protected void onDestroy() {
         ((SensorManager) getSystemService(Context.SENSOR_SERVICE)).unregisterListener(this);
         camera.close();
+        if (fallback != null) fallback.stop();
         ui.removeCallbacksAndMessages(null);
         super.onDestroy();
     }

@@ -41,6 +41,12 @@ android {
     sourceSets { main { assets.srcDirs += ["$buildDir/generated/dashboard"] } }
 }
 
+dependencies {
+    // the hotspot switch (Hotspot.java) is a system call Android hides from apps
+    implementation 'org.lsposed.hiddenapibypass:hiddenapibypass:4.3'
+    testImplementation 'junit:junit:4.13.2'
+}
+
 tasks.register('copyDashboard', Copy) {
     from "$rootDir/../data/shared_drivers/web/dashboard.html"
     into "$buildDir/generated/dashboard"

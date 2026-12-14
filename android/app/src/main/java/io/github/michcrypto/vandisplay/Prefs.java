@@ -29,6 +29,8 @@ final class Prefs {
     static boolean driveView(Context c) { return of(c).getBoolean("drive_view", true); }
     /** Below this many lux the van counts as dark. */
     static float darkLux(Context c) { return of(c).getFloat("dark_lux", 5f); }
+    /** The phone switches its hotspot on while the van Wi-Fi is gone (Fallback). */
+    static boolean autoHotspot(Context c) { return of(c).getBoolean("auto_hotspot", true); }
 
     static String dashboardUrl(Context c) {
         String a = address(c).trim();

@@ -73,7 +73,7 @@ jobs:
         working-directory: android
         run: |
           echo "sdk.dir=$ANDROID_HOME" > local.properties
-          gradle --no-daemon assembleRelease
+          gradle --no-daemon testDebugUnitTest assembleRelease
           cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/VanDisplay-$DISPLAY_VERSION.apk"
 
       - name: Set-up QR code

@@ -32,6 +32,7 @@ import android.widget.ArrayAdapter;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.text.TextUtils;
 import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -104,6 +105,7 @@ public class SettingsActivity extends Activity {
         page.addView(wifiCard());
         page.addView(screenCard());
         page.addView(securityCard());
+        if (!setup) page.addView(backupCard());
         if (!setup) page.addView(phoneCard());
 
         ScrollView sv = new ScrollView(this);
@@ -242,6 +244,45 @@ public class SettingsActivity extends Activity {
         return c;
     }
 
+    /** The phone's hotspot as the backup Wi-Fi while the van Wi-Fi is gone (Fallback, Hotspot). */
+    private View backupCard() {
+        LinearLayout c = card("Backup Wi-Fi");
+        TextView st = label("", 14, TEXT);
+        Runnable show = () -> {
+            String van = Prefs.of(this).getString("van_ssid", null);
+            String s = !Hotspot.supported() ? "Needs Android 11" : !Hotspot.permitted(this) ? "Not allowed yet"
+                : Hotspot.lastResultAt == 0 ? "Allowed" : Hotspot.lastOk ? "Works" : Hotspot.lastError;
+            st.setText(s + (van != null ? "  ·  van Wi-Fi " + van : "") + (Fallback.status.isEmpty() ? "" : "  ·  " + Fallback.status));
+            st.setTextColor(Hotspot.lastResultAt != 0 && !Hotspot.lastOk ? RED : TEXT);
+        };
+        show.run();
+        c.addView(st);
+        c.addView(hint("Hotspot by itself"));
+        Spinner auto = dropdown(new String[] {"On: while the van Wi-Fi is gone", "Off"}, Prefs.autoHotspot(this) ? 0 : 1,
+            i -> Prefs.of(this).edit().putBoolean("auto_hotspot", i == 0).apply());
+        c.addView(auto);
+        LinearLayout r = row();
+        r.setPadding(0, dp(10), 0, 0);
+        if (!Hotspot.permitted(this)) {
+            r.addView(button("Allow", true, v -> Hotspot.askPermission(this)));
+            r.addView(space(dp(8)));
+        }
+        TextView test = button("Test hotspot", false, null);
+        test.setOnClickListener(v -> {
+            busy(test, "Testing");
+            Hotspot.start(this, ui::post, ok -> {
+                show.run();
+                if (ok) ui.postDelayed(() -> { Hotspot.stop(this); done(test); show.run(); }, 8000);
+                else done(test);
+            });
+        });
+        r.addView(test);
+        r.addView(space(dp(8)));
+        r.addView(button("Hotspot settings", false, v -> Hotspot.openSettings(this)));
+        c.addView(r);
+        return c;
+    }
+
     private View phoneCard() {
         LinearLayout c = card("Phone");
         c.addView(hint("Dashboard " + version() + (Kiosk.isOwner(this) ? " · dedicated phone (kiosk)" : " · normal app")));
@@ -292,26 +333,17 @@ public class SettingsActivity extends Activity {
         venusDetail.setText(detail);
     }
 
-    /** Ask every address of the Wi-Fi network (x.x.x.1-254) for the dashboard on port 8088. */
+    /** Ask every address of the phone's networks (Wi-Fi, its own hotspot: x.x.x.1-254) for the dashboard on port 8088. */
     private void search() {
-        WifiManager wm = wifi();
-        @SuppressWarnings("deprecation") int ip = wm.getConnectionInfo().getIpAddress();
-        if (ip == 0) { venus(RED, "No Wi-Fi", "Connect the phone to the van's Wi-Fi first"); return; }
-        final String prefix = (ip & 0xff) + "." + ((ip >> 8) & 0xff) + "." + ((ip >> 16) & 0xff) + ".";
-        venus(DIM, "Searching …", prefix + "1 – 254");
+        java.util.List<String> prefixes = PiFinder.prefixes(this);
+        if (prefixes.isEmpty()) { venus(RED, "No Wi-Fi", "Connect the phone to the van's Wi-Fi first"); return; }
+        venus(DIM, "Searching …", TextUtils.join("x, ", prefixes) + "x");
         busy(searchBtn, "Searching");
         new Thread(() -> {
-            AtomicReference<String> found = new AtomicReference<>();
-            ExecutorService pool = Executors.newFixedThreadPool(32);
-            for (int i = 1; i < 255; i++) {
-                final String host = prefix + i + ":8088";
-                pool.execute(() -> { if (found.get() == null && isDashboard(host)) found.compareAndSet(null, host); });
-            }
-            pool.shutdown();
-            try { pool.awaitTermination(30, TimeUnit.SECONDS); } catch (InterruptedException ignored) { }
+            String found = PiFinder.find(this);
             ui.post(() -> {
                 done(searchBtn);
-                if (found.get() != null) { address.setText(ipOnly(found.get())); venus(BLUE, "Connected", "Venus OS found at " + ipOnly(found.get())); }
+                if (found != null) { address.setText(ipOnly(found)); venus(BLUE, "Connected", "Venus OS found at " + ipOnly(found)); }
                 else venus(RED, "Not found", "Is the mods page running on the Pi? Enter the address by hand.");
             });
         }).start();
