@@ -2168,30 +2168,33 @@ class TankHistoryTests(AppTestCase):
 
 
 class FirmwareListTests(unittest.TestCase):
-    def test_one_row_per_device_with_its_state(self):
+    def test_only_what_the_page_updates(self):
         services = {
             'com.victronenergy.tank.esp32_hydro': {'/Mgmt/ProcessName': 'esp32_hydro_tank.py', '/FirmwareVersion': '5.6'},
             'com.victronenergy.tank.esp32_hydro_grey': {'/Mgmt/ProcessName': 'esp32_hydro_tank.py', '/FirmwareVersion': '5.6'},
+            'com.victronenergy.switch.io_board': {'/Mgmt/ProcessName': 'io_board.py', '/IoBoard/Firmware': '5.6'},
             'com.victronenergy.solarcharger.ttyS1': {'/ProductName': 'SmartSolar', '/CustomName': 'Solar', '/FirmwareVersion': 0x0163},
-            'com.victronenergy.settings': {'/FirmwareVersion': 1},
+            'com.victronenergy.battery.ttyUSB0': {'/Mgmt/ProcessName': 'dbus-serialbattery.py', '/FirmwareVersion': '1.10.0'},
             'com.victronenergy.tank.mopeka_1': {'/Mgmt/ProcessName': 'mopeka_venus.py', '/FirmwareVersion': '1'},
         }
-        rows = web_ui.firmware_list(services, 'v3.55', {'installed': 'a' * 40, 'latest': 'b' * 40, 'available': True},
+        rows = web_ui.firmware_list(services, {'installed': 'a' * 40, 'latest': 'b' * 40, 'available': True},
                                     '5.8', [{'name': 'Bedroom', 'fw': '1.2'}], '1.2')
         by = {r['name']: r for r in rows}
-        self.assertEqual([r['name'] for r in rows], ['Venus OS', 'Venus OS mods', 'I/O extension', 'Bedroom', 'Solar'])
+        # no Venus OS, no Victron devices, no BMS: they are updated elsewhere
+        self.assertEqual([r['name'] for r in rows], ['Venus OS mods', 'I/O extension', 'Bedroom'])
         self.assertEqual(by['I/O extension']['state'], 'update')
-        self.assertEqual(by['I/O extension']['card'], 'sendercard')    # every firmware is updated on the Update page
+        self.assertEqual(by['I/O extension']['card'], 'sendercard')
         self.assertEqual(by['Bedroom']['card'], 'msfwcard')
-        self.assertFalse(any('page' in r for r in rows))
         self.assertEqual(by['Bedroom']['state'], 'ok')
         self.assertEqual(by['Venus OS mods']['state'], 'update')
-        self.assertEqual(by['Solar']['installed'], '1.63')
-        self.assertEqual(by['Solar']['state'], 'none')
+
+    def test_board_seen_only_by_its_switch_driver(self):
+        rows = web_ui.firmware_list({'s': {'/Mgmt/ProcessName': 'io_board.py', '/IoBoard/Firmware': '5.12'}}, {}, '5.12', [], None)
+        self.assertEqual((rows[1]['installed'], rows[1]['state']), ('5.12', 'ok'))
 
     def test_unknown_latest_and_no_board(self):
-        rows = web_ui.firmware_list({}, None, {}, None, [{'name': 'Air', 'fw': None}], None)
-        self.assertEqual([r['state'] for r in rows], ['none', 'unknown', 'unknown'])
+        rows = web_ui.firmware_list({}, {}, None, [{'name': 'Air', 'fw': None}], None)
+        self.assertEqual([r['state'] for r in rows], ['unknown', 'unknown'])
 
 
 class FirmwareRouteTests(AppTestCase):

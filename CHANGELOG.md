@@ -4,6 +4,12 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.36.3 – 2026-12-14
+- **Settings → Updates fits an iPhone:** the list of every device's firmware ran off the right edge, and it listed
+  Venus OS and the Victron devices, which this page does not update. The list is gone: Updates has one card each
+  for what it updates (Venus OS mods, the I/O extension, the micro sensors). Venus OS updates itself (Remote
+  Console → Firmware), the Victron devices through VictronConnect. `/api/firmware` lists the same three.
+
 ## 2.36.2 – 2026-12-14
 - **One I/O extension:** the mods page showed the I/O board twice ("I/O extension" for the tanks and "I/O extender"
   for the switches, climate and tilt). It is one board, so it is one card under Devices, one page (tanks, Wi-Fi,

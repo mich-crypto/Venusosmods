@@ -326,12 +326,6 @@ dialog#wiz { max-width:min(680px,96vw); max-height:92vh; padding:0; overflow:hid
 .devdot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--water);margin-right:7px;vertical-align:1px;flex:none}.devdot.bad{background:var(--bad)}
 .ovgrid { columns:320px; column-gap:12px; } .ovgrid > .ovg { break-inside:avoid; margin:0 0 12px; } .ovg { padding:6px 0 8px; } .ovg .ovh, .ovg .ovr { display:flex; align-items:center; gap:8px; width:100%; background:none; border:0; color:inherit; font:inherit; cursor:pointer; text-align:left; } .ovg .ovh { padding:10px 16px 8px; } .ovg .ovt { font-size:.72rem; letter-spacing:.16em; text-transform:uppercase; font-weight:600; color:var(--muted); } .ovg .ovr { justify-content:space-between; padding:9px 16px; border-top:1px solid var(--line-soft); } .ovg .ovr:hover, .ovg .ovh:hover { background:var(--soft); } .ovg .ovl { color:var(--muted); } .ovg .ovv { font-weight:600; font-size:1.05rem; font-variant-numeric:tabular-nums; text-align:right; } .ovg .ovv small { font-weight:400; color:var(--muted); font-size:.8rem; } .devmenu{min-width:270px}.devrow.pick{cursor:pointer;border-radius:3px}.devrow.pick:hover{background:var(--soft)}.devrow{display:flex;align-items:center;gap:4px;padding:6px 6px;font-size:.85rem}.devrow .devname{flex:1}.devrow .muted{font-size:.75rem;white-space:nowrap}
 .banner.msfound{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.banner.msfound .nm{flex:1;min-width:200px}
-.fwtable { margin-top:6px; }
-.fwrow { display:grid; grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr) 130px; gap:10px; align-items:center; padding:8px 0; border-top:1px solid var(--line); }
-.fwrow.head { border-top:0; font-size:.66rem; letter-spacing:.12em; text-transform:uppercase; color:var(--muted, #888); padding-top:0; }
-.fwrow b { display:block; font-weight:600; } .fwrow small { display:block; font-size:.74rem; } .fwrow > span:last-child { text-align:right; }
-.fwrow .mono { font-family:ui-monospace,Menlo,Consolas,monospace; font-size:.82rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-@media (max-width:600px) { .fwrow { grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) 120px; } .fwrow > span:nth-child(3) { display:none; } }
 
 /* ------------------------------------------------ the dashboard look: panels without borders, round corners,
    light big numbers, blue switches and pill buttons */
@@ -4450,8 +4444,8 @@ function renderUpdateBanner() {
 
 // Settings → Updates: every firmware in one place (the mods, the I/O extension, the micro sensors), nowhere else
 async function tabUpdate(main) {
+  api('/api/microsensor_fw');                       // starts the check of GitHub (every 6 h)
   main.append(await updatePanel());
-  main.append(await firmwareListCard());
   if (!S.driver) await loadDriver();
   const esp = S.driver && (S.driver.sections || []).find(x => x.kind === 'esp32');
   if (esp || deviceOf(S.state, 'water')) {
@@ -4469,28 +4463,6 @@ async function tabUpdate(main) {
 }
 // open Updates at one device's card
 function goUpdate(card) { S.goCard = card; selectTab('update'); }
-
-// Every device with its firmware: installed, latest and whether it is up to date
-async function firmwareListCard(again) {
-  if (!again) await Promise.all([api('/api/sender_fw'), api('/api/microsensor_fw')]);   // starts the checks of GitHub (every 6 h)
-  const r = await api('/api/firmware');
-  const card = h('div', { class: 'card', id: 'fwlist' }, h('h3', {}, 'Firmware of every device'));
-  if (!again && r.ok && r.data.devices.some(x => x.state === 'unknown' && x.installed))   // a check is running: show its answer
-    setTimeout(async () => { const old = $('#fwlist'); if (S.tab === 'update' && old) old.replaceWith(await firmwareListCard(true)); }, 5000);
-  if (!r.ok) { card.append(h('div', { class: 'muted' }, r.data.error || 'Could not read the devices')); return card; }
-  const chip = x => x.state === 'update' ? h('span', { class: 'chip warn' }, 'update available')
-    : x.state === 'ok' ? h('span', { class: 'chip ok' }, 'up to date')
-    : x.state === 'unknown' ? h('span', { class: 'chip' }, x.installed ? 'not checked' : 'no version') : h('small', { class: 'muted' }, x.note || '–');
-  card.append(h('div', { class: 'fwtable' },
-    h('div', { class: 'fwrow head' }, h('span', {}, 'Device'), h('span', {}, 'Installed'), h('span', {}, 'Latest'), h('span', {}, '')),
-    r.data.devices.map(x => h('div', { class: 'fwrow' },
-      h('span', {}, h('b', {}, x.name), h('small', { class: 'muted' }, x.kind)),
-      h('span', { class: 'mono' }, x.installed || '–'),
-      h('span', { class: 'mono' }, x.latest || '–'),
-      h('span', { style: 'white-space:nowrap' }, chip(x), x.card && x.state === 'update' ? h('button', { type: 'button', class: 'btn small primary', style: 'margin-left:6px',
-        onclick: () => { const el = $('#' + x.card); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }, 'Update ↓') : null)))));
-  return card;
-}
 
 async function updatePanel() {
   const card = h('div', { class: 'card' }, h('h3', {}, 'Venus OS mods'));

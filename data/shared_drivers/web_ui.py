@@ -63,7 +63,7 @@ from web_core import (  # noqa: E402,F401  re-exported: other modules and the te
 
 log = logging.getLogger('web_ui')
 
-VERSION = '2.36.2'   # Venus OS mods version, shown at the top of the page
+VERSION = '2.36.3'   # Venus OS mods version, shown at the top of the page
 # digitalinput /State as Venus OS shows it; DI_ACTIVE: the states that mean "on" / "active"
 DI_STATES = {0: 'low', 1: 'high', 2: 'off', 3: 'on', 4: 'no', 5: 'yes', 6: 'open', 7: 'closed',
              8: 'ok', 9: 'alarm', 10: 'running', 11: 'stopped'}
@@ -540,19 +540,6 @@ def starlink_view(summary, stats):
 ROUTE_MODULES = (routes_system, routes_truma, routes_maint, routes_usage, routes_rules, routes_wifi)
 
 
-FW_SKIP = ('com.victronenergy.system', 'com.victronenergy.settings', 'com.victronenergy.platform',
-           'com.victronenergy.logger', 'com.victronenergy.hub4')
-
-
-def victron_fw(v):
-    """Victron's /FirmwareVersion is a number such as 0x0163 (v1.63); anything else is shown as it is."""
-    if isinstance(v, bool) or v in (None, '', []):
-        return None
-    if isinstance(v, int):
-        return '%d.%02x' % (v >> 8, v & 0xff) if 0 < v < 0x10000 else str(v)
-    return str(v)
-
-
 def tank_levels(ours):
     """Our tank services -> {'fresh': (level %, litres), 'grey': (...)}; the graphs on Fresh and Grey water (pure)."""
     out = {}
@@ -626,47 +613,28 @@ def demo_level_history(kind, level_now, now, window, step=600):
     return rows
 
 
-def firmware_list(services, venus, mods, io_latest, ms_nodes, ms_latest):
-    """The Update page's list: every device with its firmware and whether a newer one is known.
+def firmware_list(services, mods, io_latest, ms_nodes, ms_latest):
+    """The Update page's list: only what this page updates (the mods, the I/O extension, the micro sensors), with
+    the installed and latest version. Venus OS and Victron devices are updated elsewhere and are not listed.
     services: {name: {path: value}} (the D-Bus poll); mods: the update check ({installed, latest, available});
     ms_nodes: [{name, fw}] of the micro sensors. Each row: name, kind, installed, latest, state
-    ('update', 'ok', 'unknown' = no newer version known, 'none' = updated elsewhere)."""
-    rows = [{'name': 'Venus OS', 'kind': 'Raspberry Pi', 'installed': venus, 'latest': None, 'state': 'none',
-             'note': 'in Venus OS'},
-            {'name': 'Venus OS mods', 'kind': 'this page and the drivers', 'installed': VERSION + (
+    ('update', 'ok', 'unknown' = no newer version known), card (the update card below the list)."""
+    rows = [{'name': 'Venus OS mods', 'kind': 'this page and the drivers', 'installed': VERSION + (
                 ' (' + mods['installed'][:7] + ')' if mods.get('installed') else ''),
              'latest': (mods.get('latest') or '')[:7] or None,
              'state': 'update' if mods.get('available') else 'ok' if mods.get('latest') else 'unknown', 'note': ''}]
-    io = None
-    for name in sorted(services):
-        v = services[name] or {}
-        if name in FW_SKIP or not name.startswith('com.victronenergy.'):
-            continue
-        fw = v.get('/FirmwareVersion')
-        proc = str(v.get('/Mgmt/ProcessName') or '')
-        if proc == 'esp32_hydro_tank.py':
-            if io is None or (fw and not io['installed']):           # one row for the board, not one per tank
-                io = {'name': 'I/O extension', 'kind': 'ESP32 at the tanks', 'installed': fw or None,
-                      'latest': io_latest, 'note': '', 'card': 'sendercard'}   # its update card, below the list
-            continue
-        if proc in OUR_PROCESSES:
-            continue
-        fw = victron_fw(fw)
-        if not fw:
-            continue
-        rows.append({'name': str(v.get('/CustomName') or v.get('/ProductName') or name.split('.')[-1]),
-                     'kind': str(v.get('/ProductName') or name.split('.')[2]), 'installed': fw, 'latest': None,
-                     'state': 'none', 'note': 'with the mods' if 'serialbattery' in proc else 'VictronConnect'})
-    if io:
-        io['state'] = ('update' if io['installed'] and ms.newer(io_latest, io['installed']) else
-                       'ok' if io['installed'] and io_latest else 'unknown')
-        rows.insert(2, io)
-    for i, n in enumerate(ms_nodes):
+    tank_fw = [v.get('/FirmwareVersion') for v in services.values() if v and v.get('/Mgmt/ProcessName') == 'esp32_hydro_tank.py']
+    sw_fw = [v.get('/IoBoard/Firmware') for v in services.values() if v and v.get('/Mgmt/ProcessName') == 'io_board.py']
+    if tank_fw or sw_fw:                                # one board, two drivers: the tanks' version first (as its update card)
+        io_fw = next((str(x) for x in tank_fw + sw_fw if x), None)
+        rows.append({'name': 'I/O extension', 'kind': 'I/O board', 'installed': io_fw, 'latest': io_latest, 'note': '',
+                     'card': 'sendercard',
+                     'state': 'update' if io_fw and ms.newer(io_latest, io_fw) else 'ok' if io_fw and io_latest else 'unknown'})
+    for n in ms_nodes:
         fw = n.get('fw')
-        rows.insert(3 + i if io else 2 + i, {
-            'name': n.get('name') or 'Micro sensor', 'kind': 'micro sensor', 'installed': fw, 'latest': ms_latest,
-            'state': 'update' if fw and ms.newer(ms_latest, fw) else 'ok' if fw and ms_latest else 'unknown', 'note': '',
-            'card': 'msfwcard'})
+        rows.append({'name': n.get('name') or 'Micro sensor', 'kind': 'micro sensor', 'installed': fw, 'latest': ms_latest,
+                     'state': 'update' if fw and ms.newer(ms_latest, fw) else 'ok' if fw and ms_latest else 'unknown', 'note': '',
+                     'card': 'msfwcard'})
     return rows
 
 
@@ -2612,7 +2580,7 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
         for nid, v in sorted(self.ms_configured().items()):
             st = ms.read_json(ms.state_path(self.state_dir, nid), {}) or {}
             nodes.append({'name': v.get('custom_name') or nid, 'fw': (st.get('status') or {}).get('fw')})
-        rows = firmware_list(services, self.venus_version(), mods, (getattr(self, 'sender_fw_info', None) or {}).get('latest'),
+        rows = firmware_list(services, mods, (getattr(self, 'sender_fw_info', None) or {}).get('latest'),
                              nodes, (self.ms_fw_info or {}).get('latest'))
         return jsonr({'ok': True, 'devices': rows})
 
