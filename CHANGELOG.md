@@ -4,10 +4,19 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## Van Display 1.4.3 – 2026-12-14
+- **The hotspot now goes on by itself** about 1½ minutes after the Wi-Fi is gone. Before, it waited until the Pi
+  confirmed a saved backup Wi-Fi, and without that it never went on.
+- The status line shows the hotspot: on since when, or off with the last try and Android's answer, and whether the
+  app may switch it.
+- *Send to the Pi* is gone again: the hotspot's name and password are entered on the mods page (Settings →
+  Backup Wi-Fi). The status line says when the Pi has none.
+
 ## Van Display 1.4.2 – 2026-12-14
 - **The backup hotspot is set up on the phone:** app Settings → Backup Wi-Fi has the hotspot's name and password and
   *Send to the Pi* (Android does not let an app read them, so they are typed once). The Pi passes them to the
   I/O extension and the micro sensors. The mods page's Settings → Backup Wi-Fi still works the same.
+  (Removed in 1.4.3.)
 - 1.4.1: the hotspot works without the van Wi-Fi's name (no location permission needed); a status line on the
   screen (Wi-Fi, Pi, backup hotspot); no text selection on the waiting screen, its Settings button stays.
 

@@ -259,44 +259,7 @@ public class SettingsActivity extends Activity {
         };
         show.run();
         c.addView(st);
-        // the hotspot's name and password, to the Pi: the van (Pi, I/O extension, micro sensors) joins with them.
-        // Android does not let an app read them, so they are typed here once, as in Android's hotspot settings.
-        c.addView(hint("This phone's hotspot (as in Android → Hotspot; set it to 2.4 GHz)"));
-        EditText bkName = field(Prefs.of(this).getString("bk_ssid_sent", ""), "Hotspot name", InputType.TYPE_CLASS_TEXT);
-        EditText bkPass = field("", "Hotspot password (8 or more characters)", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD);
-        c.addView(bkName);
-        View gap = space(1);
-        gap.setLayoutParams(new LinearLayout.LayoutParams(1, dp(8)));
-        c.addView(gap);
-        c.addView(bkPass);
-        TextView sendState = label("", 13, DIM);
-        TextView send = button("Send to the Pi", true, null);
-        send.setOnClickListener(v -> {
-            String name = bkName.getText().toString().trim(), pass = bkPass.getText().toString();
-            if (name.isEmpty() || name.length() > 32) { sendState.setText("Enter the hotspot's name (32 characters or fewer)."); sendState.setTextColor(RED); return; }
-            if (pass.length() < 8 || pass.length() > 63) { sendState.setText("The password has 8 to 63 characters."); sendState.setTextColor(RED); return; }
-            busy(send, "Sending");
-            new Thread(() -> {
-                String err = Fallback.sendBackup(this, name, pass);
-                ui.post(() -> {
-                    done(send);
-                    if (err == null) {
-                        Prefs.of(this).edit().putString("bk_ssid_sent", name).putString("bk_pass_sent", pass).putBoolean("bk_set", true).apply();
-                        bkPass.setText("");
-                        sendState.setText("Saved on the Pi. It gives it to the I/O extension and the micro sensors within 10 minutes.");
-                        sendState.setTextColor(TEXT);
-                    } else {
-                        sendState.setText(err);
-                        sendState.setTextColor(RED);
-                    }
-                });
-            }).start();
-        });
-        LinearLayout sr = row();
-        sr.setPadding(0, dp(8), 0, 0);
-        sr.addView(send);
-        c.addView(sr);
-        c.addView(sendState);
+        c.addView(hint("The hotspot's name and password go on the mods page: Settings → Backup Wi-Fi. Set the hotspot to 2.4 GHz."));
         c.addView(hint("Hotspot by itself"));
         Spinner auto = dropdown(new String[] {"On: while the van Wi-Fi is gone", "Off"}, Prefs.autoHotspot(this) ? 0 : 1,
             i -> Prefs.of(this).edit().putBoolean("auto_hotspot", i == 0).apply());
