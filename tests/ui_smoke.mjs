@@ -239,6 +239,33 @@ try {
       await page.context().close();
     }
   }
+
+  // ---- the dashboard (demo data) on an upright phone: every page fits the width, nothing sticks out on the right
+  {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    await page.goto('file://' + join(ROOT, 'data', 'shared_drivers', 'web', 'dashboard.html') + '?demo');
+    await page.waitForFunction(() => S.data);
+    const wide = [];
+    for (const pg of ['home', 'energy', 'bms', 'levels', 'climate', 'heater', 'weather', 'tilt', 'fridge', 'switches', 'venus']) {
+      await page.evaluate(pg => { S.page = pg; render(); }, pg);
+      await page.waitForTimeout(100);
+      const out = await page.evaluate(() => {
+        const vw = document.documentElement.clientWidth;
+        return [...document.querySelectorAll('#page *')].filter(e => { const b = e.getBoundingClientRect(); return b.width && (b.right > vw + 1 || b.left < -1); })
+          .slice(0, 3).map(e => e.tagName + '.' + e.getAttribute('class'));
+      });
+      if (out.length) wide.push(pg + ': ' + out.join(', '));
+      await shot(page, `dash-390-${pg}`);
+    }
+    check(wide.length === 0, 'dashboard at 390: every page fits the width' + (wide.length ? ': ' + wide.join('; ') : ''));
+    const heaterHead = await page.evaluate(() => { S.page = 'heater'; render(); return document.querySelector('.ph .r').textContent; });
+    check(heaterHead === '', 'dashboard: the heater page shows the room temperature once (in the dial)');
+    check(errors.length === 0, 'dashboard at 390: no errors: ' + errors.join(' | '));
+    await ctx.close();
+  }
 } catch (e) {
   failures.push(String(e));
   console.log('FAIL:', e);

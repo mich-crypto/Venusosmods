@@ -4,6 +4,14 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.36.1 – 2026-12-14
+- **Dashboard on an upright phone (iPhone):** every page stacks into one column and fits the width; nothing is
+  cut on the right or at the bottom (room for Safari's bar). The page header keeps to one line.
+- **No double entries:** the heater page shows the room temperature once (in the dial); Energy shows the battery
+  temperature once (Battery heater card, with the MOS temperature); Levels shows only the tanks (inside and
+  outside are on Climate, now with the dew point); the BMS page lists the cell minimum, maximum and difference
+  once. Shorter texts for an empty graph and a missing heater switch.
+
 ## 2.36.0 – 2026-12-14 (with firmware I/O extension 5.12, micro sensor 1.0.5, Van Display 1.4.0)
 - **Backup Wi-Fi:** when the van Wi-Fi (Starlink) is gone, the dashboard phone switches its hotspot on and the
   Pi, the I/O extension and the micro sensors join it by themselves; when the van Wi-Fi is back, the hotspot goes

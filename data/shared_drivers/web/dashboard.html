@@ -339,6 +339,7 @@ button:disabled { opacity:.35; cursor:default; }
 .rows { display:flex; flex-direction:column; gap:4px; }
 .rows > div { display:flex; justify-content:space-between; gap:8px; background:var(--panel-2); border-radius:9px; padding:6px 10px; font-size:.82rem; }
 .rows > div span:first-child { color:var(--ink-2); }
+.rows > div span:last-child { text-align:right; }
 .kv { display:grid; grid-template-columns:auto 1fr; gap:3px 10px; font-size:.8rem; margin-top:6px; }
 .kv span:nth-child(odd) { color:var(--ink-3); } .kv span:nth-child(even) { text-align:right; }
 .cells { display:flex; gap:3px; align-items:flex-end; height:44px; margin-top:8px; }
@@ -356,7 +357,7 @@ button:disabled { opacity:.35; cursor:default; }
 /* page header of the wide pages */
 .ph { display:flex; align-items:center; gap:10px; margin:0 2px 8px; }
 .ph h2 { margin:0; font-size:.8rem; font-weight:500; letter-spacing:.1em; text-transform:uppercase; color:var(--ink-2); }
-.ph .r { margin-left:auto; color:var(--ink-3); font-size:.8rem; }
+.ph .r { margin-left:auto; color:var(--ink-3); font-size:.8rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
 .back { height:44px; min-width:96px; padding:0 16px; border-radius:22px; touch-action:manipulation; background:var(--panel); color:var(--ink-2); font-size:.8rem; }
 .tap { cursor:pointer; } .tap .more { margin-left:auto; color:var(--blue); letter-spacing:0; text-transform:none; font-size:.75rem; }
 
@@ -376,12 +377,7 @@ button:disabled { opacity:.35; cursor:default; }
 .fz .now small { font-size:1rem; color:var(--ink-2); }
 
 /* levels */
-.levels { display:grid; grid-template-columns:1.6fr 1fr; gap:8px; height:calc(100% - 42px); }
-.clim { display:flex; flex-direction:column; gap:8px; min-height:0; }
-.clim .panel { display:flex; flex-direction:column; gap:5px; }
-.clim .in { flex:1; }
-.clim .t { font-size:2.4rem; font-weight:300; line-height:1.05; }
-.clim .t small { font-size:.9rem; color:var(--ink-2); }
+.levels { display:grid; grid-template-columns:1fr; gap:8px; height:calc(100% - 42px); }
 /* van level */
 .tilt { display:grid; grid-template-columns:1.2fr 1fr; gap:8px; height:calc(100% - 42px); }
 .tilt .panel { display:flex; flex-direction:column; gap:6px; min-height:0; }
@@ -466,14 +462,27 @@ button:disabled { opacity:.35; cursor:default; }
 /* a phone held upright (not the van setup): stack the columns */
 @media (orientation:portrait) {
   .scpop { grid-template-columns:1fr; justify-items:center; }
-  html, body { overflow:auto; }
+  html, body { overflow:auto; height:auto; }
   .app { grid-template-columns:1fr; height:auto; padding:8px; }
   .rail { flex-direction:row; position:sticky; bottom:0; background:#000; order:3; }
   .home, .heater, .temps { grid-template-columns:1fr; height:auto; }
   .calm-home .tiles { grid-template-columns:1fr 1fr; flex:none; grid-auto-rows:minmax(150px, 30vh); }
   .calm-home .tile .big { font-size:3.6rem; }
   .calm-home .foot { flex-wrap:wrap; }
-  .tanks { height:240px; }
+  .tanks { height:min(480px, 60vh); }
+  .app { padding-bottom:calc(24px + env(safe-area-inset-bottom)); }
+  .heater { height:auto !important; }
+  .energy, .levels, .climg, .tilt { grid-template-columns:1fr; grid-template-rows:none; height:auto; }
+  .energy .bms { grid-row:auto; grid-column:auto; }
+  .wdays { grid-template-columns:1fr 1fr; height:auto; }
+  .climg .big { grid-row:auto; }
+  .climg .panel { height:190px; }
+  .climg .big { height:230px; }
+  .climg .label { flex-wrap:wrap; }
+  .tilt svg.van { height:240px; flex:none; }
+  .ph .dt, .calm-home .top .wx span { display:none; }
+  .ph h2 { white-space:nowrap; }
+  .toast { bottom:calc(14px + env(safe-area-inset-bottom)); }
 }
 </style>
 </head>
@@ -964,7 +973,7 @@ function pEnergy(d) {
   const m = d.multi, sol = d.sources.find(s => s.kind === 'solar'), ori = d.sources.find(s => s.kind === 'alternator'), bms = d.bms, b = d.battery || {};
   const enable = (act, src) => src && src.can_switch ? tog(act, 'Enable', src.mode === 1 ? 'on' : 'off', src.mode === 1, 'power', ' data-v="' + (src.mode === 1 ? 4 : 1) + '"')
     : '<div class="sub" style="margin-top:auto">Venus OS cannot switch this charger.</div>';
-  const heater = (d.vswitches || []).find(x => /heat/i.test(x.name)), bh = bmsValue(bms, '/Io/Heater');
+  const heater = (d.vswitches || []).find(x => /heat/i.test(x.name)), bh = bmsValue(bms, '/Io/Heater'), mos = bmsValue(bms, '/System/MOSTemperature');
   $('page').innerHTML = pageHead('Energy', '') + '<div class="energy">' +
     // MultiPlus
     '<div class="panel"><div class="label">' + icon('inverter', css('--orange')) + esc(m ? m.name : 'MultiPlus') + '<span class="r">' + (m ? esc(m.state) : 'not found') + '</span></div>' +
@@ -979,7 +988,6 @@ function pEnergy(d) {
         '<small>%</small></span><span class="sub" style="color:' + (ok(b.a) && b.a > .3 ? css('--green') : css('--ink-3')) + '">' + (ok(b.a) ? b.a > .3 ? 'charging' : b.a < -.3 ? 'discharging' : 'idle' : '') + '</span></div>' +
       '<div class="socbar"><i style="width:' + (ok(b.soc) ? b.soc : 0) + '%;background:' + socColor(b.soc) + '"></i></div>' +
       '<div class="rows">' + [['Current', signed(b.a) + ' A' + (ok(b.w) ? ' · ' + Math.round(b.w) + ' W' : '')], ['Voltage', f(b.v, 2) + ' V'],
-        ['Temperature', (ok(bms && bms.temp) ? f(bms.temp) : f(b.c)) + ' °C' + (ok(bmsValue(bms, '/System/MOSTemperature')) ? ' · MOS ' + f(bmsValue(bms, '/System/MOSTemperature'), 0) + ' °C' : '')],
         fullIn(d), bms ? ['Cells', f(bms.cell_min, 3) + ' – ' + f(bms.cell_max, 3) + ' V · Δ ' + f(bms.diff_mv, 0) + ' mV'] : null]
         .filter(Boolean).map(([k, v]) => '<div><span>' + k + '</span><span>' + v + '</span></div>').join('') + '</div></div>' +
     // solar
@@ -993,10 +1001,10 @@ function pEnergy(d) {
     // battery heater: a heater switch of Venus OS (relay, smart switch) and what the BMS reports
     '<div class="panel"><div class="label">' + icon('flame', css('--orange')) + 'Battery heater</div>' +
       '<span class="big">' + (ok(bms && bms.temp) ? f(bms.temp) : f(b.c)) + '<small> °C battery</small></span>' +
-      (bh == null ? '' : '<div class="sub">BMS heater ' + (bh ? 'on' : 'off') + '</div>') +
+      '<div class="sub">' + [ok(mos) ? 'MOS ' + f(mos, 0) + ' °C' : '', bh == null ? '' : 'BMS heater ' + (bh ? 'on' : 'off')].filter(Boolean).join(' · ') + '</div>' +
       (heater ? tog('vswitch', heater.name, heater.available ? heater.group : 'not available', heater.state, 'flame',
         ' data-s="' + esc(heater.service) + '" data-o="' + esc(heater.output) + '"', !heater.available)
-        : '<div class="sub" style="margin-top:auto">No heater switch in Venus OS (a relay or smart switch named “heater” shows here).</div>') + '</div>' +
+        : '<div class="sub" style="margin-top:auto">No heater switch.</div>') + '</div>' +
     '</div>';
 }
 // a value the BMS reports (dbus-serialbattery), from its detail groups
@@ -1013,20 +1021,12 @@ function fullIn(d) {
   return null;
 }
 
-// ---- Levels: the van's three tanks and the temperatures
+// ---- Levels: the van's tanks (inside and outside are on Climate, from Home)
 function pLevels(d) {
-  const i = d.inside, o = d.outside;
   $('page').innerHTML = pageHead('Levels', '') + '<div class="levels">' +
     '<div class="tanks">' + mainTanks(d).map(t => '<div class="tank' + (tankAlarm(t) ? ' alarm' : '') + '"><div class="n">' + esc(t.name) + '</div><div class="bar" style="width:72px"><i style="height:' +
       (ok(t.level) ? t.level : 0) + '%;background:' + (tankAlarm(t) ? css('--red') : fluidColor(t)) + '"></i><b style="font-size:1.2rem">' + (ok(t.level) ? Math.round(t.level) + '%' : '–') + '</b></div>' +
-      '<div class="l">' + (ok(t.litres) ? t.litres + (ok(t.capacity) ? ' / ' + t.capacity : '') + ' L' : '') + '</div></div>').join('') + '</div>' +
-    '<div class="clim"><div class="panel in tap" data-page="climate"><div class="label">' + icon('home', css('--orange')) + 'Inside<span class="more">›</span></div><div class="t">' + (i ? f(i.c) : '–') + '<small> °C</small></div>' +
-      '<div class="rows"><div><span>Humidity</span><span>' + (i && ok(i.rh) ? Math.round(i.rh) + ' %' : '–') + '</span></div>' +
-      '<div><span>Dew point</span><span>' + (i && ok(dewPoint(i.c, i.rh)) ? f(dewPoint(i.c, i.rh)) + ' °C' : '–') + '</span></div>' +
-      (d.air || []).filter(a => a.connected).map(a => '<div><span>CO₂</span><span style="color:' + co2Color(a.co2) + '">' + Math.round(a.co2) + ' ppm</span></div>').join('') +
-      '</div></div>' +
-    '<div class="panel tap" data-page="climate"><div class="label">' + icon('tree', css('--cyan')) + 'Outside<span class="more">›</span></div><div class="t" style="font-size:1.9rem">' +
-      (o ? f(o.c) : '–') + '<small> °C</small></div></div></div></div>';
+      '<div class="l">' + (ok(t.litres) ? t.litres + (ok(t.capacity) ? ' / ' + t.capacity : '') + ' L' : '') + '</div></div>').join('') + '</div></div>';
 }
 // starter battery voltage (battery monitor aux input, else the Orion's input); orange below 12.2 V
 function starterRow(d) {
@@ -1051,7 +1051,7 @@ function pClimate(d) {
     '<div class="panel big"><div class="label">' + icon('home', css('--orange')) + 'Temperature<span class="r">' +
       leg(css('--orange'), 'Inside ' + (ok(i.c) ? f(i.c) + ' °C' : '–')) + leg(css('--cyan'), 'Outside ' + (ok(o.c) ? f(o.c) + ' °C' : '–')) + '</span></div>' +
       chart(rows, [[1, css('--orange')], [3, css('--cyan')]], ' °C', 1) + '</div>' +
-    '<div class="panel"><div class="label">Humidity<span class="r">' + (ok(i.rh) ? Math.round(i.rh) + ' %' : '–') + '</span></div>' + chart(rows, [[2, css('--blue')]], ' %', 0) + '</div>' +
+    '<div class="panel"><div class="label">Humidity<span class="r">' + (ok(i.rh) ? Math.round(i.rh) + ' %' : '–') + (ok(dewPoint(i.c, i.rh)) ? ' · dew point ' + f(dewPoint(i.c, i.rh)) + ' °C' : '') + '</span></div>' + chart(rows, [[2, css('--blue')]], ' %', 0) + '</div>' +
     (air || has(4) ? '<div class="panel"><div class="label">CO₂<span class="r">' + (air ? Math.round(air.co2) + ' ppm' : '–') + '</span></div>' + chart(rows, [[4, css('--green')]], '', 0) + '</div>' : '') +
     '</div>';
 }
@@ -1059,7 +1059,7 @@ function pClimate(d) {
 function chart(rows, lines, unit, dec) {
   const now = Date.now() / 1000, t0 = now - 7 * 86400, W = 600, H = 100;
   const vals = rows.flatMap(r => lines.map(([c]) => r[c])).filter(ok);
-  if (!vals.length) return '<div class="sub chart-empty">No data yet. The Pi keeps a point every 15 minutes.</div>';
+  if (!vals.length) return '<div class="sub chart-empty">No data yet.</div>';
   let lo = Math.min(...vals), hi = Math.max(...vals); if (hi - lo < 1) { lo -= .5; hi += .5; }
   const x = t => (t - t0) / (now - t0) * W, y = v => H - 4 - (v - lo) / (hi - lo) * (H - 8);
   const path = c => { let p = '', pen = false, last = 0;
@@ -1151,7 +1151,7 @@ function pHeater(d) {
   const t = d.truma;
   if (!t) { $('page').innerHTML = '<div class="panel">The Truma heater is not set up (settings page → Heater tab).</div>'; return; }
   const live = t.live, target = S.pendingSet != null ? S.pendingSet : t.set, col = live && t.heat ? css('--orange') : css('--grey');
-  $('page').innerHTML = pageHead('Heater', live ? 'room ' + f(t.room) + ' °C' : '') + '<div class="heater">' +
+  $('page').innerHTML = pageHead('Heater', '') + '<div class="heater">' +
     '<div class="panel" style="display:flex;flex-direction:column;justify-content:center;gap:6px"><div class="dial" id="dial"' + (live ? '' : ' data-off="1"') + '>' + dialSvg(ok(target) ? (target - 5) / 25 : 0, col) +
       '<div class="c"><div class="set"><span id="dial-set">' + (ok(target) ? f(target, 0) : '–') + '</span><small>°C</small></div><div class="now">Room ' + (live ? f(t.room) : '–') + ' °C</div>' +
       '<div class="s" style="color:' + col + '">' + (!live ? 'No data' : t.heat ? 'Heating' + (t.burn ? ' · ' + esc(t.burn) : '') : 'Off') + '</div></div></div>' +
@@ -1323,7 +1323,7 @@ function pBms(d) {
       cells.map((v, i) => '<div><span>' + f(v, 3) + '</span><i class="' + (v === b.cell_max ? 'hi' : v === b.cell_min ? 'lo' : '') + '" style="height:' +
         Math.max(8, 25 + (v - b.cell_min) / span * 75) + '%"></i><span class="' + ((b.balancing || [])[i] ? 'bal' : '') + '">' + ((b.balancing || [])[i] ? '⇄ ' : '') + (i + 1) + '</span></div>').join('') +
     '</div></div>' +
-    '<div class="bgrid">' + (b.details || []).map(([title, rows]) => '<div class="panel"><div class="label">' + esc(title) + '</div><div class="kv">' +
+    '<div class="bgrid">' + (b.details || []).map(([title, rows]) => [title, rows.filter(([p]) => !/MinCellVoltage|MaxCellVoltage|Voltages\/Diff/.test(p))]).filter(([, rows]) => rows.length).map(([title, rows]) => '<div class="panel"><div class="label">' + esc(title) + '</div><div class="kv">' +
       rows.map(([path, v]) => '<span>' + esc(pathLabel(path)) + '</span><span>' + esc(typeof v === 'number' ? (Number.isInteger(v) ? v : v.toFixed(Math.abs(v) < 10 ? 3 : 1)) : v) + '</span>').join('') +
       '</div></div>').join('') + '</div>';
 }
