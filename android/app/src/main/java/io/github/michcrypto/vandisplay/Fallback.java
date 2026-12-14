@@ -189,9 +189,14 @@ final class Fallback {
         }
         if (manual && (in.vanConnected || on || !in.auto)) showManual(false);
         long left = Math.max(0, FallbackRule.GONE_MS - (now - rule.vanSeenAt)) / 1000;
+        // while the hotspot is on: how the phone will notice the van Wi-Fi is back (the same order as FallbackRule)
+        String back = bk != null ? "back: Pi watches the van Wi-Fi"
+            : in.scansWhileOn && van != null ? "back: phone scans"
+            : "back: test off in " + Math.max(0, (Math.max(rule.onSince, rule.piOkAt) + FallbackRule.CHECK_AFTER_MS - now + 59_999) / 60_000) + " min";
         status = !Prefs.autoHotspot(a) ? "Backup hotspot switched off (Settings)"
             : !p.getBoolean("bk_auto", true) ? "Backup hotspot switched off on the Pi"
-            : on ? "Hotspot on" + (rule.ours ? "" : " (by hand)") + (piKnows ? "" : ", but the Pi has no hotspot: mods page → Settings → Backup Wi-Fi")
+            : rule.checkUntil > 0 ? "Hotspot off for a minute: looking for the van Wi-Fi"
+            : on ? "Hotspot on" + (rule.ours ? " · " + back : " (by hand)") + (piKnows ? "" : ", but the Pi has no hotspot: mods page → Settings → Backup Wi-Fi")
             : in.vanConnected ? (piKnows ? "Van Wi-Fi OK" : "Van Wi-Fi OK. Pi has no hotspot: mods page → Settings → Backup Wi-Fi")
             : !Hotspot.canControl(a) ? "Van Wi-Fi gone. Allow \"Modify system settings\" (Settings → Backup Wi-Fi)"
             : Hotspot.lastResultAt != 0 && !Hotspot.lastOk && Hotspot.lastResultAt >= rule.lastOnTry ? "Hotspot failed: " + Hotspot.lastError

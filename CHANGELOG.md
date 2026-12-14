@@ -4,6 +4,11 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## Van Display 1.4.4 – 2026-12-14
+- While the hotspot is on, the status line says how the phone will notice the van Wi-Fi is back: *Pi watches the
+  van Wi-Fi* (the Pi on the hotspot reports it), *phone scans*, or *test off in N min* (the hotspot goes off for a
+  minute to look).
+
 ## Van Display 1.4.3 – 2026-12-14
 - **The hotspot now goes on by itself** about 1½ minutes after the Wi-Fi is gone. Before, it waited until the Pi
   confirmed a saved backup Wi-Fi, and without that it never went on.
