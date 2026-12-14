@@ -2336,6 +2336,18 @@ class BackupWifiTests(AppTestCase):
         self.app.backup_scan = lambda: None
         self.app.backup_devices = lambda: []
 
+    def test_the_phone_app_sends_its_hotspot(self):
+        # Van Display → Settings → Backup Wi-Fi posts exactly this (the section is made when missing)
+        with open(self.config, 'w') as f:
+            f.write('[web]\nport = 8088\npassword = %s\n' % self.PASSWORD)
+        self.assertFalse(body_of(self.get('/api/state', auth=False))['backup']['set'])
+        form = {'section': 'backup_wifi', 'f.ssid': 'Redmi hotspot', 'f.password': 'abcd1234', 'f.auto': 'yes'}
+        self.assertEqual(self.post('/api/driver_config', form, csrf=False).status, 403)
+        r = self.post('/api/driver_config', form)
+        self.assertEqual(r.status, 200, body_of(r))
+        self.assertTrue(body_of(self.get('/api/state', auth=False))['backup']['set'])
+        self.assertEqual(self.post('/api/driver_config', dict(form, **{'f.password': 'short'})).status, 400)
+
     def test_connman_file_and_van_learned(self):
         self.app.backup_tick(now=1000)
         with open(os.path.join(self.connman, 'vanmods-backup.config')) as f:

@@ -63,6 +63,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     private long darkSince, lastTouch = System.currentTimeMillis();
     private long sunRise, sunSet;                           // epoch ms from the Pi (GPS), 0 = unknown
     private String dashboard;
+    static volatile String lastAuth;                        // the same, for Settings (sending the hotspot to the Pi)
     private volatile String piAuth;                         // the mods page login, from the dashboard
     private CameraWatch camera;
     private Fallback fallback;
@@ -471,7 +472,7 @@ public class MainActivity extends Activity implements SensorEventListener {
 
         /** The login the dashboard uses, for sending the photos to the Pi. */
         @JavascriptInterface
-        public void setAuth(String auth) { piAuth = auth; }
+        public void setAuth(String auth) { piAuth = auth; lastAuth = auth; }
 
         @JavascriptInterface
         public boolean hasCamera() { return CameraWatch.permitted(MainActivity.this); }

@@ -4,6 +4,13 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## Van Display 1.4.2 – 2026-12-14
+- **The backup hotspot is set up on the phone:** app Settings → Backup Wi-Fi has the hotspot's name and password and
+  *Send to the Pi* (Android does not let an app read them, so they are typed once). The Pi passes them to the
+  I/O extension and the micro sensors. The mods page's Settings → Backup Wi-Fi still works the same.
+- 1.4.1: the hotspot works without the van Wi-Fi's name (no location permission needed); a status line on the
+  screen (Wi-Fi, Pi, backup hotspot); no text selection on the waiting screen, its Settings button stays.
+
 ## 2.36.5 – 2026-12-14
 - **Bluetooth: less scanning, more room for VictronConnect.** The Pi has one Bluetooth radio, and the drivers kept it
   scanning all the time, which can get in the way of VictronConnect connecting straight to the Pi. Now:
