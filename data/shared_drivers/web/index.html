@@ -463,7 +463,7 @@ const TABS = [['home', 'Home', 'home', false], ['devices', 'Devices', 'devices',
   ['starlink', 'Starlink', 'home', true], ['battery', 'Battery', 'home', true], ['geofence', 'Alarm & geofence', 'home', true],
   ['io', 'Switches & inputs', 'home', true],
   // Devices: the hardware (connection, Wi-Fi, restart, logs, change the device, its own settings)
-  ['ioext', 'I/O extension', 'devices', true], ['ioboard', 'I/O extender', 'devices', true], ['fridgedev', 'Fridge', 'devices', true],
+  ['ioext', 'I/O extension', 'devices', true], ['fridgedev', 'Fridge', 'devices', true],
   ['gasdev', 'Gas sensor', 'devices', true], ['sensors', 'Micro sensors', 'devices', false], ['venus', 'Venus OS mods', 'devices', false],
   ['bms', 'JK BMS', 'devices', false],
   // Settings: the Pi and this page itself; every firmware update
@@ -701,7 +701,7 @@ function ago(sec) {
 
 // ------------------------------------------------------------- shell, tabs
 // a device (header Devices list) -> its page under Devices: the dot there says whether it answers
-const DEV_TAB = { ioext: 'ioext', io: 'ioboard', fridge: 'fridgedev', gas: 'gasdev', bms: 'bms', micro: 'sensors' };
+const DEV_TAB = { ioext: 'ioext', io: 'ioext', fridge: 'fridgedev', gas: 'gasdev', bms: 'bms', micro: 'sensors' };
 function renderTabs() {
   const nav = clear($('#tabs'));
   const list = (S.state && S.state.device_list) || [];
@@ -723,7 +723,7 @@ function writeHash() {
 }
 function readHash() {
   const [tab, view] = location.hash.replace(/^#/, '').split('/');
-  const id = { overview: 'devices' }[tab] || tab;          // links from before the new layout
+  const id = { overview: 'devices', ioboard: 'ioext' }[tab] || tab;          // links from before the new layout
   if (TABS.some(t => t[0] === id)) { S.tab = id; S.view = view === 'settings' ? 'settings' : 'info'; }
 }
 
@@ -838,9 +838,9 @@ async function renderTab() {
     return;
   }
   const f = { home: tabHome, devices: tabDevices, auto: tabAuto, history: tabHistory, system: tabSystem, fridge: el => tabDevice('fridge', el, 'control'), fridgedev: el => tabDevice('fridge', el, 'device'),
-              gas: el => tabDevice('mopeka', el, 'level'), gasdev: el => tabDevice('mopeka', el, 'device'), ioext: el => tabDevice('esp32', el, 'device'),
+              gas: el => tabDevice('mopeka', el, 'level'), gasdev: el => tabDevice('mopeka', el, 'device'), ioext: tabIoExt,
               water: el => tabDevice('esp32', el, 'fresh'), grey: el => tabDevice('esp32', el, 'grey'), climate: tabClimate,
-              heater: tabHeater, ioboard: tabIoBoard, io: tabIo, sensors: tabSensors, battery: tabBattery, bms: tabBms, venus: tabVenus, pi: async el => { el.append(await systemCard(S.state)); },
+              heater: tabHeater, io: tabIo, sensors: tabSensors, battery: tabBattery, bms: tabBms, venus: tabVenus, pi: async el => { el.append(await systemCard(S.state)); },
               starlink: tabStarlink, geofence: tabGeofence, settings: tabSettings, notify: tabNotify, backupwifi: tabBackupWifi, debug: tabDebug, update: tabUpdate }[S.tab];
   // a tab that waits for the Pi (battery history, logs) says so instead of staying blank
   // Each draw gets its own box: a tab that is still waiting for the Pi when you switch away then fills its old,
@@ -853,15 +853,15 @@ async function renderTab() {
 }
 
 // ------------------------------------------------------- I/O board (io_board.py): 12 V, outputs, USB, inputs, climate, tilt
-const IOB_GROUPS = [['Connection', ['connection', 'sensor_host', 'device_id', 'sender_password']]];
-// on Systems → Inputs & outputs, Settings: the names of the I/O extender's outputs and what its inputs do
+const IOB_GROUPS = [['Switches, climate, tilt: connection', ['connection', 'sensor_host', 'device_id', 'sender_password']]];
+// on Systems → Inputs & outputs, Settings: the names of the I/O extension's outputs and what its inputs do
 const IOB_NAMES = [['Outputs', ['ebl_name', 'out1_name', 'out2_name', 'usb_name']],
   ['Inputs', ['in1_mode', 'in1_name', 'in2_mode', 'in2_name', 'in3_mode', 'in3_name']]];
 // on Systems → Climate: the board's climate sensor and the dew warning; and the I/O extension's temperature probes
 const IOB_CLIMATE = ['climate_service', 'climate_name', 'dew_warning', 'dew_margin'];
 const ESP32_CLIMATE = ['temperature_service', 'temperature_name', 'temperature2_service', 'temperature2_name'];
 
-// Devices → I/O extender: the board's own status (12 V, climate, tilt, firmware), refreshed every 3 s
+// Devices → I/O extension: the board's own status (12 V, climate, tilt, firmware), refreshed every 3 s
 function ioBoardControls() {
   clearInterval(S.ioTimer);
   const tab = S.tab;
@@ -890,7 +890,7 @@ function ioBoardControls() {
       return;
     }
     const io = d.io || {}, cl = d.climate || {};
-    card.querySelector('h3').replaceChildren(d.name || 'I/O board', ' ', h('span', { class: 'chip ' + (d.connected === 1 ? 'ok' : 'bad') }, d.connected === 1 ? 'connected' : 'not connected'));
+    card.querySelector('h3').replaceChildren('Switches, climate, tilt', ' ', h('span', { class: 'chip ' + (d.connected === 1 ? 'ok' : 'bad') }, d.connected === 1 ? 'connected' : 'not connected'));
     body.append(h('div', { class: 'hero', style: 'grid-template-columns:repeat(3,1fr);margin:8px 0 0' },
       metric('Battery', fix(io.BatteryVoltage, 2), 'V', io.BatteryLow ? 'LOW' : '12 V system'),
       metric(cl.name || 'Living area', fix(cl.c, 1), '°C', cl.rh == null ? '' : fix(cl.rh, 0, ' %') + ' · dew point ' + fix(cl.dew, 1, ' °C')),
@@ -903,7 +903,7 @@ function ioBoardControls() {
   return card;
 }
 
-// Systems → Inputs & outputs: every on/off output and every input, with where it comes from (the I/O extender, or
+// Systems → Inputs & outputs: every on/off output and every input, with where it comes from (the I/O extension, or
 // Venus OS: switch pane devices and GX relays set to manual). Outputs switch from here; Settings names them.
 async function tabIo(main) {
   clearInterval(S.ioTimer);
@@ -911,12 +911,12 @@ async function tabIo(main) {
     S.forms = {};
     const r = await loadDriver();
     const section = r.ok && S.driver.sections.find(x => x.kind === 'io_board');
-    if (!section) { main.append(h('div', { class: 'card' }, h('div', { class: 'muted' }, 'The I/O extender is not set up yet (Devices → I/O extender).'))); return; }
+    if (!section) { main.append(h('div', { class: 'card' }, h('div', { class: 'muted' }, 'The I/O extension is not set up yet (Devices → I/O extension).'))); return; }
     const form = { section, fields: {} };
     S.forms[section.section] = form;
     const byKey = {};
     section.fields.forEach(f => { byKey[f.key] = f; });
-    for (const [title, keys] of IOB_NAMES) main.append(h('div', { class: 'card' }, h('h3', {}, 'I/O extender · ' + title.toLowerCase()),
+    for (const [title, keys] of IOB_NAMES) main.append(h('div', { class: 'card' }, h('h3', {}, 'I/O extension · ' + title.toLowerCase()),
       ...keys.map(k => byKey[k]).filter(Boolean).map(f => f.type === 'bool' ? toggleRow(form, f, section) : fieldRow(form, f, section))));
     return;
   }
@@ -937,10 +937,10 @@ async function tabIo(main) {
     const outs = [];
     for (const o of board ? board.outputs : []) {
       const w = wanted['io:' + o.output], state = w == null ? o.state : w;
-      outs.push(row(o.name, 'I/O extender', seg(state, o.available && board.connected === 1, async v => {
+      outs.push(row(o.name, 'I/O extension', seg(state, o.available && board.connected === 1, async v => {
         const r = await api('/api/ioboard_set', { output: o.output, value: String(v) });
         if (!r.ok) { toast(r.data.error || 'Not sent', true); return; }
-        wanted['io:' + o.output] = v; polls = 0; note.textContent = 'Sent. Waiting for the I/O extender to confirm…'; draw();
+        wanted['io:' + o.output] = v; polls = 0; note.textContent = 'Sent. Waiting for the I/O extension to confirm…'; draw();
       })));
     }
     for (const o of d.vswitches || []) {
@@ -952,8 +952,8 @@ async function tabIo(main) {
       })));
     }
     if (!canEdit() && outs.length) outs.unshift(lockedNotice());
-    outCard.replaceChildren(head('Outputs'), ...(outs.length ? outs : [h('div', { class: 'muted', style: 'padding:6px 16px' }, 'No outputs. The I/O extender (Devices) and Venus OS switches show up here.')]));
-    const ins = (d.inputs || []).map(i => row(i.name, i.group === 'I/O board' ? 'I/O extender' : i.group,
+    outCard.replaceChildren(head('Outputs'), ...(outs.length ? outs : [h('div', { class: 'muted', style: 'padding:6px 16px' }, 'No outputs. The I/O extension (Devices) and Venus OS switches show up here.')]));
+    const ins = (d.inputs || []).map(i => row(i.name, i.group === 'I/O board' ? 'I/O extension' : i.group,
       h('span', { class: 'chip ' + (i.alarm >= 2 ? 'bad' : i.alarm === 1 ? 'warn' : i.on ? 'ok' : '') }, i.alarm >= 2 ? 'ALARM' : i.alarm === 1 ? 'warning' : i.state)));
     inCard.replaceChildren(head('Inputs'), ...(ins.length ? ins : [h('div', { class: 'muted', style: 'padding:6px 16px' }, 'No inputs.')]));
     // a switch is confirmed once the device reports the new state; after 10 tries the wish is dropped
@@ -968,6 +968,13 @@ async function tabIo(main) {
   S.ioTimer = setInterval(() => { if (!document.hidden && S.tab === tab && !onSettings() && !$('#dlg').open) draw(); }, 3000);
 }
 
+// Devices → I/O extension: one board, two drivers (esp32_hydro_tank.py: the tanks; io_board.py: switches, climate, tilt)
+async function tabIoExt(main) {
+  await tabDevice('esp32', main, 'device');
+  const forms = S.forms;
+  await tabIoBoard(main);
+  S.forms = Object.assign(forms, S.forms);
+}
 async function tabIoBoard(main) {
   S.forms = {};
   if (!onSettings()) { main.append(ioBoardControls()); return; }
@@ -1141,7 +1148,7 @@ async function tabHome(main) {
   const ins = d.inside, air = (d.air || []).find(a => a.connected && a.co2 != null);
   if (ins || air) tiles.push(tile('therm', 'Inside', 'climate', [big(ins ? num(ins.c, 1) + '°' : num(air.c, 1) + '°', ins && ins.rh != null ? Math.round(ins.rh) + ' %' : ''),
     sm([air ? 'CO₂ ' + air.co2 + ' ppm' : '', d.outside && d.outside.c != null ? 'outside ' + num(d.outside.c, 1) + '°' : ''].filter(Boolean).join(' · '))]));
-  // switches: the I/O extender's outputs and Venus OS switches, right here
+  // switches: the I/O extension's outputs and Venus OS switches, right here
   const sws = [...(d.switches || []).map(o => ({ name: o.name, state: o.state, ok: o.available, set: v => api('/api/ioboard_set', { output: o.output, value: String(v) }) })),
     ...(d.vswitches || []).map(o => ({ name: o.name, state: o.state, ok: o.available,
       set: v => api('/api/dashboard_set', { what: o.service === 'relay' ? 'relay' : 'switch', service: o.service, output: o.output, value: String(v) }) }))];
@@ -1517,20 +1524,19 @@ function overviewGroups(st, nodes, io) {
       ['Voltage · current', num(v['/Dc/0/Voltage'], 2) + ' V · ' + num(v['/Dc/0/Current'], 1) + ' A', num(v['/Dc/0/Power'], 0) + ' W', 'battery'],
       v['/Dc/0/Temperature'] == null ? null : ['Temperature', num(v['/Dc/0/Temperature'], 1) + ' °C', '', 'battery']]));
   }
-  // the I/O extension: fresh and grey water, its temperature probes
+  // the I/O extension (one board, two drivers): fresh and grey water, temperature probes, inside climate, switches, inputs
   const fresh = tank(v => '/Hydro/HeightMm' in v), grey = tank(v => '/Grey/Rods' in v);
   const probes = devs.filter(d => d.kind === 'temperature' && proc(d) === 'esp32_hydro_tank.py');
-  if (fresh || grey || probes.length) out.push(ovGroup('I/O extension', fresh ? statusChip(fresh) : null, 'ioext', [
-    fresh && ['Fresh water', fresh.values['/Remaining'] == null ? pct(fresh.values['/Level']) : num(fresh.values['/Remaining'] * 1000, 0) + ' L', pct(fresh.values['/Level']), 'water'],
-    grey && ['Grey water', pct(grey.values['/Level']), '', 'grey'],
-    ...probes.map(d => [d.values['/CustomName'] || 'Temperature', num(d.values['/Temperature'], 1) + ' °C', '', 'climate'])]));
-  // the I/O extender: inside climate, the switches and inputs
-  if (io) {
-    const c = io.climate, on = (io.outputs || []).filter(o => o.state).map(o => o.name);
-    out.push(ovGroup('I/O extender', h('span', { class: 'chip ' + (io.connected === 1 ? 'ok' : 'bad') }, io.connected === 1 ? 'connected' : 'not connected'), 'ioboard', [
+  if (fresh || grey || probes.length || io) {
+    const c = io && io.climate, on = ((io && io.outputs) || []).filter(o => o.state).map(o => o.name);
+    const chip = io ? h('span', { class: 'chip ' + (io.connected === 1 ? 'ok' : 'bad') }, io.connected === 1 ? 'connected' : 'not connected') : fresh ? statusChip(fresh) : null;
+    out.push(ovGroup('I/O extension', chip, 'ioext', [
+      fresh && ['Fresh water', fresh.values['/Remaining'] == null ? pct(fresh.values['/Level']) : num(fresh.values['/Remaining'] * 1000, 0) + ' L', pct(fresh.values['/Level']), 'water'],
+      grey && ['Grey water', pct(grey.values['/Level']), '', 'grey'],
+      ...probes.map(d => [d.values['/CustomName'] || 'Temperature', num(d.values['/Temperature'], 1) + ' °C', '', 'climate']),
       c && ['Inside', num(c.c, 1) + ' °C', c.rh == null ? '' : Math.round(c.rh) + ' %RH', 'climate'],
-      (io.outputs || []).length ? ['Switched on', on.length ? on.join(', ') : 'nothing', '', 'io'] : null,
-      ...(io.inputs || []).map(i => [i.name || 'Input', i.alarm === 2 ? 'ALARM' : i.alarm === 1 ? 'warning' : i.state === 3 ? 'on' : i.state === 2 ? 'off' : 'ok', '', 'io'])]));
+      io && (io.outputs || []).length ? ['Switched on', on.length ? on.join(', ') : 'nothing', '', 'io'] : null,
+      ...((io && io.inputs) || []).map(i => [i.name || 'Input', i.alarm === 2 ? 'ALARM' : i.alarm === 1 ? 'warning' : i.state === 3 ? 'on' : i.state === 2 ? 'off' : 'ok', '', 'io'])]));
   }
   // gas sensors
   for (const g of devs.filter(d => d.kind === 'tank' && '/Mopeka/DistanceMm' in d.values)) {
@@ -1629,9 +1635,9 @@ async function tabSettings(main) {
     h('div', { class: 'row' }, primary('Open the setup guide', () => openSetup(), !canEdit()))));
 }
 
-// Every temperature in the van with the device that measures it: Venus OS temperature services (I/O extender,
+// Every temperature in the van with the device that measures it: Venus OS temperature services (I/O extension,
 // I/O extension probes, micro sensors, gas sensor, fridge, any other), the batteries' own sensor.
-const CLIMATE_FROM = { 'io_board.py': ['I/O extender · SHT40', 'ioboard'], 'esp32_hydro_tank.py': ['I/O extension · probe', 'ioext'],
+const CLIMATE_FROM = { 'io_board.py': ['I/O extension · SHT40', 'ioext'], 'esp32_hydro_tank.py': ['I/O extension · probe', 'ioext'],
   'microsensor.py': ['Micro sensor · SCD40', 'sensors'], 'mopeka_venus.py': ['Gas sensor', 'gasdev'], 'fridge_venus.py': ['Fridge', 'fridgedev'] };
 function climateRows(st, ms) {
   const rows = [], nodes = ms && ms.ok ? ms.data.nodes : [];
@@ -1648,7 +1654,7 @@ function climateRows(st, ms) {
     const v = b.values;
     if (v['/Dc/0/Temperature'] != null) rows.push({ name: v['/CustomName'] || v['/ProductName'] || 'Battery', from: 'Battery (BMS)', page: 'bms', c: v['/Dc/0/Temperature'] });
   }
-  const order = { ioboard: 0, sensors: 1, ioext: 2, venus: 3, fridgedev: 4, gasdev: 5, bms: 6 };   // the air inside first
+  const order = { ioext: 0, sensors: 1, venus: 3, fridgedev: 4, gasdev: 5, bms: 6 };   // the air inside first
   return rows.map((x, i) => [order[x.page], i, x]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(x => x[2]);
 }
 
@@ -1680,7 +1686,7 @@ async function tabClimate(main) {
     const rows = keys.map(k => byKey[k]).filter(Boolean).map(f => f.type === 'bool' ? toggleRow(form, f, section) : fieldRow(form, f, section));
     if (rows.length) main.append(h('div', { class: 'card' }, h('h3', {}, title), ...rows));
   };
-  add('io_board', IOB_CLIMATE, 'I/O extender: climate sensor and dew warning');
+  add('io_board', IOB_CLIMATE, 'I/O extension: climate sensor and dew warning');
   add('esp32', ESP32_CLIMATE, 'I/O extension: temperature probes');
   if (!Object.keys(S.forms).length) main.append(h('div', { class: 'muted' }, 'No climate sensor is set up yet.'));
 }
@@ -1932,7 +1938,7 @@ async function saveForms(restart) {
   }
   if (allOk) {
     toast(lastMessage || 'Saved');
-    if (['water', 'grey', 'climate', 'gas', 'fridge', 'ioboard'].includes(S.tab) || (S.tab === 'starlink' && S.slView === 'settings')) {
+    if (['water', 'grey', 'climate', 'gas', 'fridge', 'ioboard', 'ioext'].includes(S.tab) || (S.tab === 'starlink' && S.slView === 'settings')) {
       const d = await api('/api/driver_config'); if (d.ok) S.driver = d.data;
       await refreshState(); await renderTab();
     }
@@ -4974,7 +4980,7 @@ async function tabGeofence(main) {
   if (!onSettings()) S.fenceTimer = setInterval(() => { if (!document.hidden && S.tab === 'geofence' && !onSettings() && !$('#dlg').open) load(); }, 10000);
 }
 
-// The I/O extender's tilt sensor: "Van moving" as an alarm in Venus OS (io_board.py movement_alarm)
+// The I/O extension's tilt sensor: "Van moving" as an alarm in Venus OS (io_board.py movement_alarm)
 async function movementCard() {
   S.forms = {};
   const r = await loadDriver(), section = r.ok && S.driver.sections.find(x => x.kind === 'io_board');
@@ -4982,7 +4988,7 @@ async function movementCard() {
   if (!f) return null;
   const form = { section, fields: {} };
   S.forms[section.section] = form;
-  return h('div', { class: 'card' }, h('h3', {}, 'Van moving · tilt sensor on the I/O extender'), toggleRow(form, f, section));
+  return h('div', { class: 'card' }, h('h3', {}, 'Van moving · tilt sensor on the I/O extension'), toggleRow(form, f, section));
 }
 
 // -------------------------------------------------------------- debug: raw data, files and logs

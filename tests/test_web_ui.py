@@ -2001,13 +2001,12 @@ class DashboardDataTests(unittest.TestCase):
               ('com.victronenergy.temperature.microsensor_a1', {'/Mgmt/ProcessName': 'microsensor.py', '/Connected': 1})]
         nodes = [{'id': 'a1b2c3', 'name': 'Van air', 'online': True, 'age': 4, 'fw': '1.0.1'}]
         d = web_ui.device_list(sv, nodes, 40)
-        # the I/O extension (ESP32 at the tanks) and the I/O extender (io_board) are two boards
-        self.assertEqual([e['name'] for e in d], ['I/O extension', 'I/O extender', 'Android display', 'Van air', 'Fridge', 'Gas bottle', 'JK BMS'])
-        self.assertEqual([e['kind'] for e in d[:2]], ['ioext', 'io'])
-        self.assertFalse(d[0]['ok'])
-        self.assertEqual((d[1]['ok'], d[1]['note']), (True, 'firmware 5.8'))
-        self.assertTrue(d[4]['ok'])                                             # one fridge zone answers
-        self.assertEqual((d[2]['ago'], d[3]['note']), (40, 'firmware 1.0.1'))
+        # io_board.py and esp32_hydro_tank.py read the same board: one I/O extension
+        self.assertEqual([e['name'] for e in d], ['I/O extension', 'Android display', 'Van air', 'Fridge', 'Gas bottle', 'JK BMS'])
+        self.assertEqual(d[0]['kind'], 'ioext')
+        self.assertEqual((d[0]['ok'], d[0]['note']), (True, 'firmware 5.8'))   # one of its drivers answers
+        self.assertTrue(d[3]['ok'])                                             # one fridge zone answers
+        self.assertEqual((d[1]['ago'], d[2]['note']), (40, 'firmware 1.0.1'))
         self.assertFalse(web_ui.device_list([], [], 600)[0]['ok'])               # the phone silent for 10 min
         self.assertEqual(web_ui.device_list([]), [])
 

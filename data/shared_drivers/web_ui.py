@@ -63,7 +63,7 @@ from web_core import (  # noqa: E402,F401  re-exported: other modules and the te
 
 log = logging.getLogger('web_ui')
 
-VERSION = '2.36.1'   # Venus OS mods version, shown at the top of the page
+VERSION = '2.36.2'   # Venus OS mods version, shown at the top of the page
 # digitalinput /State as Venus OS shows it; DI_ACTIVE: the states that mean "on" / "active"
 DI_STATES = {0: 'low', 1: 'high', 2: 'off', 3: 'on', 4: 'no', 5: 'yes', 6: 'open', 7: 'closed',
              8: 'ok', 9: 'alarm', 10: 'running', 11: 'stopped'}
@@ -431,7 +431,8 @@ PHONE_MIN, PHONE_MAX = 40, 80          # the phone's battery is kept between the
 PHONE_SILENT_S = 20 * 60               # no report this long: the socket goes back on, the phone must never run flat
 
 
-DEVICE_PROCESSES = (('io_board.py', 'I/O extender', 'io'), ('esp32_hydro_tank.py', 'I/O extension', 'ioext'),
+# io_board.py (switches, climate, tilt) and esp32_hydro_tank.py (tanks) read the same board: one entry
+DEVICE_PROCESSES = (('io_board.py', 'I/O extension', 'ioext'), ('esp32_hydro_tank.py', 'I/O extension', 'ioext'),
                     ('fridge_venus.py', 'Fridge', 'fridge'), ('mopeka_venus.py', 'Gas', 'gas'))
 
 
@@ -463,7 +464,7 @@ def device_list(services, ms_nodes=(), phone_age=None):
     for n in ms_nodes:
         out.append({'name': n.get('name') or n.get('id'), 'kind': 'micro', 'ok': bool(n.get('online')),
                     'ago': n.get('age'), 'note': 'firmware %s' % n['fw'] if n.get('fw') else None})
-    order = {'ioext': 0, 'io': 1, 'phone': 2, 'micro': 3, 'fridge': 4, 'gas': 5, 'bms': 6}
+    order = {'ioext': 0, 'phone': 2, 'micro': 3, 'fridge': 4, 'gas': 5, 'bms': 6}
     return sorted(out, key=lambda e: order.get(e['kind'], 9))
 
 

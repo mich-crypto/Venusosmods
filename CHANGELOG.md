@@ -4,6 +4,12 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.36.2 – 2026-12-14
+- **One I/O extension:** the mods page showed the I/O board twice ("I/O extension" for the tanks and "I/O extender"
+  for the switches, climate and tilt). It is one board, so it is one card under Devices, one page (tanks, Wi-Fi,
+  switches, climate, tilt and both connection settings) and one entry in the Devices list. Old `#ioboard` links
+  open the new page.
+
 ## 2.36.1 – 2026-12-14
 - **Dashboard on an upright phone (iPhone):** every page stacks into one column and fits the width; nothing is
   cut on the right or at the bottom (room for Safari's bar). The page header keeps to one line.

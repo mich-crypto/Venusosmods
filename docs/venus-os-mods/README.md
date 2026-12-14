@@ -48,8 +48,8 @@ it has **‹ back** to its section and, where it has settings, a **⚙ Settings*
     charging, discharging, state of charge, Venus OS) with the recommended LiFePO4 voltages one tap away; the
     current curves and all other dbus-serialbattery settings are folded below.
   * **Alarm & geofence:** the alarm Off / Auto / On, Telegram `disarm`; Settings: what sets it off, the geofence.
-  * **Switches & inputs:** every output and input with its source (I/O extender or Venus OS); Settings: names.
-* **Devices:** one card per device with what it delivers (battery, I/O extension, I/O extender, gas sensor,
+  * **Switches & inputs:** every output and input with its source (I/O extension or Venus OS); Settings: names.
+* **Devices:** one card per device with what it delivers (battery, I/O extension (tanks, switches, climate), gas sensor,
   fridge, micro sensors, Venus OS mods, the Android display). A card opens the device: connection, restart, logs,
   change or forget, its own settings.
 * **Automations:** every "when … then …" in one list, switched on and off right there: heater schedules, frost
