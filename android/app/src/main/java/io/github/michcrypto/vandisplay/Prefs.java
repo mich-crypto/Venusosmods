@@ -31,6 +31,8 @@ final class Prefs {
     static float darkLux(Context c) { return of(c).getFloat("dark_lux", 5f); }
     /** The phone switches its hotspot on while the van Wi-Fi is gone (Fallback). */
     static boolean autoHotspot(Context c) { return of(c).getBoolean("auto_hotspot", true); }
+    /** A status line on the screen (Wi-Fi, Pi, backup hotspot), for finding out what happens. */
+    static boolean statusLine(Context c) { return of(c).getBoolean("status_line", true); }
 
     static String dashboardUrl(Context c) {
         String a = address(c).trim();

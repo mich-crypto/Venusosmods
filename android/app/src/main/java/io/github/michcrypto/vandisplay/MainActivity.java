@@ -67,7 +67,8 @@ public class MainActivity extends Activity implements SensorEventListener {
     private CameraWatch camera;
     private Fallback fallback;
     private boolean loadFailed;                  // the last load of the Pi's page failed (the waiting screen shows)
-    private Button hotspotBtn;                   // the van Wi-Fi is gone and the app can't switch the hotspot itself
+    private Button hotspotBtn;
+    private android.widget.TextView statusLine;  // Wi-Fi · Pi · backup hotspot, always on screen (Settings can hide it)                   // the van Wi-Fi is gone and the app can't switch the hotspot itself
 
     @SuppressLint({"SetJavaScriptEnabled", "ClickableViewAccessibility"})
     @Override
@@ -158,6 +159,16 @@ public class MainActivity extends Activity implements SensorEventListener {
         hotspotBtn.setOnClickListener(v -> Hotspot.openSettings(this));
         root.addView(hotspotBtn, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
 
+        // the status line: what the phone sees (touches go through to the page)
+        statusLine = new android.widget.TextView(this);
+        statusLine.setTextSize(11);
+        statusLine.setTextColor(0xFFCCCCCC);
+        statusLine.setBackgroundColor(0xB0000000);
+        statusLine.setPadding(dp(8), dp(3), dp(8), dp(3));
+        statusLine.setClickable(false);
+        statusLine.setFocusable(false);
+        root.addView(statusLine, new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL));
+
         // sleep: black (AMOLED pixels off), a touch wakes it
         black = new View(this);
         black.setBackgroundColor(Color.BLACK);
@@ -179,6 +190,7 @@ public class MainActivity extends Activity implements SensorEventListener {
             @Override public boolean flip() { return Prefs.of(MainActivity.this).getBoolean("photo_flip", false); }
         });
         ui.postDelayed(tick, 15_000);
+        ui.post(status);
         ui.postDelayed(update, 60_000);
         fallback = new Fallback(this, ui, new Fallback.Host() {
             @Override public void piMoved() {
@@ -269,6 +281,22 @@ public class MainActivity extends Activity implements SensorEventListener {
     }
 
     private final Runnable retry = this::load;
+
+    /** The status line, every 3 s: the Wi-Fi now, the Pi, the backup hotspot and how old the last check is. */
+    private final Runnable status = new Runnable() {
+        @Override
+        public void run() {
+            ui.postDelayed(this, 3000);
+            if (!Prefs.statusLine(MainActivity.this)) { statusLine.setVisibility(View.GONE); return; }
+            boolean on = Hotspot.isOn(MainActivity.this), up = Fallback.wifiUp(MainActivity.this);
+            String ssid = up ? Fallback.ssid(MainActivity.this) : null;
+            String wifi = on ? "Hotspot ON" : !up ? "No Wi-Fi" : ssid != null ? "Wi-Fi " + ssid : "Wi-Fi (name hidden)";
+            long age = Fallback.lastTick == 0 ? -1 : (System.currentTimeMillis() - Fallback.lastTick) / 1000;
+            statusLine.setText(wifi + "  ·  " + Fallback.piLine + "  ·  " + (Fallback.status.isEmpty() ? "backup: –" : Fallback.status)
+                + "  ·  " + (age < 0 ? "first check soon" : "checked " + age + " s ago"));
+            statusLine.setVisibility(View.VISIBLE);
+        }
+    };
 
     // ------------------------------------------------------------------ sleep
     private final Runnable tick = new Runnable() {
@@ -380,6 +408,7 @@ public class MainActivity extends Activity implements SensorEventListener {
         ((SensorManager) getSystemService(Context.SENSOR_SERVICE)).unregisterListener(this);
         camera.close();
         if (fallback != null) fallback.stop();
+        ui.removeCallbacks(status);
         ui.removeCallbacksAndMessages(null);
         super.onDestroy();
     }

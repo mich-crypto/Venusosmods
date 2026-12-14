@@ -263,6 +263,9 @@ public class SettingsActivity extends Activity {
         Spinner auto = dropdown(new String[] {"On: while the van Wi-Fi is gone", "Off"}, Prefs.autoHotspot(this) ? 0 : 1,
             i -> Prefs.of(this).edit().putBoolean("auto_hotspot", i == 0).apply());
         c.addView(auto);
+        c.addView(hint("Status line on the screen (Wi-Fi, Pi, hotspot)"));
+        c.addView(dropdown(new String[] {"On", "Off"}, Prefs.statusLine(this) ? 0 : 1,
+            i -> Prefs.of(this).edit().putBoolean("status_line", i == 0).apply()));
         LinearLayout r = row();
         r.setPadding(0, dp(10), 0, 0);
         if (!Hotspot.permitted(this)) {

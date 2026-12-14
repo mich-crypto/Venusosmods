@@ -35,6 +35,8 @@ final class Fallback {
 
     static volatile String status = "";               // for the settings screen and the waiting screen: why (not) the hotspot
     static volatile String wifiLine = "";             // the waiting screen: which Wi-Fi the phone is on
+    static volatile String piLine = "Pi: not asked yet"; // the status line: does the Pi answer
+    static volatile long lastTick;                    // when the last check ran (the status line shows its age)
 
     private final Activity a;
     private final Handler ui;
@@ -57,6 +59,7 @@ final class Fallback {
             ui.postDelayed(this, FallbackRule.SCAN_MS);
             if (busy) return;
             busy = true;
+            lastTick = System.currentTimeMillis();
             WifiManager wm = wifi();
             try { wm.startScan(); } catch (RuntimeException ignored) { }   // results are read on the next tick
             new Thread(Fallback.this::look).start();
@@ -70,12 +73,16 @@ final class Fallback {
         JSONObject backup = null;
         String addr = Prefs.address(a);
         boolean demo = addr.isEmpty() || addr.equalsIgnoreCase("demo");
+        if (demo) piLine = "Pi: demo";
         if (!demo) {
             backup = piBackup(addr.contains(":") ? addr : addr + ":8088");
+            if (backup == null) piLine = "Pi: no answer at " + addr + " (" + (piFails + 1) + "×)";
             if (backup == null && ++piFails >= 3 && !searching) {
                 searching = true;
+                piLine = "Pi: no answer, searching the network…";
                 String found = PiFinder.find(a);
                 searching = false;
+                if (found == null) piLine = "Pi: not found on this network (" + piFails + "×)";
                 if (found != null && !found.equals(addr) && !found.equals(addr + ":8088")) {
                     Log.i(TAG, "Pi found at " + found);
                     Prefs.of(a).edit().putString("address", found.endsWith(":8088") ? found.substring(0, found.length() - 5) : found).apply();
@@ -84,7 +91,7 @@ final class Fallback {
                     backup = piBackup(found);
                 }
             }
-            if (backup != null) piFails = 0;
+            if (backup != null) { piFails = 0; piLine = "Pi: OK at " + Prefs.address(a) + (backup.has("set") ? "" : " (mods without backup Wi-Fi)"); }
         }
         final JSONObject b = backup;
         ui.post(() -> { try { decide(b, demo); } finally { busy = false; } });
