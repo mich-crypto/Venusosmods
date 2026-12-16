@@ -115,6 +115,7 @@ try {
     await shot(page, `${w}-04-auto`);
     await page.locator('#rules .schedrow', { hasText: 'Smoke ' + w }).locator('.schedtap').click();
     await page.locator('#wiz button.btn.danger', { hasText: 'Delete' }).click();
+    await page.locator('dialog#ask[open]').getByRole('button', { name: 'OK' }).click();   // asked in the page
     await page.locator('#wiz').waitFor({ state: 'hidden' });
     await page.waitForTimeout(400);
     check((await page.locator('#rules .schedrow', { hasText: 'Smoke ' + w }).count()) === 0, `${w}: the rule can be deleted`);
@@ -146,6 +147,17 @@ try {
       check(await noHScroll(page), `${w}: #${hash} shows "${text}" and fits the width`);
     }
     await shot(page, `${w}-07-pi`);
+    // Update asks in the page (iPhone Safari can drop window.confirm, and then the tap did nothing)
+    await page.goto(base + '/#update');
+    const updBtn = page.locator('#updbody button').filter({ hasText: /Update now|Reinstall latest/ }).first();
+    await updBtn.waitFor();
+    await updBtn.click();
+    await page.locator('dialog#ask[open]').waitFor({ timeout: 3000 }).catch(() => {});
+    check(await page.locator('dialog#ask[open]').count() === 1, `${w}: Update now asks in the page`);
+    await shot(page, `${w}-07a-update-ask`);
+    await page.locator('dialog#ask').getByRole('button', { name: 'Cancel' }).click();
+    check(await page.locator('dialog#ask[open]').count() === 0 && await page.locator('#prog-mods').count() === 0,
+      `${w}: Cancel closes the question and starts nothing`);
     await page.goto(base + '/#backupwifi');
     await page.getByText('Hotspot password').first().waitFor();
     await page.locator('#bkdevices .lrow').nth(3).waitFor();

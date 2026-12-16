@@ -207,6 +207,7 @@ details.group > .body { padding:0 16px 8px; }
 #toast.show { opacity:1; } #toast.bad { background:var(--bad); color:#fff; }
 dialog { border:1px solid var(--line); border-radius:4px; background:#080808; color:var(--ink); max-width:min(900px,94vw); width:100%; padding:16px; }
 dialog::backdrop { background:rgba(0,0,0,.7); }
+dialog.ask { max-width:min(420px,92vw); } .ask-text { line-height:1.45; }
 dialog pre { background:var(--code); border:1px solid var(--line-soft); border-radius:3px; padding:10px; max-height:60vh; overflow:auto; font-size:.8rem;
   white-space:pre-wrap; word-break:break-word; }
 .cells { display:flex; align-items:flex-end; gap:3px; height:44px; margin-top:8px; }
@@ -648,7 +649,7 @@ function setupPin() {
 // [web] login = no: turn it back on (with the PIN that is set, or choose one first)
 async function loginOn() {
   if (!S.state.password_set || !S.state.pin_login && !S.state.authed) return setupPin();
-  if (!confirm('Turn the login on? This page restarts and then asks for the PIN.')) return;
+  if (!await ask('Turn the login on? This page restarts and then asks for the PIN.')) return;
   const r = await api('/api/driver_config', { section: 'web', 'f.login': 'yes' });
   if (!r.ok) return toast(r.data.error || 'Not saved', true);
   toast('Login on: the page restarts');
@@ -1723,7 +1724,26 @@ async function post(path, form, quiet) {
   return r;
 }
 
-function confirmThen(text, fn) { if (window.confirm(text)) return fn(); }
+// Ask in the page, not with window.confirm: iPhone Safari can stop showing those dialogs, and then confirm()
+// answers "no" at once and a tap does nothing. Resolves to true (OK) or false (Cancel, Escape, outside).
+function ask(text, okLabel) {
+  return new Promise(done => {
+    let dlg = $('#ask');
+    if (!dlg) { dlg = h('dialog', { id: 'ask', class: 'ask' }); document.body.append(dlg); }
+    let answered = false;
+    const end = yes => { if (answered) return; answered = true; if (dlg.open) dlg.close(); done(yes); };
+    const ok = h('button', { type: 'button', class: 'btn primary', onclick: () => end(true) }, okLabel || 'OK');
+    clear(dlg).append(h('div', { class: 'ask-text' }, text),
+      h('div', { class: 'row', style: 'justify-content:flex-end;margin-top:14px' },
+        h('button', { type: 'button', class: 'btn', onclick: () => end(false) }, 'Cancel'), ok));
+    dlg.onclose = () => end(false);
+    dlg.onclick = e => { if (e.target === dlg) end(false); };   // a tap on the dimmed area outside
+    if (dlg.open) dlg.close();
+    dlg.showModal();
+    ok.focus();
+  });
+}
+async function confirmThen(text, fn) { if (await ask(text)) return fn(); }
 // a ⋯ menu closes when tapping elsewhere
 // a tap outside closes the open menus. pointerdown, not click: iPhone Safari sends no click for a tap on plain page space
 document.addEventListener('pointerdown', e => {
@@ -1771,7 +1791,7 @@ function refreshDeviceTop() {
 
 async function svcRestart(name) { await post('/api/restart', { target: name }); await refreshState(); }
 async function svcToggle(s) {
-  if (s.enabled && !window.confirm('Turn off ' + s.name + '? Its device disappears from Venus OS.')) return;
+  if (s.enabled && !await ask('Turn off ' + s.name + '? Its device disappears from Venus OS.')) return;
   await post('/api/service', { name: s.name, action: s.enabled ? 'disable' : 'enable' });
   await refreshState();
 }
@@ -4299,8 +4319,8 @@ function sensorBtSwitch(v, off) {
       if (r != null && !/^(error|unknown)/i.test(r)) { sw.btWant = { on: want, t: Date.now() }; redrawSensorWifi(); }
     };
     if (want) go();
-    else if (window.confirm('Switch the I/O extension\'s Bluetooth off? The Pi reaches it over the Wi-Fi network; Wi-Fi gets the whole radio. The I/O extension restarts.')) go();
-    else box.checked = true;
+    else ask('Switch the I/O extension\'s Bluetooth off? The Pi reaches it over the Wi-Fi network; Wi-Fi gets the whole radio. The I/O extension restarts.')
+      .then(yes => { if (yes) go(); else box.checked = true; });
   });
   return h('div', { class: 'field', style: 'margin:10px 0 0' }, h('label', { class: 'switch' }, box, h('span', {}, 'I/O extension Bluetooth')),
     sw.btWant ? h('div', { class: 'help' }, 'I/O extension restarting…') : null);
@@ -4481,6 +4501,8 @@ async function updatePanel() {
     if (d.error) body.append(h('div', { class: 'muted' }, d.error));
     body.append(h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { class: 'btn small', onclick: async () => { await api('/api/sender_fw?refresh=1'); await draw(true); setTimeout(() => checkUpdate(), 4000); } }, 'Check now'),
       h('button', { class: 'btn small' + (d.available ? ' primary' : ''), disabled: d.running || !canEdit(), onclick: () => confirmThen('Download the latest version and restart the services?', async () => {
+        progSet('mods', 'Starting the update…');
+        if (!$('#prog-mods')) { body.querySelectorAll('details').forEach(x => x.remove()); body.append(progBox('mods')); }
         const x = await api('/api/update_run', {});
         toast(x.ok ? x.data.message : x.data.error, !x.ok);
         if (x.ok) watchUpdate();
