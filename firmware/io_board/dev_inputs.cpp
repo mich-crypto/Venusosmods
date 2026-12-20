@@ -27,8 +27,10 @@ void inputs_begin() {
 void inputs_poll() {
   if (!HAS_BOARD_IO) return;
   for (uint8_t i = 0; i < 3; i++)
-    if (in[i].update(digitalRead(pins[i]) == LOW))
+    if (in[i].update(digitalRead(pins[i]) == LOW)) {
       dlog("input %u (%s): %s", i + 1, names[i].c_str(), active(i) ? "ACTIVE" : "inactive");
+      pi_notify(NOTIFY_IO);
+    }
 }
 
 String inputs_json() {

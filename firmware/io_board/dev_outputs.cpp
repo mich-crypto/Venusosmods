@@ -8,6 +8,7 @@
 // The relay position is kept in flash and set again first thing after a restart, so a restart
 // does not switch a light (the relays drop for a moment while the ESP32 starts).
 #include "devices.h"
+#include "fluid_logic.h"
 
 struct Out {
   int8_t drv, sense;
@@ -15,6 +16,7 @@ struct Out {
   Debounce load;
   String name;
   uint32_t flipAt = 0;              // two-way: when the relay was last flipped (sense needs a moment)
+  bool want = false;                // two-way: what the last command asked for
 };
 static Out outs[2];
 
@@ -28,14 +30,22 @@ static void setRelay(uint8_t i, bool on) {
   digitalWrite(outs[i].drv, on ? HIGH : LOW);
   outs[i].flipAt = nonZero(millis());
   saveRelay(i);
+  pi_notify(NOTIFY_IO);
 }
 
+// two-way: right after a flip the load sense has not settled yet (relay, the lamp's driver, debounce): until then
+// the output is what was asked for, so a repeated "off" does not flip the light back on (5.19)
 // what Venus OS shows as the output's state
-static bool isOn(uint8_t i) { return outs[i].twoway ? outs[i].load.state : outs[i].relay; }
+static bool isOn(uint8_t i) {
+  if (!outs[i].twoway) return outs[i].relay;
+  return twoway_shown(outs[i].load.state, outs[i].want, outs[i].flipAt, millis(), TWOWAY_SETTLE_MS);
+}
 
 static void setOutput(uint8_t i, bool on) {
-  if (outs[i].twoway) { if (outs[i].load.state != on) setRelay(i, !outs[i].relay); }
-  else setRelay(i, on);
+  if (outs[i].twoway) {
+    if (isOn(i) != on) setRelay(i, !outs[i].relay);
+    outs[i].want = on;
+  } else setRelay(i, on);
   dlog("output %u (%s) %s", i + 1, outs[i].name.c_str(), on ? "on" : "off");
 }
 
@@ -61,7 +71,9 @@ void outputs_begin() {
 void outputs_poll() {
   if (!HAS_BOARD_IO) return;
   for (uint8_t i = 0; i < 2; i++) {
-    if (outs[i].load.update(digitalRead(outs[i].sense) == HIGH) && outs[i].twoway)
+    bool changed = outs[i].load.update(digitalRead(outs[i].sense) == HIGH);
+    if (changed) pi_notify(NOTIFY_IO);
+    if (changed && outs[i].twoway)
       dlog("output %u (%s): load %s%s", i + 1, outs[i].name.c_str(), outs[i].load.state ? "on" : "off",
            millis() - outs[i].flipAt > 1000 ? " (wall switch)" : "");
   }

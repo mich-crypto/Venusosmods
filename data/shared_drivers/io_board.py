@@ -164,7 +164,8 @@ class IoBoardDriver(BleDriver):
         self._busy = False
         self._client = None
         self._collector = None
-        self._sent = []
+        self._sent = []              # (cmd, channel) of the running exchange
+        self._again = False          # the board said something changed while an exchange was running
 
         self.switch = SwitchDevice(
             self.bus, self.uid, product_name='I/O board', connection=conn, default_instance=inst,
@@ -218,7 +219,7 @@ class IoBoardDriver(BleDriver):
             svc.add_path(so('Name'), name)
             svc.add_path(so('Status'), 0x20)               # "not available" until the board answers
             svc.add_path(so('State'), 0, writeable=True,
-                         onchangecallback=lambda p, v, ch=ch: self.request(switch_command(ch, bool(int(v)))))
+                         onchangecallback=lambda p, v, ch=ch: self.request(switch_command(ch, bool(int(v))), ch))
             svc.add_path(so('Settings/Type'), 1)           # toggle
             svc.add_path(so('Settings/ValidTypes'), 1 << 1)
             svc.add_path(so('Settings/CustomName'), self.out_names.get(ch, name))
@@ -226,19 +227,37 @@ class IoBoardDriver(BleDriver):
             svc.add_path(so('Settings/ShowUIControl'), 1)
             svc.add_path(so('Settings/Adjustable'), 0)
 
-    def request(self, cmd):
-        """A command for the board (from the switch pane); goes out with the next exchange, at once."""
+    def request(self, cmd, channel=None):
+        """A command for the board (from the switch pane); goes out at once, or right after the running
+        exchange. Until it has gone out, answers don't overwrite that channel's State (no flip-back)."""
         if not cmd:
             return False
         log.info('command: %s', cmd)
-        self._queue.append(cmd)
-        GLib.timeout_add(0, lambda: (self._tick(), False)[1])
+        self._queue = [q for q in self._queue if channel is None or q[1] != channel] + [(cmd, channel)]
+        GLib.idle_add(self._tick_once)
         return True
+
+    def _tick_once(self):
+        self._tick()
+        return False
+
+    def held(self):
+        """Channels with a command that hasn't reached the board yet."""
+        return set(ch for _, ch in self._queue if ch)
+
+    def on_notice(self):
+        """The board says something changed (firmware 5.19+): read it now."""
+        if self._busy:
+            self._again = True
+        else:
+            GLib.idle_add(self._tick_once)
 
     # ------------------------------------------------------------ talking to the board
     def start(self):
         if self.transport == 'wifi':
             self._client = wifilink.WifiClient(self.host, self._on_notify, pins=shared_pins)
+            self._listener = wifilink.NoticeListener(wifilink.NOTICE_PORT_IO, 'io', lambda: self.host, self.on_notice)
+            self._listener.start(GLib)
         GLib.timeout_add_seconds(self.interval if self.transport == 'wifi' else self.ble_interval, self._tick)
         GLib.timeout_add(500, lambda: (self._tick(), False)[1])
 
@@ -262,12 +281,13 @@ class IoBoardDriver(BleDriver):
         client = self._client if self.transport == 'wifi' else self._ble_client()
         if client is None:
             return True
-        cmds, self._queue = self._queue, []
-        frames = [('C' + x).encode('utf-8') for x in cmds + ['io']]
+        sent, self._queue = self._queue, []
+        self._again = False
+        frames = [('C' + x).encode('utf-8') for x, _ in sent] + [b'Cio']
         if self.transport == 'ble':
             frames = proto.auth_frames(self.password, shared_pins()) + frames   # PIN: changes, password: readings
         self._busy = True
-        self._sent = cmds
+        self._sent = sent
         self._collector = proto.ReplyCollector()
         client.exchange(frames, self._on_done)
         return True
@@ -285,16 +305,20 @@ class IoBoardDriver(BleDriver):
         self._collector = None
         if not ok:
             log.debug('exchange failed: %s', error)
-            self._queue = self._sent + self._queue      # try the commands again next time
+            newer = set(ch for _, ch in self._queue if ch)
+            self._queue = [q for q in self._sent if q[1] is None or q[1] not in newer] + self._queue   # again next time
             self._follow_host()
             return
-        for cmd, reply in zip(self._sent, replies):
+        for (cmd, _), reply in zip(self._sent, replies):
             self.last_result = '%s: %s' % (cmd, reply.strip()[:80])
             log.info(self.last_result)
+        held = self.held()
         for reply in replies:
             d = parse(reply)
             if d is not None:
-                self.apply(d)
+                self.apply(d, held)
+        if self._queue or self._again:
+            GLib.idle_add(self._tick_once)              # a command or a change came in meanwhile: at once
 
     def _follow_host(self):
         """Wi-Fi, no fixed address: the water driver learns the board's new address (e.g. on the phone
@@ -307,11 +331,13 @@ class IoBoardDriver(BleDriver):
             self.host = self._client.host = host
 
     # ------------------------------------------------------------ publishing
-    def apply(self, d):
-        """Publish one io answer."""
+    def apply(self, d, held=()):
+        """Publish one io answer. held: channels with a newer command on its way (their State stays)."""
         self.state = d
         s = self.switch.service
         for ch, value in channel_states(d).items():
+            if ch in held:
+                continue
             s[self.SO % (ch, 'State')] = value if value is not None else 0
             s[self.SO % (ch, 'Status')] = 0x20 if value is None else (0x09 if value else 0x00)
         pw, tl, usb = d.get('power') or {}, d.get('tilt') or {}, d.get('usb') or {}

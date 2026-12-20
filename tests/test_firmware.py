@@ -44,6 +44,16 @@ class WifiBackupTests(unittest.TestCase):
             r = subprocess.run([exe], capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
+    @unittest.skipUnless(shutil.which('g++'), 'g++ not installed')
+    def test_fluid_logic(self):
+        """Two-way outputs don't flip back on a repeated command; change notices are rate-limited (5.19)."""
+        with tempfile.TemporaryDirectory() as tmp:
+            exe = os.path.join(tmp, 'test_fluid_logic')
+            subprocess.run(['g++', '-std=c++17', '-Wall', '-Wextra', '-Werror', '-I', FW,
+                            os.path.join(HERE, 'firmware', 'test_fluid_logic.cpp'), '-o', exe], check=True)
+            r = subprocess.run([exe], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
     def test_served_page_is_up_to_date(self):
         """The board serves web_page_gz.h: it must be web_page.h compressed (python3 tools/gzip_page.py)."""
         sys.path.insert(0, os.path.join(ROOT, 'tools'))

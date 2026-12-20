@@ -57,6 +57,7 @@ def _install():
         get_monotonic_time=lambda: clock['us'],
         timeout_add_seconds=lambda *a: 1,
         timeout_add=lambda *a: 1,
+        idle_add=lambda *a: 1,
         source_remove=lambda *a: None,
         unix_signal_add=lambda *a: 1,
         io_add_watch=lambda *a: 1,

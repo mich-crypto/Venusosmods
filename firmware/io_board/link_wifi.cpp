@@ -15,6 +15,8 @@
 #include <NetworkClientSecure.h>
 #include <ESPmDNS.h>
 #include <esp_coexist.h>
+#include <WiFiUdp.h>
+#include "fluid_logic.h"
 #include "web_page_gz.h"                 // the page as served: gzip (tools/gzip_page.py from web_page.h)
 #include "wifi_backup.h"
 #include "wifi_reason.h"
@@ -136,8 +138,34 @@ String infoJson() {
 }
 
 // ------------------------------------------------------------------ web handlers
+// ------------------------------------------------------------------ change notices to the Pi (5.19)
+// One small UDP packet to the address the Pi last asked from: "vom-io io" to the I/O driver (outputs, inputs,
+// EBL, wall switch), "vom-io water" to the water driver (heater status). At most one per 200 ms; the Pi then
+// reads the board at once. Nothing else: no values, no commands (docs/protocols/io-board.md).
+static IPAddress piAddr;
+static NotifyGate notifyGate;
+static WiFiUDP notifyUdp;
+
+void pi_notify(uint8_t what) { notifyGate.ask(what); }
+
+static void notifySend() {
+  if (!notifyGate.pending) return;
+  if (piAddr == IPAddress() || !lastPiWifi || millis() - lastPiWifi > 60000 || !staConnected()) {
+    notifyGate.pending = 0;                 // no Pi over Wi-Fi lately: it polls over Bluetooth, nothing to tell
+    return;
+  }
+  uint8_t what = notifyGate.take(millis(), NOTIFY_MIN_MS);
+  if (what & NOTIFY_IO) {
+    notifyUdp.beginPacket(piAddr, NOTIFY_PORT_IO); notifyUdp.print("vom-io io"); notifyUdp.endPacket();
+  }
+  if (what & NOTIFY_WATER) {
+    notifyUdp.beginPacket(piAddr, NOTIFY_PORT_WATER); notifyUdp.print("vom-io water"); notifyUdp.endPacket();
+  }
+}
+
 static void webSeen() {
   if (server.hasArg("pi")) {
+    piAddr = server.client().remoteIP();
     if (!lastPiHeard || millis() - lastPiHeard > 60000)
       dlog("Venus OS in touch over Wi-Fi (%s)", lastPiHeard ? "again" : "first time since start");
     lastPiHeard = nonZero(millis());
@@ -528,6 +556,7 @@ void wifi_poll() {
   updateWifi();
   if (apOn) dns.processNextRequest();
   server.handleClient();
+  notifySend();
 }
 
 bool wifi_cmd(const String &cmd, String &rest) {

@@ -79,6 +79,11 @@
 #define EBL_PULSE_MS         300    // ON / OFF pulse to ground, like the LT 100's buttons
 #define EBL_CONFIRM_MS       2000   // the white wire must follow within this time
 #define DEBOUNCE_MS          50
+// 5.19: change notices to the Pi (UDP) and the settle time of a two-way output after a flip
+#define NOTIFY_PORT_IO       41236
+#define NOTIFY_PORT_WATER    41237
+#define NOTIFY_MIN_MS        200
+#define TWOWAY_SETTLE_MS     2000
 
 // ---------------------------------------------------------------- tilt (LIS3DH)
 #define TILT_PERIOD_MS       100

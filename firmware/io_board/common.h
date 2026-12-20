@@ -78,6 +78,9 @@ String infoJson();
 extern uint32_t lastPiHeard, lastPiWifi, lastPiBt;
 extern bool cmdFromWeb;
 bool piRecent();
+// 5.19: tell the Pi at once that something changed (it reads the board right away instead of on its next poll)
+enum : uint8_t { NOTIFY_IO = 1, NOTIFY_WATER = 2 };
+void pi_notify(uint8_t what);
 bool piWifiRecent();
 String staIp();
 bool staConnected();

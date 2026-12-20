@@ -8,6 +8,7 @@ import json
 import os
 import sys
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -15,6 +16,7 @@ sys.path.insert(0, os.path.join(HERE, '..', 'data', 'shared_drivers'))
 
 import fakes  # noqa: E402,F401  (replaces dbus, gi, vedbus)
 import io_board  # noqa: E402
+import esp32_wifi_link as wifilink  # noqa: E402
 from io_board import IoBoardDriver  # noqa: E402
 
 # what firmware 5.0 answers to "io" (cmd.cpp ioJson)
@@ -160,7 +162,52 @@ class DriverTests(unittest.TestCase):
         d._client = Failing(d._on_notify, {})
         d.request('usb off')
         d._tick()
-        self.assertEqual(d._queue, ['usb off'])
+        self.assertEqual(d._queue, [('usb off', None)])
+
+    def test_command_during_a_poll_is_not_overwritten_and_goes_right_after(self):
+        """The video: off, then the running poll's old answer put it back on until the next poll."""
+        d = IoBoardDriver('io_board', section())
+        d._client = FakeClient(d._on_notify, {})
+        st = '/SwitchableOutput/out1/State'
+        d.apply(io_board.parse('io ' + json.dumps(IO)))
+        self.assertEqual(d.switch.service[st], 1)
+        # a poll is running
+        d._busy, d._sent, d._collector = True, [], io_board.proto.ReplyCollector()
+        d.switch.service[st] = 0                                          # the switch pane: off
+        with mock.patch.object(io_board.GLib, 'idle_add') as idle:
+            d.request(io_board.switch_command('out1', False), 'out1')
+            d._tick()                                                     # busy: waits
+            d._on_notify(('io ' + json.dumps(IO) + '\x04').encode())       # the old answer: still on
+            d._on_done(True, None)
+        self.assertEqual(d.switch.service[st], 0)                         # held, no flip-back
+        self.assertTrue(idle.called)                                      # and the command goes at once
+        d._tick()
+        self.assertEqual(d._client.sent, ['out 1 off', 'io'])
+
+    def test_a_second_tap_replaces_the_first(self):
+        d = IoBoardDriver('io_board', section())
+        with mock.patch.object(io_board.GLib, 'idle_add'):
+            d.request(io_board.switch_command('out1', False), 'out1')
+            d.request(io_board.switch_command('out1', True), 'out1')
+            d.request('usb off')
+        self.assertEqual(d._queue, [('out 1 on', 'out1'), ('usb off', None)])
+        self.assertEqual(d.held(), {'out1'})
+
+    def test_board_notice_reads_at_once(self):
+        d = IoBoardDriver('io_board', section())
+        d._client = FakeClient(d._on_notify, {'io': 'io ' + json.dumps(IO)})
+        with mock.patch.object(io_board.GLib, 'idle_add', side_effect=lambda f: f()):
+            d.on_notice()
+        self.assertEqual(d._client.sent, ['io'])
+        # during an exchange: once more right after it
+        d._busy, d._sent, d._collector = True, [], io_board.proto.ReplyCollector()
+        with mock.patch.object(io_board.GLib, 'idle_add') as idle:
+            d.on_notice()
+            self.assertFalse(idle.called)
+            d._on_notify(('io ' + json.dumps(IO) + '\x04').encode())
+            d._on_done(True, None)
+            self.assertTrue(idle.called)
+
 
     def test_bluetooth_authenticates_first(self):
         d = IoBoardDriver('io_board', section('connection = ble\nmac = AA:BB:CC:DD:EE:FF\nsender_password = secret1\n'))
@@ -173,6 +220,44 @@ class DriverTests(unittest.TestCase):
         cp.read_string('[io_board]\nwater_service = does_not_exist\n')
         self.assertEqual(IoBoardDriver('io_board', cp['io_board']).host, 'watertank.local')
 
+
+class NoticeListenerTests(unittest.TestCase):
+    """Firmware 5.19 tells the Pi over UDP that something changed (docs/protocols/io-board.md)."""
+
+    def test_only_the_board_and_the_right_text(self):
+        L = wifilink.NoticeListener(0, 'io', lambda: '192.168.0.110', lambda: None)
+        self.assertTrue(L.accept(b'vom-io io', ('192.168.0.110', 5000)))
+        self.assertFalse(L.accept(b'vom-io io', ('192.168.0.99', 5000)))
+        self.assertFalse(L.accept(b'vom-io water', ('192.168.0.110', 5000)))
+        self.assertFalse(L.accept(b'hello', ('192.168.0.110', 5000)))
+        named = wifilink.NoticeListener(0, 'io', lambda: 'watertank.local', lambda: None)
+        self.assertTrue(named.accept(b'vom-io io', ('192.168.0.99', 5000)))   # address not known yet
+
+    def test_a_packet_over_a_socket(self):
+        import socket
+        got = []
+
+        class Glib(object):
+            IO_IN = 1
+
+            def io_add_watch(self, fd, cond, cb):
+                self.cb = cb
+
+        g = Glib()
+        L = wifilink.NoticeListener(0, 'io', lambda: '127.0.0.1', lambda: got.append(1))
+        self.assertTrue(L.start(g))
+        port = L.sock.getsockname()[1]
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            s.sendto(b'vom-io io', ('127.0.0.1', port))
+            s.sendto(b'vom-io io', ('127.0.0.1', port))
+            import select
+            select.select([L.sock], [], [], 1)
+            self.assertTrue(g.cb(L.sock.fileno(), 1))
+        finally:
+            s.close()
+            L.sock.close()
+        self.assertEqual(got, [1])                                        # two packets, one read
 
 if __name__ == '__main__':
     unittest.main()

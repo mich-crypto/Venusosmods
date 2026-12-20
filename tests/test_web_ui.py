@@ -557,7 +557,8 @@ class StarlinkApiTests(AppTestCase):
             return {'/Hydro/Live': 1, '/Hydro/Signal': 0.512, '/Hydro/LiveTime': 100.0, '/Level': 50}
         self.app.dbus_dump = dump
         d = body_of(self.get('/api/sender_live'))
-        self.assertEqual(asked[-1], ('com.victronenergy.tank.esp32_hydro', 0.3))       # not the seconds-old state dump
+        self.assertEqual(asked[-1], ('com.victronenergy.tank.esp32_hydro', None))      # from the cache, never waiting
+        self.assertIn('com.victronenergy.tank.esp32_hydro', self.app._hot)             # which the live view keeps fresh
         self.assertEqual((d['values']['/Hydro/Signal'], d['values']['/Hydro/Live']), (0.512, 1))
         self.assertNotIn('/Level', d['values'])                                           # only the live view's paths
 
@@ -1333,6 +1334,142 @@ def starlink_status(**kw):
     return st
 
 
+class NoWaitTests(AppTestCase):
+    """The page server answers one request at a time: a request that waits on D-Bus holds up every page. With the
+    background cache warm, no live control and no page read may make a waiting read; a write is one SetValue to
+    the device, its new value is in the cache at once, and the device is read again soon (hot), without waiting."""
+
+    IO = 'com.victronenergy.switch.io_board'
+    GX = 'com.victronenergy.switch.gx_io'
+    VEBUS = 'com.victronenergy.vebus.ttyS3'
+    SOLAR = 'com.victronenergy.solarcharger.ttyS1'
+    WATER = 'com.victronenergy.tank.esp32_hydro'
+
+    def setUp(self):
+        super().setUp()
+        self.waits, self.asyncs, self.writes = [], [], []
+        test = self
+
+        class Obj(object):
+            def __init__(self, name, path):
+                self.name, self.path = name, path
+
+            def GetValue(self, **kw):
+                if 'reply_handler' in kw:
+                    test.asyncs.append(self.name)
+                    return None
+                test.waits.append((self.name, self.path))
+                raise web_ui.dbus.exceptions.DBusException('a request waited on D-Bus')
+
+        class Bus(object):
+            def list_names(inner):
+                return list(test.services)
+
+            def get_object(inner, name, path, introspect=True):
+                return Obj(name, path)
+
+            def call_blocking(inner, name, path, iface, method, sig, args, timeout=None):
+                test.writes.append((name, path, args[0]))
+                return 0
+        base = '/SwitchableOutput/%s/'
+        io = {'/Mgmt/ProcessName': 'io_board.py', '/Connected': 1, '/CustomName': 'I/O board'}
+        for ch in ('ebl', 'out1', 'out2', 'usb'):
+            io.update({base % ch + 'Name': ch, base % ch + 'State': 1, base % ch + 'Status': 9})
+        gx = {'/Mgmt/ProcessName': 'dbus-systemcalc', base % 'output_1' + 'State': 0, base % 'output_1' + 'Settings/Type': 1,
+              base % 'output_1' + 'Name': 'Relay'}
+        self.services = {
+            self.IO: io, self.GX: gx, SWITCH: switch_values(),
+            self.VEBUS: {'/Mode': 3, '/ModeIsAdjustable': 1, '/Ac/ActiveIn/CurrentLimit': 6.0, '/Ac/ActiveIn/CurrentLimitIsAdjustable': 1},
+            self.SOLAR: {'/Mode': 1},
+            self.WATER: {'/Mgmt/ProcessName': 'esp32_hydro_tank.py', '/Level': 50, '/Hydro/CommandResult': 'ok old'},
+            'com.victronenergy.digitalinput.io_board_in1': {'/Mgmt/ProcessName': 'io_board.py', '/CustomName': 'Gas', '/State': 8},
+            'com.victronenergy.temperature.io_board_climate': {'/Mgmt/ProcessName': 'io_board.py', '/Temperature': 19.0},
+        }
+        now = web_ui.time.time()
+        self.app._dumps = dict((n, (now, dict(v))) for n, v in self.services.items())
+        self.app._relays = (now, {0: {'function': web_ui.RELAY_MANUAL, 'name': None}})
+        self.app._bus = Bus()
+
+    def test_no_live_control_or_page_read_waits_on_dbus(self):
+        writes = [
+            ('/api/ioboard_set', {'output': 'out1', 'value': '0'}),
+            ('/api/dashboard_set', {'what': 'switch', 'service': self.GX, 'output': 'output_1', 'value': '1'}),
+            ('/api/dashboard_set', {'what': 'relay', 'output': '0', 'value': '1'}),
+            ('/api/dashboard_set', {'what': 'multi_mode', 'service': self.VEBUS, 'value': '1'}),
+            ('/api/dashboard_set', {'what': 'multi_limit', 'service': self.VEBUS, 'value': '10'}),
+            ('/api/dashboard_set', {'what': 'solar_mode', 'service': self.SOLAR, 'value': '4'}),
+            ('/api/fridge_set', {'output': 'power', 'value': '0'}),
+            ('/api/fridge_set', {'output': 'setpoint', 'value': '5'}),
+            ('/api/sender_cmd', {'c': 'truma set heat=on room=21 fan=eco'}),
+        ]
+        for path, form in writes:
+            r = self.post(path, form)
+            self.assertEqual(r.status, 200, (path, form, r.body))
+        for path in ('/api/dashboard', '/api/ioboard', '/api/fridge', '/api/state', '/api/sender_cmd'):
+            self.assertEqual(self.get(path).status, 200, path)
+        self.assertEqual(self.waits, [])
+        self.assertEqual(len(self.writes), len(writes))                       # one call per control
+
+    def test_a_write_is_in_the_cache_at_once_and_the_device_is_read_soon(self):
+        self.post('/api/ioboard_set', {'output': 'out1', 'value': '0'})
+        self.assertEqual(self.app.dbus_dump(self.IO)['/SwitchableOutput/out1/State'], 0)
+        self.assertIn(self.IO, self.app._hot)
+        self.app.poll_fast()
+        self.assertIn(self.IO, self.asyncs)                                    # asked without waiting
+        # a read sent before the write answers late with the old state: the new one stays
+        self.app._asked[self.IO] = web_ui.time.time() - 5
+        self.app._pending.discard(self.IO)
+        self.app._dumped(self.IO, dict(self.services[self.IO]))
+        self.assertEqual(self.app.dbus_dump(self.IO)['/SwitchableOutput/out1/State'], 0)
+
+    def test_a_command_answer_is_not_the_old_one(self):
+        self.post('/api/sender_cmd', {'c': 'truma set heat=on room=21 fan=eco'})
+        self.assertIsNone(body_of(self.get('/api/sender_cmd'))['result'])       # not "ok old" from before
+        self.assertIn(self.WATER, self.app._hot)
+
+    def test_open_pages_are_told_about_a_change(self):
+        pushed = []
+        page = type('S', (), {'push': lambda s, text: pushed.append(text)})()
+        self.app.streams.add(page)
+        flush = []
+        web_ui.GLib.timeout_add = lambda ms, fn: flush.append(fn) or 1
+        self.addCleanup(lambda: setattr(web_ui.GLib, 'timeout_add', lambda *a: 1))
+        new = dict(self.services[self.IO], **{'/SwitchableOutput/out2/State': 0})
+        self.app._dumped(self.IO, new)                                         # a wall switch: State changed
+        self.app._dumped(self.VEBUS, dict(self.services[self.VEBUS]))          # nothing a page shows changed
+        self.assertEqual(len(flush), 1)
+        flush[0]()
+        self.assertEqual(pushed, ['event: changed\ndata: {"s":["%s"]}\n\n' % self.IO])
+
+    def test_change_stream_over_a_socket(self):
+        import socket
+        page, server_side = socket.socketpair()
+        self.addCleanup(page.close)
+        client = web_ui.Client(server_side, ('9.9.9.9', 1), self.app)
+        auth = basic(self.PASSWORD)['authorization']
+        page.sendall(('GET /api/events HTTP/1.1\r\nAuthorization: %s\r\n\r\n' % auth).encode())
+        client.on_read(None, None)
+        self.assertIn(client, self.app.streams)
+        self.assertIsNone(client.timeout_id)                                   # no 20 s limit for a stream
+        client.on_writable(None, None)
+        self.app.push_all('event: changed\ndata: {}\n\n')
+        client.on_writable(None, None)
+        self.assertFalse(client.closed)                                        # stays open after sending
+        page.settimeout(1)
+        got = page.recv(4096).decode()
+        self.assertTrue(got.startswith('HTTP/1.1 200 OK\r\nContent-Type: text/event-stream'), got)
+        self.assertIn('event: changed', got)
+        page.close()                                                           # the page goes away
+        client.on_stream_read(None, None)
+        self.assertNotIn(client, self.app.streams)
+
+    def test_change_stream_needs_the_login_and_is_capped(self):
+        self.assertEqual(self.get('/api/events', auth=False).status, 401)
+        self.assertIsInstance(self.get('/api/events'), web_ui.Stream)
+        self.app.streams.update(object() for _ in range(self.app.MAX_STREAMS))
+        self.assertEqual(self.get('/api/events').status, 503)
+
+
 class NotificationTests(AppTestCase):
     class Bus(object):
         def __init__(self, services):
@@ -1493,7 +1630,7 @@ class NotificationTests(AppTestCase):
 
     def test_tanks_are_polled_often_without_waiting(self):
         app = web_ui.App.__new__(web_ui.App)
-        app._pending, app._dumps, calls = set(), {}, []
+        app._pending, app._dumps, app._asked, app._writes, app.streams, calls = set(), {}, {}, {}, set(), []
 
         class Obj:
             def __init__(self, name):

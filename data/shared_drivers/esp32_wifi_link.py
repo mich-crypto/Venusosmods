@@ -17,6 +17,7 @@ the GLib main loop never waits for the network.
 
 import json
 import os
+import socket
 import time
 
 from starlink_hub import run_async
@@ -215,3 +216,65 @@ class StatusPoller(object):
             self.on_error('not a sensor answer')
             return
         self.on_status(d)
+
+
+# ---------------------------------------------------------------- change notices from the board (firmware 5.19+)
+NOTICE_PORT_IO = 41236          # "vom-io io": an output, input, EBL state or wall switch changed
+NOTICE_PORT_WATER = 41237       # "vom-io water": the heater status changed
+
+
+def is_ip(host):
+    try:
+        socket.inet_aton(host)
+        return host.count('.') == 3
+    except (OSError, ValueError):
+        return False
+
+
+class NoticeListener(object):
+    """Listens for the board's UDP change notices and calls on_notice() in the main loop, so the driver reads
+    the board at once instead of on its next poll. A notice carries nothing but "something changed": the
+    driver still reads over the PIN-checked link. Notices from another address than the board's are ignored
+    when the board's address is known (a name like watertank.local: any local sender)."""
+
+    def __init__(self, port, kind, host_of, on_notice):
+        self.port, self.kind = port, kind
+        self.host_of, self.on_notice = host_of, on_notice
+        self.sock = None
+
+    def start(self, glib):
+        try:
+            s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            s.setblocking(False)
+            s.bind(('0.0.0.0', self.port))
+        except OSError:
+            return False                # another process has the port: polling alone, as before 5.19
+        self.sock = s
+        glib.io_add_watch(s.fileno(), glib.IO_IN, self._readable)
+        return True
+
+    def close(self):
+        if self.sock is not None:
+            self.sock.close()
+            self.sock = None
+
+    def accept(self, data, addr):
+        if data.strip() != ('vom-io ' + self.kind).encode('ascii'):
+            return False
+        host = self.host_of() or ''
+        return not is_ip(host) or addr[0] == host
+
+    def _readable(self, fd, cond):
+        wanted = False
+        while True:
+            try:
+                data, addr = self.sock.recvfrom(64)
+            except (BlockingIOError, InterruptedError):
+                break
+            except OSError:
+                break
+            wanted = self.accept(data, addr) or wanted
+        if wanted:
+            self.on_notice()
+        return True

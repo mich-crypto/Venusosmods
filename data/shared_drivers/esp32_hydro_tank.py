@@ -347,6 +347,10 @@ class Esp32HydroDriver(BleDriver):
 
     def start(self):
         self._start_poller()
+        if self.link and self.conn_mode != 'bluetooth':
+            self._notices = wifilink.NoticeListener(wifilink.NOTICE_PORT_WATER, 'water', lambda: self.sensor_host,
+                                                    self.on_truma_notice)
+            self._notices.start(GLib)
         if self.link:
             if not self._reachable():
                 self.tank['/Hydro/LinkStatus'] = 'no broadcast received from the sensor yet'
@@ -676,6 +680,19 @@ class Esp32HydroDriver(BleDriver):
             return False
         if self._mode is not None or self._command or self.ota:
             return True                        # another exchange is running: try again in TRUMA_STEP_S
+        self._send('truma', self._auth() + [b'Ctruma'])
+        return False
+
+    # Firmware 5.19+: the board says the heater's status changed (a change on the panel, the CP plus took a
+    # setting, an error): read only the heater at once, as _truma_follow does.
+    NOTICE_RETRY_MS = 300
+
+    def on_truma_notice(self, tries=10):
+        if self.transport != 'wifi' or self.ota or tries <= 0:
+            return False
+        if self._mode is not None or self._command:
+            GLib.timeout_add(self.NOTICE_RETRY_MS, lambda: self.on_truma_notice(tries - 1))
+            return False                       # another exchange is running: right after it
         self._send('truma', self._auth() + [b'Ctruma'])
         return False
 

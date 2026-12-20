@@ -428,6 +428,14 @@ void truma_poll() {
   applyStatus();
   prepareUpdates();
   logChangedFrames();
+  // what the pages show (on/off, set point, water, fan, state, error, a change on its way): the Pi hears at once
+  const TrumaHeaterRaw &h = L.heater;
+  const uint32_t parts[] = {h.roomSet, h.mode, h.waterSet, h.op, h.errLo, h.errHi, h.elA,
+                            L.heaterPending, L.timerPending, L.timer.active};
+  uint32_t sig = 2166136261u;
+  for (uint32_t v : parts) sig = (sig ^ v) * 16777619u;
+  static uint32_t lastSig = 0;
+  if (sig != lastSig) { lastSig = sig; pi_notify(NOTIFY_WATER); }
 #endif
 }
 

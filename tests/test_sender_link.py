@@ -677,6 +677,17 @@ class TrumaHeaterTests(unittest.TestCase):
         d._send_command()
         self.assertEqual(d.gatt.sent[-1][-1], b'Ctruma set water=boost')
 
+    def test_board_notice_reads_the_heater_at_once(self):
+        """Firmware 5.19: "vom-io water" over UDP when the heater's status changed."""
+        d = self.driver()
+        d.conn_mode = 'wifi'
+        d.on_truma_notice()
+        self.assertEqual(d.gatt.sent[-1][-1], b'Ctruma')
+        n = len(d.gatt.sent)
+        d._command = 'truma set heat=on'                                   # another exchange waits: after it
+        d.on_truma_notice()
+        self.assertEqual(len(d.gatt.sent), n)
+
     def test_off_by_default(self):
         d = Esp32HydroDriver('s', section(''))
         self.assertIsNone(d.heater)
@@ -756,6 +767,12 @@ class WifiTransportTests(unittest.TestCase):
             @staticmethod
             def idle_add(fn, *args):
                 return Loop.timeout_add(0, fn, *args)
+
+            IO_IN = 1
+
+            @staticmethod
+            def io_add_watch(*a):
+                return 1
 
             source_remove = staticmethod(lambda *a: None)
         old = (esp32_hydro_tank.GLib, starlink_hub.GLib)

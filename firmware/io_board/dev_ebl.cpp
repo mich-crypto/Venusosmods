@@ -36,10 +36,11 @@ void ebl_poll() {
   if (!HAS_BOARD_IO) return;
   uint32_t now = millis();
   if (pulseUntil && (int32_t)(now - pulseUntil) >= 0) { digitalWrite(pulsePin, LOW); pulseUntil = 0; }
-  if (on12.update(digitalRead(PIN_EBL_12V) == LOW)) dlog("EBL: 12 V %s", on12.state ? "on" : "off");
-  if (mains.update(digitalRead(PIN_EBL_MAINS) == LOW)) dlog("EBL: mains %s", mains.state ? "present" : "gone");
+  if (on12.update(digitalRead(PIN_EBL_12V) == LOW)) { dlog("EBL: 12 V %s", on12.state ? "on" : "off"); pi_notify(NOTIFY_IO); }
+  if (mains.update(digitalRead(PIN_EBL_MAINS) == LOW)) { dlog("EBL: mains %s", mains.state ? "present" : "gone"); pi_notify(NOTIFY_IO); }
   if (confirmAt && (int32_t)(now - confirmAt) >= 0) {
     confirmAt = 0;
+    pi_notify(NOTIFY_IO);
     bool ok = on12.state == (wanted == 1);
     lastResult = ok ? (wanted ? "on" : "off") : (wanted ? "ON pulse sent, but 12 V stayed off" : "OFF pulse sent, but 12 V stayed on");
     if (!ok) dlog("EBL: %s", lastResult.c_str());

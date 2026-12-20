@@ -677,6 +677,13 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
         self._pages = {}                   # page path -> (etag, body, gzip body)
         self._dump_failed = {}             # service -> when it last failed to answer a direct ask
         self._pending = set()
+        self._hot = {}                     # service -> until when it is asked every 0.5 s (just written to, a command)
+        self._asked = {}                   # service -> when the last background read was sent
+        self._writes = {}                  # service -> {path: (when, value)} written from a page: an older read
+                                           # that arrives later must not put the old value back
+        self.streams = set()               # open /api/events streams (pages that get told about changes)
+        self._push_names = set()
+        self._push_id = None
         self.own_services = set()          # bus names this process publishes: never asked with a call that waits
         self.gps_info = None               # the last GPS service seen: for telling "no GPS" from "no fix"
         self._weather = None               # {'time', 'lat', 'lon', 'result'}
@@ -906,6 +913,7 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
             'GET /api/firmware': self.api_firmware,
             'GET /api/dashboard_climate': self.api_dashboard_climate,
             'POST /api/dashboard_set': self.api_dashboard_set,
+            'GET /api/events': self.api_events,
             'POST /api/phone': self.api_phone,
             'GET /api/camera': self.api_camera,
             'POST /api/camera_arm': self.api_camera_arm,
@@ -1138,8 +1146,79 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
             self._dump_async(name)
         return True
 
+    HOT_S = 20                    # after a write or a command: the service is read every 0.5 s for this long
+
+    def mark_hot(self, name, seconds=None):
+        self._hot[name] = time.time() + (seconds or self.HOT_S)
+
+    def poll_fast(self):
+        """Timer (0.5 s): services just written to or sent a command are read again at once, without waiting, so
+        the page shows the device's answer within about a second; the tanks every 2 s."""
+        now = time.time()
+        for name, until in list(self._hot.items()):
+            if now > until:
+                del self._hot[name]
+            else:
+                self._dump_async(name)
+        self._fast_n = getattr(self, '_fast_n', 0) + 1
+        if self._fast_n % 4 == 0:
+            self.poll_tanks()
+        return True
+
+    def write_value(self, name, path, value, timeout=4):
+        """Every change a page makes on D-Bus: one call to that one service, then the cache holds the new value
+        at once (the next refresh shows it; a page server that dropped the cache had to wait on the next read)
+        and the service is read every 0.5 s until it settles. Raises DBusException when the device refuses."""
+        self.bus.call_blocking(name, path, BUS_ITEM, 'SetValue', 'v', [value], timeout=timeout)
+        self.patch_cache(name, path, unwrap(value))
+        return True
+
+    def patch_cache(self, name, path, value):
+        hit = self._dumps.get(name)
+        if hit and hit[1] is not None:
+            hit[1][path] = value
+        self._writes.setdefault(name, {})[path] = (time.time(), value)
+        self.mark_hot(name)
+        self.notify_change(name)
+
+    # ------------------------------------------------- push: open pages are told the moment something changes
+    # what a page shows and a person changes or waits for; other values (volts, amps) change all the time and
+    # are picked up by the pages' normal refresh
+    PUSH_PATH = re.compile(r'^/(SwitchableOutput/[^/]+/(State|Dimming|Status)|Level|Hydro/(Truma|CommandResult|Filling)|'
+                           r'Mode|State|Alarm|Relay/\d+/State|Ac/ActiveIn/(CurrentLimit|Connected)|IoBoard/Out\dLoad|Connected)$')
+    MAX_STREAMS = 8
+    PUSH_DELAY_MS = 150           # changes within this time go out as one message
+
+    def notify_change(self, name):
+        if not self.streams:
+            return
+        self._push_names.add(name)
+        if self._push_id is None:
+            self._push_id = GLib.timeout_add(self.PUSH_DELAY_MS, self._push_flush)
+
+    def _push_flush(self):
+        self._push_id = None
+        names, self._push_names = sorted(self._push_names), set()
+        if names:
+            self.push_all('event: changed\ndata: %s\n\n' % to_json({'s': names}))
+        return False
+
+    def push_all(self, text):
+        for s in list(self.streams):
+            s.push(text)
+
+    def push_ping(self):
+        """Timer: a comment line now and then keeps the stream open through hotspots and Tailscale."""
+        self.push_all(': ping\n\n')
+        return True
+
+    def api_events(self, req):
+        if len(self.streams) >= self.MAX_STREAMS:
+            return jsonr({'ok': False, 'error': 'too many open pages'}, 503)
+        return Stream()
+
     def poll_tanks(self):
-        """Timer (2 s): the tank services again, without waiting, so a level change shows at the next refresh."""
+        """The tank services again, without waiting, so a level change shows at the next refresh."""
         try:
             names = [str(n) for n in self.bus.list_names() if str(n).startswith('com.victronenergy.tank.')]
         except dbus.exceptions.DBusException:
@@ -1153,6 +1232,7 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
         if name in self._pending:
             return
         self._pending.add(name)
+        self._asked[name] = time.time()
         try:
             obj = self.bus.get_object(name, '/', introspect=False)
             obj.GetValue(dbus_interface=BUS_ITEM, timeout=6,
@@ -1169,8 +1249,21 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
             if not flat and old and old[1]:
                 flat = old[1]                      # a list answer: keep the values read one by one
                 self._dumps[name] = (time.time(), flat)
-            else:
-                self._dumps[name] = (time.time(), flat)
+                return
+            writes = self._writes.get(name)
+            if writes:                             # asked before a page wrote: that answer has the old value
+                asked, now = self._asked.get(name, 0), time.time()
+                for path, (when, value) in list(writes.items()):
+                    if now - when > 10:
+                        del writes[path]
+                    elif asked < when:
+                        flat[path] = value
+                if not writes:
+                    del self._writes[name]
+            self._dumps[name] = (time.time(), flat)
+            before = old[1] if old else {}
+            if before and any(self.PUSH_PATH.match(k) and before.get(k) != v for k, v in flat.items()):
+                self.notify_change(name)
         except Exception:
             log.debug('bad dump from %s', name)
 
@@ -1667,7 +1760,7 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
             if not service.startswith('com.victronenergy.switch.') or not re.match(r'^[A-Za-z0-9_]{1,40}$', output):
                 return jsonr({'ok': False, 'error': 'wrong switch'}, 400)
             try:
-                v = self.dbus_dump(service, max_age=2)
+                v = self.dbus_dump(service)
             except dbus.exceptions.DBusException:
                 return jsonr({'ok': False, 'error': 'device not found'}, 404)
             base = '/SwitchableOutput/%s/' % output
@@ -1676,10 +1769,9 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
                 return jsonr({'ok': False, 'error': 'not an on/off switch of Venus OS'}, 400)
             name, path = service, base + 'State'
         try:
-            self.bus.call_blocking(name, path, BUS_ITEM, 'SetValue', 'v', [value], timeout=4)
+            self.write_value(name, path, value)
         except dbus.exceptions.DBusException as e:
             return jsonr({'ok': False, 'error': 'the device did not accept it: %s' % e}, 502)
-        self._dumps.pop(name, None)
         return jsonr({'ok': True})
 
     # ---- the alarm camera: the dashboard phone's front camera (camera_store.py)
@@ -1778,6 +1870,7 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
         running = sec.alarm is not None
         sec.set_mode(mode)
         self._sec_armed = sec.armed()
+        self.notify_change('security')
         log.info('alarm mode %s (%s)', mode, by)
         self._notify_record('Alarm %s (%s)' % ({'off': 'off', 'on': 'armed', 'auto': 'on auto'}[mode], by))
         if running and mode == 'off':
@@ -2140,8 +2233,7 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
 
     def _set_usb(self, name, on):
         try:
-            self.bus.call_blocking(name, '/SwitchableOutput/usb/State', BUS_ITEM, 'SetValue', 'v',
-                                   [dbus.Int32(int(on), variant_level=1)], timeout=4)
+            self.write_value(name, '/SwitchableOutput/usb/State', dbus.Int32(int(on), variant_level=1))
             log.info('phone charging %s', 'on' if on else 'off')
             return True
         except dbus.exceptions.DBusException as e:
@@ -2169,7 +2261,7 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
         if not service.startswith('com.victronenergy.%s.' % kinds[what]):
             return jsonr({'ok': False, 'error': 'wrong device for this control'}, 400)
         try:
-            v = self.dbus_dump(service, max_age=2)
+            v = self.dbus_dump(service)
         except dbus.exceptions.DBusException:
             return jsonr({'ok': False, 'error': 'device not found'}, 404)
         try:
@@ -2193,10 +2285,9 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
                 return jsonr({'ok': False, 'error': 'value must be 1 (on) or 4 (off)'}, 400)
             path, value = '/Mode', dbus.Int32(int(number), variant_level=1)
         try:
-            self.bus.call_blocking(service, path, BUS_ITEM, 'SetValue', 'v', [value], timeout=4)
+            self.write_value(service, path, value)
         except dbus.exceptions.DBusException as e:
             return jsonr({'ok': False, 'error': 'the device did not accept it: %s' % e}, 502)
-        self._dumps.pop(service, None)                      # the next refresh reads it fresh
         return jsonr({'ok': True})
 
     # --------------------------------------------------------- fridge controls
@@ -2209,7 +2300,7 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
             return None, {}
         for name in names:
             try:
-                values = self.dbus_dump(name, max_age=2)
+                values = self.dbus_dump(name)          # from the cache: a request never waits on D-Bus
             except dbus.exceptions.DBusException:
                 continue
             if values.get('/Mgmt/ProcessName') == 'fridge_venus.py':
@@ -2253,7 +2344,7 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
         except ValueError:
             return jsonr({'ok': False, 'error': 'not a number'}, 400)
         try:
-            self.bus.call_blocking(name, path, BUS_ITEM, 'SetValue', 'v', [value], timeout=4)
+            self.write_value(name, path, value)
         except dbus.exceptions.DBusException as e:
             return jsonr({'ok': False, 'error': 'the driver did not accept it: %s' % e}, 502)
         return jsonr({'ok': True, 'message': 'Sent. The fridge takes a few seconds to answer.'})
@@ -2273,7 +2364,7 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
             if kind not in ('switch', 'digitalinput', 'temperature'):
                 continue
             try:
-                values = self.dbus_dump(name, max_age=2)
+                values = self.dbus_dump(name)          # from the cache: a request never waits on D-Bus
             except dbus.exceptions.DBusException:
                 continue
             if values.get('/Mgmt/ProcessName') != 'io_board.py':
@@ -2346,8 +2437,7 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
         if not name:
             return jsonr({'ok': False, 'error': 'the I/O board driver is not running (install.sh io_board)'}, 409)
         try:
-            self.bus.call_blocking(name, '/SwitchableOutput/%s/State' % output, BUS_ITEM, 'SetValue', 'v',
-                                   [dbus.Int32(int(raw), variant_level=1)], timeout=4)
+            self.write_value(name, '/SwitchableOutput/%s/State' % output, dbus.Int32(int(raw), variant_level=1))
         except dbus.exceptions.DBusException as e:
             return jsonr({'ok': False, 'error': 'the driver did not accept it: %s' % e}, 502)
         return jsonr({'ok': True, 'message': 'Sent. The board answers within a few seconds.'})
@@ -2939,18 +3029,22 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
             return jsonr({'ok': False, 'error': 'the water driver did not answer (is it running?): %s' % e}, 502)
         if rc not in (0, None):
             return jsonr({'ok': False, 'error': 'no reading from the sensor yet, so the Pi does not know where to connect'}, 409)
+        if on:
+            self.mark_hot(name, 30)            # the live view keeps it read every 0.5 s while it asks
         return jsonr({'ok': True, 'message': 'Live view on for 15 minutes.' if on else 'Live view off.'})
 
     LIVE_PATHS = ('/Hydro/Live', '/Hydro/Signal', '/Hydro/SignalUnit', '/Hydro/RawHeightMm',
                   '/Hydro/LiveHeightMm', '/Hydro/LiveLitres', '/Hydro/LiveTime', '/Hydro/LinkStatus')
 
     def api_sender_live_values(self, req):
-        """The live view's few values, read fresh (the state uses a dump that can be seconds old)."""
+        """The live view's few values: from the cache, which the live view keeps read every 0.5 s (hot)."""
         sec = self.sender_section()
         if not sec:
             return jsonr({'ok': False, 'error': 'no I/O extension set up'}, 400)
+        name = 'com.victronenergy.tank.%s' % (sec.get('service') or 'esp32_hydro')
+        self.mark_hot(name, 30)
         try:
-            values = self.dbus_dump('com.victronenergy.tank.%s' % (sec.get('service') or 'esp32_hydro'), max_age=0.3)
+            values = self.dbus_dump(name)
         except dbus.exceptions.DBusException as e:
             return jsonr({'ok': False, 'error': 'the water driver did not answer: %s' % e}, 502)
         return jsonr({'ok': True, 'now': time.time(), 'values': dict((p, values.get(p)) for p in self.LIVE_PATHS)})
@@ -3019,6 +3113,7 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
             return False, 'the water driver did not answer (is it running?): %s' % e, 502
         if rc not in (0, None):
             return False, 'no reading from the sensor yet, so the Pi does not know where to send it', 409
+        self.patch_cache(name, '/Hydro/CommandResult', None)   # the driver clears it too; its answer comes in the cache
         return True, None, 200
 
     def api_sender_cmd(self, req):
@@ -3033,7 +3128,8 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
         if not sec:
             return jsonr({'ok': False, 'error': 'no I/O extension set up'}, 400)
         try:
-            values = self.dbus_dump('com.victronenergy.tank.%s' % (sec.get('service') or 'esp32_hydro'), max_age=0.3)
+            # from the cache: the driver is read every 0.5 s while a command is out (patch_cache marks it hot)
+            values = self.dbus_dump('com.victronenergy.tank.%s' % (sec.get('service') or 'esp32_hydro'))
         except dbus.exceptions.DBusException as e:
             return jsonr({'ok': False, 'error': 'the water driver did not answer: %s' % e}, 502)
         return jsonr({'ok': True, 'result': values.get('/Hydro/CommandResult') or None})
@@ -3777,6 +3873,13 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
 
 # ------------------------------------------------------- HTTP on GLib
 
+class Stream(Response):
+    """Answer of /api/events: the connection stays open and gets a line whenever something changes."""
+
+    def __init__(self):
+        super(Stream, self).__init__(200, b'', 'text/event-stream')
+
+
 class Client(object):
     """One HTTP connection: read the request, answer, close."""
 
@@ -3789,6 +3892,7 @@ class Client(object):
         self.in_id = GLib.io_add_watch(conn.fileno(), GLib.PRIORITY_DEFAULT,
                                        GLib.IO_IN | GLib.IO_HUP | GLib.IO_ERR, self.on_read)
         self.out_id = None
+        self.stream = False
         self.timeout_id = GLib.timeout_add_seconds(20, self.on_timeout)
 
     def on_timeout(self):
@@ -3800,6 +3904,7 @@ class Client(object):
         if self.closed:
             return
         self.closed = True
+        self.app.streams.discard(self)
         for attr in ('in_id', 'out_id', 'timeout_id'):
             source = getattr(self, attr)
             if source is not None:
@@ -3834,12 +3939,54 @@ class Client(object):
             self.respond(request)
             return False
         t0 = time.time()
-        answer = maybe_gzip(request, self.app.handle(request))
+        answer = self.app.handle(request)
+        if isinstance(answer, Stream):
+            self.start_stream()
+            return False
+        answer = maybe_gzip(request, answer)
         ms = (time.time() - t0) * 1000
-        if ms > 500:                               # the server answers one at a time: a slow one holds up all pages
+        if ms > 300:                               # the server answers one at a time: a slow one holds up all pages
             log.warning('slow request: %s %s took %d ms', request.method, request.path, ms)
         self.respond(answer)
         return False
+
+    # ---- /api/events: one open connection per page, told about changes (no 20 s limit; a ping every 15 s)
+    STREAM_MAX_OUT = 65536             # a page that stopped reading: dropped instead of piling up
+
+    def start_stream(self):
+        self.stream = True
+        if self.timeout_id is not None:
+            GLib.source_remove(self.timeout_id)
+            self.timeout_id = None
+        self.app.streams.add(self)
+        self.in_id = GLib.io_add_watch(self.conn.fileno(), GLib.PRIORITY_DEFAULT,
+                                       GLib.IO_IN | GLib.IO_HUP | GLib.IO_ERR, self.on_stream_read)
+        self.push('HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-store\r\n'
+                  'X-Accel-Buffering: no\r\nConnection: close\r\n\r\nretry: 3000\n\n')
+
+    def on_stream_read(self, fd, condition):
+        try:
+            data = self.conn.recv(4096)
+        except (BlockingIOError, InterruptedError):
+            return True
+        except OSError:
+            data = b''
+        if data:
+            return True                       # nothing is expected from the page: ignored
+        self.in_id = None
+        self.close()
+        return False
+
+    def push(self, text):
+        if self.closed:
+            return
+        self.out += text.encode('utf-8') if isinstance(text, str) else text
+        if len(self.out) > self.STREAM_MAX_OUT:
+            self.close()
+            return
+        if self.out_id is None:
+            self.out_id = GLib.io_add_watch(self.conn.fileno(), GLib.PRIORITY_DEFAULT,
+                                            GLib.IO_OUT | GLib.IO_ERR | GLib.IO_HUP, self.on_writable)
 
     def parse(self):
         end = self.buf.find(b'\r\n\r\n')
@@ -3890,7 +4037,7 @@ class Client(object):
         try:
             sent = self.conn.send(self.out)
             self.out = self.out[sent:]
-            if sent and self.timeout_id is not None:     # 20 s without progress, not 20 s in all: a slow hotspot
+            if sent and self.timeout_id is not None and not self.stream:     # 20 s without progress, not 20 s in all: a slow hotspot
                 GLib.source_remove(self.timeout_id)      # may need longer for a page, but it keeps moving
                 self.timeout_id = GLib.timeout_add_seconds(20, self.on_timeout)
         except (BlockingIOError, InterruptedError):
@@ -3902,7 +4049,8 @@ class Client(object):
         if self.out:
             return True
         self.out_id = None
-        self.close()
+        if not self.stream:
+            self.close()
         return False
 
 
@@ -4064,7 +4212,8 @@ def main():
     GLib.timeout_add_seconds(60, hub.flush)                     # Telegram messages that could not be sent are retried
     app.poll_dumps()
     GLib.timeout_add_seconds(5, app.poll_dumps)
-    GLib.timeout_add_seconds(2, app.poll_tanks)                 # tank levels fresh on Home, without waiting
+    GLib.timeout_add(500, app.poll_fast)                        # just-changed devices and the tanks, without waiting
+    GLib.timeout_add_seconds(15, app.push_ping)                 # keeps the pages' change streams open
     GLib.timeout_add_seconds(60, app.record_usage)              # the energy outlook and the statistics
     GLib.timeout_add_seconds(60, app.health_tick)               # what needs attention (Home, Settings, Telegram)
     GLib.timeout_add_seconds(routes_rules.RULES_TICK_S, app.rules_tick)    # the "when ... then" rules
