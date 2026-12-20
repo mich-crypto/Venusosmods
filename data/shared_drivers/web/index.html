@@ -675,8 +675,12 @@ async function api(path, form, authOverride) {
     opts.headers['Content-Type'] = 'application/x-www-form-urlencoded';
     opts.body = new URLSearchParams(form).toString();
   }
-  let r, data = {};
-  try { r = await fetch(path, opts); } catch (e) { return { status: 0, ok: false, data: { error: 'No connection to the Pi' } }; }
+  let r, data = {}, slow = null;
+  // a read that gets no answer in 30 s gives up: the page then says so instead of "Loading…" for ever
+  if (!form && window.AbortController) { const c = new AbortController(); opts.signal = c.signal; slow = setTimeout(() => c.abort(), 30000); }
+  try { r = await fetch(path, opts); } catch (e) {
+    return { status: 0, ok: false, data: { error: e && e.name === 'AbortError' ? 'The Pi did not answer in time (busy?)' : 'No connection to the Pi' } };
+  } finally { clearTimeout(slow); }
   try { data = await r.json(); } catch (e) { /* not json */ }
   if (r.status === 401) S.locked = true;
   return { status: r.status, ok: r.ok && data.ok !== false, data };
@@ -1096,7 +1100,11 @@ function outlookTile(tile, big, sm, u) {
 
 async function tabHome(main) {
   const [r, u, hl] = await Promise.all([api('/api/dashboard'), usageCached(), api('/api/health')]);
-  if (!r.ok) { main.append(h('div', { class: 'banner bad' }, r.data.error || 'The Pi does not answer')); return; }
+  if (!r.ok) {
+    main.append(h('div', { class: 'banner bad' }, (r.data.error || 'The Pi does not answer') + ' Trying again…'));
+    setTimeout(() => { if (S.tab === 'home' && main.isConnected) renderTab(); }, 5000);
+    return;
+  }
   const d = r.data, tiles = [];
   const tile = (icon, label, to, kids, cls, right) => h(to ? 'button' : 'div', { type: to ? 'button' : null, class: 'htile' + (cls ? ' ' + cls : ''),
     onclick: to ? () => selectTab(to) : null }, h('div', { class: 'hl' }, ico(icon), label, right ? h('span', { class: 'r' }, right) : null), kids);

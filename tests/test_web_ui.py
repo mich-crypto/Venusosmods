@@ -1459,6 +1459,29 @@ class NotificationTests(AppTestCase):
         self.assertEqual(app.dbus_dump('com.victronenergy.tank.a', max_age=2), {'/Level': 50})  # a "right now" ask tries
         self.assertEqual(asked[-1], 'com.victronenergy.tank.a')
 
+    def test_a_service_that_gives_nothing_is_not_asked_again_at_every_request(self):
+        asked = []
+
+        class Item(object):
+            def __init__(self, path):
+                self.path = path
+
+            def GetValue(self, dbus_interface=None, timeout=None):
+                asked.append(self.path)
+                if self.path == '/':
+                    return [1, 2]                                              # a list: read value by value
+                raise web_ui.dbus.exceptions.DBusException('no answer', name='org.freedesktop.DBus.Error.NoReply')
+
+        class Bus(object):
+            def get_object(self, name, path, introspect=False):
+                return Item(path)
+        app = web_ui.App.__new__(web_ui.App)
+        app._bus, app._dumps, app._pending = Bus(), {}, set()
+        self.assertEqual(app.dbus_dump('com.victronenergy.battery.slow'), {})
+        self.assertEqual(asked, ['/', '/ProductName'])                         # the first timeout ends the probe
+        self.assertEqual(app.dbus_dump('com.victronenergy.battery.slow'), {})  # the next page: not asked again
+        self.assertEqual(len(asked), 2)
+
     def test_snapshot_reads_the_victron_devices(self):
         snap = self.app.notify_snapshot()
         self.assertEqual(snap['batteries'], [{'name': 'JK BMS', 'soc': 17.0}])

@@ -4,6 +4,13 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.36.9 – 2026-12-20
+- **The mods page no longer stays on "Loading…"** (seen after an update). A Victron service that gave the page
+  nothing was asked again, value by value with 2 s waits, for every page and every dashboard refresh; the page
+  server answers one request at a time, so it stayed busy. Now such a service is skipped for 30 s, and one that
+  doesn't answer at all is not asked for its other values. A page that gets no answer within 30 s says so and
+  tries again.
+
 ## 2.36.8 – 2026-12-20 (I/O extension 5.14)
 - **Truma: the switch to control the heater is on the page.** The I/O extension only listens to the CP plus until
   *Control the heater* is on (its page, Truma tab; before only the console command `truma answer on`). The tab

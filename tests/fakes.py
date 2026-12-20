@@ -65,6 +65,11 @@ def _install():
     dbus = types.ModuleType('dbus')
     dbus.SystemBus = lambda **kw: FakeBus()
     class DBusException(Exception):
+        def __init__(self, *args, **kw):           # like dbus-python: an optional name= (org.freedesktop.DBus.Error.…)
+            Exception.__init__(self, *args)
+            if 'name' in kw:
+                self.name = kw['name']
+
         def get_dbus_name(self):
             return getattr(self, 'name', '')
     dbus.exceptions = types.SimpleNamespace(DBusException=DBusException)

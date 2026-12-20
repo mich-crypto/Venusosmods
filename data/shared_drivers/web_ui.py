@@ -63,7 +63,7 @@ from web_core import (  # noqa: E402,F401  re-exported: other modules and the te
 
 log = logging.getLogger('web_ui')
 
-VERSION = '2.36.8'   # Venus OS mods version, shown at the top of the page
+VERSION = '2.36.9'   # Venus OS mods version, shown at the top of the page
 # digitalinput /State as Venus OS shows it; DI_ACTIVE: the states that mean "on" / "active"
 DI_STATES = {0: 'low', 1: 'high', 2: 'off', 3: 'on', 4: 'no', 5: 'yes', 6: 'open', 7: 'closed',
              8: 'ok', 9: 'alarm', 10: 'running', 11: 'stopped'}
@@ -1079,6 +1079,9 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
         failed = fails.get(name)
         if max_age is None and failed and time.time() - failed < self.DUMP_RETRY_S:
             raise dbus.exceptions.DBusException('%s did not answer a moment ago' % name)
+        empty = self.__dict__.setdefault('_dump_empty', {})
+        if max_age is None and time.time() - empty.get(name, 0) < self.DUMP_RETRY_S:
+            return {}                              # gave nothing a moment ago: not asked value by value again
         try:
             obj = self.bus.get_object(name, '/', introspect=False)
             raw = obj.GetValue(dbus_interface=BUS_ITEM, timeout=2)
@@ -1090,7 +1093,11 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
         fails.pop(name, None)
         values = self._flatten(raw) or self._probe(name)
         self._dumps[name] = (time.time(), values)
-        return dict(values)
+        if values:
+            empty.pop(name, None)
+        else:
+            empty[name] = time.time()              # every page asked it again, up to 2 s a value: the server
+        return dict(values)                        # (one request at a time) stayed busy and pages kept "Loading…"
 
     # What to ask for, one value at a time, from a service that cannot give its whole tree at once
     PROBE = {'gps': ('/ProductName', '/Fix', '/Position/Latitude', '/Position/Longitude', '/Altitude'),
@@ -1106,7 +1113,9 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
         for path in self.PROBE.get(kind, ()):
             try:
                 v = self.bus.get_object(name, path, introspect=False).GetValue(dbus_interface=BUS_ITEM, timeout=2)
-            except dbus.exceptions.DBusException:
+            except dbus.exceptions.DBusException as e:
+                if 'NoReply' in (e.get_dbus_name() or '') or 'Timeout' in (e.get_dbus_name() or ''):
+                    break                          # it does not answer: don't wait 2 s for every other value too
                 continue
             values[path] = unwrap(v)
         return values
