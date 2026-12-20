@@ -7,19 +7,39 @@
 
 set -e
 
-URL=https://github.com/mich-crypto/Venusosmods/archive/refs/heads/master.tar.gz
+# run from a copy: this file is replaced while it runs (sh reads a script as it goes)
+case "$0" in
+    /tmp/*) ;;
+    *) cp "$0" /tmp/venusosmods-update.sh && exec sh /tmp/venusosmods-update.sh "$@" ;;
+esac
+
+REPO=mich-crypto/Venusosmods
 TMP=/tmp/venusosmods-update
 
+# only the Pi's files (dist/pi.tar.gz, ~0.4 MB) at the newest commit; the whole repository (24 MB: firmware,
+# hardware, the app) only if that fails
+fetch() {
+    if command -v wget >/dev/null 2>&1; then wget -q -T 60 -O "$2" "$1" && return 0; fi
+    command -v curl >/dev/null 2>&1 && curl -fsSL -m 300 -o "$2" "$1"
+}
 rm -rf "$TMP"
 mkdir -p "$TMP"
-echo "Downloading $URL"
-if command -v wget >/dev/null 2>&1; then
-    wget -q -O "$TMP/src.tar.gz" "$URL"
+T0=$(date +%s)
+SHA=$( (wget -q -T 10 -O - https://api.github.com/repos/$REPO/commits/master 2>/dev/null \
+        || curl -fsSL -m 10 https://api.github.com/repos/$REPO/commits/master 2>/dev/null) \
+      | sed -n 's/.*"sha": *"\([0-9a-f]\{40\}\)".*/\1/p' | head -n 1)
+echo "Downloading the Venus OS mods${SHA:+ (${SHA%"${SHA#???????}"})} ..."
+if fetch "https://raw.githubusercontent.com/$REPO/${SHA:-master}/dist/pi.tar.gz" "$TMP/pi.tar.gz" \
+        && tar -xzf "$TMP/pi.tar.gz" -C "$TMP" && [ -f "$TMP/data/shared_drivers/web_ui.py" ]; then
+    SRC=$TMP
 else
-    curl -fsSL -o "$TMP/src.tar.gz" "$URL"
+    echo "The small download did not work: downloading the whole repository (slower)"
+    rm -rf "$TMP"; mkdir -p "$TMP"
+    fetch "https://github.com/$REPO/archive/refs/heads/master.tar.gz" "$TMP/src.tar.gz"
+    tar -xzf "$TMP/src.tar.gz" -C "$TMP"
+    SRC=$(ls -d "$TMP"/Venusosmods-*)
 fi
-tar -xzf "$TMP/src.tar.gz" -C "$TMP"
-SRC=$(ls -d "$TMP"/Venusosmods-*)
+echo "Downloaded in $(( $(date +%s) - T0 )) s"
 
 # the settings are not in the download, but keep a copy next to them in case anything goes wrong
 [ -f /data/shared_drivers/config.ini ] && cp -p /data/shared_drivers/config.ini /data/shared_drivers/config.ini.pre-update
@@ -32,9 +52,6 @@ rm -rf "$TMP"
 echo "Files updated in /data/shared_drivers and /data/etc/init.d"
 
 # remember which commit this is, for the "update available" check on the settings page
-SHA=$( (curl -fsSL -m 10 https://api.github.com/repos/mich-crypto/Venusosmods/commits/master 2>/dev/null \
-        || wget -q -T 10 -O - https://api.github.com/repos/mich-crypto/Venusosmods/commits/master 2>/dev/null) \
-      | sed -n 's/.*"sha": *"\([0-9a-f]\{40\}\)".*/\1/p' | head -n 1)
 [ -n "$SHA" ] && echo "$SHA" > /data/shared_drivers/.version
 
 # Restart every running driver so it runs the new code: stop it, wait until it is really

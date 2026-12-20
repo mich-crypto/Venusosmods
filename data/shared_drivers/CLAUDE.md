@@ -15,3 +15,5 @@
 - **New routes follow the rules in `docs/ARCHITECTURE.md`:** PIN, the `X-Requested-With` header for POST, and
   fixed argument lists, never a shell. Bump `VERSION` in `web_ui.py` and add a `CHANGELOG.md` entry for
   user-visible changes.
+- **After any change in `data/`, run `python3 tools/pi_bundle.py`.** Updates download `dist/pi.tar.gz` (only the Pi's
+  files), not the repository; `tests/test_install.py` fails while it is out of date.

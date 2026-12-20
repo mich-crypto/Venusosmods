@@ -4,6 +4,12 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.36.20 – 2026-12-20
+- **Updates download 0.4 MB instead of 24 MB.** The Pi now fetches only its own files (`dist/pi.tar.gz`, at the exact
+  newest commit) instead of the whole repository with firmware images, hardware files and the Android app. An update
+  over the van's mobile connection takes seconds again. The whole repository is still the fallback. The log notes
+  how long the download took.
+
 ## 2.36.19 – 2026-12-20
 - **Every control reacts at once and stays.** Switches, relays, the MultiPlus, solar, fridge, alarm and heater show
   the new state the moment they are tapped and keep it until the device reports it, then "✓". No more flipping back

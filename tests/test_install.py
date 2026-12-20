@@ -119,3 +119,30 @@ class InstallTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class PiBundleTests(unittest.TestCase):
+    """update.sh and get.sh download dist/pi.tar.gz (only data/, ~0.4 MB) instead of the 24 MB repository."""
+
+    def setUp(self):
+        import sys
+        sys.path.insert(0, os.path.join(HERE, '..', 'tools'))
+        import pi_bundle
+        self.pb = pi_bundle
+        if not shutil.which('git') or subprocess.run(['git', 'ls-files', 'data'], cwd=pi_bundle.ROOT,
+                                                     capture_output=True).returncode:
+            self.skipTest('not a git checkout')
+
+    def test_bundle_is_up_to_date(self):
+        want, have = self.pb.contents(), self.pb.read_bundle()
+        self.assertEqual(sorted(have), sorted(want), 'run python3 tools/pi_bundle.py')
+        for path in want:
+            self.assertEqual(have[path], want[path], path + ' differs: run python3 tools/pi_bundle.py')
+        self.assertLess(os.path.getsize(self.pb.DST), 2 * 1024 * 1024)
+
+    def test_scripts_download_the_bundle_at_the_commit(self):
+        for name in ('get.sh', os.path.join('data', 'shared_drivers', 'update.sh')):
+            with open(os.path.join(self.pb.ROOT, name)) as f:
+                text = f.read()
+            self.assertIn('raw.githubusercontent.com/$REPO/${SHA:-master}/dist/pi.tar.gz', text, name)
+            self.assertIn('archive/refs/heads/master.tar.gz', text, name + ': the whole repository as fallback')
