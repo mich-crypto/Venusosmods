@@ -4,6 +4,14 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.36.18 – 2026-12-20
+- **Heater: scrolling no longer turns the dial.** Only a finger that starts on the ring turns it; in the middle or
+  beside it the page scrolls as usual (Home dashboard and the mods page Heater tab).
+- **Heater: every tap shows at once.** The dial and buttons take the new value right away with "sending to the
+  heater…", which stays until the heater reports it, then "✓". A tap while a change is on its way is no longer
+  ignored: it goes next. The page checks every 1.5 s until the heater has it (was 5 s).
+- Buttons on the heater pages give visible feedback when pressed.
+
 ## 2.36.17 – 2026-12-20
 - **After an update the page checks that it answers again.** If it doesn't within 45 s, the update restarts it (up
   to 3 times) instead of leaving it for a reboot. What it saw (service state, the page's last log lines) goes into

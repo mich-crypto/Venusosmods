@@ -275,6 +275,24 @@ try {
     check(wide.length === 0, 'dashboard at 390: every page fits the width' + (wide.length ? ': ' + wide.join('; ') : ''));
     const heaterHead = await page.evaluate(() => { S.page = 'heater'; render(); return document.querySelector('.ph .r').textContent; });
     check(heaterHead === '', 'dashboard: the heater page shows the room temperature once (in the dial)');
+    // the dial: a finger in its middle (scrolling past it) changes nothing; on the ring it turns it, and
+    // the change shows at once with "sending to the heater…"
+    {
+      const sent = [];
+      await page.exposeFunction('noteSend', c => sent.push(c));
+      await page.evaluate(() => { const old = window.api; window.api = (p, form, a) => { if (form && form.c) noteSend(form.c); return old(p, form, a); }; });
+      const box = await page.locator('#dial').boundingBox();
+      const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
+      const before = await page.evaluate(() => $('dial-set').textContent);
+      await page.mouse.move(cx, cy); await page.mouse.down(); await page.mouse.move(cx, cy - 60); await page.mouse.up();
+      await page.waitForTimeout(200);
+      check(await page.evaluate(() => $('dial-set').textContent) === before && sent.length === 0, 'dashboard: a touch in the middle of the dial does not change it');
+      const ring = box.width / 2 - 11;                               // on the ring, at the right (3 o'clock: 26 °C)
+      await page.mouse.move(cx + ring, cy); await page.mouse.down(); await page.mouse.up();
+      await page.waitForTimeout(300);
+      check(sent.some(c => /room=2[567]/.test(c)), 'dashboard: a touch on the ring sets the room temperature: ' + sent.join(' | '));
+      check(await page.locator('.sending').count() === 1 || await page.evaluate(() => !!(S.data.truma && !S.trumaWant)), 'dashboard: a change shows "sending" until the heater has it');
+    }
     check(errors.length === 0, 'dashboard at 390: no errors: ' + errors.join(' | '));
     await ctx.close();
   }

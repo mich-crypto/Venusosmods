@@ -236,6 +236,9 @@ dialog pre { background:var(--code); border:1px solid var(--line-soft); border-r
 .live { display:inline-block; font-size:.6rem; letter-spacing:.16em; padding:1px 7px; border:1px solid var(--ok); color:var(--ok); border-radius:99px; }
 .live::before { content:""; display:inline-block; width:6px; height:6px; border-radius:50%; background:var(--ok); margin-right:5px; animation:pulse 1.6s infinite; }
 @keyframes pulse { 50% { opacity:.25; } }
+.heatstage { text-align:center; font-size:.9rem; min-height:1.3em; margin:0 0 8px; color:var(--muted); }
+.heatstage.busy { color:#e8590c; animation:pulse 1.2s ease-in-out infinite; } .heatstage.done { color:var(--ok); }
+.btn:active:not(:disabled), .segbtn:active:not(:disabled) { transform:scale(.95); filter:brightness(1.3); }
 .find { display:flex; gap:10px; align-items:flex-start; padding:8px 0; border-bottom:1px solid var(--line-soft); }
 .find:last-child { border-bottom:0; } .dot { flex:none; width:9px; height:9px; border-radius:50%; margin-top:7px; background:var(--muted); }
 .dot.ok { background:var(--ok); } .dot.warn { background:var(--warn); } .dot.bad { background:var(--bad); }
@@ -2122,22 +2125,58 @@ function heaterOn() {
   const sec = S.driver && (S.driver.sections || []).find(x => x.kind === 'esp32');
   return !!heaterStatus() || !!(sec && truthy(sec.values.heater || ''));
 }
+// the line under the dial: what happens with the last change (sending, on its way, confirmed)
+function heatStage(text, kind) {
+  S.heatStage = text ? { text, kind: kind || '' } : null;
+  const el = $('#heatstage');
+  if (el) { el.textContent = text || ''; el.className = 'heatstage' + (kind ? ' ' + kind : ''); }
+}
+// Shown at once (the dial and buttons take the new value, "sending…"), kept until the heater reports it.
+// A change while one is on its way is not lost: the newest waits and goes next.
 async function heaterCmd(c, label) {
-  const x = await api('/api/sender_cmd', { c });
-  if (!x.ok) { toast(x.data.error, true); return; }
-  heaterWant(c); heaterRefresh();
-  toast(label || 'Sent to the I/O extension…');
+  label = (label || 'Change').replace(/…$/, '');
+  heaterWant(c); heatStage(label + ': sending…', 'busy'); heaterRefresh();
+  if (S.heatBusy) { S.heatNext = [c, label]; return; }
+  S.heatBusy = true;
   let result = null;
-  for (let i = 0; i < 60 && result == null; i++) {
-    await new Promise(r => setTimeout(r, 700));
-    const y = await api('/api/sender_cmd');
-    if (y.ok) result = y.data.result;
+  const x = await api('/api/sender_cmd', { c });
+  if (x.ok) {
+    for (let i = 0; i < 60 && result == null; i++) {
+      await new Promise(r => setTimeout(r, 600));
+      const y = await api('/api/sender_cmd');
+      if (y.ok) result = y.data.result;
+    }
   }
-  if (result == null) toast('No answer from the I/O extension.', true);
-  else if (!/^(ok|truma \{)/.test(result)) toast('I/O extension: ' + result, true);
-  else if (/^ok/.test(result)) toast(result.replace(/^ok truma/, 'Heater:'));
-  if (result == null || !/^(ok|truma \{)/.test(result)) S.heatWant = null;
-  setTimeout(async () => { await refreshState(); heaterRefresh(); }, 1500);
+  S.heatBusy = false;
+  const good = x.ok && result != null && /^(ok|truma \{)/.test(result);
+  if (!good) {
+    S.heatWant = null; S.heatNext = null; heatStage('');
+    toast(!x.ok ? x.data.error : result == null ? 'No answer from the I/O extension.' : 'I/O extension: ' + result, true);
+    heaterRefresh();
+    return;
+  }
+  if (S.heatNext) { const [c2, l2] = S.heatNext; S.heatNext = null; return heaterCmd(c2, l2); }
+  heatStage(label + ': sent, waiting for the heater…', 'busy');
+  heaterFollow(label);
+}
+// after a change: the state every 1.5 s until the heater reports it (or a minute)
+async function heaterFollow(label) {
+  if (S.heatFollowing) return;
+  S.heatFollowing = true;
+  let confirmed = false;
+  try {
+    for (let i = 0; i < 40 && S.heatWant; i++) {
+      await new Promise(r => setTimeout(r, 1500));
+      const until = S.heatWant && S.heatWant.until;
+      await refreshState();
+      heaterStatus();                                  // clears heatWant once the heater shows it
+      if (!S.heatWant) confirmed = Date.now() < until;
+      if (S.tab === 'heater' && !S.heatTimer) await heaterRefresh();
+    }
+  } finally { S.heatFollowing = false; }
+  if (S.heatBusy || S.heatTimer) return;               // a newer change is on its way: it has its own line
+  heatStage(confirmed ? label + ' ✓ the heater has it' : 'The heater has not confirmed it yet', confirmed ? 'done' : '');
+  setTimeout(() => { if (S.heatStage && S.heatStage.kind !== 'busy') heatStage(''); }, 6000);
 }
 // Truma codes as the CP plus shows them ("W 42 H"): W = warning (clears itself), E = error (reset on the CP plus).
 // Gas Combi (4, 6, 4 E, 6 E), from the troubleshooting guide of the Truma CP plus manual: what it means
@@ -2220,7 +2259,7 @@ function dialSvg(t, set, live) {
   const on = !!(t && t.heat), col = !live ? 'var(--faint)' : on ? '#e8590c' : 'var(--muted)';
   const room = t && t.room, f = x => x == null ? '–' : Number(x).toFixed(1);
   const [kx, ky] = dialPoint(dialAngle(set));
-  let svg = '<svg viewBox="0 0 260 260" width="260" height="260" style="max-width:100%;touch-action:none;cursor:' + (live ? 'pointer' : 'default') + '" role="slider" aria-label="Room set point" aria-valuemin="5" aria-valuemax="30" aria-valuenow="' + set + '">'
+  let svg = '<svg viewBox="0 0 260 260" width="260" height="260" style="max-width:100%;cursor:' + (live ? 'pointer' : 'default') + '" role="slider" aria-label="Room set point" aria-valuemin="5" aria-valuemax="30" aria-valuenow="' + set + '">'
     + '<path d="' + dialArc(DIAL.a0, DIAL.a1) + '" fill="none" stroke="var(--line)" stroke-width="14" stroke-linecap="round"/>'
     + '<path d="' + dialArc(DIAL.a0, dialAngle(set)) + '" fill="none" stroke="' + col + '" stroke-width="14" stroke-linecap="round"/>';
   svg += '<circle cx="' + kx + '" cy="' + ky + '" r="11" fill="var(--ink)"/>'
@@ -2256,6 +2295,7 @@ async function tabHeater(main) {
     v = Math.max(DIAL.min, Math.min(DIAL.max, Math.round(v)));
     if (v === S.heatSet && S.heatTimer) return;
     S.heatSet = v; draw();
+    heatStage('Set ' + v + ' °C…', 'busy');
     clearTimeout(S.heatTimer);
     S.heatTimer = setTimeout(() => { S.heatTimer = null; sendRoom(); }, 1000);
   };
@@ -2268,10 +2308,21 @@ async function tabHeater(main) {
       if (a < DIAL.a0 || a > DIAL.a1) return;             // the gap at the bottom
       change(DIAL.min + (a - DIAL.a0) / (DIAL.a1 - DIAL.a0) * (DIAL.max - DIAL.min));
     };
-    let drag = false;
-    dial.addEventListener('pointerdown', ev => { drag = true; dial.setPointerCapture(ev.pointerId); fromPointer(ev); });
-    dial.addEventListener('pointermove', ev => { if (drag) fromPointer(ev); });
-    dial.addEventListener('pointerup', () => { drag = false; });
+    // only a touch that starts on the ring turns it; anywhere else the page scrolls and the dial stays
+    const offRing = ev => {
+      const r = dial.querySelector('svg').getBoundingClientRect();
+      const x = (ev.clientX - r.left) / r.width * 260 - 130, y = (ev.clientY - r.top) / r.height * 260 - 130;
+      return Math.abs(Math.hypot(x, y) - DIAL.r);
+    };
+    let drag = null;
+    dial.addEventListener('pointerdown', ev => {
+      if (offRing(ev) > 30) return;
+      drag = ev.pointerId; dial.setPointerCapture(ev.pointerId); fromPointer(ev);
+    });
+    dial.addEventListener('pointermove', ev => { if (ev.pointerId === drag) fromPointer(ev); });
+    const end = ev => { if (ev.pointerId === drag) drag = null; };
+    dial.addEventListener('pointerup', end); dial.addEventListener('pointercancel', end);
+    dial.addEventListener('touchmove', ev => { if (drag !== null) ev.preventDefault(); }, { passive: false });
   }
   const roundBtn = (label, aria, onclick, extra) => h('button', Object.assign({ type: 'button', class: 'btn', 'aria-label': aria, disabled: !canEdit() || !live, onclick,
     style: 'width:48px;height:48px;border-radius:50%;padding:0;font-size:1.4rem' }, extra || {}), label);
@@ -2296,6 +2347,7 @@ async function tabHeater(main) {
     code ? h('div', { class: 'banner ' + (t.ecls === 'E' ? 'bad' : 'warn'), style: 'margin:8px 0' }, h('div', {}, h('b', {}, code.title), h('div', { class: 'muted' }, code.help),
       code.ack ? h('div', { class: 'muted', style: 'margin-top:4px' }, code.ack) : null)) : null,
     dial,
+    h('div', { id: 'heatstage', class: 'heatstage' + (S.heatStage && S.heatStage.kind ? ' ' + S.heatStage.kind : '') }, S.heatStage ? S.heatStage.text : ''),
     h('div', { class: 'row', style: 'justify-content:center;align-items:center;gap:22px;margin:0 0 12px' },
       roundBtn('−', 'colder', () => change(S.heatSet - 1)), power, roundBtn('+', 'warmer', () => change(S.heatSet + 1))),
     h('div', { class: 'muted' }, 'Fan'), seg([['eco', 'Eco'], ['high', 'High']], fan, (m, l) => heaterCmd('truma set heat=' + (t && t.heat ? 'on' : 'off') + ' room=' + S.heatSet + ' fan=' + m, 'Fan ' + l + '…')),

@@ -418,7 +418,7 @@ button:disabled { opacity:.35; cursor:default; }
 .scpop .row button { flex:1; height:44px; border-radius:12px; background:var(--panel-2); }
 .scpop .row button.go { background:var(--orange); color:#000; font-weight:600; }
 .scpop .row button.del { color:var(--red); }
-.dial { position:relative; width:230px; height:230px; margin:0 auto; touch-action:none; cursor:grab; }
+.dial { position:relative; width:230px; height:230px; margin:0 auto; cursor:grab; }
 .dial svg { width:100%; height:100%; }
 .dial .c { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; }
 .dial .set { font-size:3.4rem; font-weight:300; line-height:1; }
@@ -431,6 +431,9 @@ button:disabled { opacity:.35; cursor:default; }
 .power svg { width:20px; height:20px; }
 .presets { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; }
 .dial .c { pointer-events:none; }
+.sending { color:var(--orange); animation:sendblink 1.2s ease-in-out infinite; }
+@keyframes sendblink { 50% { opacity:.35; } }
+.power:active:not(:disabled), .step button:active:not(:disabled), .seg button:active:not(:disabled) { transform:scale(.95); filter:brightness(1.3); }
 
 
 /* venus os page */
@@ -607,6 +610,7 @@ async function refresh() {
     S.version = r.data.version || S.version;
     if (S.dragging) return;                       // do not redraw under a finger on the dial
     S.data = r.data;
+    trumaOverlay(r.data);
     driveCheck(r.data);
     if (APP && r.data.sun && r.data.sun.rise) APP.setSun(r.data.sun.rise, r.data.sun.set);
     cameraSync(r.data.camera);
@@ -1157,7 +1161,8 @@ function pHeater(d) {
   $('page').innerHTML = pageHead('Heater', '') + '<div class="heater">' +
     '<div class="panel" style="display:flex;flex-direction:column;justify-content:center;gap:6px"><div class="dial" id="dial"' + (live ? '' : ' data-off="1"') + '>' + dialSvg(ok(target) ? (target - 5) / 25 : 0, col) +
       '<div class="c"><div class="set"><span id="dial-set">' + (ok(target) ? f(target, 0) : '–') + '</span><small>°C</small></div><div class="now">Room ' + (live ? f(t.room) : '–') + ' °C</div>' +
-      '<div class="s" style="color:' + col + '">' + (!live ? 'No data' : t.heat ? 'Heating' + (t.burn ? ' · ' + esc(t.burn) : '') : 'Off') + '</div></div></div>' +
+      '<div class="s" style="color:' + col + '">' + (!live ? 'No data' : t.heat ? 'Heating' + (t.burn ? ' · ' + esc(t.burn) : '') : 'Off') + '</div>' +
+      (live && t.pend ? '<div class="s sending">sending to the heater…</div>' : '') + '</div></div>' +
       '<div class="step"><button data-act="minus"' + (live ? '' : ' disabled') + '>−</button><span class="sub" style="flex:1;text-align:center">set point</span><button data-act="plus"' + (live ? '' : ' disabled') + '>+</button></div></div>' +
     '<div class="hctl"><button class="power' + (live && t.heat ? ' on' : '') + '" style="flex:none" data-act="heat"' + (live ? '' : ' disabled') + '>' + icon('power') +
       (live && t.heat ? 'Heating on' : 'Heating off') + '</button>' +
@@ -1268,6 +1273,11 @@ function dialSvg(frac, col) {
     '<path id="dial-arc" d="' + arcPath(c, c, r, -135, Math.max(-134.9, a)) + '" stroke="' + col + '" stroke-width="' + DIAL_W + '" fill="none" stroke-linecap="round"/>' +
     '<circle id="dial-knob" cx="' + kx.toFixed(1) + '" cy="' + ky.toFixed(1) + '" r="' + (DIAL_W / 2 + 4) + '" fill="#fff"/></svg>';
 }
+// how far from the ring a touch is, in dial units (0 = on the ring)
+function dialOffRing(ev) {
+  const r = $('dial').getBoundingClientRect(), k = DIAL / r.width, ring = DIAL / 2 - DIAL_W / 2 - 4;
+  return Math.abs(Math.hypot(ev.clientX - (r.left + r.width / 2), ev.clientY - (r.top + r.height / 2)) * k - ring);
+}
 function dialValue(ev) {
   const r = $('dial').getBoundingClientRect(), dx = ev.clientX - (r.left + r.width / 2), dy = ev.clientY - (r.top + r.height / 2);
   const a = Math.max(-135, Math.min(135, Math.atan2(dx, -dy) * 180 / Math.PI));
@@ -1283,6 +1293,7 @@ function dialShow(v) {
 document.addEventListener('pointerdown', ev => {
   const dial = ev.target.closest('#dial');
   if (!dial || dial.dataset.off || !S.data || !S.data.truma) return;
+  if (dialOffRing(ev) > 30) return;                 // not on the ring: the page scrolls, the dial stays as it is
   if (!S.data.authed && !DEMO) { askPassword(); return; }
   S.dragging = true;
   dial.setPointerCapture(ev.pointerId);
@@ -1297,6 +1308,8 @@ document.addEventListener('pointerdown', ev => {
   };
   dial.addEventListener('pointermove', move); dial.addEventListener('pointerup', up); dial.addEventListener('pointercancel', up);
 });
+// while a finger turns the ring the page must not scroll (the dial has no touch-action:none, so the page scrolls over it)
+document.addEventListener('touchmove', ev => { if (S.dragging) ev.preventDefault(); }, { passive: false });
 
 // ---- Fridge: both zones with their set points, power and eco
 function pFridge(d) {
@@ -1523,30 +1536,65 @@ const victron = (what, service, value, label) => post('/api/dashboard_set', { wh
 });
 // what a Truma command changes, for the screen until the heater reports it
 function trumaApply(t, c) {
-  const g = k => (c.match(new RegExp(k + '=(\\w+)')) || [])[1];
+  const g = k => { const m = [...c.matchAll(new RegExp(k + '=(\\w+)', 'g'))]; return m.length ? m[m.length - 1][1] : undefined; };   // the newest wins
   if (g('heat')) t.heat = g('heat') === 'on' ? 1 : 0;
   if (g('room')) t.set = +g('room');
   if (g('water')) t.water = g('water');
   if (g('fan')) t.fan = g('fan');
 }
 // a Truma command goes to the I/O extension; its answer comes back a moment later
+// The screen shows the change at once ("sending…") and keeps it until the heater reports it (up to a minute),
+// so nothing jumps back. A tap while one is on its way is not lost: the newest waits and goes next.
 async function truma(c, label) {
-  if (S.busy) return false;
-  S.busy = true; toast(label + '…');
+  const t = S.data && S.data.truma;
+  if (t) {
+    const want = (S.trumaWant && Date.now() < S.trumaWant.until) ? S.trumaWant.c : '';
+    S.trumaWant = { c: want + ' ' + c, until: Date.now() + 60000 };
+    trumaApply(t, c); t.pend = 1; render();
+  }
+  if (S.busy) { S.trumaNext = [c, label]; toast(label + ': next'); return true; }
+  S.busy = true; toast(label + ': sending…');
   const r = await api('/api/sender_cmd', { c });
-  if (!r.ok) { S.busy = false; if (r.status === 401) askPassword(); else toast(r.data.error || 'Not sent', true); return false; }
   let result = null;
-  for (let i = 0; i < 40 && result == null; i++) {
-    await new Promise(res => setTimeout(res, DEMO ? 150 : 700));
-    const y = await api('/api/sender_cmd');
-    if (y.ok) result = y.data.result;
+  if (r.ok) {
+    for (let i = 0; i < 40 && result == null; i++) {
+      await new Promise(res => setTimeout(res, DEMO ? 150 : 600));
+      const y = await api('/api/sender_cmd');
+      if (y.ok) result = y.data.result;
+    }
   }
   S.busy = false;
-  if (result == null) toast('No answer from the I/O extension', true);
-  else if (!/^(ok|truma \{)/.test(result)) toast(result, true);
-  else { toast(label + ' ✓'); if (S.data && S.data.truma) trumaApply(S.data.truma, c); render(); }
-  setTimeout(refresh, 2500);
-  return result != null;
+  const good = r.ok && result != null && /^(ok|truma \{)/.test(result);
+  if (!r.ok) { if (r.status === 401) askPassword(); else toast(r.data.error || 'Not sent', true); }
+  else if (result == null) toast('No answer from the I/O extension', true);
+  else if (!good) toast(result, true);
+  else toast(label + ': sent, the heater confirms in a moment');
+  if (!good) { S.trumaWant = null; S.trumaNext = null; refresh(); return false; }
+  if (S.trumaNext) { const [c2, l2] = S.trumaNext; S.trumaNext = null; return truma(c2, l2); }
+  trumaFollow(label);
+  return true;
+}
+// after a command: refresh every 1.5 s until the heater reports it
+async function trumaFollow(label) {
+  if (S.trumaFollowing) return;
+  S.trumaFollowing = true;
+  try {
+    for (let i = 0; i < 40 && S.trumaWant; i++) {
+      await new Promise(res => setTimeout(res, DEMO ? 300 : 1500));
+      if (!S.dragging) await refresh();
+    }
+  } finally { S.trumaFollowing = false; }
+  if (S.trumaConfirmed) { S.trumaConfirmed = false; toast(label + ' ✓ heater confirmed'); }
+}
+// on each refresh: what was sent stays on the screen until the heater reports it
+function trumaOverlay(d) {
+  const w = S.trumaWant, t = d && d.truma;
+  if (!w || !t) return;
+  const key = v => JSON.stringify([!!v.heat, Math.round(v.set || 0), v.water || '', v.fan || '']), x = Object.assign({}, t);
+  trumaApply(x, w.c);
+  if (key(x) === key(t)) { S.trumaWant = null; S.trumaConfirmed = true; return; }
+  if (Date.now() > w.until) { S.trumaWant = null; return; }
+  trumaApply(t, w.c); t.pend = 1;
 }
 
 // ------------------------------------------------------------------ unlock: the mods page PIN (older installs: the password), once per phone
