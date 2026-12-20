@@ -276,7 +276,7 @@ try {
     const heaterHead = await page.evaluate(() => { S.page = 'heater'; render(); return document.querySelector('.ph .r').textContent; });
     check(heaterHead === '', 'dashboard: the heater page shows the room temperature once (in the dial)');
     // the dial: a finger in its middle (scrolling past it) changes nothing; on the ring it turns it, and
-    // the change shows at once with "sending to the heater…"
+    // the change shows at once with a progress bar
     {
       const sent = [];
       await page.exposeFunction('noteSend', c => sent.push(c));
@@ -291,7 +291,7 @@ try {
       await page.mouse.move(cx + ring, cy); await page.mouse.down(); await page.mouse.up();
       await page.waitForTimeout(300);
       check(sent.some(c => /room=2[567]/.test(c)), 'dashboard: a touch on the ring sets the room temperature: ' + sent.join(' | '));
-      check(await page.locator('.sending').count() === 1 || await page.evaluate(() => !!(S.data.truma && !S.trumaWant)), 'dashboard: a change shows "sending" until the heater has it');
+      check(await page.locator('#dial .actbar').count() === 1 || await page.evaluate(() => !!(S.data.truma && !S.trumaWant)), 'dashboard: a change shows a progress bar until the heater has it');
     }
     check(errors.length === 0, 'dashboard at 390: no errors: ' + errors.join(' | '));
     await ctx.close();

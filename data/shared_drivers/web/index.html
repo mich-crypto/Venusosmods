@@ -75,6 +75,7 @@ body { margin:0; background:var(--bg); color:var(--ink); font-family:var(--font)
 .pillbtn svg { width:18px; height:18px; } .pillbtn.back { padding-left:10px; }
 .pillbtn.on { background:var(--accent); color:#fff; }
 #main > * { animation:pagein .26s cubic-bezier(.2,.8,.2,1); }
+#main.quiet > * { animation:none; }   /* a refresh of the open page: no fade */
 @keyframes pagein { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:none; } }
 @media (prefers-reduced-motion:reduce) { #main > * { animation:none; } }
 main { margin:0; padding:8px 20px 100px 8px; min-width:0; }
@@ -236,8 +237,14 @@ dialog pre { background:var(--code); border:1px solid var(--line-soft); border-r
 .live { display:inline-block; font-size:.6rem; letter-spacing:.16em; padding:1px 7px; border:1px solid var(--ok); color:var(--ok); border-radius:99px; }
 .live::before { content:""; display:inline-block; width:6px; height:6px; border-radius:50%; background:var(--ok); margin-right:5px; animation:pulse 1.6s infinite; }
 @keyframes pulse { 50% { opacity:.25; } }
-.heatstage { text-align:center; font-size:.9rem; min-height:1.3em; margin:0 0 8px; color:var(--muted); }
-.heatstage.busy { color:#e8590c; animation:pulse 1.2s ease-in-out infinite; } .heatstage.done { color:var(--ok); }
+.heatstage { min-height:10px; margin:0 auto 8px; max-width:260px; }
+/* progress of a requested action (a tap): a bar across the top, sent → accepted → confirmed; green / red at the end */
+#actbar { position:fixed; left:0; top:0; height:3px; width:0; z-index:60; background:#e8590c; opacity:0; pointer-events:none;
+  transition:width .35s ease-out, opacity .4s, background-color .2s; }
+#actbar.on { opacity:1; } #actbar.ok { background:var(--ok); } #actbar.bad { background:var(--bad); }
+.actbar { height:4px; border-radius:2px; background:rgba(255,255,255,.12); overflow:hidden; margin-top:6px; }
+.actbar > i { display:block; height:100%; background:#e8590c; transition:width .35s ease-out; }
+
 .btn:active:not(:disabled), .segbtn:active:not(:disabled) { transform:scale(.95); filter:brightness(1.3); }
 .find { display:flex; gap:10px; align-items:flex-start; padding:8px 0; border-bottom:1px solid var(--line-soft); }
 .find:last-child { border-bottom:0; } .dot { flex:none; width:9px; height:9px; border-radius:50%; margin-top:7px; background:var(--muted); }
@@ -537,6 +544,30 @@ function h(tag, attrs, ...kids) {
 }
 const $ = (s, el) => (el || document).querySelector(s);
 const clear = el => { while (el.firstChild) el.removeChild(el.firstChild); return el; };
+// A refresh of what is on screen: nothing is redrawn when nothing changed, a refresh never fades in (that is for
+// opening a page), and nothing is swapped under a finger (a tap on a replaced button would be lost: it waits).
+let pressing = 0, afterPress = [];
+document.addEventListener('pointerdown', () => { pressing++; }, true);
+const released = () => setTimeout(() => { pressing = Math.max(0, pressing - 1); if (!pressing) { const q = afterPress; afterPress = []; q.forEach(f => f()); } }, 60);   // after the click
+document.addEventListener('pointerup', released, true);
+document.addEventListener('pointercancel', released, true);
+function swapIn(el, nodes) {
+  if (!el) return false;
+  nodes = [...nodes];
+  if (pressing) { afterPress = afterPress.filter(f => f.el !== el); const f = () => swapIn(el, nodes); f.el = el; afterPress.push(f); return false; }
+  const html = nodes.map(n => n.nodeType === 1 ? n.outerHTML : n.textContent).join('');
+  if (html === el.innerHTML) return false;
+  if (el.id === 'main') el.classList.add('quiet');
+  el.replaceChildren(...nodes);
+  return true;
+}
+// build into a copy of el, then swap it in
+function redraw(el, fill) {
+  if (!el) return;
+  const tmp = el.cloneNode(false);
+  fill(tmp);
+  swapIn(el, tmp.childNodes);
+}
 
 function toast(msg, bad) {
   const t = $('#toast');
@@ -697,17 +728,52 @@ async function api(path, form, authOverride) {
   return { status: r.status, ok: r.ok && data.ok !== false, data };
 }
 
+// ------------------------------------------------------------------ progress of a requested action
+// One bar across the top for every tap that changes something: it starts at once, moves on with each step (sent to
+// the Pi, accepted by the device's driver or the I/O extension, confirmed by the device) and creeps forward in
+// between, so it never looks stuck. Green when confirmed, red when not.
+const ACT = {};
+let actTimer = null;
+function actSet(key, pct, cap) {
+  const a = ACT[key] || (ACT[key] = { pct: 0 });
+  a.pct = Math.max(a.pct, pct); a.cap = Math.max(a.pct, cap || pct + 15); a.state = 'run'; a.at = Date.now();
+  actDraw();
+}
+function actEnd(key, good) {
+  const a = ACT[key];
+  if (!a) return;
+  a.state = good ? 'ok' : 'bad'; a.pct = 100;
+  actDraw();
+  setTimeout(() => { if (ACT[key] === a) { delete ACT[key]; actDraw(); } }, good ? 700 : 1500);
+}
+const actPct = key => ACT[key] ? Math.round(ACT[key].pct) : null;
+function actDraw() {
+  let bar = document.getElementById('actbar');
+  if (!bar) { bar = document.createElement('div'); bar.id = 'actbar'; document.body.append(bar); }
+  const list = Object.values(ACT);
+  const run = list.filter(a => a.state === 'run'), last = list.sort((x, y) => y.at - x.at)[0];
+  const show = run.length ? run.reduce((m, a) => a.pct < m.pct ? a : m) : last;      // the slowest one still running
+  bar.className = show ? 'on' + (show.state === 'ok' ? ' ok' : show.state === 'bad' ? ' bad' : '') : '';
+  bar.style.width = (show ? show.pct : 0) + '%';
+  document.querySelectorAll('.actbar[data-k] > i').forEach(i => { const p = actPct(i.parentNode.dataset.k); i.style.width = (p == null ? 0 : p) + '%'; });
+  clearTimeout(actTimer);
+  if (run.length) actTimer = setTimeout(() => { for (const a of run) a.pct = Math.min(a.cap, a.pct + Math.max(0.3, (a.cap - a.pct) * 0.08)); actDraw(); }, 250);
+}
+const actBar = key => ACT[key] && ACT[key].state === 'run' ? '<div class="actbar" data-k="' + key + '"><i style="width:' + actPct(key) + '%"></i></div>' : '';
+
 // ------------------------------------------------------- what was asked for
 // A tap shows its result at once and keeps it until the device reports it, so a refresh never puts the old state
 // back. After 20 s without it: the real state again and "<name>: did not change".
 const WANT = {};
 const WANT_MS = 20000;
-function wantSet(key, v, label) { WANT[key] = { v, label, until: Date.now() + WANT_MS }; }
+function wantSet(key, v, label) { WANT[key] = { v, label, until: Date.now() + WANT_MS }; actSet(key, 15, 50); }
+function wantSent(key) { if (WANT[key]) actSet(key, 55, 92); }
+function wantFailed(key) { delete WANT[key]; actEnd(key, false); }
 function wantOf(key, actual) {
   const w = WANT[key];
   if (!w) return actual;
-  if (actual != null && +actual === +w.v) { delete WANT[key]; return actual; }
-  if (Date.now() > w.until) { delete WANT[key]; toast((w.label || 'The change') + ': did not change', true); return actual; }
+  if (actual != null && +actual === +w.v) { delete WANT[key]; actEnd(key, true); return actual; }
+  if (Date.now() > w.until) { delete WANT[key]; actEnd(key, false); toast((w.label || 'The change') + ': did not change', true); return actual; }
   return w.v;
 }
 const wanting = () => Object.keys(WANT).length > 0;
@@ -757,8 +823,8 @@ function ago(sec) {
 // ------------------------------------------------------------- shell, tabs
 // a device (header Devices list) -> its page under Devices: the dot there says whether it answers
 const DEV_TAB = { ioext: 'ioext', io: 'ioext', fridge: 'fridgedev', gas: 'gasdev', bms: 'bms', micro: 'sensors' };
-function renderTabs() {
-  const nav = clear($('#tabs'));
+function renderTabs() { redraw($('#tabs'), renderTabsInto); }
+function renderTabsInto(nav) {
   const list = (S.state && S.state.device_list) || [];
   const cur = tabInfo(S.tab)[2];
   nav.append(h('span', { class: 'logo', 'aria-hidden': 'true' }, ico('bat')));
@@ -788,7 +854,9 @@ function renderDevices() {
   if (!box) return;
   const list = (S.state && S.state.device_list) || [];
   const wasOpen = box.querySelector('.devmenu') && !box.querySelector('.devmenu').hidden;
-  clear(box);
+  redraw(box, b => renderDevicesInto(b, list, wasOpen));
+}
+function renderDevicesInto(box, list, wasOpen) {
   if (!list.length) return;
   const bad = list.some(d => !d.ok);
   const seen = d => d.ok ? (d.ago == null ? 'connected' : d.ago < 90 ? 'now' : ago(d.ago) + ' ago') : d.ago == null ? 'not connected' : 'last seen ' + ago(d.ago) + ' ago';
@@ -805,8 +873,9 @@ function renderDevices() {
   box.append(h('span', { class: 'lockwrap' }, chip, menu));
 }
 
-function renderLock() {
-  const st = S.state, box = clear($('#lockchip'));
+function renderLock() { redraw($('#lockchip'), renderLockInto); }
+function renderLockInto(box) {
+  const st = S.state;
   if (!st) return;
   const host = location.hostname, oct = host.split('.').map(Number);
   const viaTs = /\.ts\.net$/.test(host) || (oct.length === 4 && oct[0] === 100 && oct[1] >= 64 && oct[1] <= 127);
@@ -820,7 +889,8 @@ function renderLock() {
     box.append(h('button', { type: 'button', class: 'btn primary small', onclick: setupPin }, 'Choose a PIN'));
   } else if (st.authed) {
     // "Unlocked" opens a small menu with Lock, so the bar keeps two buttons
-    const menu = h('div', { class: 'lockmenu', hidden: true },
+    const open = $('#lockchip .lockmenu:not(.devmenu)');
+    const menu = h('div', { class: 'lockmenu', hidden: !(open && !open.hidden) },
       S.auth ? h('button', { type: 'button', class: 'btn small', onclick: () => { menu.hidden = true; lock(); } }, 'Lock')
              : h('div', { class: 'muted', style: 'padding:4px 6px' }, 'Unlocked by the browser\'s login: close the browser to lock.'),
       h('button', { type: 'button', class: 'btn small', onclick: () => { menu.hidden = true; changePin(); } }, st.pin_login ? 'Change PIN' : 'Set a PIN'));
@@ -886,6 +956,7 @@ function tabHead() {
 async function renderTab() {
   hideSaveBar();                                   // a redraw (save, discard) starts with no pending changes
   const main = clear($('#main'));
+  main.classList.remove('quiet');                  // opening a page fades in
   writeHash();
   main.append(tabHead());
   if (onSettings() && !canEdit()) {
@@ -979,9 +1050,9 @@ async function tabIo(main) {
   main.append(h('div', { class: 'ovgrid' }, outCard, inCard), note);
   const tab = S.tab;
   const flip = async (key, v, label, send) => {
-    wantSet(key, v, label); note.textContent = 'Waiting for ' + label + '…'; draw();
+    wantSet(key, v, label); draw();
     const r = await send();
-    if (!r.ok) { delete WANT[key]; note.textContent = ''; toast(r.data.error || 'Not switched', true); draw(); }
+    if (!r.ok) { wantFailed(key); toast(r.data.error || 'Not switched', true); draw(); } else { wantSent(key); setTimeout(draw, 300); }
   };
   const seg = (on, ok, set) => h('div', { class: 'seg', role: 'group' },
     h('button', { type: 'button', 'aria-pressed': on === 0, disabled: !canEdit() || !ok, onclick: () => set(0) }, 'Off'),
@@ -1006,11 +1077,10 @@ async function tabIo(main) {
           () => api('/api/dashboard_set', { what: o.service === 'relay' ? 'relay' : 'switch', service: o.service, output: o.output, value: String(v) })))));
     }
     if (!canEdit() && outs.length) outs.unshift(lockedNotice());
-    outCard.replaceChildren(head('Outputs'), ...(outs.length ? outs : [h('div', { class: 'muted', style: 'padding:6px 16px' }, 'No outputs. The I/O extension (Devices) and Venus OS switches show up here.')]));
+    swapIn(outCard, [head('Outputs'), ...(outs.length ? outs : [h('div', { class: 'muted', style: 'padding:6px 16px' }, 'No outputs. The I/O extension (Devices) and Venus OS switches show up here.')])]);
     const ins = (d.inputs || []).map(i => row(i.name, i.group === 'I/O board' ? 'I/O extension' : i.group,
       h('span', { class: 'chip ' + (i.alarm >= 2 ? 'bad' : i.alarm === 1 ? 'warn' : i.on ? 'ok' : '') }, i.alarm >= 2 ? 'ALARM' : i.alarm === 1 ? 'warning' : i.state)));
-    inCard.replaceChildren(head('Inputs'), ...(ins.length ? ins : [h('div', { class: 'muted', style: 'padding:6px 16px' }, 'No inputs.')]));
-    if (!wanting() && note.textContent.startsWith('Waiting')) note.textContent = 'Confirmed.';
+    swapIn(inCard, [head('Inputs'), ...(ins.length ? ins : [h('div', { class: 'muted', style: 'padding:6px 16px' }, 'No inputs.')])]);
   }
   await draw();
   S.onPush = { tab, fn: draw };
@@ -1213,8 +1283,8 @@ async function tabHome(main) {
         btn.classList.toggle('on', !!v); btn.setAttribute('aria-pressed', v ? 'true' : 'false');
         wantSet(o.key, v, o.name + (v ? ' on' : ' off'));
         const x = await o.set(v);
-        if (!x.ok) { delete WANT[o.key]; btn.classList.toggle('on', !v); toast(x.data.error || 'Not switched', true); return; }
-        tickSoon(250);
+        if (!x.ok) { wantFailed(o.key); btn.classList.toggle('on', !v); toast(x.data.error || 'Not switched', true); return; }
+        wantSent(o.key); tickSoon(250);
       } }, h('span', {}, o.name), h('em', {}));
     return btn;
   }))], 'sw', canEdit() ? null : 'unlock to switch'));
@@ -1242,7 +1312,7 @@ async function homeRefresh() {
   if (S.tab !== 'home' || $('#dlg').open) return;
   const next = h('div', {}, tabHead());
   await tabHome(next);
-  if (S.tab === 'home' && !$('#dlg').open) $('#main').replaceChildren(...next.childNodes);
+  if (S.tab === 'home' && !$('#dlg').open) swapIn($('#main'), next.childNodes);
 }
 
 // Devices: every device with what it delivers; a card opens the device
@@ -1842,15 +1912,15 @@ function devTopCard(kind, section, part) {
 }
 function refreshDeviceTop() {
   const fu = S.tab === 'update' && $('#sendercard');   // Settings → Updates: the Firmware card follows the board too
-  if (fu && !S.fwWatching && !fu.contains(document.activeElement) && !$('#dlg').open) fu.replaceChildren(senderCard());
+  if (fu && !S.fwWatching && !fu.contains(document.activeElement) && !$('#dlg').open) swapIn(fu, [senderCard()]);
   const box = $('#devlive');
   if (!box || !S.devTop || S.devTop.kind !== DEV_TABS[S.tab] || $('#dlg').open) return;
-  box.replaceChildren(devTopCard(S.devTop.kind, S.devTop.section, S.devTop.part));
+  swapIn(box, [devTopCard(S.devTop.kind, S.devTop.section, S.devTop.part)]);
   const sw = $('#sensorwifi');
   if (sw && !sw.contains(document.activeElement)) drawSensorWifi(sw);
   // the Firmware card (status, help banners) follows the I/O extension too, except while an update log runs in it
   const fc = $('#sendercard');
-  if (fc && !S.fwWatching && !fc.contains(document.activeElement)) fc.replaceChildren(senderCard());
+  if (fc && !S.fwWatching && !fc.contains(document.activeElement)) swapIn(fc, [senderCard()]);
 }
 
 async function svcRestart(name) { await post('/api/restart', { target: name }); await refreshState(); }
@@ -2038,10 +2108,11 @@ function fridgeControls() {
   let wanted = {}, polls = 0, busy = false;
   let last = null;
   const send = async (output, value) => {
-    wanted[output] = Number(value); polls = 0; status.textContent = 'Waiting for the fridge…';
+    wanted[output] = Number(value); polls = 0; actSet('fridge:' + output, 15, 50);
     if (last) show(last);                                // the new state at once
     const r = await api('/api/fridge_set', { output, value: String(value) });
-    if (!r.ok) { status.textContent = ''; toast(r.data.error || 'Not sent', true); delete wanted[output]; await draw(); return; }
+    if (!r.ok) { actEnd('fridge:' + output, false); toast(r.data.error || 'Not sent', true); delete wanted[output]; await draw(); return; }
+    actSet('fridge:' + output, 55, 92);
     schedule();
   };
   let timer = null;
@@ -2071,11 +2142,13 @@ function fridgeControls() {
     const d = r.data;
     if (!d.available) { body.append(h('div', { class: 'muted' }, 'The controls appear after the first successful reading of the fridge (and need control = yes). If the phone app is connected to the fridge, close it.')); return; }
     const has = k => k === 'power' ? d.power : k === 'eco' ? d.eco : (d.zones.find(z => z.output === k) || {}).target;
-    for (const [k, v] of Object.entries(wanted)) if (has(k) === v) delete wanted[k];
+    for (const [k, v] of Object.entries(wanted)) if (has(k) === v) { delete wanted[k]; actEnd('fridge:' + k, true); }
     const waiting = Object.keys(wanted).length;
     if (waiting && ++polls < 20) schedule();
-    else if (waiting) { status.textContent = 'No confirmation yet. The fridge may be busy with the phone app; the change is sent again when it is free.'; wanted = {}; }
-    else if (status.textContent.startsWith('Waiting')) status.textContent = 'The fridge confirmed.';
+    else if (waiting) {
+      Object.keys(wanted).forEach(k => actEnd('fridge:' + k, false));
+      status.textContent = 'No confirmation yet. The fridge may be busy with the phone app; the change is sent again when it is free.'; wanted = {};
+    } else status.textContent = '';
     last = d;
     show(d);
   }
@@ -2151,7 +2224,10 @@ function heaterStatus() {
   const w = S.heatWant;
   if (t && w) {
     const differs = Object.keys(w.v).filter(k => t[k] !== w.v[k]);
-    if (!differs.length || Date.now() > w.until) S.heatWant = null;
+    if (!differs.length || Date.now() > w.until) {
+      S.heatWant = null;
+      if (!differs.length && !S.heatBusy && ACT.truma && ACT.truma.state === 'run') { actEnd('truma', true); setTimeout(heatBarDraw, 800); }
+    }
     else { t = Object.assign({}, t, w.v, { pend: 1 }); if ('heat' in w.v) t.op = w.v.heat ? 'on' : 'off'; }
   }
   return t;
@@ -2175,30 +2251,31 @@ async function heaterRefresh() {
   const gen = S.heatGen = (S.heatGen || 0) + 1;
   const next = h('div', {}, tabHead());
   await tabHeater(next);
-  if (gen === S.heatGen && S.tab === 'heater' && !onSettings()) $('#main').replaceChildren(...next.childNodes);
+  if (gen === S.heatGen && S.tab === 'heater' && !onSettings()) swapIn($('#main'), next.childNodes);
 }
 function heaterOn() {
   const sec = S.driver && (S.driver.sections || []).find(x => x.kind === 'esp32');
   return !!heaterStatus() || !!(sec && truthy(sec.values.heater || ''));
 }
-// the line under the dial: what happens with the last change (sending, on its way, confirmed)
-function heatStage(text, kind) {
-  S.heatStage = text ? { text, kind: kind || '' } : null;
+// under the dial: the progress bar of the last change (sent, the I/O extension has it, the heater confirmed it)
+function heatStage(pct, cap) { actSet('truma', pct, cap); heatBarDraw(); }
+function heatBarDraw() {
   const el = $('#heatstage');
-  if (el) { el.textContent = text || ''; el.className = 'heatstage' + (kind ? ' ' + kind : ''); }
+  if (el) el.replaceChildren(...(ACT.truma && ACT.truma.state === 'run' ? [h('div', { class: 'actbar', 'data-k': 'truma' }, h('i', { style: 'width:' + actPct('truma') + '%' }))] : []));
 }
 // Shown at once (the dial and buttons take the new value, "sending…"), kept until the heater reports it.
 // A change while one is on its way is not lost: the newest waits and goes next.
 async function heaterCmd(c, label) {
   label = (label || 'Change').replace(/…$/, '');
-  heaterWant(c); heatStage(label + ': sending…', 'busy'); heaterRefresh();
+  heaterWant(c); heatStage(10, 30); heaterRefresh();
   if (S.heatBusy) { S.heatNext = [c, label]; return; }
   S.heatBusy = true;
   let result = null;
   const x = await api('/api/sender_cmd', { c });
   if (x.ok) {
+    heatStage(30, 55);
     for (let i = 0; i < 60 && result == null; i++) {
-      await new Promise(r => setTimeout(r, 600));
+      await new Promise(r => setTimeout(r, 400));
       const y = await api('/api/sender_cmd');
       if (y.ok) result = y.data.result;
     }
@@ -2206,13 +2283,13 @@ async function heaterCmd(c, label) {
   S.heatBusy = false;
   const good = x.ok && result != null && /^(ok|truma \{)/.test(result);
   if (!good) {
-    S.heatWant = null; S.heatNext = null; heatStage('');
+    S.heatWant = null; S.heatNext = null; actEnd('truma', false); heatBarDraw();
     toast(!x.ok ? x.data.error : result == null ? 'No answer from the I/O extension.' : 'I/O extension: ' + result, true);
     heaterRefresh();
     return;
   }
   if (S.heatNext) { const [c2, l2] = S.heatNext; S.heatNext = null; return heaterCmd(c2, l2); }
-  heatStage(label + ': sent, waiting for the heater…', 'busy');
+  heatStage(60, 95);                                   // the I/O extension has it; the heater takes it next
   heaterFollow(label);
 }
 // after a change: the state every 1.5 s until the heater reports it (or a minute)
@@ -2221,8 +2298,8 @@ async function heaterFollow(label) {
   S.heatFollowing = true;
   let confirmed = false;
   try {
-    for (let i = 0; i < 40 && S.heatWant; i++) {
-      await new Promise(r => setTimeout(r, 1500));
+    for (let i = 0; i < 60 && S.heatWant; i++) {
+      await new Promise(r => setTimeout(r, 1000));
       const until = S.heatWant && S.heatWant.until;
       await refreshState();
       heaterStatus();                                  // clears heatWant once the heater shows it
@@ -2231,8 +2308,8 @@ async function heaterFollow(label) {
     }
   } finally { S.heatFollowing = false; }
   if (S.heatBusy || S.heatTimer) return;               // a newer change is on its way: it has its own line
-  heatStage(confirmed ? label + ' ✓ the heater has it' : 'The heater has not confirmed it yet', confirmed ? 'done' : '');
-  setTimeout(() => { if (S.heatStage && S.heatStage.kind !== 'busy') heatStage(''); }, 6000);
+  actEnd('truma', confirmed); heatBarDraw();
+  if (!confirmed) toast(label + ': the heater did not confirm it', true);
 }
 // Truma codes as the CP plus shows them ("W 42 H"): W = warning (clears itself), E = error (reset on the CP plus).
 // Gas Combi (4, 6, 4 E, 6 E), from the troubleshooting guide of the Truma CP plus manual: what it means
@@ -2351,7 +2428,7 @@ async function tabHeater(main) {
     v = Math.max(DIAL.min, Math.min(DIAL.max, Math.round(v)));
     if (v === S.heatSet && S.heatTimer) return;
     S.heatSet = v; draw();
-    heatStage('Set ' + v + ' °C…', 'busy');
+    heatStage(5, 10);
     clearTimeout(S.heatTimer);
     S.heatTimer = setTimeout(() => { S.heatTimer = null; sendRoom(); }, 1000);
   };
@@ -2403,7 +2480,7 @@ async function tabHeater(main) {
     code ? h('div', { class: 'banner ' + (t.ecls === 'E' ? 'bad' : 'warn'), style: 'margin:8px 0' }, h('div', {}, h('b', {}, code.title), h('div', { class: 'muted' }, code.help),
       code.ack ? h('div', { class: 'muted', style: 'margin-top:4px' }, code.ack) : null)) : null,
     dial,
-    h('div', { id: 'heatstage', class: 'heatstage' + (S.heatStage && S.heatStage.kind ? ' ' + S.heatStage.kind : '') }, S.heatStage ? S.heatStage.text : ''),
+    h('div', { id: 'heatstage', class: 'heatstage' }, ACT.truma && ACT.truma.state === 'run' ? h('div', { class: 'actbar', 'data-k': 'truma' }, h('i', { style: 'width:' + actPct('truma') + '%' })) : null),
     h('div', { class: 'row', style: 'justify-content:center;align-items:center;gap:22px;margin:0 0 12px' },
       roundBtn('−', 'colder', () => change(S.heatSet - 1)), power, roundBtn('+', 'warmer', () => change(S.heatSet + 1))),
     h('div', { class: 'muted' }, 'Fan'), seg([['eco', 'Eco'], ['high', 'High']], fan, (m, l) => heaterCmd('truma set heat=' + (t && t.heat ? 'on' : 'off') + ' room=' + S.heatSet + ' fan=' + m, 'Fan ' + l + '…')),
@@ -5455,7 +5532,7 @@ async function tabSensors(main) {
     if (document.hidden || S.tab !== 'sensors' || onSettings() || $('#wiz').open || $('#dlg').open) return;
     const next = h('div', {}, tabHead());
     await tabSensors(next);
-    if (S.tab === 'sensors' && !onSettings() && !$('#wiz').open) $('#main').replaceChildren(...next.childNodes);
+    if (S.tab === 'sensors' && !onSettings() && !$('#wiz').open) swapIn($('#main'), next.childNodes);
   }, 5000);
 }
 
@@ -5516,7 +5593,7 @@ async function tick() {
     if (['devices', 'venus', 'pi'].includes(S.tab) && !$('#dlg').open) {   // build off-screen and swap, so the page never goes blank
       const tab = S.tab, next = h('div', {}, tabHead());
       await (tab === 'venus' ? tabVenus : tab === 'pi' ? async el => { el.append(await systemCard(S.state)); } : tabDevices)(next);
-      if (S.tab === tab && !$('#dlg').open) $('#main').replaceChildren(...next.childNodes);
+      if (S.tab === tab && !$('#dlg').open) swapIn($('#main'), next.childNodes);
     }
   }
 }

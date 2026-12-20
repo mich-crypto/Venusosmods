@@ -111,6 +111,7 @@ async function tapAndFollow(page, m, name, sel, opts = {}) {
   await sleep(opts.collect ? 0 : 100);
   const shown = await stateOf(page, sel);
   check(shown !== before, name + ': shows the change within 100 ms (' + before + ' → ' + shown + ')');
+  check(await page.evaluate(() => /\bon\b/.test((document.getElementById('actbar') || {}).className || '')), name + ': the progress bar runs');
   let flipped = false;
   const until = Date.now() + (opts.follow || 4500);
   while (Date.now() < until) {
@@ -120,7 +121,8 @@ async function tapAndFollow(page, m, name, sel, opts = {}) {
   }
   check(!flipped, name + ': no flip-back during ' + STALE + ' stale reads' + (flipped ? ' (showed ' + flipped + ')' : ''));
   check(m.pending.length === 0, name + ': the device has it now');
-  if (opts.toast !== false) check(/✓/.test(await toastText(page)) || opts.quietOk, name + ': confirmed ("✓")');
+  await sleep(200);
+  check(await page.evaluate(() => !Object.values(ACT).some(a => a.state === 'run')), name + ': the progress bar finished (confirmed)');
 }
 
 // ---------------------------------------------------------------- dashboard

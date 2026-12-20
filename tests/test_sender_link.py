@@ -19,6 +19,7 @@ sys.path.insert(0, os.path.join(HERE, '..', 'data', 'shared_drivers'))
 
 import fakes  # noqa: E402,F401
 import esp32_hydro_protocol as proto  # noqa: E402
+import esp32_hydro_tank  # noqa: E402
 from esp32_hydro_tank import Esp32HydroDriver  # noqa: E402
 
 ROOT = os.path.join(HERE, '..')
@@ -384,7 +385,7 @@ class CommandTests(unittest.TestCase):
             d._send_command()
             d._on_link_notify(b'ok\x04ok truma heat=on room=21\x04')
             d.gatt.finish()
-            self.assertEqual(later[0][0], 2)                             # first read in 2 s
+            self.assertEqual(later[0][0], 1)                             # first read in 1 s
             follow = later[0][1]
             self.assertFalse(follow())
             self.assertEqual(d.gatt.sent[-1][-1], b'Ctruma')            # only the heater, no full check-in
@@ -676,6 +677,18 @@ class TrumaHeaterTests(unittest.TestCase):
         d.heater.request(water='boost')
         d._send_command()
         self.assertEqual(d.gatt.sent[-1][-1], b'Ctruma set water=boost')
+
+    def test_a_command_during_a_checkin_goes_right_after_it(self):
+        from unittest import mock
+        d = self.driver()
+        d.gatt.busy = True
+        d._command = 'truma set heat=on'
+        with mock.patch.object(esp32_hydro_tank.GLib, 'idle_add') as idle:
+            d._send_command()                                              # busy: waits
+            d.gatt.busy = False
+            d._mode = 'checkin'
+            d._link_done(True, None)
+        self.assertTrue(any(c.args[0] == d._send_command for c in idle.call_args_list))
 
     def test_board_notice_reads_the_heater_at_once(self):
         """Firmware 5.19: "vom-io water" over UDP when the heater's status changed."""

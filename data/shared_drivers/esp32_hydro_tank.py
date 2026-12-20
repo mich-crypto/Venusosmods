@@ -667,13 +667,13 @@ class Esp32HydroDriver(BleDriver):
         self._tx_at = monotonic_s()
         if not self._quiet_live():
             self.link_log.write('tx', '%s (%s): %s' % (mode, 'Wi-Fi' if self.transport == 'wifi' else 'Bluetooth', self.frames_text(frames)))
-        self._client().exchange(frames, self._on_link_done)
+        self._client().exchange(frames, self._link_done)
 
     # After "truma set": read only the heater ("truma") every TRUMA_STEP_S until the board no
     # longer reports it pending, at most TRUMA_FOLLOW_S. Over Bluetooth each read is a connection
     # (and pauses the other drivers' scanning): there the check-ins after the command do it.
     TRUMA_FOLLOW_S = 60
-    TRUMA_STEP_S = 2
+    TRUMA_STEP_S = 1
 
     def _truma_follow(self):
         if not self._truma_follow_until or monotonic_s() >= self._truma_follow_until or self.transport != 'wifi':
@@ -830,6 +830,12 @@ class Esp32HydroDriver(BleDriver):
         replies = self._collector.feed(data)
         if len(replies) >= self._expected and self.gatt is not None:
             self.gatt.finish()
+
+    def _link_done(self, ok, error):
+        self._on_link_done(ok, error)
+        # a command (the heater, a switch) that came in during this exchange goes now, not on the next 1 s retry
+        if self._command and not self.ota and not (self.gatt is not None and self.gatt.busy):
+            GLib.idle_add(self._send_command)
 
     def _on_link_done(self, ok, error):
         replies = self._collector.replies if self._collector else []

@@ -432,6 +432,13 @@ button:disabled { opacity:.35; cursor:default; }
 .presets { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; }
 .dial .c { pointer-events:none; }
 .sending { color:var(--orange); animation:sendblink 1.2s ease-in-out infinite; }
+/* progress of a requested action (a tap): a bar across the top, sent → accepted → confirmed; green / red at the end */
+#actbar { position:fixed; left:0; top:0; height:3px; width:0; z-index:60; background:var(--orange); opacity:0; pointer-events:none;
+  transition:width .35s ease-out, opacity .4s, background-color .2s; }
+#actbar.on { opacity:1; } #actbar.ok { background:var(--green); } #actbar.bad { background:var(--red); }
+.actbar { height:4px; border-radius:2px; background:rgba(255,255,255,.12); overflow:hidden; margin-top:6px; }
+.actbar > i { display:block; height:100%; background:var(--orange); transition:width .35s ease-out; }
+
 @keyframes sendblink { 50% { opacity:.35; } }
 .power:active:not(:disabled), .step button:active:not(:disabled), .seg button:active:not(:disabled) { transform:scale(.95); filter:brightness(1.3); }
 
@@ -972,7 +979,7 @@ const qb = (act, label, ic, on, en) => '<button class="qb' + (on ? ' on' : '') +
 function trumaLine(t) {
   if (!t) return 'not set up';
   if (!t.live) return 'no data';
-  return (t.heat ? 'heating to ' + f(t.set, 0) + ' °C' : 'off') + (t.pend ? ' · sending…' : '');
+  return t.heat ? 'heating to ' + f(t.set, 0) + ' °C' : 'off';
 }
 
 
@@ -1164,7 +1171,7 @@ function pHeater(d) {
     '<div class="panel" style="display:flex;flex-direction:column;justify-content:center;gap:6px"><div class="dial" id="dial"' + (live ? '' : ' data-off="1"') + '>' + dialSvg(ok(target) ? (target - 5) / 25 : 0, col) +
       '<div class="c"><div class="set"><span id="dial-set">' + (ok(target) ? f(target, 0) : '–') + '</span><small>°C</small></div><div class="now">Room ' + (live ? f(t.room) : '–') + ' °C</div>' +
       '<div class="s" style="color:' + col + '">' + (!live ? 'No data' : t.heat ? 'Heating' + (t.burn ? ' · ' + esc(t.burn) : '') : 'Off') + '</div>' +
-      (live && t.pend ? '<div class="s sending">sending to the heater…</div>' : '') + '</div></div>' +
+      (live ? actBar('truma') : '') + '</div></div>' +
       '<div class="step"><button data-act="minus"' + (live ? '' : ' disabled') + '>−</button><span class="sub" style="flex:1;text-align:center">set point</span><button data-act="plus"' + (live ? '' : ' disabled') + '>+</button></div></div>' +
     '<div class="hctl"><button class="power' + (live && t.heat ? ' on' : '') + '" style="flex:none" data-act="heat"' + (live ? '' : ' disabled') + '>' + icon('power') +
       (live && t.heat ? 'Heating on' : 'Heating off') + '</button>' +
@@ -1432,6 +1439,7 @@ document.addEventListener('click', ev => {
   if (act === 'limit') {                                // collect taps, send once
     const base = S.pendingLimit != null ? S.pendingLimit : d.multi.limit_a;
     S.pendingLimit = Math.max(1, Math.min(50, Math.round((base + +b.dataset.v) * 2) / 2));
+    actSet('multi_limit:' + d.multi.service, 5, 15);
     render(); clearTimeout(limitTimer);
     limitTimer = setTimeout(() => { const v = S.pendingLimit; victron('multi_limit', d.multi.service, v, 'Shore limit ' + v + ' A').then(() => { S.pendingLimit = null; }); }, 900);
     return;
@@ -1478,7 +1486,7 @@ document.addEventListener('click', ev => {
     let v = cur + step * +b.dataset.v;
     if (ok(z.min)) v = Math.max(z.min, v);
     if (ok(z.max)) v = Math.min(z.max, v);
-    S.pendingFz[z.output] = v; render();
+    S.pendingFz[z.output] = v; actSet('fz:' + z.output, 5, 15); render();
     clearTimeout(S.fzTimer);
     S.fzTimer = setTimeout(() => {
       const val = S.pendingFz[z.output];
@@ -1525,6 +1533,40 @@ function trumaCmd(t, c) {
     ' fan=' + (c.fan || (t.fan === 'high' ? 'high' : 'eco'));
   return c.water ? cmd + ' water=' + c.water : cmd;
 }
+
+// ------------------------------------------------------------------ progress of a requested action
+// One bar across the top for every tap that changes something: it starts at once, moves on with each step (sent to
+// the Pi, accepted by the device's driver or the I/O extension, confirmed by the device) and creeps forward in
+// between, so it never looks stuck. Green when confirmed, red when not.
+const ACT = {};
+let actTimer = null;
+function actSet(key, pct, cap) {
+  const a = ACT[key] || (ACT[key] = { pct: 0 });
+  a.pct = Math.max(a.pct, pct); a.cap = Math.max(a.pct, cap || pct + 15); a.state = 'run'; a.at = Date.now();
+  actDraw();
+}
+function actEnd(key, good) {
+  const a = ACT[key];
+  if (!a) return;
+  a.state = good ? 'ok' : 'bad'; a.pct = 100;
+  actDraw();
+  setTimeout(() => { if (ACT[key] === a) { delete ACT[key]; actDraw(); } }, good ? 700 : 1500);
+}
+const actPct = key => ACT[key] ? Math.round(ACT[key].pct) : null;
+function actDraw() {
+  let bar = document.getElementById('actbar');
+  if (!bar) { bar = document.createElement('div'); bar.id = 'actbar'; document.body.append(bar); }
+  const list = Object.values(ACT);
+  const run = list.filter(a => a.state === 'run'), last = list.sort((x, y) => y.at - x.at)[0];
+  const show = run.length ? run.reduce((m, a) => a.pct < m.pct ? a : m) : last;      // the slowest one still running
+  bar.className = show ? 'on' + (show.state === 'ok' ? ' ok' : show.state === 'bad' ? ' bad' : '') : '';
+  bar.style.width = (show ? show.pct : 0) + '%';
+  document.querySelectorAll('.actbar[data-k] > i').forEach(i => { const p = actPct(i.parentNode.dataset.k); i.style.width = (p == null ? 0 : p) + '%'; });
+  clearTimeout(actTimer);
+  if (run.length) actTimer = setTimeout(() => { for (const a of run) a.pct = Math.min(a.cap, a.pct + Math.max(0.3, (a.cap - a.pct) * 0.08)); actDraw(); }, 250);
+}
+const actBar = key => ACT[key] && ACT[key].state === 'run' ? '<div class="actbar" data-k="' + key + '"><i style="width:' + actPct(key) + '%"></i></div>' : '';
+
 // ------------------------------------------------------------------ what was asked for
 // A tap shows its result at once and keeps it until the device reports it, so a refresh never puts the old state
 // back. W[key] = { label, get(d), set(d, v), value, until }. Confirmed: "<label> ✓". After 20 s without it: the
@@ -1534,6 +1576,7 @@ const WANT_MS = 20000;
 const same = (a, b) => (typeof a === 'string' || typeof b === 'string') ? String(a) === String(b) : +a === +b;
 function want(key, label, get, set, value) {
   W[key] = { label, get, set, value, until: Date.now() + WANT_MS, at: Date.now() };
+  actSet(key, 15, 40);
   if (S.data) { try { set(S.data, value); } catch (e) { /* not on this page */ } }
   render();
 }
@@ -1542,8 +1585,8 @@ function wantOverlay(d) {
     const w = W[k];
     let now;
     try { now = w.get(d); } catch (e) { now = undefined; }
-    if (now !== undefined && same(now, w.value)) { delete W[k]; if (w.sent) toast(w.label + ' ✓'); continue; }
-    if (Date.now() > w.until) { delete W[k]; toast(w.label + ': did not change', true); continue; }
+    if (now !== undefined && same(now, w.value)) { delete W[k]; actEnd(k, true); continue; }
+    if (Date.now() > w.until) { delete W[k]; actEnd(k, false); toast(w.label + ': did not change', true); continue; }
     try { w.set(d, w.value); } catch (e) { /* gone */ }
   }
 }
@@ -1553,11 +1596,11 @@ async function post(path, form, label, w) {
   if (w) want(w[0], label, w[1], w[2], w[3]);         // react at once; the device's own value confirms it
   const r = await api(path, form);
   if (!r.ok) {
-    if (w) delete W[w[0]];
+    if (w) { delete W[w[0]]; actEnd(w[0], false); }
     if (r.status === 401) askPassword(); else toast(r.data.error || 'Not accepted', true);
     refresh(); return false;
   }
-  if (w && W[w[0]]) W[w[0]].sent = true;
+  if (w && W[w[0]]) { W[w[0]].sent = true; actSet(w[0], 55, 92); }
   refreshSoon(250);                                   // the page server has it already; the device follows
   return true;
 }
@@ -1620,15 +1663,17 @@ function trumaApply(t, c) {
 // The screen shows the change at once ("sending…") and keeps it until the heater reports it (up to a minute),
 // so nothing jumps back. A tap while one is on its way is not lost: the newest waits and goes next.
 async function truma(c, label) {
+  actSet('truma', 10, 30);
   const t = S.data && S.data.truma;
   if (t) {
     const want = (S.trumaWant && Date.now() < S.trumaWant.until) ? S.trumaWant.c : '';
     S.trumaWant = { c: want + ' ' + c, until: Date.now() + 60000 };
     trumaApply(t, c); t.pend = 1; render();
   }
-  if (S.busy) { S.trumaNext = [c, label]; toast(label + ': next'); return true; }
-  S.busy = true; toast(label + ': sending…');
+  if (S.busy) { S.trumaNext = [c, label]; return true; }
+  S.busy = true;
   const r = await api('/api/sender_cmd', { c });
+  if (r.ok) actSet('truma', 30, 55);
   let result = null;
   if (r.ok) {
     for (let i = 0; i < 40 && result == null; i++) {
@@ -1642,8 +1687,8 @@ async function truma(c, label) {
   if (!r.ok) { if (r.status === 401) askPassword(); else toast(r.data.error || 'Not sent', true); }
   else if (result == null) toast('No answer from the I/O extension', true);
   else if (!good) toast(result, true);
-  else toast(label + ': sent, the heater confirms in a moment');
-  if (!good) { S.trumaWant = null; S.trumaNext = null; refresh(); return false; }
+  if (!good) { S.trumaWant = null; S.trumaNext = null; actEnd('truma', false); refresh(); return false; }
+  actSet('truma', 60, 95);                             // the I/O extension has it; the heater takes it next
   if (S.trumaNext) { const [c2, l2] = S.trumaNext; S.trumaNext = null; return truma(c2, l2); }
   trumaFollow(label);
   return true;
@@ -1658,7 +1703,8 @@ async function trumaFollow(label) {
       if (!S.dragging) await refresh();
     }
   } finally { S.trumaFollowing = false; }
-  if (S.trumaConfirmed) { S.trumaConfirmed = false; toast(label + ' ✓ heater confirmed'); }
+  if (S.trumaConfirmed) S.trumaConfirmed = false;
+  else if (ACT.truma && ACT.truma.state === 'run') { actEnd('truma', false); toast(label + ': the heater did not confirm it', true); }
 }
 // on each refresh: what was sent stays on the screen until the heater reports it
 function trumaOverlay(d) {
@@ -1666,7 +1712,7 @@ function trumaOverlay(d) {
   if (!w || !t) return;
   const key = v => JSON.stringify([!!v.heat, Math.round(v.set || 0), v.water || '', v.fan || '']), x = Object.assign({}, t);
   trumaApply(x, w.c);
-  if (key(x) === key(t)) { S.trumaWant = null; S.trumaConfirmed = true; return; }
+  if (key(x) === key(t)) { S.trumaWant = null; S.trumaConfirmed = true; actEnd('truma', true); return; }
   if (Date.now() > w.until) { S.trumaWant = null; return; }
   trumaApply(t, w.c); t.pend = 1;
 }
