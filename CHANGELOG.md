@@ -4,6 +4,10 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.36.15 – 2026-12-20
+- **The login can be switched off on the page.** Settings → Page and demo → Page login: after *Unlock*, next to
+  *Change PIN*, *Turn the login off* (before only by editing config.ini).
+
 ## 2.36.14 – 2026-12-20
 - **Settings → Updates shows the new I/O extension version right after its update.** The Firmware card kept the
   old "Installed" number until the page was reloaded; it now redraws when the update is done and follows the

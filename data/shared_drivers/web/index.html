@@ -655,6 +655,14 @@ async function loginOn() {
   toast('Login on: the page restarts');
   setTimeout(() => location.reload(), 2500);
 }
+// [web] login = no: no PIN for this page and the dashboard
+async function loginOff() {
+  if (!await ask('Turn the login off? Then anyone on the van Wi-Fi can change settings, without a PIN.', 'Turn off')) return;
+  const r = await api('/api/driver_config', { section: 'web', 'f.login': 'no' });
+  if (!r.ok) return toast(r.data.error || 'Not saved', true);
+  toast('Login off: the page restarts');
+  setTimeout(() => location.reload(), 2500);
+}
 function loginOffCard() {
   return h('div', { class: 'banner warn' }, h('b', {}, 'The login is off. '),
     'Anyone on the Wi-Fi can change things. ',
@@ -1599,6 +1607,7 @@ async function tabSettings(main) {
       st.login === false ? primary('Turn the login on', loginOn) : null,
       !canEdit() && st.password_set ? primary('Unlock', unlock) : null,
       canEdit() && st.login !== false ? plain(st.pin_login ? 'Change PIN' : 'Set a PIN', changePin) : null,
+      canEdit() && st.login !== false && st.password_set ? plain('Turn the login off', loginOff) : null,
       canEdit() && S.auth ? plain('Lock this page', lock) : null)));
   const demoBox = h('input', { type: 'checkbox', checked: !!st.demo, disabled: !canEdit() });
   demoBox.onchange = async () => {
