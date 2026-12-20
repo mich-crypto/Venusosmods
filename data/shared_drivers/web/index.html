@@ -1787,6 +1787,8 @@ function devTopCard(kind, section, part) {
   return part === 'device' ? fridgeDeviceCard() : deviceHeader('fridge', section);
 }
 function refreshDeviceTop() {
+  const fu = S.tab === 'update' && $('#sendercard');   // Settings → Updates: the Firmware card follows the board too
+  if (fu && !S.fwWatching && !fu.contains(document.activeElement) && !$('#dlg').open) fu.replaceChildren(senderCard());
   const box = $('#devlive');
   if (!box || !S.devTop || S.devTop.kind !== DEV_TABS[S.tab] || $('#dlg').open) return;
   box.replaceChildren(devTopCard(S.devTop.kind, S.devTop.section, S.devTop.part));
@@ -4445,6 +4447,9 @@ async function watchSenderUpdate() {
     S.fwWatching = false;
     const fp = $('#fwprog');
     if (fp) fp.replaceWith(senderProgress());
+    const card = $('#sendercard');                 // "Installed" shows the new version without a reload
+    if (card) card.replaceChildren(senderCard());
+    renderUpdateBanner();
   }
 }
 async function watchUpdateLog() {

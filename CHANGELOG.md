@@ -4,6 +4,16 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.36.14 – 2026-12-20
+- **Settings → Updates shows the new I/O extension version right after its update.** The Firmware card kept the
+  old "Installed" number until the page was reloaded; it now redraws when the update is done and follows the
+  board like the device tabs do.
+
+## I/O extension 5.18 – 2026-12-20
+- **Tilt: pick the van.** The Tilt tab (Mounting and van) has a list: Citroën Jumper / Fiat Ducato / Peugeot Boxer
+  5.0 m (L1, wheelbase 3000 mm), 5.4 m (L2, 3450 mm), 6.0 m and 6.4 m (L3 / L4, 4035 mm). It sets the wheelbase
+  and track the "raise each wheel by" values use. Other vans: type the wheelbase and track below it.
+
 ## 2.36.13 – 2026-12-20
 - **An update no longer leaves drivers switched off.** The update switches each service off and on again; if it
   was interrupted in between, that service stayed off until a reboot. At its end the update now starts anything

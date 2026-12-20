@@ -122,6 +122,7 @@ table{border-collapse:collapse;width:100%;font-size:13px}td,th{text-align:left;p
  <div class="row"><button onclick="if(confirm('Does the van stand level now?'))cmd('tilt level')">Set as level</button></div></div>
  <div class="card"><h2>Mounting and van</h2>
  <div class="row"><span class="mut">Board axis forward / left</span><select id="ax-f"></select><select id="ax-l"></select><button onclick="cmd('tilt axes '+$('ax-f').value+' '+$('ax-l').value)">Set</button></div>
+ <div class="row"><select id="tl-veh" onchange="vanPick()"><option value="">Van…</option><option value="3000/1790">Jumper / Ducato / Boxer 5.0 m (L1)</option><option value="3450/1790">Jumper / Ducato / Boxer 5.4 m (L2)</option><option value="4035/1790">Jumper / Ducato / Boxer 6.0 m (L3)</option><option value="4035/1790">Jumper / Ducato / Boxer 6.4 m (L4)</option></select></div>
  <div class="row"><input id="tl-wb" type="number" placeholder="wheelbase mm"><input id="tl-tr" type="number" placeholder="track mm"><button onclick="cmd('tilt wheelbase '+$('tl-wb').value+' '+$('tl-tr').value)">Set</button></div>
  <div class="mut" id="tl-dim"></div></div></section>
 
@@ -210,6 +211,8 @@ async function upload(){const f=$('fwfile').files[0];if(!f){alert('Choose the WE
 async function cmd(c,quiet){if(!c)return;try{const t=await pfetch('/api/cmd',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'c='+encodeURIComponent(c)});if(!quiet){$('reply').textContent=t;$('replyc').style.display='block';}refresh();return t;}catch(e){$('reply').textContent='No answer: '+e;$('replyc').style.display='block';}}
 // what was tapped shows at once (pulsing) until the heater reports it, at most a minute
 let TW={};
+// the van picker: wheelbase / track of the Jumper / Ducato / Boxer (X250 / X290) lengths, saved at once
+function vanPick(){const v=$('tl-veh').value;if(!v)return;const[w,t]=v.split('/');$('tl-wb').value=w;$('tl-tr').value=t;cmd('tilt wheelbase '+w+' '+t)}
 function tset(kv){const i=kv.indexOf('='),k=kv.slice(0,i),v=kv.slice(i+1);if(k==='room'&&!(v>=5&&v<=30))return;
  TW[k]={v,until:Date.now()+60000};if(S)render();
  cmd('truma set '+kv).then(t=>{if(!t||!/^ok/.test(t)){delete TW[k];if(S)render()}})}
@@ -307,6 +310,7 @@ function render(){const s=S,io=s.io||{},pw=io.power||{},e=io.ebl||{},fr=io.fresh
  $('tl-p').textContent=f(tl.pitch,1,'°');$('tl-r').textContent=f(tl.roll,1,'°');$('tl-flags').innerHTML=(tl.ok?'':chip('LIS3DH not found','bad'))+(tl.moving?chip('moving','warn'):'');
  (tl.wheels||[]).forEach((v,i)=>$('w'+i).textContent=['front left','front right','rear left','rear right'][i]+': '+f(v,0));
  $('tl-dim').textContent='wheelbase '+tl.wb+' mm, track '+tl.track+' mm';
+ if(document.activeElement!==$('tl-veh')){const o=[...$('tl-veh').options].find(x=>x.value===tl.wb+'/'+tl.track);if(o&&!$('tl-veh').value)$('tl-veh').value=o.value}
  // climate
  $('cl-name').textContent=cl.name||'Climate';$('cl-t').textContent=f(cl.c,1,' °C');$('cl-rh').textContent=f(cl.rh,0,' %');$('cl-dew').textContent=f(cl.dew,1,' °C');
  $('cl-flags').innerHTML=(cl.ok?'':chip('SHT40 not found','bad'))+(cl.ok&&cl.c-cl.dew<3?chip('condensation risk','warn'):'')+chip('offset '+f(cl.off,1,' °C'));

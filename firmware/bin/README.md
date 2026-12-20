@@ -15,6 +15,7 @@ right update file by itself (the board reports which hardware it is; firmware 4.
 * First flash in the browser: https://espressif.github.io/esptool-js/ (Chrome/Edge on a computer).
 * Board's own page: join `IOextension-1` (or `Watertank-1` while it still runs 4.x), open
   http://192.168.4.1, *Firmware update* (System → Firmware in 5.0), upload the `WEBPAGE-UPDATE-ONLY_…` file.
+* 5.18: Tilt tab: a van picker (Citroën Jumper / Fiat Ducato / Peugeot Boxer, 5.0 to 6.4 m) sets the wheelbase and track.
 * 5.17: the fresh-water level follows faster: within about 1 s in calm water (was 2 s), about 8 s while the water moves (was 25 s).
 * 5.16: updates itself from GitHub: System → Firmware → Check for update → Install (the board must be on a Wi-Fi with internet). The Truma tab's buttons show the heater's state and light up as soon as they are tapped.
 * 5.15: Truma changes are quicker: the board asks the CP plus to fetch a change every second (was 5 s) and shows the new setting as soon as the CP plus takes it.

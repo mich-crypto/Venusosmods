@@ -1,7 +1,7 @@
 // Settings of the I/O board firmware. Pins are in pins.h (checked against hardware/io-board by tests/test_firmware.py).
 #pragma once
 
-#define FW_VERSION           "5.17"
+#define FW_VERSION           "5.18"
 // where "fwcheck" and "fwget latest" look for releases (firmware/bin: VERSION and the update files)
 #define FW_RELEASE_URL       "https://raw.githubusercontent.com/mich-crypto/Venusosmods/master/firmware/bin/"
 
