@@ -690,6 +690,13 @@ class TrumaHeaterTests(unittest.TestCase):
             d._link_done(True, None)
         self.assertTrue(any(c.args[0] == d._send_command for c in idle.call_args_list))
 
+    def test_the_heater_comes_with_every_status_read(self):
+        """/api/status carries the heater: a change on the CP plus shows within 2 s, not at the next check-in."""
+        d = self.driver()
+        d._on_wifi_status({'level': 50, 'truma': {'en': 1, 'lin': 'ok', 'room': 19.5, 'set': 21, 'heat': 1, 'water': 'off', 'err': 0, 'pend': 0}})
+        self.assertEqual(json.loads(d.tank.service['/Hydro/Truma'])['room'], 19.5)
+        self.assertEqual(d.heater.room.service['/Temperature'], 19.5)
+
     def test_board_notice_reads_the_heater_at_once(self):
         """Firmware 5.19: "vom-io water" over UDP when the heater's status changed."""
         d = self.driver()

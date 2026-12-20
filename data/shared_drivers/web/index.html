@@ -991,7 +991,7 @@ const ESP32_CLIMATE = ['temperature_service', 'temperature_name', 'temperature2_
 function ioBoardControls() {
   clearInterval(S.ioTimer);
   const tab = S.tab;
-  const card = h('div', { class: 'card' }, h('h3', {}, 'I/O board'));
+  const card = h('div', { class: 'card' }, h('h3', {}, 'I/O extension'));
   const body = h('div', {}), status = h('div', { class: 'muted', style: 'min-height:1.4em;margin-top:6px' });
   card.append(body, status);
   let busy = false;
@@ -1004,11 +1004,11 @@ function ioBoardControls() {
     if (S.tab !== tab) return;
     if (!r.ok && body.firstChild) return;
     clear(body);
-    if (!r.ok) { body.append(h('div', { class: 'muted' }, r.data.error || 'Could not read the I/O board')); return; }
+    if (!r.ok) { body.append(h('div', { class: 'muted' }, r.data.error || 'Could not read the I/O extension')); return; }
     const d = r.data;
     if (!d.available) {
-      body.append(h('div', { class: 'muted' }, 'The I/O board driver is not running yet (the board itself needs firmware 5.0 and the same Wi-Fi as the Pi).'),
-        h('div', { class: 'row', style: 'margin-top:10px' }, primary('Set up the I/O board', async () => {
+      body.append(h('div', { class: 'muted' }, 'The I/O extension\'s switch driver is not running yet (the board needs firmware 5.0 and the same Wi-Fi as the Pi).'),
+        h('div', { class: 'row', style: 'margin-top:10px' }, primary('Set up the switches', async () => {
           const r = await api('/api/ioboard_add', {});
           if (!r.ok) { toast(r.data.error || 'Not set up', true); return; }
           toast(r.data.message); await renderTab();
@@ -1103,7 +1103,7 @@ async function tabIoBoard(main) {
   const section = S.driver.sections.find(x => x.kind === 'io_board');
   if (!section) {
     main.append(h('div', { class: 'card' }, h('h3', {}, 'Settings'),
-      h('div', { class: 'muted' }, 'Not set up yet: press "Set up the I/O board" on the Info screen.')));
+      h('div', { class: 'muted' }, 'Not set up yet: press "Set up the switches" on the Info screen.')));
     return;
   }
   const form = { section, fields: {} };
@@ -1176,8 +1176,8 @@ function levelBar(pct) {
 function powerBad(p) { return !!(p && (p.now || (p.last_ago != null && p.last_ago < 3600))); }
 
 // The Drivers list: a name people know and what it does, instead of the service name
-const DRIVERS = { esp32_hydro: ['I/O board: water', 'fresh and grey water, water temperature, Truma'],
-  io_board: ['I/O board: switches', '12 V system, outputs, inputs, USB-C, climate, tilt'],
+const DRIVERS = { esp32_hydro: ['I/O extension: water', 'fresh and grey water, water temperature, Truma'],
+  io_board: ['I/O extension: switches', '12 V system, outputs, inputs, USB-C, climate, tilt'],
   fridge: ['Fridge', 'Bluetooth'], microsensor: ['Micro sensors', ''], web_ui: ['This page', 'settings page and dashboard'] };
 function driverLabel(name, st) {
   let [title, sub] = DRIVERS[name] || (/^mopeka/.test(name) ? ['Gas', 'Mopeka, Bluetooth'] : [name, '']);
@@ -2474,7 +2474,7 @@ async function tabHeater(main) {
     h('div', { class: 'row', style: 'justify-content:space-between;align-items:center;margin:0' },
       h('h3', { style: 'margin:0' }, 'Truma heater'),
       h('span', { class: 'chip ' + (t && t.sim ? 'bad' : live ? 'ok' : 'warn') }, t && t.sim ? 'simulation' : live ? 'connected' : 'not connected yet')),
-    !live ? h('div', { class: 'muted', style: 'margin:8px 0' }, !t ? 'The I/O board has not reported the heater yet.'
+    !live ? h('div', { class: 'muted', style: 'margin:8px 0' }, !t ? 'The I/O extension has not reported the heater yet.'
       : /^ok \(listening only/.test(t.lin || '') ? 'The I/O extension only listens. On its page, Truma tab: Control the heater → On. Then on the CP plus: Settings → PR SET → Init.'
       : 'No data from the heater: ' + t.lin + '. Wiring: docs/io-extension/truma.md.') : null,
     code ? h('div', { class: 'banner ' + (t.ecls === 'E' ? 'bad' : 'warn'), style: 'margin:8px 0' }, h('div', {}, h('b', {}, code.title), h('div', { class: 'muted' }, code.help),

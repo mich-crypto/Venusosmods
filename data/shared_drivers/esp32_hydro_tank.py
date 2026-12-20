@@ -1006,6 +1006,10 @@ class Esp32HydroDriver(BleDriver):
         if 'bt' in d:
             self.tank['/Hydro/Bluetooth'] = int(bool(d.get('bt')))
         write_phone((d.get('io') or {}).get('phone'))   # firmware 5.4+: the owner's iPhone, for the alarm
+        # the heater's status is in every status answer (firmware 5.x): it shows within 2 s, not at the next
+        # check-in (a minute), also a change made on the CP plus panel
+        if self.heater and isinstance(d.get('truma'), dict):
+            self._truma_seen(d['truma'])
         temps = dict((t.get('n'), t.get('c')) for t in (d.get('temps') or []))
         self._last_temp = temps.get(1)
         height = d.get('height_mm')

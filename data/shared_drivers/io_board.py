@@ -27,6 +27,7 @@ Changes need the board's PIN (firmware 5.1): the [web] pin of config.ini, sent a
 import json
 import logging
 import os
+import time
 
 from gi.repository import GLib
 
@@ -233,7 +234,7 @@ class IoBoardDriver(BleDriver):
         if not cmd:
             return False
         log.info('command: %s', cmd)
-        self._queue = [q for q in self._queue if channel is None or q[1] != channel] + [(cmd, channel)]
+        self._queue = [q for q in self._queue if channel is None or q[1] != channel] + [(cmd, channel, time.monotonic())]
         GLib.idle_add(self._tick_once)
         return True
 
@@ -241,9 +242,24 @@ class IoBoardDriver(BleDriver):
         self._tick()
         return False
 
+    COMMAND_MAX_AGE_S = 15
+
+    def fresh(self, queue):
+        """A command that could not reach the board for COMMAND_MAX_AGE_S is dropped: switching the 12 V system
+        or a light minutes after the tap, when the board is back, would surprise everyone. The page then shows
+        the real state again ("did not change")."""
+        now, keep = time.monotonic(), []
+        for q in queue:
+            if now - q[2] > self.COMMAND_MAX_AGE_S:
+                log.warning('command dropped, the board did not answer for %d s: %s', self.COMMAND_MAX_AGE_S, q[0])
+                self.last_result = '%s: not sent, the board did not answer' % q[0]
+            else:
+                keep.append(q)
+        return keep
+
     def held(self):
         """Channels with a command that hasn't reached the board yet."""
-        return set(ch for _, ch in self._queue if ch)
+        return set(q[1] for q in self._queue if q[1])
 
     def on_notice(self):
         """The board says something changed (firmware 5.19+): read it now."""
@@ -281,9 +297,9 @@ class IoBoardDriver(BleDriver):
         client = self._client if self.transport == 'wifi' else self._ble_client()
         if client is None:
             return True
-        sent, self._queue = self._queue, []
+        sent, self._queue = self.fresh(self._queue), []
         self._again = False
-        frames = [('C' + x).encode('utf-8') for x, _ in sent] + [b'Cio']
+        frames = [('C' + q[0]).encode('utf-8') for q in sent] + [b'Cio']
         if self.transport == 'ble':
             frames = proto.auth_frames(self.password, shared_pins()) + frames   # PIN: changes, password: readings
         self._busy = True
@@ -305,13 +321,13 @@ class IoBoardDriver(BleDriver):
         self._collector = None
         if not ok:
             log.debug('exchange failed: %s', error)
-            newer = set(ch for _, ch in self._queue if ch)
+            newer = set(q[1] for q in self._queue if q[1])
             self._queue = [q for q in self._sent if q[1] is None or q[1] not in newer] + self._queue   # again next time
             self._follow_host()
             return
-        for (cmd, _), reply in zip(self._sent, replies):
-            self.last_result = '%s: %s' % (cmd, reply.strip()[:80])
-            log.info(self.last_result)
+        for q, reply in zip(self._sent, replies):
+            self.last_result = '%s: %s' % (q[0], reply.strip()[:80])
+            (log.warning if reply.startswith('denied') else log.info)(self.last_result)
         held = self.held()
         for reply in replies:
             d = parse(reply)

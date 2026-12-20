@@ -63,7 +63,7 @@ from web_core import (  # noqa: E402,F401  re-exported: other modules and the te
 
 log = logging.getLogger('web_ui')
 
-VERSION = '2.36.20'   # Venus OS mods version, shown at the top of the page
+VERSION = '2.36.21'   # Venus OS mods version, shown at the top of the page
 # digitalinput /State as Venus OS shows it; DI_ACTIVE: the states that mean "on" / "active"
 DI_STATES = {0: 'low', 1: 'high', 2: 'off', 3: 'on', 4: 'no', 5: 'yes', 6: 'open', 7: 'closed',
              8: 'ok', 9: 'alarm', 10: 'running', 11: 'stopped'}
@@ -1213,8 +1213,13 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
         return True
 
     def api_events(self, req):
-        if len(self.streams) >= self.MAX_STREAMS:
-            return jsonr({'ok': False, 'error': 'too many open pages'}, 503)
+        # full: the oldest stream goes (a phone that went to sleep leaves its connection open for a long time)
+        while len(self.streams) >= self.MAX_STREAMS:
+            oldest = min(self.streams, key=lambda c: getattr(c, 'stream_at', 0))
+            self.streams.discard(oldest)
+            close = getattr(oldest, 'close', None)
+            if close:
+                close()
         return Stream()
 
     def poll_tanks(self):
@@ -1262,7 +1267,7 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
                     del self._writes[name]
             self._dumps[name] = (time.time(), flat)
             before = old[1] if old else {}
-            if before and any(self.PUSH_PATH.match(k) and before.get(k) != v for k, v in flat.items()):
+            if before and any(self.PUSH_PATH.match(k) and push_value(k, before.get(k)) != push_value(k, v) for k, v in flat.items()):
                 self.notify_change(name)
         except Exception:
             log.debug('bad dump from %s', name)
@@ -2890,15 +2895,15 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
         have_wifi = bool((sec.get('wifi_ssid') or '').strip() or values.get('/Hydro/WifiIp') or values.get('/Hydro/WifiSsid'))
         via = req.form.get('via') or ('wifi' if have_wifi else 'bluetooth')
         if via == 'wifi' and not have_wifi:
-            return jsonr({'ok': False, 'error': 'For an update over Wi-Fi, connect the sensor to a Wi-Fi network '
+            return jsonr({'ok': False, 'error': 'For an update over Wi-Fi, connect the I/O extension to a Wi-Fi network '
                           'under Settings → Connection first (or update over Bluetooth).'}, 400)
         # reachable: a Bluetooth broadcast was heard, or the driver talks to it over Wi-Fi
-        # (with Wi-Fi the sensor stops broadcasting on Bluetooth, so there may be no address)
+        # (with Wi-Fi the I/O extension stops broadcasting on Bluetooth, so there may be no address)
         if not values.get('/Hydro/Mac') and values.get('/Hydro/Transport') != 'wifi':
-            return jsonr({'ok': False, 'error': 'no reading from the sensor yet, so the Pi can\'t reach it'}, 409)
+            return jsonr({'ok': False, 'error': 'no reading from the I/O extension yet, so the Pi can\'t reach it'}, 409)
         self.fw_job = {'state': 'downloading', 'log': [], 'started': time.time(), 'token': None, 'via': via,
                        'from_version': values.get('/FirmwareVersion'), 'name': name, 'size': 0, 'pct': -10,
-                       # 'bluetooth' = the water driver sends it over its own link, which is Wi-Fi when it talks to the sensor that way
+                       # 'bluetooth' = the water driver sends it over its own link, which is Wi-Fi when it talks to the I/O extension that way
                        'link': 'Wi-Fi' if values.get('/Hydro/Transport') == 'wifi' else 'Bluetooth'}
         self.fw_log('Downloading the latest sensor firmware from GitHub ...')
         script = ('curl -fsSL -m 120 -o "$2" "$1" 2>&1 && exit 0; '
@@ -2922,7 +2927,7 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
         job['data'], job['size'] = data, len(data)
         if job['via'] == 'bluetooth':
             # the water driver sends it over its own link: over Wi-Fi in one go, over Bluetooth in resumable rounds
-            self.fw_log('Got %d kB. Sending it to the sensor %s ...' % (len(data) // 1024, 'over the Wi-Fi network (under a minute)'
+            self.fw_log('Got %d kB. Sending it to the I/O extension %s ...' % (len(data) // 1024, 'over the Wi-Fi network (under a minute)'
                         if job.get('link') == 'Wi-Fi' else 'over Bluetooth (a few minutes)'))
             try:
                 self.bus.call_blocking(job['name'], '/Hydro/Command', BUS_ITEM, 'SetValue', 'v',
@@ -2937,11 +2942,11 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
         ip = self.own_ip()
         if not ip:
             job['state'] = 'failed'
-            self.fw_log('The Pi has no network address the sensor could download from.')
+            self.fw_log('The Pi has no network address the I/O extension could download from.')
             return
         url = 'http://%s:%d/fw/%s.bin' % (ip, self.http_port, job['token'])
-        self.fw_log('Got %d kB. Offering it to the sensor at %s' % (len(data) // 1024, url.rsplit('/', 1)[0] + '/...'))
-        self.fw_log('Asking the sensor over %s to join the Wi-Fi and download it ...' % job.get('link', 'Bluetooth'))
+        self.fw_log('Got %d kB. Offering it to the I/O extension at %s' % (len(data) // 1024, url.rsplit('/', 1)[0] + '/...'))
+        self.fw_log('Asking the I/O extension over %s to join the Wi-Fi and download it ...' % job.get('link', 'Bluetooth'))
         try:
             self.bus.call_blocking(job['name'], '/Hydro/Command', BUS_ITEM, 'SetValue', 'v',
                                    [dbus.String('fwget ' + url, variant_level=1)], timeout=4)
@@ -2960,7 +2965,7 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
             return Response(404, 'not found', 'text/plain')
         if job['state'] == 'sent':
             job['state'] = 'fetched'
-            self.fw_log('The sensor is downloading the firmware (%d kB) ...' % (job['size'] // 1024))
+            self.fw_log('The I/O extension is downloading the firmware (%d kB) ...' % (job['size'] // 1024))
         return Response(200, job['data'], 'application/octet-stream')
 
     def fw_progress(self):
@@ -2982,7 +2987,7 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
             job['seen'], job['moved'] = seen, time.time()          # something happened: not stuck
         if job['via'] == 'bluetooth' and time.time() - job.get('moved', job['sent']) > self.FW_STALL_S:
             job['state'] = 'failed'
-            self.fw_log('No progress for %d minutes: given up. The sensor keeps its old firmware '
+            self.fw_log('No progress for %d minutes: given up. The I/O extension keeps its old firmware '
                         '(it drops an unfinished upload by itself after 3 minutes).' % (self.FW_STALL_S // 60))
             self._driver_ota_cancel(job)
             return
@@ -3004,16 +3009,16 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
         now_v = values.get('/FirmwareVersion')
         fresh = (values.get('/Hydro/LinkTime') or 0) > job.get('sent', 0)
         up = values.get('/Hydro/Uptime')
-        # a new version, or the same one installed again: then the sensor has restarted since the command
+        # a new version, or the same one installed again: then the I/O extension has restarted since the command
         restarted = isinstance(up, (int, float)) and up < time.time() - job.get('sent', 0) and not err
         if now_v and fresh and (now_v != job['from_version'] or restarted):
             job['state'] = 'done'
-            self.fw_log('Done: the sensor now runs firmware %s%s.' % (now_v, '' if now_v != job['from_version'] else ' (installed again)'))
+            self.fw_log('Done: the I/O extension now runs firmware %s%s.' % (now_v, '' if now_v != job['from_version'] else ' (installed again)'))
             return
         if time.time() - job.get('sent', 0) > (self.FW_OFFER_S if job['via'] == 'wifi' else 1800):
             job['state'] = 'failed'
-            self.fw_log('No new version reported within 10 minutes: the sensor keeps its old firmware. '
-                        'Check the Wi-Fi name and password, or update on the sensor\'s own page.')
+            self.fw_log('No new version reported within 10 minutes: the I/O extension keeps its old firmware. '
+                        'Check the Wi-Fi name and password, or update on the I/O extension\'s own page.')
 
     def api_sender_live(self, req):
         """Live view on/off: the water driver connects and reads the raw signal (15 min)."""
@@ -3028,7 +3033,7 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
         except dbus.exceptions.DBusException as e:
             return jsonr({'ok': False, 'error': 'the water driver did not answer (is it running?): %s' % e}, 502)
         if rc not in (0, None):
-            return jsonr({'ok': False, 'error': 'no reading from the sensor yet, so the Pi does not know where to connect'}, 409)
+            return jsonr({'ok': False, 'error': 'no reading from the I/O extension yet, so the Pi does not know where to connect'}, 409)
         if on:
             self.mark_hot(name, 30)            # the live view keeps it read every 0.5 s while it asks
         return jsonr({'ok': True, 'message': 'Live view on for 15 minutes.' if on else 'Live view off.'})
@@ -3094,14 +3099,14 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
         return jsonr({'ok': True, 'available': True, 'pi': pi,
                       'networks': [dict((k, n[k]) for k in ('name', 'strength', 'state')) for n in nets]})
 
-    # Wi-Fi commands for the sensor, sent at once over Bluetooth by the water driver (no restart).
+    # Wi-Fi commands for the I/O extension, sent at once over Bluetooth by the water driver (no restart).
     # The answer arrives in /Hydro/CommandResult, which the page asks for with GET.
     SENDER_CMD = re.compile(r'^(phone (pair|forget)|wifi (mode (auto|van|ap|off)|join [^\n\r]{1,100}|forget [^\t\n\r]{1,32}|scan)|reboot|dlog|bt (on|off)|grey threshold \d{3,4}|truma sim (on|off|err ([WE]\d{1,3}|0))|truma|truma set( (heat=(on|off)|room=\d{1,2}|fan=(eco|high)|water=(off|eco|hot|boost)|energy=(gas|electricity|mix)|power=(0|900|1800)|timer=(on|off)|tstart=\d\d:\d\d|tstop=\d\d:\d\d|troom=\d{1,2}|twater=(off|eco|hot|boost))){1,9})$')
 
     def send_sender_command(self, cmd):
         """(ok, error, status) of handing one command to the water driver."""
         if self.sender_update_running():
-            return False, 'a firmware update of the sensor is running', 409
+            return False, 'a firmware update of the I/O extension is running', 409
         sec = self.sender_section()
         if not sec:
             return False, 'no I/O extension set up', 400
@@ -3112,14 +3117,14 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
         except dbus.exceptions.DBusException as e:
             return False, 'the water driver did not answer (is it running?): %s' % e, 502
         if rc not in (0, None):
-            return False, 'no reading from the sensor yet, so the Pi does not know where to send it', 409
+            return False, 'no reading from the I/O extension yet, so the Pi does not know where to send it', 409
         self.patch_cache(name, '/Hydro/CommandResult', None)   # the driver clears it too; its answer comes in the cache
         return True, None, 200
 
     def api_sender_cmd(self, req):
         cmd = (req.form.get('c') or '').strip('\r\n ')
         if not self.SENDER_CMD.match(cmd):
-            return jsonr({'ok': False, 'error': 'not a command for the sensor'}, 400)
+            return jsonr({'ok': False, 'error': 'not a command for the I/O extension'}, 400)
         ok, error, status = self.send_sender_command(cmd)
         return jsonr({'ok': True} if ok else {'ok': False, 'error': error}, status)
 
@@ -3135,7 +3140,7 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
         return jsonr({'ok': True, 'result': values.get('/Hydro/CommandResult') or None})
 
     def api_sender_use_pi_wifi(self, req):
-        """Connect the sensor to the Wi-Fi the Pi is on; the password goes from connman to the sensor,
+        """Connect the I/O extension to the Wi-Fi the Pi is on; the password goes from connman to the I/O extension,
         never through the browser."""
         nets = self.wifi_services() or []
         cur = next((n for n in nets if n['state'] in ('ready', 'online')), None)
@@ -3148,7 +3153,7 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
         ok, error, status = self.send_sender_command('wifi join %s\t%s' % (cur['name'], pw or ''))
         if not ok:
             return jsonr({'ok': False, 'error': error}, status)
-        return jsonr({'ok': True, 'ssid': cur['name'], 'message': 'Sent to the sensor: join the Pi\'s Wi-Fi “%s”.' % cur['name']})
+        return jsonr({'ok': True, 'ssid': cur['name'], 'message': 'Sent to the I/O extension: join the Pi\'s Wi-Fi “%s”.' % cur['name']})
 
     FW_STALL_S = 240
 
@@ -3166,12 +3171,12 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
             return jsonr({'ok': True, 'message': 'No update is running.'})
         job['state'] = 'failed'
         if job['via'] == 'bluetooth':
-            self.fw_log('Cancelled on the page. The sensor keeps its old firmware.')
+            self.fw_log('Cancelled on the page. The I/O extension keeps its old firmware.')
             self._driver_ota_cancel(job)
         else:
             # a download over Wi-Fi can't be stopped from here: it ends by itself within a few minutes
-            self.fw_log('Cancelled on the page. If the sensor was already downloading, it may still finish and restart.')
-        return jsonr({'ok': True, 'message': 'Update cancelled. The sensor keeps its old firmware.'})
+            self.fw_log('Cancelled on the page. If the I/O extension was already downloading, it may still finish and restart.')
+        return jsonr({'ok': True, 'message': 'Update cancelled. The I/O extension keeps its old firmware.'})
 
     def api_sender_update_log(self, req):
         self.fw_progress()
@@ -3889,6 +3894,17 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
 
 # ------------------------------------------------------- HTTP on GLib
 
+AGE_FIELD = re.compile(r'"ago":\s*-?[0-9.]+,?\s*')
+
+
+def push_value(path, value):
+    """What counts as a change for open pages: the heater's JSON without its "ago" counter (seconds since the last
+    LIN frame), which changes on every read and would wake every page every 2 s."""
+    if path == '/Hydro/Truma' and isinstance(value, str):
+        return AGE_FIELD.sub('', value)
+    return value
+
+
 class Stream(Response):
     """Answer of /api/events: the connection stays open and gets a line whenever something changes."""
 
@@ -3971,6 +3987,7 @@ class Client(object):
 
     def start_stream(self):
         self.stream = True
+        self.stream_at = time.monotonic()
         if self.timeout_id is not None:
             GLib.source_remove(self.timeout_id)
             self.timeout_id = None

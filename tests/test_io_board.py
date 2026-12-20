@@ -162,7 +162,7 @@ class DriverTests(unittest.TestCase):
         d._client = Failing(d._on_notify, {})
         d.request('usb off')
         d._tick()
-        self.assertEqual(d._queue, [('usb off', None)])
+        self.assertEqual([q[:2] for q in d._queue], [('usb off', None)])
 
     def test_command_during_a_poll_is_not_overwritten_and_goes_right_after(self):
         """The video: off, then the running poll's old answer put it back on until the next poll."""
@@ -190,8 +190,27 @@ class DriverTests(unittest.TestCase):
             d.request(io_board.switch_command('out1', False), 'out1')
             d.request(io_board.switch_command('out1', True), 'out1')
             d.request('usb off')
-        self.assertEqual(d._queue, [('out 1 on', 'out1'), ('usb off', None)])
+        self.assertEqual([q[:2] for q in d._queue], [('out 1 on', 'out1'), ('usb off', None)])
         self.assertEqual(d.held(), {'out1'})
+
+    def test_a_command_that_cannot_reach_the_board_is_dropped_after_15_s(self):
+        d = IoBoardDriver('io_board', section())
+
+        class Failing(FakeClient):
+            def exchange(self, frames, done):
+                self.sent.extend(f[1:].decode() for f in frames)
+                done(False, 'no answer')
+        d._client = Failing(d._on_notify, {})
+        with mock.patch.object(io_board.GLib, 'idle_add'):
+            d.request(io_board.switch_command('ebl', True), 'ebl')
+        d._tick()
+        self.assertEqual(d.held(), {'ebl'})                               # kept while it is fresh
+        with mock.patch.object(io_board.time, 'monotonic', return_value=io_board.time.monotonic() + 16):
+            d._client.sent = []
+            d._tick()
+        self.assertEqual(d._client.sent, ['io'])                          # not sent minutes later
+        self.assertEqual(d.held(), set())
+        self.assertIn('not sent', d.last_result)
 
     def test_board_notice_reads_at_once(self):
         d = IoBoardDriver('io_board', section())

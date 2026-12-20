@@ -4,6 +4,19 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.36.21 – 2026-12-20
+- **The mods page no longer flashes every 5 seconds.** A refresh now changes only what changed, without the page
+  fade, and never swaps a button while a finger is on it (such a tap used to get lost).
+- **A progress bar instead of "sending…" text.** Every switch, heater, fridge and MultiPlus change shows a bar
+  across the top (and under the heater dial): sent → accepted → confirmed, green when done, red when not.
+- **Heater faster.** The heater's status comes with the I/O extension's status every 2 s (it was read once a minute),
+  so a change on the CP plus panel shows within seconds, also with firmware 5.18. A command waiting behind a
+  routine read goes right after it (was: up to 1 s later), and a change is read back every second.
+- **Safer switching.** A switch command that can't reach the I/O extension within 15 s is dropped instead of
+  being sent minutes later when the board is back.
+- Open pages: a phone that went to sleep no longer blocks new pages from getting live updates.
+- One name for the board on every page: "I/O extension".
+
 ## 2.36.20 – 2026-12-20
 - **Updates download 0.4 MB instead of 24 MB.** The Pi now fetches only its own files (`dist/pi.tar.gz`, at the exact
   newest commit) instead of the whole repository with firmware images, hardware files and the Android app. An update

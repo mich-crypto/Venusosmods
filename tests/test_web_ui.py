@@ -1463,11 +1463,29 @@ class NoWaitTests(AppTestCase):
         client.on_stream_read(None, None)
         self.assertNotIn(client, self.app.streams)
 
+    def test_the_heater_age_counter_is_not_a_change(self):
+        self.assertEqual(web_ui.push_value('/Hydro/Truma', '{"en": 1, "ago": 3, "room": 4}'),
+                         web_ui.push_value('/Hydro/Truma', '{"en": 1, "ago": 5, "room": 4}'))
+        self.assertNotEqual(web_ui.push_value('/Hydro/Truma', '{"ago": 3, "room": 4}'),
+                            web_ui.push_value('/Hydro/Truma', '{"ago": 3, "room": 5}'))
+
     def test_change_stream_needs_the_login_and_is_capped(self):
         self.assertEqual(self.get('/api/events', auth=False).status, 401)
         self.assertIsInstance(self.get('/api/events'), web_ui.Stream)
-        self.app.streams.update(object() for _ in range(self.app.MAX_STREAMS))
-        self.assertEqual(self.get('/api/events').status, 503)
+        class Old(object):
+            closed = False
+
+            def __init__(self, at):
+                self.stream_at = at
+
+            def close(self):
+                self.closed = True
+        old = [Old(i) for i in range(self.app.MAX_STREAMS)]
+        self.app.streams.update(old)
+        self.assertIsInstance(self.get('/api/events'), web_ui.Stream)      # full: the oldest makes room
+        self.assertTrue(old[0].closed)
+        self.assertNotIn(old[0], self.app.streams)
+        self.assertFalse(old[1].closed)
 
 
 class NotificationTests(AppTestCase):
