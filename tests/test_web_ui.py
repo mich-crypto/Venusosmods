@@ -41,6 +41,29 @@ def body_of(resp):
 
 
 class HelperTests(unittest.TestCase):
+    def test_hang_watchdog_restarts_a_stuck_page(self):
+        calls, timers = [], []
+
+        class FH(object):
+            def register(self, sig, all_threads=False):
+                calls.append(('register', sig))
+
+            def dump_traceback_later(self, timeout, exit=False):
+                calls.append(('later', timeout, exit))
+
+        class Loop(object):
+            def timeout_add_seconds(self, s, fn):
+                timers.append((s, fn))
+        self.assertTrue(web_ui.start_hang_watchdog(Loop(), FH()))
+        self.assertIn(('register', web_ui.signal.SIGUSR1), calls)               # svc -1: the stack at any moment
+        self.assertIn(('later', web_ui.HANG_START_S, True), calls)              # a start that never ends
+        (every, rearm), = timers
+        self.assertLess(every, web_ui.HANG_EXIT_S)
+        self.assertTrue(rearm())                                                # the loop runs: armed again
+        self.assertEqual(calls[-1], ('later', web_ui.HANG_EXIT_S, True))
+        import faulthandler                                                     # the real one has these
+        self.assertTrue(callable(faulthandler.dump_traceback_later) and callable(faulthandler.register))
+
     def test_to_json(self):
         import json
         obj = {'a': [1, 2.5, None, True, False, 'x"y\\z\n\té '], 'n': float('nan'),

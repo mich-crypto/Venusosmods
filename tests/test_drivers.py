@@ -670,6 +670,9 @@ class VenusPythonTests(unittest.TestCase):
         'json',
         # standard library; web_core.py imports it guarded: without it the pages are sent uncompressed
         'zlib',
+        # built into the interpreter itself (sys.builtin_module_names), so no trimmed image can leave it out;
+        # web_ui.py imports it guarded anyway: without it a stuck page is not restarted by itself
+        'faulthandler',
     }
 
     def test_only_available_modules(self):

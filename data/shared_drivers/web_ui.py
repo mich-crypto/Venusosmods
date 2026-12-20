@@ -63,7 +63,7 @@ from web_core import (  # noqa: E402,F401  re-exported: other modules and the te
 
 log = logging.getLogger('web_ui')
 
-VERSION = '2.36.23'   # Venus OS mods version, shown at the top of the page
+VERSION = '2.36.24'   # Venus OS mods version, shown at the top of the page
 # digitalinput /State as Venus OS shows it; DI_ACTIVE: the states that mean "on" / "active"
 DI_STATES = {0: 'low', 1: 'high', 2: 'off', 3: 'on', 4: 'no', 5: 'yes', 6: 'open', 7: 'closed',
              8: 'ok', 9: 'alarm', 10: 'running', 11: 'stopped'}
@@ -4217,6 +4217,33 @@ def open_firewall(port, proto='tcp'):
             return
 
 
+HANG_EXIT_S = 30        # the main loop stuck this long: where it is stuck goes into the log, and the page restarts
+HANG_START_S = 90       # the start (before the loop runs) may take longer on a busy Pi right after an update
+
+
+def start_hang_watchdog(glib, fh=None):
+    """A stuck page ("the server stopped responding" until a reboot) cures itself and says why.
+    faulthandler's own watchdog (C, no Python thread) writes every stack into the log and ends the process when this
+    timer has not run for HANG_EXIT_S; supervise then starts the page again. `svc -1 /service/web_ui` writes the
+    stack at any moment (SIGUSR1). fh: the module, for the tests. False when this Python has no faulthandler."""
+    if fh is None:
+        try:
+            import faulthandler as fh
+        except ImportError:
+            return False
+    try:
+        fh.register(signal.SIGUSR1, all_threads=True)
+    except (AttributeError, ValueError, RuntimeError, OSError):
+        pass
+
+    def rearm():
+        fh.dump_traceback_later(HANG_EXIT_S, exit=True)     # replaces the one before: only a loop that stands still fires
+        return True
+    fh.dump_traceback_later(HANG_START_S, exit=True)
+    glib.timeout_add_seconds(2, rearm)
+    return True
+
+
 def main():
     started = time.time()
     ap = argparse.ArgumentParser(description='Venus OS mods settings page')
@@ -4260,6 +4287,8 @@ def main():
         security_cfg['fence_m'] = telegram_cfg['fence_m']       # the distance of the geofence before 2.16.0
 
     DBusGMainLoop(set_as_default=True)
+    if not start_hang_watchdog(GLib):                         # also covers a start that never finishes
+        log.warning('no faulthandler: a stuck page is not restarted by itself')
     import venus_service
     venus_service.use_venus_timezone(dbus.SystemBus())       # log times in the Venus OS time zone
     GLib.timeout_add_seconds(600, lambda: (venus_service.use_venus_timezone(dbus.SystemBus()), True)[1])

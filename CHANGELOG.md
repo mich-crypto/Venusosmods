@@ -4,6 +4,12 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.36.24 – 2026-12-20
+- **A stuck page restarts by itself and says why.** "The server stopped responding" means the page server was
+  running but stuck. If it stands still for 30 s (90 s while starting), it now writes where it is stuck into its log
+  (`/var/log/web_ui/current`) and starts again, so no reboot is needed. `svc -1 /service/web_ui` writes the same at
+  any moment.
+
 ## 2.36.23 – 2026-12-20
 - **Settings → Updates is one list.** A row per device (Venus OS mods, I/O extension, each micro sensor), every
   row the same: installed version (→ the newer one), its state and one button, Update or Reinstall. One
