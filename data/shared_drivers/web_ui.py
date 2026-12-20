@@ -63,7 +63,7 @@ from web_core import (  # noqa: E402,F401  re-exported: other modules and the te
 
 log = logging.getLogger('web_ui')
 
-VERSION = '2.36.15'   # Venus OS mods version, shown at the top of the page
+VERSION = '2.36.16'   # Venus OS mods version, shown at the top of the page
 # digitalinput /State as Venus OS shows it; DI_ACTIVE: the states that mean "on" / "active"
 DI_STATES = {0: 'low', 1: 'high', 2: 'off', 3: 'on', 4: 'no', 5: 'yes', 6: 'open', 7: 'closed',
              8: 'ok', 9: 'alarm', 10: 'running', 11: 'stopped'}
@@ -677,6 +677,7 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
         self._pages = {}                   # page path -> (etag, body, gzip body)
         self._dump_failed = {}             # service -> when it last failed to answer a direct ask
         self._pending = set()
+        self.own_services = set()          # bus names this process publishes: never asked with a call that waits
         self.gps_info = None               # the last GPS service seen: for telling "no GPS" from "no fix"
         self._weather = None               # {'time', 'lat', 'lon', 'result'}
         self._weather_busy = False
@@ -1076,6 +1077,10 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
         hit = self._dumps.get(name)
         if hit and hit[1] and time.time() - hit[0] <= age:
             return dict(hit[1])
+        if name in self.__dict__.get('own_services', ()):
+            # published by this process: a call that waits can't be answered while the loop waits (2 s timeout
+            # on every page). The background poll asks it without waiting.
+            return dict(hit[1]) if hit and hit[1] else {}
         fails = self.__dict__.setdefault('_dump_failed', {})
         failed = fails.get(name)
         if max_age is None and failed and time.time() - failed < self.DUMP_RETRY_S:
@@ -1130,17 +1135,31 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
         for gone in [n for n in self._dumps if n not in names]:
             del self._dumps[gone]
         for name in names:
-            if name in self._pending:
-                continue
-            self._pending.add(name)
-            try:
-                obj = self.bus.get_object(name, '/', introspect=False)
-                obj.GetValue(dbus_interface=BUS_ITEM, timeout=6,
-                             reply_handler=lambda raw, n=name: self._dumped(n, raw),
-                             error_handler=lambda e, n=name: self._pending.discard(n))
-            except dbus.exceptions.DBusException:
-                self._pending.discard(name)
+            self._dump_async(name)
         return True
+
+    def poll_tanks(self):
+        """Timer (2 s): the tank services again, without waiting, so a level change shows at the next refresh."""
+        try:
+            names = [str(n) for n in self.bus.list_names() if str(n).startswith('com.victronenergy.tank.')]
+        except dbus.exceptions.DBusException:
+            return True
+        for name in names:
+            self._dump_async(name)
+        return True
+
+    def _dump_async(self, name):
+        """Ask one service for all its values; the answer arrives later in _dumped. Never waits."""
+        if name in self._pending:
+            return
+        self._pending.add(name)
+        try:
+            obj = self.bus.get_object(name, '/', introspect=False)
+            obj.GetValue(dbus_interface=BUS_ITEM, timeout=6,
+                         reply_handler=lambda raw, n=name: self._dumped(n, raw),
+                         error_handler=lambda e, n=name: self._pending.discard(n))
+        except dbus.exceptions.DBusException:
+            self._pending.discard(name)
 
     def _dumped(self, name, raw):
         self._pending.discard(name)
@@ -1291,6 +1310,7 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
                     self.bus, 'starlink', product_name='Starlink', connection='Starlink dish %s' % hub.host,
                     fluid_type=venus_service.FLUID_RAW_WATER, default_instance=hub.venus_instance,
                     custom_name='Starlink connection', timeout_s=60, extra_paths=self.STARLINK_PATHS)
+                self.own_services.add(self.starlink_dev.servicename)
             except Exception as e:                                   # noqa: BLE001 - a missing nicety must not stop the page
                 log.warning('Starlink is not shown in Venus OS: %s', e)
                 self.starlink_dev = False
@@ -1553,13 +1573,11 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
             if kind not in self.DASH_KINDS:
                 continue
             try:
-                # tanks fresh (one call to the mods' own driver), so a level change shows at the next refresh
-                out.append((name, self.dbus_dump(name, max_age=self.TANK_FRESH_S if kind == 'tank' else None)))
+                # never waits: tanks are kept fresh by poll_tanks (every 2 s), the rest by poll_dumps
+                out.append((name, self.dbus_dump(name)))
             except dbus.exceptions.DBusException:
                 continue
         return out
-
-    TANK_FRESH_S = 1.5
 
     RELAY_PATHS = {0: '/Settings/Relay/Function', 1: '/Settings/Relay/1/Function'}
 
@@ -4032,6 +4050,7 @@ def main():
     GLib.timeout_add_seconds(60, hub.flush)                     # Telegram messages that could not be sent are retried
     app.poll_dumps()
     GLib.timeout_add_seconds(5, app.poll_dumps)
+    GLib.timeout_add_seconds(2, app.poll_tanks)                 # tank levels fresh on Home, without waiting
     GLib.timeout_add_seconds(60, app.record_usage)              # the energy outlook and the statistics
     GLib.timeout_add_seconds(60, app.health_tick)               # what needs attention (Home, Settings, Telegram)
     GLib.timeout_add_seconds(routes_rules.RULES_TICK_S, app.rules_tick)    # the "when ... then" rules

@@ -1482,13 +1482,43 @@ class NotificationTests(AppTestCase):
         self.assertEqual(app.dbus_dump('com.victronenergy.battery.slow'), {})  # the next page: not asked again
         self.assertEqual(len(asked), 2)
 
-    def test_dashboard_reads_tanks_fresh_and_the_rest_from_the_poll(self):
+    def test_dashboard_never_waits_on_dbus(self):
+        # 2.36.12 read tanks with a call that waits; one of them is web_ui's own Starlink service: 2 s every page
         app = web_ui.App.__new__(web_ui.App)
         asked = []
         app._bus = type('B', (), {'list_names': lambda self: ['com.victronenergy.tank.esp32_hydro', 'com.victronenergy.battery.jk']})()
         app.dbus_dump = lambda name, max_age=None: asked.append((name, max_age)) or {}
         app.dashboard_services()
-        self.assertEqual(asked, [('com.victronenergy.battery.jk', None), ('com.victronenergy.tank.esp32_hydro', web_ui.App.TANK_FRESH_S)])
+        self.assertEqual(asked, [('com.victronenergy.battery.jk', None), ('com.victronenergy.tank.esp32_hydro', None)])
+
+    def test_tanks_are_polled_often_without_waiting(self):
+        app = web_ui.App.__new__(web_ui.App)
+        app._pending, app._dumps, calls = set(), {}, []
+
+        class Obj:
+            def __init__(self, name):
+                self.name = name
+
+            def GetValue(self, **kw):
+                calls.append((self.name, 'reply_handler' in kw))
+
+        app._bus = type('B', (), {
+            'list_names': lambda self: ['com.victronenergy.tank.esp32_hydro', 'com.victronenergy.battery.jk', 'org.freedesktop.DBus'],
+            'get_object': lambda self, name, path, introspect=True: Obj(name)})()
+        self.assertTrue(app.poll_tanks())
+        app.poll_tanks()                                              # still waiting for the answer: not asked twice
+        self.assertEqual(calls, [('com.victronenergy.tank.esp32_hydro', True)])
+        app._dumped('com.victronenergy.tank.esp32_hydro', {'Level': 40})
+        self.assertNotIn('com.victronenergy.tank.esp32_hydro', app._pending)
+
+    def test_own_service_is_never_asked_with_a_call_that_waits(self):
+        app = web_ui.App.__new__(web_ui.App)
+        app._dumps = {}
+        app.own_services = {'com.victronenergy.tank.starlink'}
+        app._bus = type('B', (), {'get_object': lambda *a, **k: self.fail('a call that waits on our own service')})()
+        self.assertEqual(app.dbus_dump('com.victronenergy.tank.starlink', max_age=0), {})
+        app._dumps['com.victronenergy.tank.starlink'] = (0, {'/Level': 80})            # old, but all there is
+        self.assertEqual(app.dbus_dump('com.victronenergy.tank.starlink', max_age=0), {'/Level': 80})
 
     def test_snapshot_reads_the_victron_devices(self):
         snap = self.app.notify_snapshot()

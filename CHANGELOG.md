@@ -4,6 +4,11 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.36.16 – 2026-12-20
+- **Pages load quickly again.** Since 2.36.12 Home could stay on "Loading…" and every page was slow: each refresh
+  read the tanks and waited for the answer, also from the Starlink service the page server publishes itself, which
+  can't answer while it waits (2 s every time). Tank levels are now read every 2 s in the background.
+
 ## 2.36.15 – 2026-12-20
 - **The login can be switched off on the page.** Settings → Page and demo → Page login: after *Unlock*, next to
   *Change PIN*, *Turn the login off* (before only by editing config.ini).
