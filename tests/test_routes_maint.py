@@ -47,6 +47,21 @@ class PreviousVersion(unittest.TestCase):
         self.assertTrue(os.path.isfile(os.path.join(self.prev, 'init.d', 'web_ui', 'run')))
         self.assertEqual(rm.previous_info(self.prev), {'version': '2.40.1', 'sha': 'a' * 40, 'time': 100})
 
+    def test_supervise_fifos_do_not_freeze_the_save(self):
+        """On a real Pi every service folder has supervise/ok and supervise/control: named pipes. Opening one to
+        copy it waited forever: the page froze on Update, before update.sh started, until a reboot."""
+        sup = os.path.join(self.init, 'web_ui', 'supervise')
+        os.makedirs(sup)
+        os.mkfifo(os.path.join(sup, 'ok'))
+        os.mkfifo(os.path.join(sup, 'control'))
+        os.mkfifo(os.path.join(self.init, 'web_ui', 'stray_fifo'))
+        import subprocess
+        code = ('import sys; sys.path[:0] = %r; import fakes, routes_maint as rm; print(rm.save_previous(%r, %r, %r))'
+                % ([HERE, os.path.join(HERE, '..', 'data', 'shared_drivers')], self.code, self.init, self.prev))
+        p = subprocess.run([sys.executable, '-c', code], capture_output=True, text=True, timeout=20)   # hangs = fails
+        self.assertEqual(p.stdout.strip(), '2.40.1', p.stderr)
+        self.assertEqual(sorted(os.listdir(os.path.join(self.prev, 'init.d', 'web_ui'))), ['run'])
+
     def test_a_new_save_replaces_the_old(self):
         rm.save_previous(self.code, self.init, self.prev)
         write(os.path.join(self.code, 'web_ui.py'), "VERSION = '2.41.0'\n")

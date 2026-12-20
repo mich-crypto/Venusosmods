@@ -80,18 +80,24 @@ def copy_file(src, dst):
     os.utime(dst, (st.st_atime, st.st_mtime))
 
 
+# daemontools' runtime folder in every service folder: its "ok" and "control" are named pipes (FIFOs). Opening one
+# to copy it waits forever for a partner: the page froze on "Update" (before update.sh even started) until a reboot.
+SKIP_DIRS = ('__pycache__', 'supervise')
+
+
 def copy_tree(src, dst):
-    """cp -rp without caches (__pycache__, *.pyc), in plain Python."""
+    """cp -rp of the files, folders and links, without caches and daemontools' supervise folders, in plain Python.
+    Anything else (named pipes, sockets, devices) is skipped: open() on a FIFO would block the page for good."""
     os.makedirs(dst, exist_ok=True)
     for name in os.listdir(src):
-        if name == '__pycache__' or name.endswith('.pyc'):
+        if name in SKIP_DIRS or name.endswith('.pyc'):
             continue
         s, d = os.path.join(src, name), os.path.join(dst, name)
         if os.path.islink(s):
             os.symlink(os.readlink(s), d)
         elif os.path.isdir(s):
             copy_tree(s, d)
-        else:
+        elif os.path.isfile(s):                   # a regular file only: not a FIFO, socket or device
             copy_file(s, d)
 
 

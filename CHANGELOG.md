@@ -4,6 +4,12 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.36.27 – 2026-12-20
+- **Fixed: the Update button froze the page and never updated.** Before an update the page keeps a copy of the
+  running version (for "Go back"). That copy also opened daemontools' named pipes in each service folder
+  (`supervise/ok`, `supervise/control`), and opening one waits forever: the page hung before the update even
+  started, until a reboot. The copy now skips them and copies only files, folders and links.
+
 ## 2.36.26 – 2026-12-20
 - **get.sh really updates.** When the pre-flight check found a problem (Bluetooth off, two devices with one
   instance number), get.sh stopped after copying the new files and before restarting anything: the old version kept
