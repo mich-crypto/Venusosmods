@@ -116,6 +116,17 @@ class BackupRoutes(AppTestCase):
         self.assertIn('no previous version', body_of(r)['error'])
         self.assertIsNone(body_of(self.get('/api/update_check'))['previous'])
 
+    def test_update_script_runs_from_a_copy_and_logs_where_a_reboot_keeps_it(self):
+        app = self.app
+        script = os.path.join(self.tmp, 'update.sh')
+        write(script, 'echo "Update finished"\n')
+        proc = app.run_maint_script(script)
+        proc.wait()
+        self.assertEqual(proc.args[1], '/tmp/venusosmods-update.sh')        # not the file it replaces
+        self.assertTrue(app.UPDATE_LOG.startswith(app.state_dir))
+        with open(app.UPDATE_LOG) as f:
+            self.assertIn('Update finished', f.read())
+
 
 if __name__ == '__main__':
     unittest.main()

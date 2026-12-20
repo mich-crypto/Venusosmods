@@ -63,7 +63,7 @@ from web_core import (  # noqa: E402,F401  re-exported: other modules and the te
 
 log = logging.getLogger('web_ui')
 
-VERSION = '2.36.12'   # Venus OS mods version, shown at the top of the page
+VERSION = '2.36.13'   # Venus OS mods version, shown at the top of the page
 # digitalinput /State as Venus OS shows it; DI_ACTIVE: the states that mean "on" / "active"
 DI_STATES = {0: 'low', 1: 'high', 2: 'off', 3: 'on', 4: 'no', 5: 'yes', 6: 'open', 7: 'closed',
              8: 'ok', 9: 'alarm', 10: 'running', 11: 'stopped'}
@@ -2625,7 +2625,27 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
                       'available': bool(info.get('latest') and installed != info.get('latest')),
                       'running': self.update_running(), 'previous': routes_maint.previous_info(self.prev_dir())})
 
-    UPDATE_LOG = '/tmp/venusosmods-update.log'
+    UPDATE_LOG_NAME = 'update.log'       # in state/: kept over a reboot, so a stuck update can be looked at afterwards
+
+    @property
+    def UPDATE_LOG(self):
+        return os.path.join(self.state_dir, self.UPDATE_LOG_NAME)
+
+    def run_maint_script(self, script, *args):
+        """update.sh / rollback.sh as their own process (its own session: it outlives this server's restart),
+        output into UPDATE_LOG. A copy in /tmp runs: the script replaces its own file while it runs."""
+        os.makedirs(self.state_dir, exist_ok=True)
+        run = os.path.join('/tmp', 'venusosmods-' + os.path.basename(script))
+        try:
+            with open(script, 'rb') as src, open(run, 'wb') as dst:
+                dst.write(src.read())
+        except OSError:
+            run = script
+        log_file = open(self.UPDATE_LOG, 'w')
+        log_file.write('%s %s\n' % (time.strftime('%Y-%m-%d %H:%M:%S'), os.path.basename(script)))
+        log_file.flush()
+        return subprocess.Popen(['sh', run] + list(args), stdout=log_file, stderr=subprocess.STDOUT,
+                                stdin=subprocess.DEVNULL, start_new_session=True)
 
     @staticmethod
     def fetch_argv(url, timeout=10):
@@ -3044,9 +3064,7 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
             return jsonr({'ok': False, 'error': 'update.sh not found'}, 400)
         self.keep_previous()                     # one tap back if the new version misbehaves
         try:
-            log_file = open(self.UPDATE_LOG, 'w')
-            self.update_proc = subprocess.Popen(['sh', script], stdout=log_file, stderr=subprocess.STDOUT,
-                                                stdin=subprocess.DEVNULL, start_new_session=True)
+            self.update_proc = self.run_maint_script(script)
         except OSError as e:
             return jsonr({'ok': False, 'error': 'could not start the update: %s' % e}, 500)
         return jsonr({'ok': True, 'message': 'Update started. The page restarts when it is done.'})

@@ -4,6 +4,18 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.36.13 – 2026-12-20
+- **An update no longer leaves drivers switched off.** The update switches each service off and on again; if it
+  was interrupted in between, that service stayed off until a reboot. At its end the update now starts anything
+  that is not running and writes the state of each service into its log.
+- **The update log survives a reboot** (`/data/shared_drivers/state/update.log`, was in `/tmp`), so a stuck
+  update can be looked at afterwards. The page runs a copy of the update script, as the script replaces itself.
+
+## I/O extension 5.17 – 2026-12-20
+- **The fresh-water level follows faster.** In calm water within about 1 s (was 2 s); while the water moves, for
+  example when driving or while water is used, within about 8 s (was 25 s). The level can move a little more
+  while driving.
+
 ## 2.36.12 – 2026-12-20
 - **Tank levels on the dashboard follow faster.** The Pi reads the I/O extension every 2 s over Wi-Fi (was 5 s,
   still every second while filling), and the dashboard gets the tank values fresh at each refresh instead of from

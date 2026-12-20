@@ -11,7 +11,6 @@ import json
 import logging
 import os
 import re
-import subprocess
 import time
 
 from gi.repository import GLib
@@ -260,9 +259,7 @@ class MaintRoutes(object):
         if not os.path.isfile(script):
             return jsonr({'ok': False, 'error': 'rollback.sh not found'}, 400)
         try:
-            log_file = open(self.UPDATE_LOG, 'w')
-            self.update_proc = subprocess.Popen(['sh', script, self.prev_dir()], stdout=log_file, stderr=subprocess.STDOUT,
-                                                stdin=subprocess.DEVNULL, start_new_session=True)
+            self.update_proc = self.run_maint_script(script, self.prev_dir())
         except OSError as e:
             return jsonr({'ok': False, 'error': 'could not start: %s' % e}, 500)
         return jsonr({'ok': True, 'message': 'Going back to %s. The page restarts when it is done.' % (info['version'] or 'the previous version')})

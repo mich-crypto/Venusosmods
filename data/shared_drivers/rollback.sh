@@ -36,3 +36,17 @@ for svc in /data/etc/init.d/*; do
 done
 [ -e /service/web_ui ] && restart web_ui
 echo "Back on ${VER:-the previous version}"
+
+# Nothing may stay switched off after this script: a service still down here is started again,
+# and the state of each goes into the log. (Only appended: a running older copy of this script
+# reads on into the new file, so the lines above must stay as they are.)
+sleep 3
+for svc in /data/etc/init.d/*; do
+    name=$(basename "$svc")
+    [ -e "/service/$name" ] || continue
+    if ! svstat "/service/$name" 2>/dev/null | grep -q ": up"; then
+        svc -u "/service/$name"
+        echo "$name was not running: started it"
+    fi
+    svstat "/service/$name" 2>/dev/null || true
+done

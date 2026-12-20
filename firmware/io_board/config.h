@@ -1,7 +1,7 @@
 // Settings of the I/O board firmware. Pins are in pins.h (checked against hardware/io-board by tests/test_firmware.py).
 #pragma once
 
-#define FW_VERSION           "5.16"
+#define FW_VERSION           "5.17"
 // where "fwcheck" and "fwget latest" look for releases (firmware/bin: VERSION and the update files)
 #define FW_RELEASE_URL       "https://raw.githubusercontent.com/mich-crypto/Venusosmods/master/firmware/bin/"
 
@@ -30,8 +30,9 @@
 // filter
 #define BURST_SAMPLES        31
 #define SAMPLE_PERIOD_MS     250
-#define EMA_ALPHA_CALM       0.15f
-#define EMA_ALPHA_SLOSH      0.01f
+// smoothing per sample (4 a second): calm water follows within about 1 s, moving water (driving) within about 8 s
+#define EMA_ALPHA_CALM       0.3f   // was 0.15 (about 2 s) until 5.16
+#define EMA_ALPHA_SLOSH      0.03f  // was 0.01 (about 25 s) until 5.16
 #define SLOSH_ENTER_MM       6.0f
 #define SLOSH_EXIT_MM        3.0f
 #define ACTIVITY_ALPHA       0.05f
