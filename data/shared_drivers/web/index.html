@@ -2271,7 +2271,9 @@ async function tabHeater(main) {
     h('div', { class: 'row', style: 'justify-content:space-between;align-items:center;margin:0' },
       h('h3', { style: 'margin:0' }, 'Truma heater'),
       h('span', { class: 'chip ' + (t && t.sim ? 'bad' : live ? 'ok' : 'warn') }, t && t.sim ? 'simulation' : live ? 'connected' : 'not connected yet')),
-    !live ? h('div', { class: 'muted', style: 'margin:8px 0' }, t ? 'No data from the heater: ' + t.lin + '. Wiring: docs/io-extension/truma.md.' : 'The I/O board has not reported the heater yet.') : null,
+    !live ? h('div', { class: 'muted', style: 'margin:8px 0' }, !t ? 'The I/O board has not reported the heater yet.'
+      : /^ok \(listening only/.test(t.lin || '') ? 'The I/O extension only listens. On its page, Truma tab: Control the heater → On. Then on the CP plus: Settings → PR SET → Init.'
+      : 'No data from the heater: ' + t.lin + '. Wiring: docs/io-extension/truma.md.') : null,
     code ? h('div', { class: 'banner ' + (t.ecls === 'E' ? 'bad' : 'warn'), style: 'margin:8px 0' }, h('div', {}, h('b', {}, code.title), h('div', { class: 'muted' }, code.help),
       code.ack ? h('div', { class: 'muted', style: 'margin-top:4px' }, code.ack) : null)) : null,
     dial,

@@ -4,6 +4,15 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.36.8 – 2026-12-20 (I/O extension 5.14)
+- **Truma: the switch to control the heater is on the page.** The I/O extension only listens to the CP plus until
+  *Control the heater* is on (its page, Truma tab; before only the console command `truma answer on`). The tab
+  then says the next step: on the CP plus, Settings → PR SET → Init. The mods page's Heater tab says the same
+  instead of "listening only".
+- **I/O extension 5.14: its page arrives whole.** The board sends its page compressed (13 kB instead of 41 kB).
+  Over a weak link to the board's own Wi-Fi the page could arrive cut off: it showed, but nothing reacted to a
+  tap (its script is at the end). If that still happens, the page says so at the top: reload it.
+
 ## 2.36.7 – 2026-12-20 (I/O extension 5.13)
 - **I/O extension 5.13: the Wi-Fi says why joining failed** ("wrong password", "network not found: out of range,
   hidden, or 5 GHz only", "security not supported"), has a *show* tickbox next to the password, says "Joining …"

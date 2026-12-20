@@ -4,6 +4,7 @@ built with g++ against tests/firmware/test_truma_lin.cpp. Skipped where no C++ c
 """
 
 import os
+import sys
 import shutil
 import subprocess
 import tempfile
@@ -42,6 +43,15 @@ class WifiBackupTests(unittest.TestCase):
                             os.path.join(HERE, 'firmware', 'test_wifi_backup.cpp'), '-o', exe], check=True)
             r = subprocess.run([exe], capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+    def test_served_page_is_up_to_date(self):
+        """The board serves web_page_gz.h: it must be web_page.h compressed (python3 tools/gzip_page.py)."""
+        sys.path.insert(0, os.path.join(ROOT, 'tools'))
+        import gzip_page
+        with open(os.path.join(FW, 'web_page.h'), encoding='utf-8') as f:
+            want = gzip_page.header_text(gzip_page.page_html(f.read()))
+        with open(os.path.join(FW, 'web_page_gz.h'), encoding='utf-8') as f:
+            self.assertEqual(f.read(), want, 'run python3 tools/gzip_page.py')
 
     @unittest.skipUnless(shutil.which('g++'), 'g++ not installed')
     def test_wifi_reason(self):

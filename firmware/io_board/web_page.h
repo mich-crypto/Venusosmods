@@ -50,6 +50,7 @@ table{border-collapse:collapse;width:100%;font-size:13px}td,th{text-align:left;p
 .on-txt{color:var(--ok);font-weight:600}.off-txt{color:var(--mut)}.bad-txt{color:var(--bad);font-weight:600}
 </style></head><body><main>
 <header><h1>I/O extension</h1><div id="pills"></div></header>
+<p id="ldg" class="mut">Loading… If this stays, the page did not arrive whole: reload it.</p>
 <div id="ipl" style="display:none;margin:-8px 0 12px;font-size:15px"></div>
 <div class="card" id="nopin" style="display:none;border-color:var(--warn)"><b>No PIN set</b> <span class="mut">· System → PIN</span></div>
 <div class="card" id="rbk" style="display:none;border-color:var(--warn)"><b>Last update did not start</b> <span class="mut">· back on this firmware</span></div>
@@ -134,6 +135,8 @@ table{border-collapse:collapse;width:100%;font-size:13px}td,th{text-align:left;p
 
 <section id="t-truma"><div class="card"><h2>Truma heater</h2>
  <div id="tr-st"></div>
+ <div class="row"><span class="mut">Control the heater (answer as iNet box)</span><span class="seg" id="tr-ans"></span></div>
+ <p class="mut" id="tr-ansh"></p>
  <div class="grid" style="margin-top:8px"><div><span class="mut">Room</span><b id="tr-room">–</b></div><div><span class="mut">Set point</span><b id="tr-set">–</b></div>
  <div><span class="mut">Water</span><b id="tr-water">–</b></div><div><span class="mut">Status</span><b id="tr-op">–</b></div></div>
  <div id="tr-err"></div></div>
@@ -172,6 +175,7 @@ table{border-collapse:collapse;width:100%;font-size:13px}td,th{text-align:left;p
 </main>
 <script>
 const $=id=>document.getElementById(id);
+$('ldg').remove();
 const TABS=[['overview','Overview'],['power','Battery'],['ebl','12 V system'],['fresh','Fresh water'],['grey','Grey water'],['outputs','Outputs'],['inputs','Inputs'],['usb','USB'],['tilt','Tilt'],['climate','Climate'],['truma','Truma'],['system','System']];
 let S=null,tab=(location.hash||'#overview').slice(1);
 function show(t){tab=TABS.some(x=>x[0]===t)?t:'overview';location.hash=tab;if(tab==='system')pins();
@@ -299,6 +303,8 @@ function render(){const s=S,io=s.io||{},pw=io.power||{},e=io.ebl||{},fr=io.fresh
  $('tr-st').innerHTML=chip('LIN: '+(tr.lin||'–'),tr.lin==='ok'?'ok':'')+(tr.sim?chip('SIMULATION','warn'):'');
  $('tr-room').textContent=f(tr.room,1,' °C');$('tr-set').textContent=(tr.heat?'':'off · ')+f(tr.set,0,' °C');$('tr-water').textContent=(tr.water||'–')+' · '+f(tr.wt,0,' °C');$('tr-op').textContent=tr.op||'–';
  if(tr.err&&typeof tcode==='function'){const c=tcode(tr);$('tr-err').innerHTML=`<p class="bad-txt">${esc(c.title)}</p><p class="mut">${esc(c.help)}</p><p class="mut">${esc(c.ack)}</p>`}else $('tr-err').innerHTML='';
+ $('tr-ans').innerHTML=[[1,'On'],[0,'Off']].map(([v,n])=>`<button class="${!!lin.answer===!!v?'on':''}" onclick="cmd('truma answer ${v?'on':'off'}',1)">${n}</button>`).join('');
+ $('tr-ansh').textContent=!lin.answer?'Off: the board only listens, the heater can\'t be switched from here.':lin.registered?'The CP plus knows the board ('+(lin.answers||0)+' answers).':(lin.headers?'Now on the CP plus: Settings → PR SET → Init.':'No LIN data yet: check the RJ12 cable (CP plus → J8).');
  $('tr-pend').textContent=tr.pend?'Waiting for the CP plus to take the new settings…':'';
  $('lin-sum').textContent=`${lin.bytes||0} bytes, ${lin.headers||0} headers, ${lin.frames||0} answered frames, ${lin.bad||0} bad checksums${lin.log?' · logging':''}`;
  $('lin-t').innerHTML=(lin.ids||[]).map(x=>`<tr><td class="mono">${x.id.toString(16).toUpperCase().padStart(2,'0')}</td><td class="mono">${x.d.replace(/(..)/g,'$1 ')}</td><td>${x.n}</td><td>${x.ago} s</td></tr>`).join('');

@@ -83,7 +83,9 @@ a PC with those recordings (`tests/firmware/test_truma_lin.cpp`), **not yet at a
 At the heater:
 
 1. Plug the board into the CP plus's RJ12 chain (on a dev board: a TJA1020/1021 module on GPIO17/18,
-   [wiring.md](wiring.md#testing-on-a-dev-board)), then on the CP plus: Settings → **PR SET** ("Init…").
+   [wiring.md](wiring.md#testing-on-a-dev-board)). On the board's page, Truma tab: **Control the heater → On**
+   (off by default: the board only listens; same as `truma answer on`). Then on the CP plus: Settings →
+   **PR SET** ("Init…").
 2. `truma lin` on the board's page (System → Console): headers and frames counted, "status received".
 3. `truma` shows the room and water temperature; then try one setting (`truma set heat=on room=20`).
 4. Something odd: `truma log on` writes every new frame to the debug log; `truma answer off` makes

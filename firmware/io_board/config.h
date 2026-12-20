@@ -1,7 +1,7 @@
 // Settings of the I/O board firmware. Pins are in pins.h (checked against hardware/io-board by tests/test_firmware.py).
 #pragma once
 
-#define FW_VERSION           "5.13"
+#define FW_VERSION           "5.14"
 
 // Which hardware: 0 = the I/O board (hardware/io-board), 1 = an ESP32-S3 dev board (DevKitC or clone)
 // for testing: fresh water level, water temperature (2 probes), grey rods, Truma LIN, links.
@@ -92,8 +92,9 @@
 // PIN lock (5.1; on only in 5.10): 0 = off: a stored PIN is ignored (kept, so 1 brings it back) and "pin set" is
 // declined; everything is open. The Pi's mods page has no login either ([web] login = no, the default).
 #define USE_PIN              0
-#define USE_TRUMA            1      // LIN listener on (records frames); answering is not written yet
-#define TRUMA_ANSWER         0      // 1 = answer like an iNet box (linAnswer(), not written yet)
+#define USE_TRUMA            1      // LIN on: listens to the CP plus (records frames)
+#define TRUMA_ANSWER         0      // default of "truma answer": 1 = answer like an iNet box (truma_lin.cpp; off until
+                                    // tried at a heater, switched on from the page's Truma tab)
 #define LIN_BAUD             9600
 
 // ---------------------------------------------------------------- Bluetooth

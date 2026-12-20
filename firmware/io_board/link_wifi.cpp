@@ -13,7 +13,7 @@
 #include <HTTPUpdate.h>
 #include <ESPmDNS.h>
 #include <esp_coexist.h>
-#include "web_page.h"
+#include "web_page_gz.h"                 // the page as served: gzip (tools/gzip_page.py from web_page.h)
 #include "wifi_backup.h"
 #include "wifi_reason.h"
 
@@ -453,7 +453,10 @@ void wifi_begin() {
       staReason = info.wifi_sta_disconnected.reason;              // our own leave (8) keeps the last real reason
   });
   updateWifi();
-  server.on("/", HTTP_GET, []() { server.send_P(200, "text/html", PAGE); });
+  server.on("/", HTTP_GET, []() {                  // gzip: 13 kB instead of 41 kB, so it arrives whole
+    server.sendHeader("Content-Encoding", "gzip");
+    server.send_P(200, "text/html", (PGM_P)PAGE_GZ, PAGE_GZ_LEN);
+  });
   server.on("/api/status", HTTP_GET, handleStatus);
   server.on("/api/io", HTTP_GET, handleIo);
   server.on("/api/pins", HTTP_GET, handlePins);
