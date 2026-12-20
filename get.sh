@@ -52,8 +52,12 @@ chmod +x /data/shared_drivers/*.sh /data/shared_drivers/*.py /data/shared_driver
 # remember the version for the update check on the settings page
 [ -n "$SHA" ] && echo "$SHA" > /data/shared_drivers/.version
 
-# switch on the settings page (install.sh restarts it, or the services named)
-sh /data/shared_drivers/install.sh "$@"
+# switch on the settings page (install.sh restarts it, or the services named). On an update the new files are in
+# place already: a FAIL of the pre-flight check (e.g. Bluetooth off) must not stop the restart, or the old version
+# keeps running until a reboot. The check still prints what it found.
+FORCE=
+[ -e /service/web_ui ] && FORCE=--force
+sh /data/shared_drivers/install.sh $FORCE "$@" || { [ -n "$FORCE" ] || exit 1; echo "install.sh reported a problem (see above): restarting the services anyway"; }
 
 # An update: every other driver that runs still has the old code in memory until it is restarted (before, only
 # a reboot did that: a new page with old drivers). Restarted here like update.sh does; supervise starts them again.
@@ -67,3 +71,4 @@ done
 
 # Is the settings page answering again? If not, what it shows goes on screen and it is restarted.
 [ -f /data/shared_drivers/after_update.sh ] && sh /data/shared_drivers/after_update.sh || true
+echo "Installed: Venus OS mods $(sed -n "s/^VERSION = '\([^']*\)'.*/\1/p" /data/shared_drivers/web_ui.py)"

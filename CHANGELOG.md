@@ -4,6 +4,12 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.36.26 – 2026-12-20
+- **get.sh really updates.** When the pre-flight check found a problem (Bluetooth off, two devices with one
+  instance number), get.sh stopped after copying the new files and before restarting anything: the old version kept
+  running until a reboot. On an update the check now only reports, the services restart anyway, and the last line
+  says which version is installed.
+
 ## 2.36.25 – 2026-12-20
 - **Updating with get.sh no longer needs a reboot.** It restarted only the settings page: the drivers (I/O extension,
   water, fridge, gas, micro sensors) kept running their old code until the next reboot. It now restarts every
