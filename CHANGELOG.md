@@ -4,6 +4,12 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.36.23 – 2026-12-20
+- **Settings → Updates is one list.** A row per device (Venus OS mods, I/O extension, each micro sensor), every
+  row the same: installed version (→ the newer one), its state and one button, Update or Reinstall. One
+  "Check for updates" checks them all. Micro sensors update one by one; the I/O extension takes Wi-Fi when it
+  knows a network, else Bluetooth.
+
 ## 2.36.22 – 2026-12-20
 - **Venus OS switches show on the dashboard's Switches page.** Smart switches such as Venus OS's own Shelly
   driver (Starlink, battery heating) gave their values only one way the page did not ask; it does now. Push

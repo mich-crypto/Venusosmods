@@ -149,7 +149,7 @@ try {
     await shot(page, `${w}-07-pi`);
     // Update asks in the page (iPhone Safari can drop window.confirm, and then the tap did nothing)
     await page.goto(base + '/#update');
-    const updBtn = page.locator('#updbody button').filter({ hasText: /Update now|Reinstall latest/ }).first();
+    const updBtn = page.locator('#updbody button').filter({ hasText: /^(Update|Reinstall)$/ }).first();
     await updBtn.waitFor();
     await updBtn.click();
     await page.locator('dialog#ask[open]').waitFor({ timeout: 3000 }).catch(() => {});
