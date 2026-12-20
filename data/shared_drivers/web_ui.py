@@ -63,7 +63,7 @@ from web_core import (  # noqa: E402,F401  re-exported: other modules and the te
 
 log = logging.getLogger('web_ui')
 
-VERSION = '2.36.16'   # Venus OS mods version, shown at the top of the page
+VERSION = '2.36.17'   # Venus OS mods version, shown at the top of the page
 # digitalinput /State as Venus OS shows it; DI_ACTIVE: the states that mean "on" / "active"
 DI_STATES = {0: 'low', 1: 'high', 2: 'off', 3: 'on', 4: 'no', 5: 'yes', 6: 'open', 7: 'closed',
              8: 'ok', 9: 'alarm', 10: 'running', 11: 'stopped'}
@@ -2649,6 +2649,18 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
     def UPDATE_LOG(self):
         return os.path.join(self.state_dir, self.UPDATE_LOG_NAME)
 
+    UPDATE_LOGS_KEPT = 3
+
+    def rotate_update_logs(self):
+        """update.log -> update.log.1 -> update.log.2: the log of an update that hung is still there after the next."""
+        base = self.UPDATE_LOG
+        for i in range(self.UPDATE_LOGS_KEPT - 1, 0, -1):
+            older = base if i == 1 else '%s.%d' % (base, i - 1)
+            try:
+                os.replace(older, '%s.%d' % (base, i))
+            except OSError:
+                pass
+
     def run_maint_script(self, script, *args):
         """update.sh / rollback.sh as their own process (its own session: it outlives this server's restart),
         output into UPDATE_LOG. A copy in /tmp runs: the script replaces its own file while it runs."""
@@ -2659,11 +2671,12 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
                 dst.write(src.read())
         except OSError:
             run = script
-        log_file = open(self.UPDATE_LOG, 'w')
-        log_file.write('%s %s\n' % (time.strftime('%Y-%m-%d %H:%M:%S'), os.path.basename(script)))
-        log_file.flush()
-        return subprocess.Popen(['sh', run] + list(args), stdout=log_file, stderr=subprocess.STDOUT,
-                                stdin=subprocess.DEVNULL, start_new_session=True)
+        self.rotate_update_logs()
+        with open(self.UPDATE_LOG, 'w') as log_file:        # the script keeps its own copy of the file
+            log_file.write('%s %s\n' % (time.strftime('%Y-%m-%d %H:%M:%S'), os.path.basename(script)))
+            log_file.flush()
+            return subprocess.Popen(['sh', run] + list(args), stdout=log_file, stderr=subprocess.STDOUT,
+                                    stdin=subprocess.DEVNULL, start_new_session=True)
 
     @staticmethod
     def fetch_argv(url, timeout=10):
@@ -3970,6 +3983,7 @@ def open_firewall(port, proto='tcp'):
 
 
 def main():
+    started = time.time()
     ap = argparse.ArgumentParser(description='Venus OS mods settings page')
     ap.add_argument('--config', default=os.path.join(HERE, 'config.ini'))
     ap.add_argument('--section', default='web')
@@ -4072,9 +4086,13 @@ def main():
     loop = GLib.MainLoop()
     for sig in (signal.SIGTERM, signal.SIGINT):
         GLib.unix_signal_add(GLib.PRIORITY_HIGH, sig, loop.quit)
+    # first loop turn: in the log how long the start took (a slow or stuck start after an update shows here)
+    GLib.idle_add(lambda: log.info('Page answering on port %d (start took %.1f s)', server.port, time.time() - started) and False)
     loop.run()
+    log.info('Stopping (signal): saving')
     hub.store.save(force=True)                    # the books survive a restart of the page
     app.save_usage()
+    log.info('Stopped')
 
 
 if __name__ == '__main__':

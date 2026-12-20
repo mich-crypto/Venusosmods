@@ -76,3 +76,6 @@ for svc in /data/etc/init.d/*; do
     fi
     svstat "/service/$name" 2>/dev/null || true
 done
+
+# Is the settings page answering again? If not: its state into this log, and it is restarted.
+[ -f /data/shared_drivers/after_update.sh ] && sh /data/shared_drivers/after_update.sh || true

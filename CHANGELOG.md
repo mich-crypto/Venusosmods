@@ -4,6 +4,15 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.36.17 – 2026-12-20
+- **After an update the page checks that it answers again.** If it doesn't within 45 s, the update restarts it (up
+  to 3 times) instead of leaving it for a reboot. What it saw (service state, the page's last log lines) goes into
+  the update log.
+- **The last 3 update logs are kept** in `/data/shared_drivers/state/` (`update.log`, `.1`, `.2`), also over a
+  reboot. The page's own log notes how long its start took.
+- Works from the update after this one: install this version over SSH
+  (`wget -qO- https://raw.githubusercontent.com/mich-crypto/Venusosmods/master/get.sh | sh`).
+
 ## 2.36.16 – 2026-12-20
 - **Pages load quickly again.** Since 2.36.12 Home could stay on "Loading…" and every page was slow: each refresh
   read the tanks and waited for the answer, also from the Starlink service the page server publishes itself, which

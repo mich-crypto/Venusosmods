@@ -77,9 +77,42 @@ class InstallTests(unittest.TestCase):
         self.assertEqual(rc, 0, out)
         self.assertEqual(sorted(os.listdir(self.service)), ['fridge', 'web_ui'])
 
+    def after_update(self, curl_code):
+        """after_update.sh with a fake curl (the HTTP code it reports) and fake svstat/tail."""
+        bindir = os.path.join(self.t, 'bin')
+        for name, body in (('curl', 'printf %s' % curl_code), ('wget', 'exit 1'), ('svstat', 'echo "$1: up (pid 42) 3 seconds"'),
+                           ('sleep', 'exit 0')):
+            path = os.path.join(bindir, name)
+            with open(path, 'w') as f:
+                f.write('#!/bin/sh\n%s\n' % body)
+            os.chmod(path, os.stat(path).st_mode | stat.S_IEXEC)
+        os.makedirs(os.path.join(self.service, 'web_ui'))
+        logs = os.path.join(self.t, 'log')
+        os.makedirs(os.path.join(logs, 'web_ui'))
+        with open(os.path.join(logs, 'web_ui', 'current'), 'w') as f:
+            f.write('Traceback: the reason it hung\n')
+        env = dict(self.env, VENUS_LOG_DIR=logs, AFTER_UPDATE_WAIT='2')
+        p = subprocess.run(['sh', os.path.join(self.data, 'shared_drivers', 'after_update.sh')], env=env,
+                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=60)
+        svc_log = os.path.join(self.t, 'svc.log')
+        return p.returncode, p.stdout.decode(), self.read(svc_log) if os.path.exists(svc_log) else ''
+
+    def test_after_an_update_a_page_that_answers_is_left_alone(self):
+        rc, out, svc = self.after_update('401')                                    # "PIN needed" is an answer too
+        self.assertEqual(rc, 0, out)
+        self.assertIn('Page answers on port 8088', out)
+        self.assertEqual(svc, '')
+
+    def test_after_an_update_a_page_that_hangs_is_restarted_and_logged(self):
+        rc, out, svc = self.after_update('000')
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(svc.count('svc -k'), 3, svc)
+        self.assertIn('the reason it hung', out)                                   # its log goes into the update log
+        self.assertIn('a reboot is needed', out)
+
     def test_scripts_are_valid_shell(self):
         for path in ('get.sh', 'data/shared_drivers/install.sh', 'data/shared_drivers/update.sh', 'data/shared_drivers/uninstall.sh',
-                     'data/shared_drivers/rollback.sh'):
+                     'data/shared_drivers/rollback.sh', 'data/shared_drivers/after_update.sh'):
             p = subprocess.run(['sh', '-n', os.path.join(REPO, path)], stderr=subprocess.PIPE)
             self.assertEqual(p.returncode, 0, path + p.stderr.decode())
 

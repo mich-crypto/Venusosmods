@@ -127,6 +127,25 @@ class BackupRoutes(AppTestCase):
         with open(app.UPDATE_LOG) as f:
             self.assertIn('Update finished', f.read())
 
+    def test_the_last_three_update_logs_are_kept(self):
+        app = self.app
+        for n in range(4):
+            script = os.path.join(self.tmp, 'update.sh')
+            write(script, 'echo "run %d"\n' % n)
+            app.run_maint_script(script).wait()
+        logs = sorted(f for f in os.listdir(app.state_dir) if f.startswith('update.log'))
+        self.assertEqual(logs, ['update.log', 'update.log.1', 'update.log.2'])
+        for name, n in (('update.log', 3), ('update.log.1', 2), ('update.log.2', 1)):
+            with open(os.path.join(app.state_dir, name)) as f:
+                self.assertIn('run %d' % n, f.read())
+
+    def test_update_and_rollback_end_by_checking_the_page_answers(self):
+        here = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'data', 'shared_drivers')
+        for name in ('update.sh', 'rollback.sh'):
+            with open(os.path.join(here, name)) as f:
+                last = f.read().rstrip().splitlines()[-1]
+            self.assertEqual(last, '[ -f /data/shared_drivers/after_update.sh ] && sh /data/shared_drivers/after_update.sh || true')
+
 
 if __name__ == '__main__':
     unittest.main()
