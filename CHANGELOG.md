@@ -4,6 +4,11 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.36.25 – 2026-12-20
+- **Updating with get.sh no longer needs a reboot.** It restarted only the settings page: the drivers (I/O extension,
+  water, fridge, gas, micro sensors) kept running their old code until the next reboot. It now restarts every
+  running driver too, like the Update button, and checks that the page answers again.
+
 ## 2.36.24 – 2026-12-20
 - **A stuck page restarts by itself and says why.** "The server stopped responding" means the page server was
   running but stuck. If it stands still for 30 s (90 s while starting), it now writes where it is stuck into its log

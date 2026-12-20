@@ -52,5 +52,18 @@ chmod +x /data/shared_drivers/*.sh /data/shared_drivers/*.py /data/shared_driver
 # remember the version for the update check on the settings page
 [ -n "$SHA" ] && echo "$SHA" > /data/shared_drivers/.version
 
-# switch on the settings page (and any services already enabled keep running)
-exec sh /data/shared_drivers/install.sh "$@"
+# switch on the settings page (install.sh restarts it, or the services named)
+sh /data/shared_drivers/install.sh "$@"
+
+# An update: every other driver that runs still has the old code in memory until it is restarted (before, only
+# a reboot did that: a new page with old drivers). Restarted here like update.sh does; supervise starts them again.
+for dir in /data/etc/init.d/*; do
+    name=$(basename "$dir")
+    case " web_ui $* " in *" $name "*) continue ;; esac
+    if svstat "/service/$name" 2>/dev/null | grep -q ': up'; then
+        svc -t "/service/$name" && echo "Restarted $name" || true
+    fi
+done
+
+# Is the settings page answering again? If not, what it shows goes on screen and it is restarted.
+[ -f /data/shared_drivers/after_update.sh ] && sh /data/shared_drivers/after_update.sh || true
