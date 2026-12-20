@@ -936,7 +936,7 @@ async function tabIo(main) {
     const outs = [];
     for (const o of board ? board.outputs : []) {
       const w = wanted['io:' + o.output], state = w == null ? o.state : w;
-      outs.push(row(o.name, 'I/O extension', seg(state, o.available && board.connected === 1, async v => {
+      outs.push(row(o.name, 'I/O extension' + (o.load == null ? '' : o.load ? ' · current flows' : ' · no current'), seg(state, o.available && board.connected === 1, async v => {
         const r = await api('/api/ioboard_set', { output: o.output, value: String(v) });
         if (!r.ok) { toast(r.data.error || 'Not sent', true); return; }
         wanted['io:' + o.output] = v; polls = 0; note.textContent = 'Sent. Waiting for the I/O extension to confirm…'; draw();

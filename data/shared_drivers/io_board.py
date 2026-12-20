@@ -8,6 +8,7 @@ protocol-compatible). This driver publishes the rest:
 
   com.victronenergy.switch.io_board          switch pane: 12 V system (EBL), Output 1, Output 2, USB socket
       /SwitchableOutput/<ebl|out1|out2|usb>/State   -> board command "ebl on", "out 1 off", "usb on", ...
+      /IoBoard/Out1Load, Out2Load (1 = current flows through the output, over about 30 mA: the board has no amp meter)
       /IoBoard/BatteryVoltage, BatteryLow, Mains (the EBL's 230 V signal, no service of its own: the MultiPlus tells Venus OS),  Pitch, Roll, Moving, RaiseMm, UsbCharger, Firmware, LastResult
   com.victronenergy.digitalinput.io_board_in1..3    inputs 1-3: alarm, warning or status (config)
   com.victronenergy.digitalinput.io_board_move      movement alarm (optional)
@@ -107,6 +108,13 @@ def channel_states(d):
     }
 
 
+def output_loads(d):
+    """{'out1': 1/0/None, 'out2': ...}: whether current flows through the output (the board's comparator,
+    over about 30 mA; rev 0.5 measures no amps)."""
+    outs = dict((o.get('n'), o) for o in d.get('out') or [] if isinstance(o, dict))
+    return dict(('out%d' % n, None if (outs.get(n) or {}).get('load') is None else int(bool(outs[n]['load']))) for n in (1, 2))
+
+
 def dew_risk(temp_c, dew_c, margin, was=False):
     """Condensation warning: room temperature within `margin` C of the dew point (0.5 C hysteresis)."""
     if temp_c is None or dew_c is None:
@@ -163,7 +171,7 @@ class IoBoardDriver(BleDriver):
             custom_name=self.name, timeout_s=self.timeout, setup=self._add_controls,
             extra_paths=('/IoBoard/BatteryVoltage', '/IoBoard/BatteryLow', '/IoBoard/Mains', '/IoBoard/Pitch',
                          '/IoBoard/Roll', '/IoBoard/Moving', '/IoBoard/RaiseMm', '/IoBoard/UsbCharger',
-                         '/IoBoard/Firmware', '/IoBoard/LastResult'))
+                         '/IoBoard/Firmware', '/IoBoard/LastResult', '/IoBoard/Out1Load', '/IoBoard/Out2Load'))
         self.devices = [self.switch]
 
         self.inputs = []
@@ -316,6 +324,8 @@ class IoBoardDriver(BleDriver):
         s['/IoBoard/Moving'] = int(bool(tl.get('moving')))
         s['/IoBoard/RaiseMm'] = tl.get('raise')
         s['/IoBoard/UsbCharger'] = usb_text(usb)
+        loads = output_loads(d)
+        s['/IoBoard/Out1Load'], s['/IoBoard/Out2Load'] = loads['out1'], loads['out2']
         s['/IoBoard/Firmware'] = d.get('fw')
         s['/IoBoard/LastResult'] = self.last_result or ebl.get('result') or ''
         self.switch.publish()

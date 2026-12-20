@@ -63,7 +63,7 @@ from web_core import (  # noqa: E402,F401  re-exported: other modules and the te
 
 log = logging.getLogger('web_ui')
 
-VERSION = '2.36.10'   # Venus OS mods version, shown at the top of the page
+VERSION = '2.36.11'   # Venus OS mods version, shown at the top of the page
 # digitalinput /State as Venus OS shows it; DI_ACTIVE: the states that mean "on" / "active"
 DI_STATES = {0: 'low', 1: 'high', 2: 'off', 3: 'on', 4: 'no', 5: 'yes', 6: 'open', 7: 'closed',
              8: 'ok', 9: 'alarm', 10: 'running', 11: 'stopped'}
@@ -276,7 +276,8 @@ def dashboard_data(services, relays=None):
         base = '/SwitchableOutput/%s/' % ch
         if base + 'Name' in io:
             switches.append({'output': ch, 'name': io.get(base + 'Settings/CustomName') or io.get(base + 'Name'),
-                             'state': io.get(base + 'State'), 'available': io.get(base + 'Status') != 0x20})
+                             'state': io.get(base + 'State'), 'available': io.get(base + 'Status') != 0x20,
+                             'load': io.get('/IoBoard/Out%sLoad' % ch[-1]) if ch in ('out1', 'out2') else None})
     fridge = None
     fv = next((v for name, v in by_kind.get('switch', []) if v.get('/Mgmt/ProcessName') == 'fridge_venus.py'), None)
     if fv:
@@ -2270,7 +2271,8 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
             base = '/SwitchableOutput/%s/' % ch
             if base + 'Name' in v:
                 outputs.append({'output': ch, 'name': v.get(base + 'Settings/CustomName') or v.get(base + 'Name'),
-                                'state': v.get(base + 'State'), 'available': v.get(base + 'Status') != 0x20})
+                                'state': v.get(base + 'State'), 'available': v.get(base + 'Status') != 0x20,
+                                'load': v.get('/IoBoard/Out%sLoad' % ch[-1]) if ch in ('out1', 'out2') else None})
         inputs, climate = [], None
         for svc, values in others:
             if svc.startswith('com.victronenergy.temperature.'):

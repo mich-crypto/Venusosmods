@@ -51,7 +51,9 @@ static void printHelp() {
     "  wifi known | wifi forget <name> | wifi scan\n"
     "  wifi backup <name>[TAB<password>] | wifi backup -   phone hotspot while the van Wi-Fi is gone\n"
     "  bt on | off         Bluetooth on/off (off: the Pi talks over Wi-Fi; restarts)\n"
-    "  fwget <url>[\\t<wifi>\\t<password>]  download and install firmware over Wi-Fi\n"
+    "  fwget <url>[\\t<wifi>\\t<password>]  download and install firmware over Wi-Fi (http or https)\n"
+    "  fwget latest        install the newest release from GitHub (needs a Wi-Fi with internet)\n"
+    "  fwcheck             ask GitHub for the newest version (shown on the page)\n"
     "  ota begin|status|end|abort   firmware over Bluetooth (used by the Pi)");
   for (HelpFn h : helps) {
     bool boardOnly = h != pin_help && h != fresh_help && h != watertemp_help && h != grey_help && h != truma_help && h != phone_help;

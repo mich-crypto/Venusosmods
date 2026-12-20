@@ -89,6 +89,11 @@ class HelperTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             io_board.switch_command('x', True)
 
+    def test_output_loads(self):
+        d = {'out': [{'n': 1, 'on': True, 'load': True}, {'n': 2, 'on': False, 'load': False}]}
+        self.assertEqual(io_board.output_loads(d), {'out1': 1, 'out2': 0})
+        self.assertEqual(io_board.output_loads({'io': 1}), {'out1': None, 'out2': None})
+
     def test_channel_states(self):
         self.assertEqual(io_board.channel_states(IO), {'ebl': 1, 'out1': 1, 'out2': 0, 'usb': 0})
         self.assertEqual(io_board.channel_states({'io': 1}), {'ebl': None, 'out1': None, 'out2': None, 'usb': None})

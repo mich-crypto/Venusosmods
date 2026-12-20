@@ -205,7 +205,7 @@ class DemoVan(object):
         s[IO] = {'/Mgmt/ProcessName': 'io_board.py', '/ProductName': 'I/O board', '/CustomName': 'I/O board',
                  '/Connected': 1, '/IoBoard/BatteryVoltage': v, '/IoBoard/BatteryLow': 0, '/IoBoard/Mains': 0,
                  '/IoBoard/Pitch': 0.8, '/IoBoard/Roll': -1.3, '/IoBoard/Moving': 0, '/IoBoard/RaiseMm': 22,
-                 '/IoBoard/UsbCharger': 'on', '/IoBoard/Firmware': '6.0.0', '/IoBoard/LastResult': 'ok'}
+                 '/IoBoard/UsbCharger': 'on', '/IoBoard/Out1Load': 0, '/IoBoard/Out2Load': 0, '/IoBoard/Firmware': '6.0.0', '/IoBoard/LastResult': 'ok'}
         for ch, name in (('ebl', '12 V system'), ('out1', 'Awning light'), ('out2', 'Water pump'), ('usb', 'USB socket')):
             base = '/SwitchableOutput/%s/' % ch
             s[IO][base + 'Name'] = name

@@ -33,7 +33,7 @@ button.p{background:var(--acc);color:#fff}button.bad{color:var(--bad);border-col
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0}.row input{flex:1;min-width:0}
 .seg{display:inline-flex;background:var(--soft);border-radius:22px;padding:3px;gap:2px;flex-wrap:wrap}
 .seg button{border:0;border-radius:999px;padding:7px 13px;background:transparent;color:var(--mut)}
-.seg button.on{background:var(--acc);color:#fff}
+.seg button.on{background:var(--acc);color:#fff}.seg button.wait{animation:pl 1s ease-in-out infinite}@keyframes pl{50%{opacity:.5}}button:active{filter:brightness(1.35);transform:scale(.96)}
 .item{display:flex;align-items:center;gap:8px;padding:11px 0;border-top:1px solid var(--line);flex-wrap:wrap}.item:first-child,h2+.item{border-top:0}
 .item .nm{flex:1;min-width:120px}
 input[type=checkbox]{width:22px;height:22px;accent-color:var(--acc)}
@@ -141,9 +141,9 @@ table{border-collapse:collapse;width:100%;font-size:13px}td,th{text-align:left;p
  <div><span class="mut">Water</span><b id="tr-water">–</b></div><div><span class="mut">Status</span><b id="tr-op">–</b></div></div>
  <div id="tr-err"></div></div>
  <div class="card"><h2>Settings</h2>
- <div class="row"><span class="seg"><button onclick="tset('heat=on')">Heating on</button><button onclick="tset('heat=off')">Off</button></span>
+ <div class="row"><span class="seg" id="tr-heat"></span>
  <input id="tr-r" type="number" min="5" max="30" placeholder="room °C" style="max-width:110px"><button onclick="tset('room='+$('tr-r').value)">Set</button></div>
- <div class="row"><span class="mut">Hot water</span><span class="seg"><button onclick="tset('water=off')">Off</button><button onclick="tset('water=eco')">Eco</button><button onclick="tset('water=hot')">Hot</button><button onclick="tset('water=boost')">Boost</button></span></div>
+ <div class="row"><span class="mut">Hot water</span><span class="seg" id="tr-wat"></span></div>
  <p class="mut" id="tr-pend"></p>
  <div class="row"><button onclick="cmd('truma sim on')">Simulation on</button><button onclick="cmd('truma sim off')">Off</button></div></div>
  <div class="card"><h2>LIN bus</h2><div class="mut" id="lin-sum"></div>
@@ -161,7 +161,8 @@ table{border-collapse:collapse;width:100%;font-size:13px}td,th{text-align:left;p
  <div class="row"><input id="pinnew" type="password" inputmode="numeric" maxlength="6" placeholder="new PIN, 6 digits"><button onclick="pinSet()">Set PIN</button><button onclick="pinForget()">Forget on this device</button></div>
  <p class="mut tip">Forgotten: <code>pin clear</code> in the Serial Monitor over the USB cable.</p></div>
  <div class="card"><h2>Firmware</h2><div class="mut" id="fw"></div>
- <div class="row"><input type="file" id="fwfile" accept=".bin"><button class="p" onclick="upload()">Upload</button></div>
+ <div class="row"><button onclick="cmd('fwcheck',1)">Check for update</button><button class="p" id="fwinst" style="display:none" onclick="if(confirm('Download the new firmware from GitHub and install it? The board restarts by itself.'))cmd('fwget latest')">Install</button><span id="fwnew" class="mut"></span></div>
+ <div class="row"><input type="file" id="fwfile" accept=".bin"><button onclick="upload()">Upload a file</button></div>
  <div class="row"><button onclick="if(confirm('Restart the board?'))cmd('reboot')">Restart</button></div></div>
  <div class="card"><h2>Phone (alarm)</h2><div class="mut" id="ph-st"></div>
  <div class="row"><button onclick="if(confirm('Restart into pairing mode for 3 minutes? Then on the iPhone: Settings → Bluetooth, tap \'Van alarm\', Pair.'))cmd('phone pair')">Pair the iPhone</button><button onclick="if(confirm('Forget the paired iPhone?'))cmd('phone forget')">Forget</button></div>
@@ -207,7 +208,17 @@ async function upload(){const f=$('fwfile').files[0];if(!f){alert('Choose the WE
  const fd=new FormData();fd.append('f',f,f.name);$('reply').textContent='Uploading…';$('replyc').style.display='block';
  $('reply').textContent=await pfetch('/update',{method:'POST',body:fd})}
 async function cmd(c,quiet){if(!c)return;try{const t=await pfetch('/api/cmd',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'c='+encodeURIComponent(c)});if(!quiet){$('reply').textContent=t;$('replyc').style.display='block';}refresh();return t;}catch(e){$('reply').textContent='No answer: '+e;$('replyc').style.display='block';}}
-function tset(kv){cmd('truma set '+kv)}
+// what was tapped shows at once (pulsing) until the heater reports it, at most a minute
+let TW={};
+function tset(kv){const i=kv.indexOf('='),k=kv.slice(0,i),v=kv.slice(i+1);if(k==='room'&&!(v>=5&&v<=30))return;
+ TW[k]={v,until:Date.now()+60000};if(S)render();
+ cmd('truma set '+kv).then(t=>{if(!t||!/^ok/.test(t)){delete TW[k];if(S)render()}})}
+function twant(k,cur){const w=TW[k];if(!w)return cur;if(String(w.v)===String(cur)||Date.now()>w.until){delete TW[k];return cur}return w.v}
+function tseg(id,k,cur,opts){const v=twant(k,cur);$(id).innerHTML=opts.map(([x,n])=>`<button class="${v===x?'on':''}${TW[k]&&TW[k].v===x?' wait':''}" onclick="tset('${k}=${x}')">${n}</button>`).join('')}
+function vnewer(a,b){a=String(a).split('.').map(Number);b=String(b).split('.').map(Number);for(let i=0;i<Math.max(a.length,b.length);i++){const x=a[i]||0,y=b[i]||0;if(x!==y)return x>y}return false}
+function fwShow(s){const n=s.fw_latest&&vnewer(s.fw_latest,s.version);
+ $('fwnew').textContent=s.fw_busy?'Downloading… the board restarts by itself (1–2 min).':s.fw_check==='checking'?'Asking GitHub…':s.fw_err?'Update failed: '+s.fw_err:s.fw_check?s.fw_check:s.fw_latest?(n?'Version '+s.fw_latest+' is available.':'Up to date.'):'';
+ $('fwinst').style.display=n&&!s.fw_busy?'':'none'}
 const KIND={a:'analog in',i:'digital in',o:'output',b:'bus / other'};
 async function pins(){try{const r=await fetch('/api/pins');const d=await r.json();
  $('pins-hw').textContent=d.devkit?'ESP32-S3 dev board build: only these pins are used.':'I/O board rev 0.5 build (pins.h).';
@@ -301,11 +312,14 @@ function render(){const s=S,io=s.io||{},pw=io.power||{},e=io.ebl||{},fr=io.fresh
  $('cl-flags').innerHTML=(cl.ok?'':chip('SHT40 not found','bad'))+(cl.ok&&cl.c-cl.dew<3?chip('condensation risk','warn'):'')+chip('offset '+f(cl.off,1,' °C'));
  // truma
  $('tr-st').innerHTML=chip('LIN: '+(tr.lin||'–'),tr.lin==='ok'?'ok':'')+(tr.sim?chip('SIMULATION','warn'):'');
- $('tr-room').textContent=f(tr.room,1,' °C');$('tr-set').textContent=(tr.heat?'':'off · ')+f(tr.set,0,' °C');$('tr-water').textContent=(tr.water||'–')+' · '+f(tr.wt,0,' °C');$('tr-op').textContent=tr.op||'–';
+ tseg('tr-heat','heat',tr.heat?'on':'off',[['on','Heating on'],['off','Off']]);
+ tseg('tr-wat','water',tr.water||'',[['off','Off'],['eco','Eco'],['hot','Hot'],['boost','Boost']]);
+ const rs=twant('room',tr.set==null?'':Math.round(tr.set));
+ $('tr-room').textContent=f(tr.room,1,' °C');$('tr-set').textContent=(twant('heat',tr.heat?'on':'off')==='on'?'':'off · ')+f(rs===''?null:+rs,0,' °C')+(TW.room?' …':'');$('tr-water').textContent=(tr.water||'–')+' · '+f(tr.wt,0,' °C');$('tr-op').textContent=tr.op||'–';
  if(tr.err&&typeof tcode==='function'){const c=tcode(tr);$('tr-err').innerHTML=`<p class="bad-txt">${esc(c.title)}</p><p class="mut">${esc(c.help)}</p><p class="mut">${esc(c.ack)}</p>`}else $('tr-err').innerHTML='';
  $('tr-ans').innerHTML=[[1,'On'],[0,'Off']].map(([v,n])=>`<button class="${!!lin.answer===!!v?'on':''}" onclick="cmd('truma answer ${v?'on':'off'}',1)">${n}</button>`).join('');
  $('tr-ansh').textContent=!lin.answer?'Off: the board only listens, the heater can\'t be switched from here.':lin.registered?'The CP plus knows the board ('+(lin.answers||0)+' answers).':(lin.headers?'Now on the CP plus: Settings → PR SET → Init.':'No LIN data yet: check the RJ12 cable (CP plus → J8).');
- $('tr-pend').textContent=tr.pend?'Waiting for the CP plus to take the new settings…':'';
+ $('tr-pend').textContent=Object.keys(TW).length||tr.pend?'Sending to the CP plus…':'';
  $('lin-sum').textContent=`${lin.bytes||0} bytes, ${lin.headers||0} headers, ${lin.frames||0} answered frames, ${lin.bad||0} bad checksums${lin.log?' · logging':''}`;
  $('lin-t').innerHTML=(lin.ids||[]).map(x=>`<tr><td class="mono">${x.id.toString(16).toUpperCase().padStart(2,'0')}</td><td class="mono">${x.d.replace(/(..)/g,'$1 ')}</td><td>${x.n}</td><td>${x.ago} s</td></tr>`).join('');
  // system
@@ -315,6 +329,7 @@ function render(){const s=S,io=s.io||{},pw=io.power||{},e=io.ebl||{},fr=io.fresh
  $('wf-mode').innerHTML=[['auto','Bluetooth only'],['van','Wi-Fi network'],['ap','Own Wi-Fi always'],['off','Off']].map(([m,n])=>`<button class="${s.wifi_mode===m?'on':''}" onclick="cmd('wifi mode ${m}',1)">${n}</button>`).join('');
  $('nopin').style.display=s.pin===false&&!s.pin_off?'block':'none';const fo=(s.io||{}).fw_ota||{};$('rbk').style.display=fo.rolled_back?'block':'none';$('trial').style.display=fo.trial?'block':'none';
  $('pinst').textContent=s.pin?('PIN set'+(s.pin_lock_s?' · locked for '+s.pin_lock_s+' s after wrong tries':'')+(pinGet()?' · this device knows it':'')):(s.pin_off?'PIN switched off in this firmware: no PIN is needed.':'No PIN set');
+ fwShow(s);
  $('fw').textContent='Firmware '+s.version+' · device '+s.device_id+' · up '+Math.floor(s.uptime_s/3600)+' h '+Math.floor(s.uptime_s/60)%60+' min · MAC '+(s.mac||'–');
  const ph=io.phone||{};$('ph-st').textContent=ph.pairing?'Pairing mode: '+(ph.msg||''):ph.paired?'Paired: '+(ph.seen>=0?'seen '+ph.seen+' s ago, '+ph.rssi+' dBm':'not seen yet'):'Not paired.';}
 async function refresh(){try{const r=await fetch('/api/status');S=await r.json();render()}catch(e){}}

@@ -567,6 +567,9 @@ class StuckAdapterTests(unittest.TestCase):
         orig_reset = ble_scanner.RESET_FILE
         ble_scanner.RESET_FILE = os.path.join(tempfile.mkdtemp(), 'reset')
         self.addCleanup(lambda: setattr(ble_scanner, 'RESET_FILE', orig_reset))
+        orig_off = ble_scanner.OFF_FILE
+        ble_scanner.OFF_FILE = os.path.join(tempfile.mkdtemp(), 'off')
+        self.addCleanup(lambda: setattr(ble_scanner, 'OFF_FILE', orig_off))
         sc = ble_scanner.BlueZScanner(bus, lambda *a: None)
         sc._adapter_path = '/org/bluez/hci0'
         return sc, state
@@ -586,6 +589,21 @@ class StuckAdapterTests(unittest.TestCase):
         sc._power_on()
         self.assertEqual(st['sets'][-1], ('Powered', True))
         self.assertEqual(sc._stuck, 0)
+
+    def test_adapter_left_off_by_a_power_cycle_is_switched_on_again(self):
+        import ble_scanner
+        sc, st = self.make(discovering_after_restart=True)
+        sc.last_any = None
+        self.assertIsNone(sc.power_cycle_if_dead())
+        self.assertTrue(os.path.exists(ble_scanner.OFF_FILE))
+        sc2, st2 = sc, st                           # the driver restarted before the 2 s power-on timer
+        sc2._ensure_discovery()                     # its watchdog: off, and the mods did it -> on again
+        self.assertEqual(st2['sets'][-1], ('Powered', True))
+        self.assertFalse(os.path.exists(ble_scanner.OFF_FILE))
+        st2['powered'] = False                      # switched off in Venus OS: stays off
+        n = len(st2['sets'])
+        sc2._ensure_discovery()
+        self.assertEqual(len(st2['sets']), n)
 
     def test_shared_adapter_is_left_alone_while_others_use_it(self):
         import time as _time

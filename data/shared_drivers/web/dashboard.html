@@ -1352,7 +1352,7 @@ function pSwitches(d) {
   $('page').innerHTML = pageHead('Switches', '') + '<div class="g2">' +
     (m ? tog('ac', 'MultiPlus 230 V', acLine(m), acOn(m), 'plug', '', !m.mode_ok) : '') +
     sw.map(x => tog('switch', x.output === 'usb' ? 'Phone charging' : x.name,
-      !x.available ? 'no answer from the board' : x.output === 'usb' ? phoneLine(d.phone) : x.output === 'ebl' ? '12 V main switch (EBL)' : '',
+      !x.available ? 'no answer from the board' : x.output === 'usb' ? phoneLine(d.phone) : x.output === 'ebl' ? '12 V main switch (EBL)' : x.load == null ? '' : x.load ? 'current flows' : 'no current',
       x.state, SW_ICON[x.output] || 'switches', ' data-o="' + esc(x.output) + '"', !x.available)).join('') +
     '</div>' +
     '<div class="label" style="margin:12px 2px 6px">' + icon('venus') + 'Venus OS switches</div>' +

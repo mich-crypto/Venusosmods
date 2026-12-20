@@ -4,6 +4,17 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.36.11 – 2026-12-20 (I/O extension 5.16)
+- **Outputs show whether current flows** (Inputs & outputs, and the dashboard's Switches): "current flows" or
+  "no current". The I/O board tells only that (over about 30 mA), it has no amp meter.
+- **I/O extension 5.16 updates itself from GitHub.** On its own page: System → Firmware → *Check for update*, then
+  *Install*. The board needs to be on a Wi-Fi with internet; it checks GitHub's certificate.
+- **Bluetooth on the Pi no longer stays off.** When no Bluetooth device had been heard for 3 minutes, the mods
+  switch the adapter off and on again. If it did not come back on (or a driver restarted in those 2 seconds), it
+  stayed off. Now the next check switches it on again. Bluetooth switched off in Venus OS stays off.
+- **I/O extension 5.16: the Truma buttons react.** Heating on/off and hot water show the heater's state, light up
+  as soon as they are tapped and pulse until the CP plus has taken the change.
+
 ## 2.36.10 – 2026-12-20 (I/O extension 5.15)
 - **Truma changes show up faster.** After a change the Pi reads the heater back every 2 s until the CP plus has
   taken it (before: after 3 s and 25 s, then once a minute). Over Wi-Fi to the I/O extension only.

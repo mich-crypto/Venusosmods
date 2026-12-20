@@ -11,6 +11,8 @@
 #include <Update.h>
 #include <DNSServer.h>
 #include <HTTPUpdate.h>
+#include <HTTPClient.h>
+#include <NetworkClientSecure.h>
 #include <ESPmDNS.h>
 #include <esp_coexist.h>
 #include "web_page_gz.h"                 // the page as served: gzip (tools/gzip_page.py from web_page.h)
@@ -22,6 +24,8 @@ uint32_t lastPiHeard = 0, lastPiWifi = 0, lastPiBt = 0;
 bool cmdFromWeb = false;
 static String fwError, fwUrl, fwSsid, fwPass;
 static bool fwPending = false, fwBusy = false;
+static String fwLatest, fwCheckErr;              // "fwcheck": the newest version on GitHub, or why it is unknown
+static bool fwCheckPending = false, fwChecking = false;
 static volatile bool webOtaActive = false;
 
 static String wifiMode = WIFI_MODE_DEFAULT;
@@ -153,6 +157,8 @@ static void handleStatus() {
   j += ",\"on_backup\":" + String(jb(bk.onBackup));
   j += ",\"sta_err\":\"" + jsonEsc(staErr()) + "\",\"joining\":" + jb(joinAt && millis() - joinAt < 25000 && !staConnected());
   j += String(",\"bt\":") + jb(btEnabled) + ",\"ble_adv\":" + jb(ble_advertising()) + ",\"ble_conn\":" + String(ble_connections());
+  j += ",\"fw_latest\":\"" + jsonEsc(fwLatest) + "\",\"fw_check\":\"" + (fwChecking || fwCheckPending ? String("checking") : jsonEsc(fwCheckErr)) + "\"";
+  j += ",\"fw_err\":\"" + jsonEsc(fwError) + "\",\"fw_busy\":" + jb(fwBusy || fwPending);
   j += ",\"ble_restarts\":" + String(ble_restarts()) + ",\"wifi_reason\":\"" + String(wifiReason) + "\",";
   fresh_statusJson(j);
   j += ",\"temps\":" + temps_json() + ",\"temp_probe\":true";
@@ -317,6 +323,40 @@ static String fwErrorText(int code) {
   }
 }
 
+// the board's own update file in this repository (firmware/bin on master)
+static String releaseImage() {
+  return String(FW_RELEASE_URL) + (BOARD_DEVKIT ? "WEBPAGE-UPDATE-ONLY_devboard.bin" : "WEBPAGE-UPDATE-ONLY_io_board.bin");
+}
+
+// "fwcheck": read firmware/bin/VERSION from GitHub (HTTPS, checked against the built-in root certificates)
+static void fwCheck() {
+  fwCheckPending = false;
+  if (!staConnected()) { fwCheckErr = "the board is not on a Wi-Fi with internet: join one under Wi-Fi first"; return; }
+  fwChecking = true;
+  NetworkClientSecure client;
+  client.useBuiltinCACertBundle();
+  HTTPClient http;
+  http.setTimeout(10000);
+  http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
+  if (!http.begin(client, String(FW_RELEASE_URL) + "VERSION")) {
+    fwCheckErr = "could not start the request";
+  } else {
+    int code = http.GET();
+    if (code == 200) {
+      String v = http.getString();
+      v.trim();
+      if (v.length() && v.length() < 12 && isDigit(v[0])) { fwLatest = v; fwCheckErr = ""; }
+      else fwCheckErr = "GitHub sent something unexpected";
+    } else {
+      fwCheckErr = code < 0 ? "no connection to GitHub (" + HTTPClient::errorToString(code) + ")" : "GitHub answered " + String(code);
+    }
+    http.end();
+  }
+  fwChecking = false;
+  if (fwCheckErr.length()) dlog("update check failed: %s (free memory %u)", fwCheckErr.c_str(), (unsigned)ESP.getFreeHeap());
+  else dlog("update check: newest firmware %s, this board %s", fwLatest.c_str(), FW_VERSION);
+}
+
 static void fwGet() {
   fwPending = false;
   fwBusy = true;
@@ -331,7 +371,12 @@ static void fwGet() {
   if (WiFi.status() != WL_CONNECTED) {
     fwError = "could not join the Wi-Fi '" + fwSsid + "'";
   } else {
-    WiFiClient client;
+    NetworkClient plain;
+    NetworkClientSecure secure;                    // https (GitHub): checked against the built-in root certificates
+    bool tls = fwUrl.startsWith("https://");
+    if (tls) secure.useBuiltinCACertBundle();
+    NetworkClient &client = tls ? (NetworkClient &)secure : plain;
+    httpUpdate.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
     httpUpdate.rebootOnUpdate(true);
     httpUpdate.onProgress([](int done, int total) {
       bool g = (done >> 14) & 1;
@@ -340,7 +385,7 @@ static void fwGet() {
     client.setTimeout(20);
     dlog("Wi-Fi update: joined (signal %d dBm), downloading", WiFi.RSSI());
     t_httpUpdate_return r = httpUpdate.update(client, fwUrl);
-    if (r == HTTP_UPDATE_NO_UPDATES) fwError = "the Pi had no file";
+    if (r == HTTP_UPDATE_NO_UPDATES) fwError = tls ? "no file on GitHub" : "the Pi had no file";
     else fwError = httpUpdate.getLastError() > 0 ? fwErrorText(httpUpdate.getLastError()) : "download failed: " + httpUpdate.getLastErrorString();
   }
   esp_coex_preference_set(ESP_COEX_PREFER_BALANCE);
@@ -479,6 +524,7 @@ void wifi_begin() {
 
 void wifi_poll() {
   if (fwPending) fwGet();
+  if (fwCheckPending) fwCheck();
   updateWifi();
   if (apOn) dns.processNextRequest();
   server.handleClient();
@@ -497,7 +543,8 @@ bool wifi_cmd(const String &cmd, String &rest) {
     String creds = t1 < 0 ? String() : rest.substring(t1 + 1);
     int t2 = creds.indexOf('\t');
     url.trim();
-    if (!url.startsWith("http://")) { out->print("error fwget: needs an http:// address"); return true; }
+    if (url == "latest") url = releaseImage();       // this repository's newest release, straight from GitHub
+    if (!url.startsWith("http://") && !url.startsWith("https://")) { out->print("error fwget: needs an http:// or https:// address, or: latest"); return true; }
     if (ble_otaActive()) { out->print("error fwget: a Bluetooth update is running"); return true; }
     fwUrl = url;
     fwSsid = t2 < 0 ? creds : creds.substring(0, t2);
@@ -507,6 +554,12 @@ bool wifi_cmd(const String &cmd, String &rest) {
     fwError = "";
     fwPending = true;
     out->print("ok fwget: joining the Wi-Fi and downloading");
+  } else if (cmd == "fwcheck") {
+    if (!staConnected()) { out->print("error fwcheck: the board is not on a Wi-Fi with internet (join one under Wi-Fi first)"); return true; }
+    fwError = "";
+    fwCheckErr = "";
+    fwCheckPending = true;
+    out->print("ok fwcheck: asking GitHub for the newest version");
   } else if (cmd == "wifi") {
     String sub, arg;
     int sp = rest.indexOf(' ');

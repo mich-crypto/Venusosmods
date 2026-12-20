@@ -39,6 +39,7 @@ PAUSE_FILE = '/tmp/venusosmods-ble-pause'
 # Last adapter power-cycle by any of our drivers: the adapter is shared (gas sensor, fridge,
 # Venus OS's own Bluetooth, phones), so it is reset at most once per RESET_EVERY_S for all of them.
 RESET_FILE = '/tmp/venusosmods-ble-reset'
+OFF_FILE = '/tmp/venusosmods-ble-off'   # there while the mods have the adapter switched off: then any driver switches it on again
 RESET_EVERY_S = 30 * 60
 DEAD_S = 180          # no advertisement from ANY device this long: the scan is dead
 
@@ -139,6 +140,13 @@ class BlueZScanner(object):
             obj = self._bus.get_object(BLUEZ, self._adapter_path)
             props = dbus.Interface(obj, PROPS_IFACE)
             if not props.Get(ADAPTER_IFACE, 'Powered'):
+                if os.path.exists(OFF_FILE):
+                    # the mods switched it off (power cycle) and it did not come back, or the driver
+                    # restarted in between: switch it on again. Switched off in Venus OS: left off.
+                    log.warning('Bluetooth adapter %s still off after a power cycle: switching it on', self._adapter_name)
+                    self._power_tries = 0
+                    self._power_on()
+                    return
                 log.warning('Bluetooth adapter %s is not powered (Venus OS: Settings > Bluetooth > Enabled)',
                             self._adapter_name)
                 return
@@ -271,6 +279,11 @@ class BlueZScanner(object):
             except OSError:
                 pass
             log.warning('Nothing heard over Bluetooth from any device: power-cycling adapter %s', self._adapter_name)
+            try:
+                with open(OFF_FILE, 'w') as f:
+                    f.write('%.0f' % time.time())
+            except OSError:
+                pass
             obj = self._bus.get_object(BLUEZ, self._adapter_path)
             dbus.Interface(obj, PROPS_IFACE).Set(ADAPTER_IFACE, 'Powered', dbus.Boolean(False))
             GLib.timeout_add_seconds(2, self._power_on)
@@ -283,6 +296,10 @@ class BlueZScanner(object):
         try:
             obj = self._bus.get_object(BLUEZ, self._adapter_path)
             dbus.Interface(obj, PROPS_IFACE).Set(ADAPTER_IFACE, 'Powered', dbus.Boolean(True))
+            try:
+                os.remove(OFF_FILE)
+            except OSError:
+                pass
             self._stuck = 0
             self._power_tries = 0
             GLib.timeout_add_seconds(2, self._rearm)
