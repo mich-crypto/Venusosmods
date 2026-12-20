@@ -166,7 +166,7 @@ class Esp32HydroDriver(BleDriver):
                          '/Hydro/Signal', '/Hydro/SignalUnit', '/Hydro/RawHeightMm',
                          '/Hydro/LiveHeightMm', '/Hydro/LiveLitres', '/Hydro/LiveTime',
                          # firmware update: the page's command, the sensor's answer and last error
-                         '/Hydro/CommandResult', '/Hydro/FwError', '/Hydro/OtaProgress'),
+                         '/Hydro/CommandResult', '/Hydro/FwError', '/Hydro/OtaProgress', '/Hydro/WifiError'),
             setup=self._writable_paths)
         self.devices.append(self.tank)
         self.raw = rawlog.RawLog('water')
@@ -922,6 +922,7 @@ class Esp32HydroDriver(BleDriver):
             self.tank['/Hydro/WifiOnBackup'] = int(bool(info.get('onbk')))
         self.tank['/Hydro/TempNames'] = json.dumps(info.get('tn') or [])
         self.tank['/Hydro/FwError'] = info.get('fw_err') or ''
+        self.tank['/Hydro/WifiError'] = info.get('sta_err') or ''   # 5.13: why joining a network failed
         self.tank['/Hydro/LinkStatus'] = 'ok'
         self.tank['/Hydro/LinkTime'] = int(time.time())
 

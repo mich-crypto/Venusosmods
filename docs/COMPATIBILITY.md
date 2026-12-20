@@ -33,6 +33,7 @@ The contracts between them are in [protocols/](protocols/README.md).
 | iPhone app via Tailscale, less text | 2.35.0 | 5.11 (page text) | firmware 1.0.4 (page text) | – |
 | No PIN again (login off by default) | 2.35.0 | 5.11 (PIN lock off) | – | – |
 | Backup Wi-Fi: the phone hotspot while the van Wi-Fi is gone | 2.36.0 | 5.12 (`wifi backup`, `bk`) | firmware 1.0.5 (`backup`, `net.bk`) | 1.4.0 (switches the hotspot) |
+| Why the I/O extension could not join a Wi-Fi (Devices → I/O extension) | 2.36.7 | 5.13 (`sta_err` in `/api/info` and `/api/status`) | – | – |
 
 **Last check (mods 2.31.1):**
 - I/O board 5.8: every `io` field `io_board.py` reads is written by the firmware (`power`, `ebl`, `out`, `in`, `usb`,

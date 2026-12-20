@@ -15,6 +15,7 @@
 #include <esp_coexist.h>
 #include "web_page.h"
 #include "wifi_backup.h"
+#include "wifi_reason.h"
 
 String apPassword;
 uint32_t lastPiHeard = 0, lastPiWifi = 0, lastPiBt = 0;
@@ -40,6 +41,11 @@ bool piWifiRecent() { return lastPiWifi && millis() - lastPiWifi < PI_WIFI_SILEN
 bool piRecent() { return piWifiRecent() || (lastPiBt && millis() - lastPiBt < PI_SILENT_MS); }
 bool wifi_apOn() { return apOn; }
 bool wifi_otaBusy() { return fwBusy || webOtaActive; }
+// Why the last try to join a network failed (ESP-IDF reason, 0 = none): the page says it in words
+static volatile uint16_t staReason = 0;
+static uint32_t joinAt = 0;                  // millis() of the last "wifi join" (the page shows "joining…")
+static String staErr() { const char *t = staReason ? wifi_reason_text(staReason) : nullptr; return t ? String(t) : String(); }
+
 bool staConnected() { return staOn && WiFi.status() == WL_CONNECTED; }
 String staIp() { return staConnected() ? WiFi.localIP().toString() : String(); }
 
@@ -111,6 +117,7 @@ String infoJson() {
   j += ",\"sta\":" + String(staConnected() ? 1 : 0) + ",\"ip\":\"" + staIp() + "\"";
   j += ",\"ssid\":\"" + jsonEsc(staSsid) + "\",\"up\":" + String(millis() / 1000);
   j += ",\"pi_ago\":" + String(lastPiHeard ? (long)((millis() - lastPiHeard) / 1000) : -1L);
+  j += ",\"sta_err\":\"" + jsonEsc(staErr()) + "\"";
   j += ",\"fw_err\":\"" + jsonEsc(fwError) + "\",\"bt\":" + String(btEnabled ? 1 : 0);
   j += ",\"kn\":" + knownJson();
   j += ",\"bk\":\"" + jsonEsc(bkSsid) + "\",\"onbk\":" + String(bk.onBackup ? 1 : 0);
@@ -144,6 +151,7 @@ static void handleStatus() {
   j += ",\"wifi_mode\":\"" + wifiMode + "\",\"pi_ago_s\":" + String(lastPiHeard ? (long)((millis() - lastPiHeard) / 1000) : -1L);
   j += ",\"sta_ip\":\"" + staIp() + "\",\"ap_on\":" + jb(apOn) + ",\"sta_ssid\":\"" + jsonEsc(bk.onBackup ? bkSsid : staSsid) + "\"";
   j += ",\"on_backup\":" + String(jb(bk.onBackup));
+  j += ",\"sta_err\":\"" + jsonEsc(staErr()) + "\",\"joining\":" + jb(joinAt && millis() - joinAt < 25000 && !staConnected());
   j += String(",\"bt\":") + jb(btEnabled) + ",\"ble_adv\":" + jb(ble_advertising()) + ",\"ble_conn\":" + String(ble_connections());
   j += ",\"ble_restarts\":" + String(ble_restarts()) + ",\"wifi_reason\":\"" + String(wifiReason) + "\",";
   fresh_statusJson(j);
@@ -439,6 +447,11 @@ static void updateWifi() {
 
 void wifi_begin() {
   pinMode(PIN_BOOT_BUTTON, INPUT_PULLUP);
+  WiFi.onEvent([](arduino_event_id_t e, arduino_event_info_t info) {
+    if (e == ARDUINO_EVENT_WIFI_STA_GOT_IP) staReason = 0;
+    else if (e == ARDUINO_EVENT_WIFI_STA_DISCONNECTED && wifi_reason_text(info.wifi_sta_disconnected.reason))
+      staReason = info.wifi_sta_disconnected.reason;              // our own leave (8) keeps the last real reason
+  });
   updateWifi();
   server.on("/", HTTP_GET, []() { server.send_P(200, "text/html", PAGE); });
   server.on("/api/status", HTTP_GET, handleStatus);
@@ -533,6 +546,7 @@ bool wifi_cmd(const String &cmd, String &rest) {
       rememberNetwork(ssid, pass);
       if (wifiMode != "van") { wifiMode = "van"; saveWifiSetting("mode", "van"); }
       staDirty = true;
+      staReason = 0; joinAt = nonZero(millis());
       out->printf("ok joining '%s'\n", ssid.c_str());
     } else if (sub == "backup") {
       // wifi backup <name>[TAB<password>] | wifi backup -   the phone hotspot, used only while the van Wi-Fi is gone

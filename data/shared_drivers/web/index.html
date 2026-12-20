@@ -2514,6 +2514,7 @@ function ioExtCard(section) {
       kv('Connection', dev ? (wifi ? 'Wi-Fi' : 'Bluetooth') : null),
       kv('Wi-Fi network', v['/Hydro/WifiSsid'] || (v['/Hydro/AccessPoint'] ? 'own access point' : null)),
       kv('Address', ip),
+      v['/Hydro/WifiError'] && !ip ? kv('Wi-Fi problem', v['/Hydro/WifiError']) : null,
       kv('Firmware', v['/FirmwareVersion'])),
     h('div', { class: 'row', style: 'margin-top:12px' },
       h('button', { type: 'button', class: 'btn', disabled: !canEdit() || !dev, onclick: ev => rebootSensor(ev.target) }, 'Restart'),

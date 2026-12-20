@@ -43,6 +43,15 @@ class WifiBackupTests(unittest.TestCase):
             r = subprocess.run([exe], capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
+    @unittest.skipUnless(shutil.which('g++'), 'g++ not installed')
+    def test_wifi_reason(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            exe = os.path.join(tmp, 'test_wifi_reason')
+            subprocess.run(['g++', '-std=c++17', '-Wall', '-Wextra', '-Werror', '-I', FW,
+                            os.path.join(HERE, 'firmware', 'test_wifi_reason.cpp'), '-o', exe], check=True)
+            r = subprocess.run([exe], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
 
 def _block(text, start):
     """The balanced (...) expression of a KiCad file that starts at index start."""

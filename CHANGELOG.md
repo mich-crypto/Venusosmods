@@ -4,6 +4,12 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.36.7 – 2026-12-20 (I/O extension 5.13)
+- **I/O extension 5.13: the Wi-Fi says why joining failed** ("wrong password", "network not found: out of range,
+  hidden, or 5 GHz only", "security not supported"), has a *show* tickbox next to the password, says "Joining …"
+  right after *Join*, and shows its **address at the top of its page** (a link) once it is on a network.
+- The mods page shows the I/O extension's Wi-Fi problem under Devices → I/O extension.
+
 ## 2.36.6 – 2026-12-16
 - **Update now (and every other "Are you sure?") asks in the page.** It used the browser's own question box, which
   iPhone Safari can stop showing: then the tap did nothing at all. The update also shows "Starting the update…"

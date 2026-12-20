@@ -50,6 +50,7 @@ table{border-collapse:collapse;width:100%;font-size:13px}td,th{text-align:left;p
 .on-txt{color:var(--ok);font-weight:600}.off-txt{color:var(--mut)}.bad-txt{color:var(--bad);font-weight:600}
 </style></head><body><main>
 <header><h1>I/O extension</h1><div id="pills"></div></header>
+<div id="ipl" style="display:none;margin:-8px 0 12px;font-size:15px"></div>
 <div class="card" id="nopin" style="display:none;border-color:var(--warn)"><b>No PIN set</b> <span class="mut">· System → PIN</span></div>
 <div class="card" id="rbk" style="display:none;border-color:var(--warn)"><b>Last update did not start</b> <span class="mut">· back on this firmware</span></div>
 <div class="card" id="trial" style="display:none;border-color:var(--bt)"><b>New firmware on trial</b></div>
@@ -149,7 +150,8 @@ table{border-collapse:collapse;width:100%;font-size:13px}td,th{text-align:left;p
 
 <section id="t-system"><div class="card"><h2>Wi-Fi</h2><div id="wf-st" class="mut"></div>
  <div class="row"><span class="seg" id="wf-mode"></span></div>
- <div class="row"><input id="wf-s" placeholder="network name"><input id="wf-p" type="password" placeholder="password"><button onclick="wjoin()">Join</button></div>
+ <div class="row"><input id="wf-s" placeholder="network name"></div>
+ <div class="row"><input id="wf-p" type="password" placeholder="password"><label class="mut"><input type="checkbox" onchange="$('wf-p').type=this.checked?'text':'password'"> show</label><button onclick="wjoin()">Join</button></div>
  <div class="row"><button onclick="scan()">Search networks</button><span id="wf-scan" class="mut"></span></div>
  <div class="row"><input id="ap-p" type="password" placeholder="new password for this board's Wi-Fi"><button onclick="appass()">Save</button></div></div>
  <div class="card"><h2>PIN</h2><div class="mut" id="pinst"></div>
@@ -301,7 +303,9 @@ function render(){const s=S,io=s.io||{},pw=io.power||{},e=io.ebl||{},fr=io.fresh
  $('lin-sum').textContent=`${lin.bytes||0} bytes, ${lin.headers||0} headers, ${lin.frames||0} answered frames, ${lin.bad||0} bad checksums${lin.log?' · logging':''}`;
  $('lin-t').innerHTML=(lin.ids||[]).map(x=>`<tr><td class="mono">${x.id.toString(16).toUpperCase().padStart(2,'0')}</td><td class="mono">${x.d.replace(/(..)/g,'$1 ')}</td><td>${x.n}</td><td>${x.ago} s</td></tr>`).join('');
  // system
- $('wf-st').textContent=(s.sta_ip?'Connected to '+s.sta_ssid+' ('+s.sta_ip+')':'Not connected to a Wi-Fi network')+' · own Wi-Fi '+(s.ap_on?'on':'off')+' · Bluetooth '+(s.bt?'on':'off');
+ $('ipl').style.display=s.sta_ip?'block':'none';
+ if(s.sta_ip)$('ipl').innerHTML='Address on '+esc(s.sta_ssid)+': <a href="http://'+esc(s.sta_ip)+'/"><b>'+esc(s.sta_ip)+'</b></a>';
+ $('wf-st').textContent=(s.sta_ip?'Connected to '+s.sta_ssid+' ('+s.sta_ip+')':s.joining?'Joining '+s.sta_ssid+'…':s.sta_err?'Not connected to '+s.sta_ssid+': '+s.sta_err:'Not connected to a Wi-Fi network')+' · own Wi-Fi '+(s.ap_on?'on':'off')+' · Bluetooth '+(s.bt?'on':'off');
  $('wf-mode').innerHTML=[['auto','Bluetooth only'],['van','Wi-Fi network'],['ap','Own Wi-Fi always'],['off','Off']].map(([m,n])=>`<button class="${s.wifi_mode===m?'on':''}" onclick="cmd('wifi mode ${m}',1)">${n}</button>`).join('');
  $('nopin').style.display=s.pin===false&&!s.pin_off?'block':'none';const fo=(s.io||{}).fw_ota||{};$('rbk').style.display=fo.rolled_back?'block':'none';$('trial').style.display=fo.trial?'block':'none';
  $('pinst').textContent=s.pin?('PIN set'+(s.pin_lock_s?' · locked for '+s.pin_lock_s+' s after wrong tries':'')+(pinGet()?' · this device knows it':'')):(s.pin_off?'PIN switched off in this firmware: no PIN is needed.':'No PIN set');
