@@ -355,7 +355,7 @@ button:disabled { opacity:.35; cursor:default; }
 .cam .btn2 svg { width:18px; height:18px; }
 
 /* page header of the wide pages */
-.ph { display:flex; align-items:center; gap:10px; margin:0 2px 8px; }
+.ph { display:flex; align-items:center; gap:10px; margin:0 2px 8px; position:sticky; top:0; z-index:4; background:var(--bg); padding:4px 0; }
 .ph h2 { margin:0; font-size:.8rem; font-weight:500; letter-spacing:.1em; text-transform:uppercase; color:var(--ink-2); }
 .ph .r { margin-left:auto; color:var(--ink-3); font-size:.8rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
 .back { height:44px; min-width:96px; padding:0 16px; border-radius:22px; touch-action:manipulation; background:var(--panel); color:var(--ink-2); font-size:.8rem; }
@@ -472,8 +472,13 @@ button:disabled { opacity:.35; cursor:default; }
 /* a phone held upright (not the van setup): stack the columns */
 @media (orientation:portrait) {
   .scpop { grid-template-columns:1fr; justify-items:center; }
-  html, body { overflow:auto; height:auto; }
-  .app { grid-template-columns:1fr; height:auto; padding:8px; }
+  html { overflow:auto; height:auto; }
+  body { overflow:visible; height:auto; }            /* only the page scrolls, so the heading can stick */
+  .app { grid-template-columns:1fr; height:auto; padding:max(8px, env(safe-area-inset-top)) 8px 8px; }
+  /* the iPhone's clock and battery sit over the page (black-translucent): a strip behind them, the heading under it */
+  body::before { content:''; position:fixed; top:0; left:0; right:0; height:env(safe-area-inset-top); background:var(--bg); z-index:20; }
+  .ph { top:env(safe-area-inset-top); }
+  .page { overflow:visible; }                       /* the body scrolls here: a scroll box would stop the sticky heading */
   .rail { flex-direction:row; position:sticky; bottom:0; background:#000; order:3; }
   .home, .heater, .temps { grid-template-columns:1fr; height:auto; }
   .calm-home .tiles { grid-template-columns:1fr 1fr; flex:none; grid-auto-rows:minmax(150px, 30vh); }
@@ -1378,7 +1383,8 @@ function pSwitches(d) {
       x.state, SW_ICON[x.output] || 'switches', ' data-o="' + esc(x.output) + '"', !x.available)).join('') +
     '</div>' +
     '<div class="label" style="margin:12px 2px 6px">' + icon('venus') + 'Venus OS switches</div>' +
-    (vs.length ? '<div class="g2">' + vs.map(x => tog('vswitch', x.name, x.available ? x.group : 'not available', x.state, /starlink/i.test(x.name) ? 'sat' : 'switches',
+    (vs.length ? '<div class="g2">' + vs.map(x => tog('vswitch', x.name, x.available ? (x.push ? 'push button · ' : '') + x.group : 'not available', x.state,
+      /starlink/i.test(x.name) ? 'sat' : /heat/i.test(x.name) ? 'flame' : 'switches',
       ' data-s="' + esc(x.service) + '" data-o="' + esc(x.output) + '"', !x.available)).join('') + '</div>'
       : '<div class="panel sub">No other switches in Venus OS. Switches of the Venus OS switch pane (relays, GX IO, smart switches) appear here by themselves.</div>') +
     (ins.length ? '<div class="label" style="margin:12px 2px 6px">' + icon('info') + 'Inputs</div><div class="ins">' + ins.map(x =>
@@ -1473,6 +1479,8 @@ document.addEventListener('click', ev => {
   }
   if (act === 'vswitch') {
     const x = (d.vswitches || []).find(y => y.service === b.dataset.s && y.output === b.dataset.o), v = x.state ? 0 : 1;
+    // a push button (momentary): Venus OS sets it back by itself, so no wanted state to keep
+    if (x.push) return post('/api/dashboard_set', { what: 'switch', service: x.service, output: x.output, value: 1 }, x.name + ' pressed');
     const vs = d => (d.vswitches || []).find(y => y.service === x.service && y.output === x.output);
     const go = () => post('/api/dashboard_set', { what: x.service === 'relay' ? 'relay' : 'switch', service: x.service, output: x.output, value: v },
       x.name + (v ? ' on' : ' off'), ['vs:' + x.service + ':' + x.output, d => vs(d).state, (d, s) => { vs(d).state = s; }, v]);
@@ -1801,8 +1809,8 @@ const DEMO_STATE = {
   alarms: [],
   starter_v: 12.62,
   air: [{ name: 'Van air', co2: 640, c: 20.9, rh: 51, connected: true }],
-  inputs: [{ name: 'Mains', state: 'on', on: true, alarm: 0, group: 'I/O board' }, { name: 'Presence', state: 'off', on: false, alarm: 0, group: 'Micro sensor' }, { name: 'Gas alarm', state: 'off', on: false, alarm: 0, group: 'I/O board' },
-    { name: 'Door', state: 'closed', on: true, alarm: 0, group: 'I/O board' }, { name: 'Bilge alarm', state: 'ok', on: false, alarm: 0, group: 'Venus OS' }],
+  inputs: [{ name: 'Mains', state: 'on', on: true, alarm: 0, group: 'I/O extension' }, { name: 'Presence', state: 'off', on: false, alarm: 0, group: 'Micro sensor' }, { name: 'Gas alarm', state: 'off', on: false, alarm: 0, group: 'I/O extension' },
+    { name: 'Door', state: 'closed', on: true, alarm: 0, group: 'I/O extension' }, { name: 'Bilge alarm', state: 'ok', on: false, alarm: 0, group: 'Venus OS' }],
   level: { pitch: 0.8, roll: -1.2, raise_mm: 38, moving: false },
   authed: true,
 };

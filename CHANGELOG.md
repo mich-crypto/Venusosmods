@@ -4,6 +4,14 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.36.22 – 2026-12-20
+- **Venus OS switches show on the dashboard's Switches page.** Smart switches such as Venus OS's own Shelly
+  driver (Starlink, battery heating) gave their values only one way the page did not ask; it does now. Push
+  buttons (momentary switches) of the switch pane show too.
+- **iPhone home-screen app: the top is reachable again.** The page heading with Back sat under the clock and
+  battery; it now stays below them and stays in view while scrolling.
+- Inputs say "I/O extension" instead of "I/O board".
+
 ## 2.36.21 – 2026-12-20
 - **The mods page no longer flashes every 5 seconds.** A refresh now changes only what changed, without the page
   fade, and never swaps a button while a finger is on it (such a tap used to get lost).

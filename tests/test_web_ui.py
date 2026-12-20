@@ -1594,6 +1594,53 @@ class NotificationTests(AppTestCase):
         app._dumped('com.victronenergy.gps.ttyUSB1', [1, 2])                   # a later poll must not wipe them
         self.assertEqual(app.dbus_dump('com.victronenergy.gps.ttyUSB1', max_age=100)['/Position/Longitude'], 5.2)
 
+    def test_a_switch_that_only_gives_its_values_with_getitems_is_shown(self):
+        """Venus OS's own Shelly driver (and other dbus-fast drivers) answer GetValue on '/' with a list."""
+        name = 'com.victronenergy.switch.shelly_1'
+        tree = {'/CustomName': 'Shelly', '/SwitchableOutput/0/Name': 'Starlink', '/SwitchableOutput/0/State': 1,
+                '/SwitchableOutput/0/Settings/Type': 1, '/SwitchableOutput/1/Name': 'Battery heating',
+                '/SwitchableOutput/1/State': 0}
+        asked = []
+
+        class Item(object):
+            def __init__(self, path):
+                self.path = path
+
+            def GetValue(self, dbus_interface=None, timeout=None, reply_handler=None, error_handler=None):
+                asked.append('GetValue')
+                reply_handler([1, 2])
+
+            def GetItems(self, dbus_interface=None, timeout=None, reply_handler=None, error_handler=None):
+                asked.append('GetItems')
+                items = dict((k, {'Value': v, 'Text': str(v)}) for k, v in tree.items())
+                if reply_handler is None:
+                    return items
+                reply_handler(items)
+
+        class Bus(object):
+            def get_object(self, name, path, introspect=False):
+                return Item(path)
+        app = web_ui.App.__new__(web_ui.App)
+        app._bus, app._dumps, app._pending, app._writes = Bus(), {}, set(), {}
+        app._dump_async(name)
+        self.assertEqual(asked, ['GetValue', 'GetItems'])
+        self.assertEqual(app.dbus_dump(name)['/SwitchableOutput/0/Name'], 'Starlink')
+        app._dump_async(name)                                                  # from now on straight with GetItems
+        self.assertEqual(asked[-1], 'GetItems')
+        d = web_ui.dashboard_data([(name, app.dbus_dump(name))])
+        self.assertEqual([(x['name'], x['state']) for x in d['vswitches']], [('Starlink', 1), ('Battery heating', 0)])
+
+    def test_venus_switches_like_the_switch_pane(self):
+        base = '/SwitchableOutput/%s/'
+        v = {}
+        for ch, kind in (('a', 1), ('b', 0), ('c', None), ('d', 2), ('e', 1)):
+            v[base % ch + 'State'] = 0
+            if kind is not None:
+                v[base % ch + 'Settings/Type'] = kind
+        v[base % 'e' + 'Settings/ShowUIControl'] = 0
+        d = web_ui.dashboard_data([('com.victronenergy.switch.x', v)])
+        self.assertEqual([(x['output'], x['push']) for x in d['vswitches']], [('a', False), ('b', True), ('c', False)])
+
     def test_a_page_never_waits_on_dbus_when_the_poll_has_values(self):
         asked = []
 
@@ -2188,7 +2235,7 @@ class DashboardDataTests(unittest.TestCase):
         ]
         d = web_ui.dashboard_data(services)
         self.assertEqual([(x['group'], x['name'], x['state'], x['on']) for x in d['inputs']],
-                         [('I/O board', 'Mains', 'on', True), ('I/O board', 'Gas alarm', 'off', False),
+                         [('I/O extension', 'Mains', 'on', True), ('I/O extension', 'Gas alarm', 'off', False),
                           ('Venus OS', 'Shore cable', 'closed', True)])
         self.assertEqual(d['level'], {'pitch': 0.8, 'roll': -1.2, 'raise_mm': 38, 'moving': False})
         self.assertIsNone(web_ui.dashboard_data([])['level'])

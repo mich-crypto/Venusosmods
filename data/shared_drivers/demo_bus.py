@@ -32,6 +32,7 @@ OUTSIDE = ROOT + 'temperature.esp32_hydro_t2'
 GAS_ALARM = ROOT + 'digitalinput.io_board_in1'
 AIR = ROOT + 'temperature.microsensor_a1b2c3'
 GPS = ROOT + 'gps.demo'
+SMART = ROOT + 'switch.shelly_demo'    # a smart switch like Venus OS's own Shelly driver: GetValue on '/' gives a list
 
 CELLS = 4
 CAPACITY_AH = 280.0
@@ -68,6 +69,7 @@ class DemoVan(object):
             FRIDGE_SW: {'/SwitchableOutput/power/State': 1, '/SwitchableOutput/eco/State': 0,
                         '/SwitchableOutput/setpoint/Dimming': 4.0, '/SwitchableOutput/setpoint2/Dimming': -18.0},
             FRESH: {'/Hydro/Live': 0},
+            SMART: {'/SwitchableOutput/0/State': 1, '/SwitchableOutput/1/State': 0},
         }
         self.result = ''
 
@@ -222,6 +224,11 @@ class DemoVan(object):
         s[AIR] = {'/Mgmt/ProcessName': 'microsensor.py', '/ProductName': 'Micro sensor (air)', '/CustomName': 'Van air',
                   '/Connected': 1, '/TemperatureType': 2, '/Temperature': round(self.room - 0.4, 1), '/Humidity': 56.0,
                   '/CO2': 640 + int(40 * math.sin(now / 600.0))}
+        s[SMART] = {'/ProductName': 'Shelly Plus 2PM', '/CustomName': 'Smart switch', '/Connected': 1}
+        for ch, name in (('0', 'Starlink'), ('1', 'Battery heating')):
+            base = '/SwitchableOutput/%s/' % ch
+            s[SMART].update({base + 'Name': name, base + 'State': self.state[SMART][base + 'State'], base + 'Status': 0,
+                             base + 'Settings/Type': 1, base + 'Settings/Group': 'Shelly', base + 'Settings/ShowUIControl': 1})
         s[GPS] = {'/ProductName': 'GPS (demo)', '/Connected': 1, '/Fix': 1, '/Position/Latitude': 52.3731,
                   '/Position/Longitude': 4.8922, '/Altitude': 2.0, '/Speed': 0.0, '/NrOfSatellites': 9}
         return s
@@ -269,10 +276,20 @@ class _Obj(object):
     def GetValue(self, dbus_interface=None, timeout=None, reply_handler=None, error_handler=None):
         values = self.bus.van.services().get(self.name, {})
         value = values if self.path == '/' else values.get(self.path)
+        if self.path == '/' and self.name == SMART:
+            value = list(values)                      # like the drivers that answer the root with no tree
         if reply_handler is not None:
             reply_handler(value)
             return None
         return value
+
+    def GetItems(self, dbus_interface=None, timeout=None, reply_handler=None, error_handler=None):
+        values = self.bus.van.services().get(self.name, {})
+        items = dict((k, {'Value': v, 'Text': str(v)}) for k, v in values.items())
+        if reply_handler is not None:
+            reply_handler(items)
+            return None
+        return items
 
     def SetValue(self, value, dbus_interface=None, timeout=None):
         return 0 if self.bus.van.set(self.name, self.path, value) else -1

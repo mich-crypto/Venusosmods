@@ -273,6 +273,18 @@ try {
       await shot(page, `dash-390-${pg}`);
     }
     check(wide.length === 0, 'dashboard at 390: every page fits the width' + (wide.length ? ': ' + wide.join('; ') : ''));
+    // scrolled down, the heading with Back stays at the top and takes a tap (on the iPhone it sat under the clock)
+    {
+      const vp = page.viewportSize();
+      await page.setViewportSize({ width: vp.width, height: 400 });
+      await page.evaluate(() => { S.page = 'switches'; render(); window.scrollTo(0, 5000); });
+      await page.waitForTimeout(100);
+      const top = await page.evaluate(() => { const e = document.querySelector('.ph .back'), b = e.getBoundingClientRect();
+        return [scrollY, b.top, e.contains(document.elementFromPoint(b.left + 10, b.top + 10))]; });
+      check(top[0] > 0 && top[1] >= 0 && top[2], 'dashboard at 390: Back stays reachable when scrolled: ' + top);
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await page.setViewportSize(vp);
+    }
     const heaterHead = await page.evaluate(() => { S.page = 'heater'; render(); return document.querySelector('.ph .r').textContent; });
     check(heaterHead === '', 'dashboard: the heater page shows the room temperature once (in the dial)');
     // the dial: a finger in its middle (scrolling past it) changes nothing; on the ring it turns it, and

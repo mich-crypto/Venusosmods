@@ -63,7 +63,7 @@ from web_core import (  # noqa: E402,F401  re-exported: other modules and the te
 
 log = logging.getLogger('web_ui')
 
-VERSION = '2.36.21'   # Venus OS mods version, shown at the top of the page
+VERSION = '2.36.22'   # Venus OS mods version, shown at the top of the page
 # digitalinput /State as Venus OS shows it; DI_ACTIVE: the states that mean "on" / "active"
 DI_STATES = {0: 'low', 1: 'high', 2: 'off', 3: 'on', 4: 'no', 5: 'yes', 6: 'open', 7: 'closed',
              8: 'ok', 9: 'alarm', 10: 'running', 11: 'stopped'}
@@ -299,9 +299,9 @@ def dashboard_data(services, relays=None):
             continue                                    # I/O board, fridge, Truma: on their own pages
         for ch in sorted({k.split('/')[2] for k in v if k.startswith('/SwitchableOutput/') and k.count('/') >= 3}):
             base = '/SwitchableOutput/%s/' % ch
-            if base + 'State' not in v or v.get(base + 'Settings/Type', 1) != 1 or v.get(base + 'Settings/ShowUIControl') == 0:
-                continue                                # only plain on/off outputs that Venus OS shows
-            vswitches.append({'service': name, 'output': ch,
+            if not venus_onoff(v, base):
+                continue                                # only on/off and push outputs that Venus OS shows
+            vswitches.append({'service': name, 'output': ch, 'push': v.get(base + 'Settings/Type') == 0,
                               'name': v.get(base + 'Settings/CustomName') or v.get(base + 'Name') or ch,
                               'group': v.get(base + 'Settings/Group') or _name(v, ''), 'state': v.get(base + 'State'),
                               'available': v.get(base + 'Status') != 0x20})
@@ -321,9 +321,9 @@ def dashboard_data(services, relays=None):
             continue
         inputs.append({'name': _name(v, 'Input'), 'state': DI_STATES.get(state, str(state)), 'on': state in DI_ACTIVE,
                        'alarm': v.get('/Alarm') if isinstance(v.get('/Alarm'), int) else 0,
-                       'group': {'io_board.py': 'I/O board', 'microsensor.py': 'Micro sensor'}.get(
+                       'group': {'io_board.py': 'I/O extension', 'microsensor.py': 'Micro sensor'}.get(
                            v.get('/Mgmt/ProcessName'), 'Venus OS')})
-    inputs.sort(key=lambda x: (x['group'] != 'I/O board', x['name'] != 'Mains', x['name']))
+    inputs.sort(key=lambda x: (x['group'] != 'I/O extension', x['name'] != 'Mains', x['name']))
 
     # van level from the I/O board's tilt sensor
     van_level = None
@@ -481,6 +481,15 @@ def phone_decision(level, usb_on):
 
 
 OUR_SWITCH_PROCESSES = ('io_board.py', 'fridge_venus.py', 'esp32_hydro_tank.py')
+SWITCH_ONOFF_TYPES = (0, 1)              # /Settings/Type: 0 = momentary (push), 1 = toggle; no Type = toggle
+
+
+def venus_onoff(v, base):
+    """An output of a switch service that the Venus OS switch pane shows as on/off or push button."""
+    kind = v.get(base + 'Settings/Type', 1)
+    if kind is None:
+        kind = 1
+    return base + 'State' in v and kind in SWITCH_ONOFF_TYPES and v.get(base + 'Settings/ShowUIControl') != 0
 RELAY_MANUAL = 2                         # localsettings /Settings/Relay/.../Function: 2 = manual
 BMS_GROUPS = (('State', ('/Soc', '/Soh', '/Dc/0/', '/Capacity', '/InstalledCapacity', '/ConsumedAmphours', '/TimeToGo', '/TimeToSoC/'),),
               ('Cells', ('/System/MinCell', '/System/MaxCell', '/System/NrOfCells', '/Voltages/', '/Balancing'),),
@@ -1077,6 +1086,29 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
             return {}
         return dict(('/' + str(k).lstrip('/'), unwrap(v)) for k, v in raw.items())
 
+    @staticmethod
+    def _flatten_items(raw):
+        """GetItems on '/' -> {path: value}. Newer drivers (Venus OS's own Shelly and other dbus-fast ones) answer
+        GetValue on '/' with a list but give every path with GetItems: {path: {'Value': v, 'Text': t}}."""
+        if not hasattr(raw, 'items'):
+            return {}
+        out = {}
+        for k, item in raw.items():
+            if hasattr(item, 'get') and 'Value' in item:
+                out['/' + str(k).lstrip('/')] = unwrap(item['Value'])
+        return out
+
+    def _items_sync(self, name):
+        """GetItems with a wait: only where dbus_dump already waits (a service not in the cache)."""
+        try:
+            raw = self.bus.get_object(name, '/', introspect=False).GetItems(dbus_interface=BUS_ITEM, timeout=2)
+        except (dbus.exceptions.DBusException, AttributeError):
+            return {}
+        values = self._flatten_items(raw)
+        if values:
+            self.__dict__.setdefault('_use_items', set()).add(name)
+        return values
+
     def dbus_dump(self, name, max_age=None):
         """All values of a service. Served from the background poll (every 5 s), so a page never waits on D-Bus:
         the server answers one request at a time, and one service that is slow to answer held up every page.
@@ -1105,7 +1137,7 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
                 return dict(hit[1])                # not a card that vanishes for one slow answer
             raise
         fails.pop(name, None)
-        values = self._flatten(raw) or self._probe(name)
+        values = self._flatten(raw) or self._items_sync(name) or self._probe(name)
         self._dumps[name] = (time.time(), values)
         if values:
             empty.pop(name, None)
@@ -1237,19 +1269,42 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
         if name in self._pending:
             return
         self._pending.add(name)
-        self._asked[name] = time.time()
+        self.__dict__.setdefault('_asked', {})[name] = time.time()
+        items = name in self.__dict__.get('_use_items', ())
         try:
             obj = self.bus.get_object(name, '/', introspect=False)
-            obj.GetValue(dbus_interface=BUS_ITEM, timeout=6,
-                         reply_handler=lambda raw, n=name: self._dumped(n, raw),
-                         error_handler=lambda e, n=name: self._pending.discard(n))
-        except dbus.exceptions.DBusException:
+            (obj.GetItems if items else obj.GetValue)(
+                dbus_interface=BUS_ITEM, timeout=6,
+                reply_handler=lambda raw, n=name: self._dumped(n, raw, items),
+                error_handler=lambda e, n=name: self._pending.discard(n))
+        except (dbus.exceptions.DBusException, AttributeError):
             self._pending.discard(name)
 
-    def _dumped(self, name, raw):
+    def _items_async(self, name):
+        """A service answered GetValue on '/' with no tree: ask it once with GetItems. Never waits."""
+        tried = self.__dict__.setdefault('_items_tried', set())
+        if name in tried:
+            return
+        tried.add(name)
+        try:
+            self.bus.get_object(name, '/', introspect=False).GetItems(
+                dbus_interface=BUS_ITEM, timeout=6,
+                reply_handler=lambda raw, n=name: self._items_answer(n, raw),
+                error_handler=lambda e: None)
+        except (dbus.exceptions.DBusException, AttributeError):
+            pass
+
+    def _items_answer(self, name, raw):
+        if self._flatten_items(raw):
+            self.__dict__.setdefault('_use_items', set()).add(name)
+            self._dumped(name, raw, True)
+
+    def _dumped(self, name, raw, items=False):
         self._pending.discard(name)
         try:
-            flat = self._flatten(raw)
+            flat = self._flatten_items(raw) if items else self._flatten(raw)
+            if not flat and not items:
+                self._items_async(name)
             old = self._dumps.get(name)
             if not flat and old and old[1]:
                 flat = old[1]                      # a list answer: keep the values read one by one
@@ -1769,8 +1824,7 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
             except dbus.exceptions.DBusException:
                 return jsonr({'ok': False, 'error': 'device not found'}, 404)
             base = '/SwitchableOutput/%s/' % output
-            if (v.get('/Mgmt/ProcessName') in OUR_SWITCH_PROCESSES or base + 'State' not in v
-                    or v.get(base + 'Settings/Type', 1) != 1):
+            if v.get('/Mgmt/ProcessName') in OUR_SWITCH_PROCESSES or not venus_onoff(v, base):
                 return jsonr({'ok': False, 'error': 'not an on/off switch of Venus OS'}, 400)
             name, path = service, base + 'State'
         try:
