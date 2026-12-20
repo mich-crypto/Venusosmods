@@ -4,6 +4,11 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.36.12 – 2026-12-20
+- **Tank levels on the dashboard follow faster.** The Pi reads the I/O extension every 2 s over Wi-Fi (was 5 s,
+  still every second while filling), and the dashboard gets the tank values fresh at each refresh instead of from
+  the 5 s cache. A change now shows within about 5 s plus the board's own smoothing (about 6 s in calm water).
+
 ## 2.36.11 – 2026-12-20 (I/O extension 5.16)
 - **Outputs show whether current flows** (Inputs & outputs, and the dashboard's Switches): "current flows" or
   "no current". The I/O board tells only that (over about 30 mA), it has no amp meter.

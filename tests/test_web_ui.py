@@ -1482,6 +1482,14 @@ class NotificationTests(AppTestCase):
         self.assertEqual(app.dbus_dump('com.victronenergy.battery.slow'), {})  # the next page: not asked again
         self.assertEqual(len(asked), 2)
 
+    def test_dashboard_reads_tanks_fresh_and_the_rest_from_the_poll(self):
+        app = web_ui.App.__new__(web_ui.App)
+        asked = []
+        app._bus = type('B', (), {'list_names': lambda self: ['com.victronenergy.tank.esp32_hydro', 'com.victronenergy.battery.jk']})()
+        app.dbus_dump = lambda name, max_age=None: asked.append((name, max_age)) or {}
+        app.dashboard_services()
+        self.assertEqual(asked, [('com.victronenergy.battery.jk', None), ('com.victronenergy.tank.esp32_hydro', web_ui.App.TANK_FRESH_S)])
+
     def test_snapshot_reads_the_victron_devices(self):
         snap = self.app.notify_snapshot()
         self.assertEqual(snap['batteries'], [{'name': 'JK BMS', 'soc': 17.0}])

@@ -302,7 +302,7 @@ class Esp32HydroDriver(BleDriver):
         if self.poller is None and self.sensor_host and self.conn_mode != 'bluetooth':
             self.link_log.write('wifi', 'reading the sensor over the Wi-Fi network at %s%s' % (
                 self.sensor_host, ' (Bluetooth not used)' if self.conn_mode == 'wifi' else ', Bluetooth as fallback'))
-            self.poller = wifilink.StatusPoller(self.sensor_host, 5, self._on_wifi_status, self._on_wifi_error)
+            self.poller = wifilink.StatusPoller(self.sensor_host, self.WIFI_READ_S, self._on_wifi_status, self._on_wifi_error)
             self.poller.start(GLib)
 
     def _set_host(self, ip):
@@ -1018,6 +1018,7 @@ class Esp32HydroDriver(BleDriver):
             self._truma_seen(d['truma'])
 
     WIFI_RAW_EVERY_S = 60
+    WIFI_READ_S = 2         # the board over Wi-Fi: its level every 2 s (every second while filling)
 
     def _truma_seen(self, d):
         """A heater status from the board: to D-Bus, to the heater service, and into the LIN log
@@ -1034,7 +1035,7 @@ class Esp32HydroDriver(BleDriver):
 
     def _wifi_raw_write(self, d, height, volume_l, level, temps, fault):
         """Debug -> Water: the reading over Wi-Fi, like a Bluetooth broadcast: when it changes,
-        else once a minute (it is read every 5 s)."""
+        else once a minute (it is read every WIFI_READ_S)."""
         def f(v, n=1):
             return '-' if v is None else ('%.*f' % (n, v) if isinstance(v, (int, float)) else str(v))
         flags = ','.join(k for k in ('filling', 'draining', 'sloshing') if d.get(k)) or '-'

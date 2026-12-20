@@ -63,7 +63,7 @@ from web_core import (  # noqa: E402,F401  re-exported: other modules and the te
 
 log = logging.getLogger('web_ui')
 
-VERSION = '2.36.11'   # Venus OS mods version, shown at the top of the page
+VERSION = '2.36.12'   # Venus OS mods version, shown at the top of the page
 # digitalinput /State as Venus OS shows it; DI_ACTIVE: the states that mean "on" / "active"
 DI_STATES = {0: 'low', 1: 'high', 2: 'off', 3: 'on', 4: 'no', 5: 'yes', 6: 'open', 7: 'closed',
              8: 'ok', 9: 'alarm', 10: 'running', 11: 'stopped'}
@@ -1549,13 +1549,17 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
             return []
         out = []
         for name in names:
-            if (name.split('.')[2] if name.count('.') >= 2 else '') not in self.DASH_KINDS:
+            kind = name.split('.')[2] if name.count('.') >= 2 else ''
+            if kind not in self.DASH_KINDS:
                 continue
             try:
-                out.append((name, self.dbus_dump(name)))
+                # tanks fresh (one call to the mods' own driver), so a level change shows at the next refresh
+                out.append((name, self.dbus_dump(name, max_age=self.TANK_FRESH_S if kind == 'tank' else None)))
             except dbus.exceptions.DBusException:
                 continue
         return out
+
+    TANK_FRESH_S = 1.5
 
     RELAY_PATHS = {0: '/Settings/Relay/Function', 1: '/Settings/Relay/1/Function'}
 
