@@ -330,6 +330,9 @@ static String trumaSet(String args) {
   }
   if (!okText.length()) return "truma set heat=on|off room=5..30 fan=eco|high water=off|eco|hot|boost energy=gas|electricity|mix power=0|900|1800 timer=on|off tstart=HH:MM tstop=HH:MM troom=5..30 twater=off|eco|hot|boost";
   truma.wantPending = true;
+#if USE_TRUMA
+  if (!truma.sim) prepareUpdates();                  // ready for the CP plus's next poll, not in up to 0.5 s
+#endif
   String note = truma.sim ? "" : !answerOn ? " (kept: answering is off, truma answer on)" : !L.initDone ? " (kept until the heater's status has arrived)" : "";
   return "ok truma" + okText + note;
 }

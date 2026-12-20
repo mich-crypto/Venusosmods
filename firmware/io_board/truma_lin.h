@@ -44,6 +44,7 @@ struct TrumaLin {
   // updates waiting for the CP plus to fetch them
   uint8_t heaterUpd[12], timerUpd[17];
   bool heaterPending, timerPending, updSent;
+  uint8_t updType;                      // the buffer type sent: 0x32 heater, 0x3C timer
   // transport frames waiting for ID 0x3D
   uint8_t txq[12][8];
   uint8_t txHead, txCount;

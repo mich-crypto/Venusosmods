@@ -4,6 +4,12 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.36.10 – 2026-12-20 (I/O extension 5.15)
+- **Truma changes show up faster.** After a change the Pi reads the heater back every 2 s until the CP plus has
+  taken it (before: after 3 s and 25 s, then once a minute). Over Wi-Fi to the I/O extension only.
+- **I/O extension 5.15:** it asks the CP plus to fetch a change every second (was every 5 s) and shows the new
+  setting as soon as the CP plus confirms it, instead of waiting for the CP plus's next status.
+
 ## 2.36.9 – 2026-12-20
 - **The mods page no longer stays on "Loading…"** (seen after an update). A Victron service that gave the page
   nothing was asked again, value by value with 2 s waits, for every page and every dashboard refresh; the page

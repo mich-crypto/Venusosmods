@@ -372,6 +372,34 @@ class CommandTests(unittest.TestCase):
         d.gatt.done(False, 'device disconnected')
         self.assertIn('device disconnected', d.tank.service['/Hydro/CommandResult'])
 
+    def test_heater_is_read_back_until_the_change_is_taken(self):
+        d = self.driver()
+        import esp32_hydro_tank
+        d.conn_mode = 'wifi'
+        later = []
+        orig = esp32_hydro_tank.GLib.timeout_add_seconds
+        esp32_hydro_tank.GLib.timeout_add_seconds = lambda s, f, *a: later.append((s, f)) or 1
+        try:
+            d._on_command_set('/Hydro/Command', 'truma set heat=on room=21')
+            d._send_command()
+            d._on_link_notify(b'ok\x04ok truma heat=on room=21\x04')
+            d.gatt.finish()
+            self.assertEqual(later[0][0], 2)                             # first read in 2 s
+            follow = later[0][1]
+            self.assertFalse(follow())
+            self.assertEqual(d.gatt.sent[-1][-1], b'Ctruma')            # only the heater, no full check-in
+            d._on_link_notify(b'ok\x04truma {"lin":"ok","set":20,"heat":0,"pend":1}\x04')
+            d.gatt.finish()
+            self.assertEqual(later[-1][1], follow)                        # still pending: again
+            n = len(later)
+            follow()
+            d._on_link_notify(b'ok\x04truma {"lin":"ok","set":21,"heat":1,"pend":0}\x04')
+            d.gatt.finish()
+            self.assertEqual(len(later), n)                              # taken: no more reads
+            self.assertIn('"set": 21', d.tank.service['/Hydro/Truma'])
+        finally:
+            esp32_hydro_tank.GLib.timeout_add_seconds = orig
+
     def test_firmware_error_from_the_check_in(self):
         d = self.driver()
         d.apply_info(json.dumps({'fw': '4.1', 'mode': 'auto', 'ap': 0, 'sta': 0, 'ip': '', 'fw_err': "could not join the Wi-Fi 'Camper'"}))

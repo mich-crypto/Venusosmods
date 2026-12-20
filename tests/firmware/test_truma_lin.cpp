@@ -179,6 +179,7 @@ int main() {
   bool acked = false, refused = false;
   while (truma_lin_event(L, e)) { acked |= e.type == EV_ACK_OK; refused |= e.type == EV_ACK_FAIL; }
   CHECK(acked && !refused);
+  CHECK(L.heater.roomSet == room && L.heater.mode == 0x01 && L.heater.waterSet == water);   // shown at once
   // a recorded refusal (result 02 = invalid message)
   L.heaterPending = true; L.updAskAt = 0xFFFFFFFF;
   CHECK(header(0x18)[0] == 0xFF);

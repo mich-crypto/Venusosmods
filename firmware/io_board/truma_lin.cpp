@@ -83,12 +83,28 @@ static void sendBuffer(TrumaLin &L, const uint8_t *hdr10, uint8_t type, const ui
   txMessage(L, b, 17 + plen);
 }
 
+// the CP plus took an update: the status shows the new settings at once (its own status follows later)
+static void applyTaken(TrumaLin &L) {
+  const uint8_t *u = L.updType == 0x32 ? L.heaterUpd : L.timerUpd;
+  if (L.updType == 0x32 && L.heater.have) {
+    TrumaHeaterRaw &h = L.heater;
+    h.roomSet = le16(u); h.mode = le16(u + 2); h.elA = le16(u + 4); h.waterSet = le16(u + 6); h.elB = le16(u + 8);
+    h.mixA = u[10]; h.mixB = u[11];
+    ev(L, EV_HEATER);
+  } else if (L.updType == 0x3C && L.timer.have) {
+    TrumaTimerRaw &t = L.timer;
+    t.room = le16(u); t.mode = le16(u + 2); t.elA = le16(u + 4); t.water = le16(u + 6); t.elB = le16(u + 8);
+    t.mixA = u[10]; t.mixB = u[11]; t.active = u[12]; t.startMin = u[13]; t.startHour = u[14]; t.stopMin = u[15]; t.stopHour = u[16];
+    ev(L, EV_TIMER);
+  }
+}
+
 static void handleBuffer(TrumaLin &L, const uint8_t *m, uint16_t len) {
   if (len < 11 || m[1] != 0x00 || m[2] != 0x1F || m[3] != 0x00) return;     // not a Truma / Alde buffer
   if (m[0] == 0xBA) {                                                     // "give me your buffer"
     if (!L.initDone) { sendBuffer(L, m + 1, 0x0A, nullptr, 0); ev(L, EV_INIT_ASKED); }
-    else if (L.heaterPending) { sendBuffer(L, m + 1, 0x32, L.heaterUpd, 12); L.heaterPending = false; L.updSent = true; ev(L, EV_UPD_SENT, 0x32); }
-    else if (L.timerPending) { sendBuffer(L, m + 1, 0x3C, L.timerUpd, 17); L.timerPending = false; L.updSent = true; ev(L, EV_UPD_SENT, 0x3C); }
+    else if (L.heaterPending) { sendBuffer(L, m + 1, 0x32, L.heaterUpd, 12); L.heaterPending = false; L.updSent = true; L.updType = 0x32; ev(L, EV_UPD_SENT, 0x32); }
+    else if (L.timerPending) { sendBuffer(L, m + 1, 0x3C, L.timerUpd, 17); L.timerPending = false; L.updSent = true; L.updType = 0x3C; ev(L, EV_UPD_SENT, 0x3C); }
     return;
   }
   if (m[0] != 0xBB || len < 17 || m[11] != 'T' || m[12] != 0x01) return;
@@ -116,7 +132,11 @@ static void handleBuffer(TrumaLin &L, const uint8_t *m, uint16_t len) {
     ev(L, EV_DEVICE, p[1], p[0], p[7]);                                   // id, count, device type
     if (p[1] >= 1 && p[1] + 1 >= p[0] && !L.initDone) { L.initDone = true; ev(L, EV_INIT_DONE); }
   } else if (type == 0x0D && plen >= 1) {                                 // the answer to an update
-    if (L.updSent) { L.updSent = false; ev(L, p[0] == 0 ? EV_ACK_OK : EV_ACK_FAIL, p[0]); }
+    if (L.updSent) {
+      L.updSent = false;
+      ev(L, p[0] == 0 ? EV_ACK_OK : EV_ACK_FAIL, p[0]);
+      if (p[0] == 0) applyTaken(L);                                       // show it now, not at the next status
+    }
   }
 }
 
@@ -166,7 +186,7 @@ static bool answer(TrumaLin &L, uint8_t pid, uint8_t *f, uint32_t nowMs) {
   if (pid == TRUMA_PID_ALIVE) {
     bool ask = L.txCount > 0;
     if (!L.initDone && (L.initAskAt == 0xFFFFFFFF || nowMs - L.initAskAt > 5000)) { L.initAskAt = nowMs; ask = true; }
-    if (L.initDone && (L.heaterPending || L.timerPending) && (L.updAskAt == 0xFFFFFFFF || nowMs - L.updAskAt > 5000)) { L.updAskAt = nowMs; ask = true; }
+    if (L.initDone && (L.heaterPending || L.timerPending) && (L.updAskAt == 0xFFFFFFFF || nowMs - L.updAskAt > 1000)) { L.updAskAt = nowMs; ask = true; }
     memset(f, 0xFF, 8);
     f[0] = ask ? 0xFF : 0xFE;
     f[8] = truma_checksum(f, 8, L.curRaw);                                // enhanced checksum

@@ -173,6 +173,7 @@ class Esp32HydroDriver(BleDriver):
         self.link_log = rawlog.RawLog('link')    # Debug -> Raw data -> Link: every exchange, step by step
         self.truma_log = rawlog.RawLog('truma')  # Heater -> Settings: what the heater reports over the LIN bus
         self._truma_last = (None, 0.0)
+        self._truma_follow_until = 0
         self._tx_at = 0
         self._live_n = 0
         self.stats = self._new_stats()
@@ -664,6 +665,20 @@ class Esp32HydroDriver(BleDriver):
             self.link_log.write('tx', '%s (%s): %s' % (mode, 'Wi-Fi' if self.transport == 'wifi' else 'Bluetooth', self.frames_text(frames)))
         self._client().exchange(frames, self._on_link_done)
 
+    # After "truma set": read only the heater ("truma") every TRUMA_STEP_S until the board no
+    # longer reports it pending, at most TRUMA_FOLLOW_S. Over Bluetooth each read is a connection
+    # (and pauses the other drivers' scanning): there the check-ins after the command do it.
+    TRUMA_FOLLOW_S = 60
+    TRUMA_STEP_S = 2
+
+    def _truma_follow(self):
+        if not self._truma_follow_until or monotonic_s() >= self._truma_follow_until or self.transport != 'wifi':
+            return False
+        if self._mode is not None or self._command or self.ota:
+            return True                        # another exchange is running: try again in TRUMA_STEP_S
+        self._send('truma', self._auth() + [b'Ctruma'])
+        return False
+
     def _retry_soon(self):
         if getattr(self, '_retry_pending', False):
             return
@@ -834,11 +849,28 @@ class Esp32HydroDriver(BleDriver):
                 # the sensor now downloads over Wi-Fi with the whole radio: leave it alone meanwhile
                 self._link_quiet_until = monotonic_s() + self.FWGET_QUIET_S
                 delays = (self.FWGET_QUIET_S + 10, self.FWGET_QUIET_S + 60)
+            elif self._last_cmd.startswith('truma set') and answer.startswith('ok'):
+                # read the heater back every few seconds until the CP plus has taken the change
+                self._truma_follow_until = monotonic_s() + self.TRUMA_FOLLOW_S
+                GLib.timeout_add_seconds(self.TRUMA_STEP_S, self._truma_follow)
+                delays = (25,) if self.transport == 'wifi' else (12, 25)
             else:
                 delays = ((3, 25) if self._last_cmd.startswith(('wifi ', 'truma set', 'truma sim')) else (20, 60) if self._last_cmd == 'reboot'
                           else () if self._last_cmd in ('truma', 'dlog') else (45, 90))
             for s in delays:
                 GLib.timeout_add_seconds(s, lambda: (self._link_tick(), False)[1])
+            return
+        if mode == 'truma':
+            pend = True
+            for r in replies:
+                d = truma_heater.parse(r)
+                if d is not None:
+                    self._truma_seen(d)
+                    pend = bool(d.get('pend'))
+            if pend and monotonic_s() < self._truma_follow_until:
+                GLib.timeout_add_seconds(self.TRUMA_STEP_S, self._truma_follow)
+            else:
+                self._truma_follow_until = 0
             return
         if mode in ('live', 'stop'):
             if replies and replies[-1].startswith('{'):
