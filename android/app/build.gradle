@@ -37,8 +37,6 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
     lint { abortOnError false }
-    // the dashboard page itself goes into the app, for the demo without a Pi
-    sourceSets { main { assets.srcDirs += ["$buildDir/generated/dashboard"] } }
 }
 
 dependencies {
@@ -46,9 +44,3 @@ dependencies {
     implementation 'org.lsposed.hiddenapibypass:hiddenapibypass:4.3'
     testImplementation 'junit:junit:4.13.2'
 }
-
-tasks.register('copyDashboard', Copy) {
-    from "$rootDir/../data/shared_drivers/web/dashboard.html"
-    into "$buildDir/generated/dashboard"
-}
-preBuild.dependsOn 'copyDashboard'

@@ -32,8 +32,7 @@ the other pages use the full width. Switches react at once; if the Pi refuses, t
 No PIN is needed while the login is off (`[web] login = no`, the default for now); with `login = yes` the controls
 need the mods page PIN once (remembered on the phone). Switching something off that stops charging or power
 asks first. The Pi only accepts a fixed list of controls (`/api/dashboard_set`), nothing else on D-Bus. After a Pi
-update the dashboard reloads itself. To try it without the van: open `data/shared_drivers/web/dashboard.html` as a
-file (demo values).
+update the dashboard reloads itself.
 
 ## The Van Display app
 
@@ -68,10 +67,6 @@ dashboard for 2 minutes. Off in the app: Settings → Screen → *While driving*
 **Home screen styles:** on the Pi's mods page, System → Settings → *Dashboard*: Classic, Brief, Energy flow,
 Overview tiles or Battery. The app shows the chosen one within a few seconds; `dashboard?style=flow` previews one.
 
-**Without a Pi:** in the app's set-up press **Demo** (address `demo`): the dashboard built into the app, with made-up values.
-Opened as a file in any browser, `data/shared_drivers/web/dashboard.html` shows the same demo.
-**Demo on the Pi:** with **Demo mode** on in the mods page (System → Settings), the Pi itself serves a simulated
-van; the app and the dashboard show it with an orange **DEMO** label, and switching in the app shows on the mods page.
 
 ### Alarm camera (app 1.1 and newer)
 
@@ -136,8 +131,7 @@ there still works as the *‹ Home* button. The settings keep the phone position
 the phone), use dropdowns for every choice, and come in one column of cards; **Cancel** and **Save** sit in the
 top bar, always in view:
 
-* **Raspberry Pi (Venus OS)**: *Show the data of*: **Raspberry Pi** or **Demo** (made-up values, the dashboard built into the
-  app). For the Pi: its **IP address** only, **Search for the Raspberry Pi** (finds it on the Wi-Fi) and **Test**. The dot shows
+* **Raspberry Pi (Venus OS)**: its **IP address** only, **Search for the Raspberry Pi** (finds it on the Wi-Fi) and **Test**. The dot shows
   *Connected · Venus OS at …* in blue, or *Not connected* in red.
 * **Wi-Fi**: the current network, signal and IP. **Choose network** lists the networks nearby; tap one, type the
   password, and the phone connects (as a dedicated phone; otherwise it opens the Android Wi-Fi panel).

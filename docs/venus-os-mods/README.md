@@ -56,14 +56,14 @@ it has **‹ back** to its section and, where it has settings, a **⚙ Settings*
   guard, frost alarm, alarm, van moving, condensation, Telegram messages. **Your rules** adds your own: when a
   reading goes below or above a value (battery, solar, CO₂, temperatures, tanks, gas), an input, the van moving or
   a time of day, for at least N minutes, then switch an output, set the heater or send a Telegram message (and undo
-  it when it is over). The Pi checks them every 30 seconds (`rules.py`, `state/rules.json`); not in demo mode.
+  it when it is over). The Pi checks them every 30 seconds (`rules.py`, `state/rules.json`).
 * **History:** "How long can we stay?" (the battery tomorrow morning, the days left) and a day-by-day table of
   energy, water and gas (`usage_stats.py`, 90 days), then every graph together: battery, fresh and grey water,
   gas, the micro sensors (24 hours, 7 days, 30 days).
 * **Home** also has the Outlook tile (the same answer) and System health: a silent device, a driver down or
   restarting, SD card, memory, temperature, voltage, weak micro sensors (`health.py`; Telegram after 5 minutes).
-* **Settings:** Updates (every firmware, only here), Page and demo (PIN, login, the dashboard's Home style, setup
-  guide, demo mode), Telegram, Raspberry Pi, Debug, and how to put the page on the iPhone's home screen.
+* **Settings:** Updates (every firmware, only here), Login and dashboard (PIN, login, the dashboard's Home
+  style, setup guide), Telegram, Raspberry Pi, Debug, and how to put the page on the iPhone's home screen.
 
 ### On the iPhone
 
@@ -73,15 +73,6 @@ icon works both on the van Wi-Fi and away (Tailscale with *VPN On Demand* on the
 `[web] tailscale_host` for the MagicDNS name.
 
 The pages show values and controls, not explanations: a setting's help is behind the small **i** next to its name.
-
-### Demo mode
-
-**Settings → Page and demo → Demo mode** shows a whole simulated van: battery (JK BMS with cells), solar by the time of
-day, Orion, MultiPlus, fresh, grey and gas tanks, fridge, I/O board, climate, Truma heater, micro sensor, GPS.
-The mods page, the dashboard and the Van Display app (pointed at this Pi) all show the same values, and switches,
-the heater set point, the MultiPlus mode and the fridge can be changed in the demo. Nothing is switched for real,
-the alarm does not trigger, no Telegram messages are sent and no history is recorded. An orange **DEMO** chip in the
-header shows it is on. It stays on after a restart (the file `state/demo`) until it is turned off again.
 
 ## The dashboard (`http://<pi>:8088/dashboard`)
 

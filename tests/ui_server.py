@@ -3,7 +3,7 @@
 Serve the real mods page for the browser test (tests/ui_smoke.mjs), without Venus OS or D-Bus.
 
 It uses the unit tests' App (test_web_ui.AppTestCase: a fake D-Bus, a temporary config.ini, password
-pw-XYZ-123) with demo mode on, so every page has the demo van's values. The login is real: requests
+pw-XYZ-123) on the test van (fake_van.py), so every page has its values. The login is real: requests
 without the password are locked, like on the Pi.
 
   python3 tests/ui_server.py [PORT]      # PORT 0 (default): a free port; prints "listening on <port>"
@@ -18,6 +18,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, '..', 'data', 'shared_drivers'))
 
+import fake_van           # noqa: E402
 import test_web_ui as T   # noqa: E402
 import web_ui            # noqa: E402
 
@@ -31,8 +32,7 @@ def make_app():
     tc = T.AppTestCase('setUp')
     tc.setUp()
     app = tc.app
-    app.demo = True
-    app._demo_bus = None
+    fake_van.seed(app)
     app.poll_dumps()
     # the Pi's addresses as `ip -o -4 addr show` would give them: the van network and Tailscale
     app._addresses = (time.time() + 10 ** 9, web_ui.parse_addresses(FAKE_IP, 8088, '192.168.1.10'))

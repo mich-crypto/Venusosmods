@@ -36,7 +36,6 @@ import android.webkit.WebViewClient;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
-import android.widget.Toast;
 
 import java.util.Calendar;
 
@@ -89,7 +88,7 @@ public class MainActivity extends Activity implements SensorEventListener {
         s.setDomStorageEnabled(true);
         s.setMediaPlaybackRequiresUserGesture(true);
         s.setTextZoom(100);
-        s.setAllowFileAccess(false);                    // the demo page is an asset (file:///android_asset), allowed anyway
+        s.setAllowFileAccess(false);
         web.setBackgroundColor(Color.BLACK);
         // a kiosk: no text selection, no Copy / Share menu on a long press (the page gets its touches as before)
         web.setOnLongClickListener(v -> true);
@@ -109,7 +108,7 @@ public class MainActivity extends Activity implements SensorEventListener {
                 if (url != null && url.startsWith("http") && !loadFailed) offlineSettings.setVisibility(View.GONE);
             }
 
-            /** Only the Pi (dashboard, Venus OS screen) and the built-in demo: VanApp must not reach other sites. */
+            /** Only the Pi (dashboard, Venus OS screen): VanApp must not reach other sites. */
             @Override
             public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 return !allowed(r.getUrl());
@@ -248,17 +247,15 @@ public class MainActivity extends Activity implements SensorEventListener {
         }
     }
 
-    /** The Pi's address (any port: 8088 dashboard, 80 Venus OS) or the app's own demo page. */
+    /** The Pi's address (any port: 8088 dashboard, 80 Venus OS). */
     private boolean allowed(Uri u) {
-        if ("file".equals(u.getScheme())) return Prefs.DEMO_URL.equals(u.toString().split("[?#]")[0]);
-        if (!"http".equals(u.getScheme()) || dashboard == null || dashboard.startsWith("file:")) return false;
+        if (!"http".equals(u.getScheme()) || dashboard == null) return false;
         String pi = Uri.parse(dashboard).getHost();
         return pi != null && pi.equalsIgnoreCase(u.getHost());
     }
 
     private void load() {
         if (dashboard != null) web.loadUrl(dashboard);
-        if (Prefs.DEMO_URL.equals(dashboard)) Toast.makeText(this, "Demo with made-up values. Settings: hold the top left corner 5 s.", Toast.LENGTH_LONG).show();
     }
 
     private void showBack(String url) {

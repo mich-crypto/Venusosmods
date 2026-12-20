@@ -268,32 +268,3 @@ def stats(ledger, now, levels=None, days=14):
     summary['gas_days'] = left(lv.get('gas_pct'), summary['gas_pct'])
     return {'rows': rows, 'summary': summary}
 
-
-def demo_ledger(now, soc=75.0, fresh_l=57.0, grey_l=20.0, gas_pct=46.0):
-    """A made-up fortnight for demo mode: sunny days, a drive on day 4, water and gas going down. Pure."""
-    led = Ledger()
-    t0 = int(now) - 14 * 86400
-    t0 -= t0 % 600
-    level, fresh, grey, gas = 70.0, 95.0, 5.0, 70.0
-    for t in range(t0, int(now), 600):
-        lt = time.localtime(t)
-        hr = lt.tm_hour + lt.tm_min / 60.0
-        day = (t - t0) // 86400
-        sun = max(0.0, math.sin((hr - 6) / 14.0 * math.pi)) * (380 if day % 5 else 150)
-        load = 70 + (180 if 18 <= hr < 22 else 0) + (120 if 7 <= hr < 8 else 0)
-        alt = 600.0 if day == 4 and 10 <= hr < 13 else 0.0
-        w = sun + alt - load
-        level = max(15.0, min(100.0, level + w / 3600.0 / 3600.0 * 100.0 * 600))
-        if 7 <= hr < 22:
-            fresh -= 0.45
-            grey += 0.35
-        if 7 <= hr < 9 or 18 <= hr < 19.5:
-            gas -= 0.12
-        if fresh < 15:
-            fresh = 100.0
-        if grey > 75:
-            grey = 4.0
-        for sub in (0, 60, 120, 180, 240, 300, 360, 420, 480, 540):
-            led.add(t + sub, {'soc': round(level, 1), 'w': w, 'solar_w': sun, 'alt_w': alt,
-                              'fresh_l': round(fresh, 1), 'grey_l': round(grey, 1), 'gas_pct': round(gas, 1)})
-    return led

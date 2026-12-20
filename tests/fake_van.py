@@ -1,10 +1,9 @@
 """
-Demo mode: a simulated van in place of Venus OS.
+A simulated van in place of Venus OS, for the tests only (never installed on the Pi).
 
-DemoBus stands in for the D-Bus connection of the page server (web_ui.App.bus) while the demo is on
-(mods page -> Settings -> Demo mode). It answers for a set of Venus OS services with their real paths, so the
-mods page, the dashboard in a browser and the Android app all show the same made-up values through the same
-code as with the real van, and switching something on one shows on the other. Values drift slowly over time
+DemoBus stands in for the D-Bus connection of the page server (web_ui.App.bus) in tests/ui_server.py. It answers
+for a set of Venus OS services with their real paths, so the browser tests drive the mods page and the dashboard
+through the same code as the real van, and switching something on one shows on the other. Values drift slowly over time
 (the sun by the clock, the battery with its current, the room with the heater). Commands only change the
 simulation; nothing reaches a real device. What the server does with names it does not simulate (Bluetooth,
 connman, Venus OS settings, publishing its own services) goes to the real bus.
@@ -12,7 +11,13 @@ connman, Venus OS settings, publishing its own services) goes to the real bus.
 
 import json
 import math
+import os
+import sys
 import time
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'data', 'shared_drivers'))
+import microsensor_link as ms  # noqa: E402
+import usage_stats as us  # noqa: E402
 
 ROOT = 'com.victronenergy.'
 BAT = ROOT + 'battery.ttyUSB0'
@@ -60,7 +65,8 @@ class DemoVan(object):
         self.outside = 6.0
         self.heat = {'heat': 1, 'set': 21, 'fan': 'eco', 'water': 'off'}
         self.grey_thr = 400
-        self.engine = False           # the engine runs: the Orion XS charges (demo: Settings → Demo mode → Engine)
+        self.wifi_backup = None       # the backup Wi-Fi network the board reports (None: firmware too old)
+        self.engine = False           # the engine runs: the Orion XS charges
         self.state = {
             MULTI: {'/Mode': 3, '/Ac/ActiveIn/CurrentLimit': 16.0},
             SOLAR: {'/Mode': 1}, ORION: {'/Mode': 1},
@@ -169,7 +175,7 @@ class DemoVan(object):
                     '/Hydro/ReadTime': int(now) - 2, '/Hydro/LinkTime': int(now) - 2, '/Hydro/WifiIp': '192.168.1.41',
                     '/Hydro/WifiSsid': 'Van', '/Hydro/WifiMode': 'van', '/Hydro/AccessPoint': 0, '/Hydro/Fault': 0,
                     '/Hydro/Live': self.state[FRESH]['/Hydro/Live'], '/Hydro/Truma': json.dumps(self.truma()),
-                    '/Hydro/CommandResult': self.result}
+                    '/Hydro/CommandResult': self.result, '/Hydro/WifiBackup': self.wifi_backup, '/Hydro/WifiOnBackup': 0}
         mask = (1 << self.grey_rods) - 1
         s[GREY] = {'/Mgmt/ProcessName': 'esp32_hydro_tank.py', '/ProductName': 'I/O Extension Grey Water Tank',
                    '/CustomName': 'Grey water', '/Connected': 1, '/FluidType': 2, '/Level': 25.0 * self.grey_rods,
@@ -353,3 +359,129 @@ class DemoBus(object):
         if attr.startswith('_') or attr in ('van', 'alias'):
             raise AttributeError(attr)
         return getattr(self.real(), attr)
+
+
+def usage_ledger(now, soc=75.0, fresh_l=57.0, grey_l=20.0, gas_pct=46.0):
+    """A made-up fortnight for the tests and the browser tests: sunny days, a drive on day 4, water and gas going down. Pure."""
+    led = us.Ledger()
+    t0 = int(now) - 14 * 86400
+    t0 -= t0 % 600
+    level, fresh, grey, gas = 70.0, 95.0, 5.0, 70.0
+    for t in range(t0, int(now), 600):
+        lt = time.localtime(t)
+        hr = lt.tm_hour + lt.tm_min / 60.0
+        day = (t - t0) // 86400
+        sun = max(0.0, math.sin((hr - 6) / 14.0 * math.pi)) * (380 if day % 5 else 150)
+        load = 70 + (180 if 18 <= hr < 22 else 0) + (120 if 7 <= hr < 8 else 0)
+        alt = 600.0 if day == 4 and 10 <= hr < 13 else 0.0
+        w = sun + alt - load
+        level = max(15.0, min(100.0, level + w / 3600.0 / 3600.0 * 100.0 * 600))
+        if 7 <= hr < 22:
+            fresh -= 0.45
+            grey += 0.35
+        if 7 <= hr < 9 or 18 <= hr < 19.5:
+            gas -= 0.12
+        if fresh < 15:
+            fresh = 100.0
+        if grey > 75:
+            grey = 4.0
+        for sub in (0, 60, 120, 180, 240, 300, 360, 420, 480, 540):
+            led.add(t + sub, {'soc': round(level, 1), 'w': w, 'solar_w': sun, 'alt_w': alt,
+                              'fresh_l': round(fresh, 1), 'grey_l': round(grey, 1), 'gas_pct': round(gas, 1)})
+    return led
+
+
+# a made-up week for the level graphs, ending at the simulated van's level now
+# kind -> (% per day, low end, high end, capacity in litres); positive: it empties, negative: it fills
+DEMO_LEVEL = {'fresh': (14.0, 18.0, 100.0, 100.0), 'grey': (-11.0, 4.0, 88.0, 80.0), 'gas': (3.0, 8.0, 95.0, 11.0)}
+
+
+# The test van's two micro sensors: an air sensor (DemoBus publishes its Venus OS service, microsensor_a1b2c3)
+# and a presence radar in the cab. Pure: the same `now` gives the same values.
+DEMO_MS = (('a1b2c3', 'air', 'Van air', '192.168.0.51'), ('d4e5f6', 'presence', 'Cab radar', '192.168.0.52'))
+
+
+def demo_ms_status(kind, now, armed=False):
+    if kind == 'air':
+        co2 = int(640 + 40 * math.sin(now / 600.0))
+        return {'type': 'air', 'fw': '1.0.1', 'air': {'ok': True, 'co2': co2, 't': 20.4, 'rh': 56,
+                                                       'level': 'good' if co2 < 1000 else 'warn'}}
+    present = int(now // 120) % 3 != 0                  # someone moves about two minutes out of three
+    return {'type': 'presence', 'fw': '1.0.1',
+            'radar': {'ok': True, 'present': present, 'moving': present, 'mv_cm': 180 if present else 0, 'still': False, 'st_cm': 0},
+            'alarm': {'armed': bool(armed), 'intrusion': False, 'state': 'armed' if armed else 'disarmed'}}
+
+
+def demo_microsensors(now, armed=False):
+    """The nodes as /api/microsensors lists them."""
+    return [{'id': nid, 'section': 'microsensor_' + nid, 'type': kind, 'name': name, 'address': ip,
+             'status': demo_ms_status(kind, now, armed), 'summary': ms.node_summary(demo_ms_status(kind, now, armed)),
+             'age': 2, 'online': True, 'error': '', 'fw': '1.0.1', 'co2_notify': 'warning', 'update': False,
+             'intrusion_alarm': 'no'} for nid, kind, name, ip in DEMO_MS]
+
+
+def demo_ms_history(kind, now, days=7):
+    """A simulated week in 15-min points like microsensor_link.hist_add: air [t, co2, t, rh, n],
+    presence [t, seen, intrusion, n] (people around in the evening and the morning)."""
+    step, out = ms.HIST_STEP_S, []
+    end = int(now // step * step)
+    for t in range(end - days * 86400 + step, end + 1, step):
+        hour = time.localtime(t).tm_hour
+        home = hour >= 17 or hour < 9
+        if kind == 'air':
+            co2 = 520 + (380 if home and hour < 7 else 180 if home else 40) + 30 * math.sin(t / 5000.0)
+            out.append([t, round(co2), 20.5 if home else 17.5, 55 if home else 50, 3])
+        else:
+            out.append([t, 1.0 if home and hour not in (1, 2, 3, 4, 5) else 0.0, 0.0, 3])
+    return out
+
+
+def demo_level_history(kind, level_now, now, window, step=600):
+    """[[t, level, litres], ...] every `step` s over `window` s: a steady use with a refill (or an emptying) (pure)."""
+    rate, lo, hi, cap = DEMO_LEVEL[kind]
+    span = hi - lo
+    now_level = level_now if isinstance(level_now, (int, float)) else (lo + hi) / 2
+    rows = []
+    for k in range(int(window // step) - 1, -1, -1):        # the last row is now
+        t = now - k * step
+        x = now_level + rate * k * step / 86400.0           # going back in time: fuller (fresh, gas) or emptier (grey)
+        x = lo + (x - lo) % span if rate > 0 else hi - (hi - x) % span
+        rows.append([int(t), round(x, 1), round(cap * x / 100.0, 1)])
+    return rows
+
+
+BACKUP_SSID = 'Van phone'
+
+
+def seed(app, now=None):
+    """Put the test van into a page server (web_ui.App) the way the Pi would have it: the bus answered by the van,
+    a week of tank levels, a fortnight of usage, two micro sensors with their state and history files."""
+    now = time.time() if now is None else now
+    van = van_with_history(app.recorder, now=now)
+    import web_ui
+    app._bus = DemoBus(web_ui.dbus.SystemBus, van=van, water_service=app.water_service_name())   # the rest: the fake D-Bus
+    services = van.services(now)
+    store = app.starlink.store
+    levels = {'fresh': services.get(FRESH, {}).get('/Level'), 'grey': services.get(GREY, {}).get('/Level'),
+              'gas': services.get(GAS, {}).get('/Level')}
+    for kind, level in levels.items():
+        for row in demo_level_history(kind, level, int(now), 7 * 86400):
+            store.add_series(kind, row if kind != 'gas' else row + [None], keep=4500)
+    store.save()
+    led = usage_ledger(now)
+    led.save(app.usage_path())
+    app._usage = None
+    # the backup Wi-Fi (the phone's hotspot): the Pi and the I/O extension have it, the air sensor too,
+    # the radar's firmware is too old for it
+    with open(app.driver_config, 'a') as f:
+        f.write('\n[backup_wifi]\nssid = %s\npassword = van-phone-1\n' % BACKUP_SSID)
+        for nid, kind, name, ip in DEMO_MS:
+            f.write('\n[microsensor_%s]\ntype = %s\nname = %s\ncustom_name = %s\nhost = %s\n' % (nid, kind, name, name, ip))
+    app.CONNMAN_DIRS = (os.path.join(app.state_dir, 'connman'),)
+    os.makedirs(app.CONNMAN_DIRS[0], exist_ok=True)
+    van.wifi_backup = BACKUP_SSID
+    for nid, kind, name, ip in DEMO_MS:
+        status = dict(demo_ms_status(kind, now), net={'bk': BACKUP_SSID} if kind == 'air' else {})
+        ms.write_json(ms.state_path(app.state_dir, nid), {'status': status, 'ok_time': now, 'address': ip})
+        ms.write_json(ms.hist_path(app.state_dir, nid), demo_ms_history(kind, now))
+    return van

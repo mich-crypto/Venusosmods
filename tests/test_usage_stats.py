@@ -125,9 +125,10 @@ class StatsTests(unittest.TestCase):
         self.assertEqual(st['summary']['water_days'], 2.5)
         self.assertIsNone(st['summary']['grey_days'])         # no grey water added: no estimate
 
-    def test_demo_is_believable(self):
+    def test_the_test_vans_fortnight_is_believable(self):
+        import fake_van
         now = T0 + 20 * 86400
-        st = us.stats(us.demo_ledger(now), now, {'fresh_l': 57.0, 'gas_pct': 46.0})
+        st = us.stats(fake_van.usage_ledger(now), now, {'fresh_l': 57.0, 'gas_pct': 46.0})
         self.assertGreaterEqual(st['summary']['days'], 12)
         self.assertTrue(0.5 < st['summary']['used_kwh'] < 5)
         self.assertTrue(st['summary']['water_l'] > 0)
@@ -139,12 +140,6 @@ class Route(AppTestCase):
         self.assertTrue(r['ok'])
         self.assertIn('summary', r)
         self.assertEqual(self.get('/api/usage', auth=False).status, 401)
-
-    def test_demo_usage(self):
-        self.app.demo = True
-        r = body_of(self.get('/api/usage'))
-        self.assertGreater(len(r['rows']), 10)
-        self.assertIsNotNone(r['outlook'])
 
 
 if __name__ == '__main__':

@@ -55,7 +55,6 @@ button:disabled { opacity:.35; cursor:default; }
 .drive .dv-srcs.two .val { font-size:min(30vh, 15vw); }
 .drive .pill { font-size:clamp(.9rem, 4.6vh, 1.7rem); padding:.15em .7em; border-radius:99px; background:var(--blue); color:#fff; letter-spacing:.02em; text-transform:none; }
 .drive .pill.bad { background:var(--red); } .drive .pill.off { background:var(--panel-2); color:var(--ink-2); }
-.drive .demo { position:absolute; top:4px; right:4px; color:var(--orange); font-size:.6rem; letter-spacing:.1em; }
 .calm-home { display:flex; flex-direction:column; gap:10px; height:100%; }
 .calm-home .top { display:flex; align-items:center; gap:12px; min-height:34px; padding:0 4px; color:var(--ink-2); }
 .calm-home .top .clock { font-size:1.3rem; color:var(--ink); font-weight:500; }
@@ -467,7 +466,6 @@ button:disabled { opacity:.35; cursor:default; }
 .keypad { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; margin-top:10px; }
 .keypad button { height:38px; border-radius:10px; background:var(--panel-2); font-size:1.1rem; }
 .codedots { height:26px; margin-top:8px; text-align:center; letter-spacing:.4em; font-size:1.3rem; }
-.demo { position:fixed; left:12px; bottom:6px; font-size:.55rem; letter-spacing:.12em; color:var(--orange); z-index:5; }
 
 /* a phone held upright (not the van setup): stack the columns */
 @media (orientation:portrait) {
@@ -596,14 +594,12 @@ const seg = (act, opts, cur, cls, disabled) => '<div class="seg ' + (cls || '') 
 
 // ------------------------------------------------------------------ state
 const P = new URLSearchParams(location.search);
-const DEMO = P.has('demo') || location.protocol === 'file:';   // ?demo, or opened as a file / inside the app's demo
 const AUTH_KEY = 'venusAuth';
 const S = { data: null, auth: null, link: false, page: P.get('page') || 'home', busy: false, pendingSet: null, version: null, dragging: false };
 try { S.preDishes = localStorage.getItem('preDishes'); } catch (e) { /* none */ }
 try { S.auth = sessionStorage.getItem(AUTH_KEY) || localStorage.getItem(AUTH_KEY); } catch (e) { /* none */ }
 
 async function api(path, form, auth) {
-  if (DEMO) return demoApi(path, form);
   const opts = { headers: { 'X-Requested-With': 'venussettings' } };
   if (auth || S.auth) opts.headers.Authorization = auth || S.auth;
   if (form) { opts.method = 'POST'; opts.headers['Content-Type'] = 'application/x-www-form-urlencoded'; opts.body = new URLSearchParams(form).toString(); }
@@ -619,7 +615,7 @@ async function refresh() {
   if (r.status === 401) { S.link = true; askPassword(); }
   if (r.ok) {
     // the Pi was updated (new mods version): load the new dashboard page
-    if (r.data.version && S.version && r.data.version !== S.version && !DEMO) { location.reload(); return; }
+    if (r.data.version && S.version && r.data.version !== S.version) { location.reload(); return; }
     S.version = r.data.version || S.version;
     if (S.dragging) return;                       // do not redraw under a finger on the dial
     S.data = r.data;
@@ -630,7 +626,7 @@ async function refresh() {
     cameraSync(r.data.camera);
     // armed (button, Auto, Telegram): the screen goes dark like the Night button; a touch wakes it, the camera keeps watching
     const armedNow = !!(r.data.security && r.data.security.armed);
-    if (armedNow && !S.wasArmed && !DEMO) { if (APP) APP.sleep(); else sleep(true); }
+    if (armedNow && !S.wasArmed) { if (APP) APP.sleep(); else sleep(true); }
     S.wasArmed = armedNow;
   }
   renderSoon();
@@ -708,7 +704,7 @@ function renderSide(d) {
   const sl = d.starlink, slCol = !sl ? null : sl.state === 'online' ? css('--green') : sl.state === 'asleep' ? css('--blue') : css('--red');
   $('side').innerHTML =
     // the time on the right; a red dot only when the Pi does not answer
-    '<div class="status">' + (DEMO || d.demo ? '<span class="sub" style="color:var(--orange);font-size:.6rem;letter-spacing:.1em">DEMO</span>' : '') +
+    '<div class="status">' +
       wxNow(d) + '<span class="sp"></span><span class="clock" id="clock">' + clock() + '</span></div>' +
     '<div class="batt"><div class="ring">' + gauge(112, 10, b.soc / 100, socColor(b.soc)) + '<div class="c"><div class="soc">' + (ok(b.soc) ? Math.round(b.soc) : '–') +
       '<small>%</small></div><div class="st" style="color:' + (chg ? css('--green') : css('--ink-3')) + '">' + st + '</div></div></div>' +
@@ -789,7 +785,7 @@ function pDrive(d) {
   const src = (label, col, a, extra) => '<div class="dv-src" style="--c:' + col + '"><div class="head lb"><i></i>' + label + (extra || '') + '</div><div class="val">' + amp(a) + '</div></div>';
   const blue = css('--blue'), green = css('--green');
   const chg = ok(b.a) && b.a > .3, dis = ok(b.a) && b.a < -.3;
-  $('page').innerHTML = '<div class="drive" data-act="driveaway">' + (DEMO || d.demo ? '<span class="demo">DEMO</span>' : '') +
+  $('page').innerHTML = '<div class="drive" data-act="driveaway">' +
     '<div class="dv-ring">' + gauge(200, 16, b.soc / 100, socColor(b.soc)) +
       '<div class="c"><div class="lb">Battery</div><div class="soc">' + (ok(b.soc) ? Math.round(b.soc) : '–') + '<small>%</small></div>' +
       '<div class="bst">' + (chg ? 'Charging' : dis ? 'Discharging' : 'Idle') + '</div></div></div>' +
@@ -962,7 +958,7 @@ const HOME_STYLES = { brief: pBrief, flow: pFlow, tiles: pTiles, battery: pBattH
 // the Home's top bar (weather, Fridge, Van level, Venus OS, alarm lock, Night, clock): the same in every Home style
 function homeTop(d) {
   const sec = d.security, armed = sec ? sec.armed || sec.alarm : d.camera && d.camera.armed;
-  return '<div class="top">' + (DEMO || d.demo ? '<span class="sub" style="color:var(--orange);font-size:.6rem;letter-spacing:.1em">DEMO</span>' : '') + wxNow(d) +
+  return '<div class="top">' + wxNow(d) +
       (S.link ? '' : '<span class="vos bad"><i></i>Venus OS not connected</span>') + '<span class="sp" style="flex:1"></span>' +
       '<button class="ib" data-page="fridge" title="Fridge">' + icon('fridge') + '</button><button class="ib" data-page="tilt" title="Van level">' + icon('tilt') + '</button>' +
       '<button class="ib" data-page="venus" title="Venus OS">' + icon('venus', css('--blue')) + '</button><button class="ib" data-act="homealarm" title="' + (armed ? 'Alarm armed: tap to disarm' : 'Alarm off: tap to arm') + '">' + icon(armed ? 'lock' : 'unlock', armed ? css('--red') : null) + '</button>' +
@@ -1308,7 +1304,7 @@ document.addEventListener('pointerdown', ev => {
   const dial = ev.target.closest('#dial');
   if (!dial || dial.dataset.off || !S.data || !S.data.truma) return;
   if (dialOffRing(ev) > 30) return;                 // not on the ring: the page scrolls, the dial stays as it is
-  if (!S.data.authed && !DEMO) { askPassword(); return; }
+  if (!S.data.authed) { askPassword(); return; }
   S.dragging = true;
   dial.setPointerCapture(ev.pointerId);
   S.pendingSet = dialValue(ev); dialShow(S.pendingSet);
@@ -1435,7 +1431,7 @@ document.addEventListener('click', ev => {
   if (!d) return;
   if (act === 'driveaway') { S.driveAway = Date.now(); render(); return; }   // the normal dashboard for 2 minutes
   if (act === 'goodnight') { if (APP) APP.sleep(); else sleep(true); return; }   // only the screen: nothing is switched
-  if (!d.authed && !DEMO) { askPassword(); return; }
+  if (!d.authed) { askPassword(); return; }
   if (act === 'multimode') {
     const v = +b.dataset.v, l = MULTI_MODES.find(m => m[0] === v)[1], go = () => victron('multi_mode', d.multi.service, v, 'MultiPlus: ' + l);
     if (v === 4) return confirmAsk('MultiPlus off', '230 V sockets off, no charging from shore.', go);
@@ -1511,7 +1507,7 @@ document.addEventListener('click', ev => {
     return act === 'fridge' && !v ? confirmAsk('Fridge off', 'The fridge stops cooling.', go) : go();
   }
   if (act === 'scopen' || act === 'scon') return schedAct(act, b.dataset.v);
-  if (act === 'openvenus') { if (DEMO) toast('Opens the Venus OS screen on the Pi'); else location.href = 'http://' + location.hostname + '/gui-v2/'; return; }
+  if (act === 'openvenus') { location.href = 'http://' + location.hostname + '/gui-v2/'; return; }
   if (!t || !t.live) return;
   if (act === 'plus' || act === 'minus') {
     S.pendingSet = Math.max(5, Math.min(30, (S.pendingSet != null ? S.pendingSet : Math.round(t.set || 20)) + (act === 'plus' ? 1 : -1)));
@@ -1634,7 +1630,7 @@ function refreshSoon(ms) {
   }, ms || 0);
 }
 async function listen() {
-  if (DEMO || S.listening || !window.ReadableStream || !window.TextDecoder) return;
+  if (S.listening || !window.ReadableStream || !window.TextDecoder) return;
   S.listening = true;
   try {
     const h = {};
@@ -1685,7 +1681,7 @@ async function truma(c, label) {
   let result = null;
   if (r.ok) {
     for (let i = 0; i < 40 && result == null; i++) {
-      await new Promise(res => setTimeout(res, DEMO ? 150 : 400));
+      await new Promise(res => setTimeout(res, 400));
       const y = await api('/api/sender_cmd');
       if (y.ok) result = y.data.result;
     }
@@ -1707,7 +1703,7 @@ async function trumaFollow(label) {
   S.trumaFollowing = true;
   try {
     for (let i = 0; i < 60 && S.trumaWant; i++) {
-      await new Promise(res => setTimeout(res, DEMO ? 300 : 1000));
+      await new Promise(res => setTimeout(res, 1000));
       if (!S.dragging) await refresh();
     }
   } finally { S.trumaFollowing = false; }
@@ -1727,7 +1723,7 @@ function trumaOverlay(d) {
 
 // ------------------------------------------------------------------ unlock: the mods page PIN (older installs: the password), once per phone
 function askPassword() {
-  if ($('unlock').classList.contains('on') || DEMO) return;
+  if ($('unlock').classList.contains('on')) return;
   $('unlock').classList.add('on');
   setTimeout(() => $('pw').focus(), 50);
 }
@@ -1756,124 +1752,6 @@ function toast(text, bad) { const el = $('toast'); el.textContent = text; el.cla
 // the wide pages have no left column: date and time in their heading, e.g. "Mon 7 Dec · 17:49"
 const dateTime = () => new Date().toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }) + ' · ' + clock();
 const clock = () => { const n = new Date(); return String(n.getHours()).padStart(2, '0') + ':' + String(n.getMinutes()).padStart(2, '0'); };
-
-// ------------------------------------------------------------------ demo data (?demo)
-const DEMO_STATE = {
-  battery: { soc: 78, v: 13.31, a: 9.8, w: 130, ttg: null, c: 17.2 },
-  sources: [
-    { kind: 'solar', name: 'SmartSolar 100/30', service: 'com.victronenergy.solarcharger.ttyS1', a: 11.2, w: 152, today_kwh: 0.82, state: 'Bulk', active: true, mode: 1, can_switch: true },
-    { kind: 'alternator', name: 'Orion XS', service: 'com.victronenergy.dcdc.ttyS2', a: 0, w: 0, in_v: 12.6, state: 'Off', active: false, mode: 1, can_switch: true,
-      charging: false, off_reason: 'engine off', error: 0 },
-    { kind: 'shore', name: 'MultiPlus 12/500', a: 4.2, w: 58, state: 'Absorption', active: true },
-  ],
-  phone: { level: 72, charging: true, auto: true, age: 20, min: 40, max: 80 },
-  sun: { rise: 0, set: 0 },
-  weather: { now: { c: 8.3, code: 2, wind: 14 }, days: [{ date: '2026-12-07', code: 2, max: 11, min: 3, rain: 10 }, { date: '2026-12-08', code: 61, max: 9, min: 5, rain: 80 },
-    { date: '2026-12-09', code: 3, max: 8, min: 2, rain: 30 }, { date: '2026-12-10', code: 0, max: 7, min: -1, rain: 0 }] },
-  multi: { name: 'MultiPlus 12/500', service: 'com.victronenergy.vebus.ttyS3', mode: 3, mode_ok: true, state: 'Absorption', ac_in: true, ac_in_w: 96, ac_out_w: 34, limit_a: 6, limit_ok: true },
-  bms: { name: 'JK BMS', cells: [3.331, 3.334, 3.329, 3.338], cell_min: 3.329, cell_max: 3.338, diff_mv: 9, temp: 17.2, allow_charge: 1, allow_discharge: 1, cycles: 112,
-    balancing: [false, false, false, true],
-    details: [['State', [['/Soc', 78], ['/Soh', 99], ['/Dc/0/Voltage', 13.31], ['/Dc/0/Current', 9.8], ['/Dc/0/Power', 130], ['/Capacity', 218.4], ['/InstalledCapacity', 280], ['/ConsumedAmphours', -61.6]]],
-      ['Cells', [['/System/MinCellVoltage', 3.329], ['/System/MaxCellVoltage', 3.338], ['/System/NrOfCellsPerBattery', 4], ['/Voltages/Diff', 0.009], ['/Voltages/Sum', 13.332], ['/Balancing', 1]]],
-      ['Temperatures', [['/System/MinCellTemperature', 16.8], ['/System/MaxCellTemperature', 17.6], ['/System/MOSTemperature', 21.4]]],
-      ['Charge limits', [['/Info/MaxChargeVoltage', 14.2], ['/Info/MaxChargeCurrent', 100], ['/Info/MaxDischargeCurrent', 150], ['/Info/ChargeMode', 'Bulk']]],
-      ['Switches', [['/Io/AllowToCharge', 1], ['/Io/AllowToDischarge', 1], ['/Io/AllowToBalance', 1], ['/Io/Heater', 0]]],
-      ['History', [['/History/ChargeCycles', 112], ['/History/MinimumCellVoltage', 2.98], ['/History/MaximumCellVoltage', 3.62]]],
-      ['Alarms', [['/Alarms/LowVoltage', 0], ['/Alarms/HighVoltage', 0], ['/Alarms/LowTemperature', 0]]],
-      ['Device', [['/ProductName', 'JK BMS'], ['/FirmwareVersion', '10.XW'], ['/Connected', 1]]]] },
-  dc_load_w: 46,
-  inside: { name: 'Living area', c: 19.6, rh: 54 }, outside: { name: 'Outside', c: 4.3, bottle: true },
-  temps: [
-    { name: 'Living area', c: 19.6, rh: 54, kind: 'room', io_board: true }, { name: 'Outside', c: 4.3, kind: 'outdoor' },
-    { name: 'Fridge', c: 4.8, kind: 'fridge' }, { name: 'Freezer', c: -17.5, kind: 'freezer' },
-    { name: 'Fresh water', c: 9.1, kind: 'generic' }, { name: 'Battery', c: 17.2, kind: 'battery' },
-  ],
-  tanks: [
-    { name: 'Fresh water', fluid: 'fresh', level: 64, litres: 64, capacity: 100 },
-    { name: 'Grey water', fluid: 'waste', level: 38, litres: 30, capacity: 80 },
-    { name: 'LPG', fluid: 'lpg', level: 12, litres: 1.3, capacity: 11 },
-  ],
-  truma: { lin: 'ok', live: true, room: 19.6, set: 21, heat: 1, water: 'eco', wt: 41, fan: 'eco', err: 0, ecls: 'W', burn: 'gas', sch: { active: 1, until: '22:30', set: 21 } },
-  starlink: { state: 'online', latency_ms: 38, down_mbps: 112, up_mbps: 14, obstructed_pct: 0.4, outages_24h: 3, outage_min_24h: 2, wake: '07:00' },
-  switches: [
-    { output: 'ebl', name: '12 V system', state: 1, available: true }, { output: 'out1', name: 'Awning light', state: 0, available: true },
-    { output: 'out2', name: 'Water pump', state: 1, available: true }, { output: 'usb', name: 'USB socket', state: 1, available: true },
-  ],
-  fridge: { power: 1, eco: 0, connected: true, zones: [{ output: 'setpoint', name: 'Fridge', current: 4.8, target: 4, min: 0, max: 8, step: 1 },
-    { output: 'setpoint2', name: 'Freezer', current: -17.5, target: -18, min: -20, max: -12, step: 1 }] },
-  vswitches: [{ service: 'com.victronenergy.switch.gx_io', output: 'output_1', name: 'Starlink', group: 'GX IO', state: 1, available: true },
-    { service: 'relay', output: '0', name: 'Battery heater', group: 'GX relays', state: 0, available: true }],
-  version: '2.17.0',
-  camera: { armed: false, request: null, latest: null },
-  security: { mode: 'auto', armed: false, alarm: null, phone_mac: 'aa:bb:cc:dd:ee:ff', phone_away: false, triggers: { movement: true, engine: true } },
-  alarms: [],
-  starter_v: 12.62,
-  air: [{ name: 'Van air', co2: 640, c: 20.9, rh: 51, connected: true }],
-  inputs: [{ name: 'Mains', state: 'on', on: true, alarm: 0, group: 'I/O extension' }, { name: 'Presence', state: 'off', on: false, alarm: 0, group: 'Micro sensor' }, { name: 'Gas alarm', state: 'off', on: false, alarm: 0, group: 'I/O extension' },
-    { name: 'Door', state: 'closed', on: true, alarm: 0, group: 'I/O extension' }, { name: 'Bilge alarm', state: 'ok', on: false, alarm: 0, group: 'Venus OS' }],
-  level: { pitch: 0.8, roll: -1.2, raise_mm: 38, moving: false },
-  authed: true,
-};
-if (P.get('starlink')) DEMO_STATE.starlink.state = P.get('starlink');
-if (FORCE_DRIVE) Object.assign(DEMO_STATE.sources.find(x => x.kind === 'alternator'),
-  { charging: true, off_reason: '', a: 28, w: 381, in_v: 14.1, state: 'Bulk', active: true });
-// the demo answers like the Pi and changes its values, so every button can be tried
-let demo = null, demoAnswer = null;
-function demoApi(path, form) {
-  demo = demo || JSON.parse(JSON.stringify(DEMO_STATE));
-  const okr = data => Promise.resolve({ status: 200, ok: true, data: Object.assign({ ok: true }, data || {}) });
-  if (path === '/api/dashboard') return okr(JSON.parse(JSON.stringify(demo)));
-  if (path.startsWith('/api/battery')) {
-    const now = Date.now() / 1000, t = [], soc = [];
-    for (let x = now - 6 * 3600; x <= now; x += 120) { t.push(Math.round(x)); soc.push(+(62 + 16 * (x - now + 6 * 3600) / 21600 + 2 * Math.sin(x / 900)).toFixed(1)); }
-    return okr({ history: { t, series: { soc } } });
-  }
-  if (path === '/api/dashboard_climate') {
-    const now = Date.now() / 1000, rows = [];
-    for (let t = now - 7 * 86400; t <= now; t += 900) {
-      const h = (t / 3600) % 24, day = Math.sin((h - 9) / 24 * 2 * Math.PI);
-      rows.push([Math.round(t), +(19.5 + 1.5 * day + Math.sin(t / 5e4)).toFixed(1), Math.round(52 - 6 * day), +(5 + 5 * day + 2 * Math.sin(t / 9e4)).toFixed(1),
-        Math.round(600 + (h > 22 || h < 7 ? 500 * Math.sin((h + 2) % 24 / 9 * Math.PI) : 0) + 40 * Math.sin(t / 7e3))]);
-    }
-    return okr({ rows });
-  }
-  if (path === '/api/truma_schedules') {
-    if (form) demo.schedules = JSON.parse(form.schedules);
-    demo.schedules = demo.schedules || [{ start: '06:30', end: '08:30', days: [0, 1, 2, 3, 4], room: 21, on: true }, { start: '17:30', end: '22:30', days: [0, 1, 2, 3, 4, 5, 6], room: 20, on: true }];
-    return okr({ schedules: demo.schedules, active: { active: 1, until: '22:30', set: 21 } });
-  }
-  if (path === '/api/dashboard_set') {
-    const v = +form.value;
-    if (form.what === 'multi_mode') demo.multi.mode = v;
-    if (form.what === 'multi_limit') demo.multi.limit_a = v;
-    if (form.what === 'solar_mode') demo.sources[0].mode = v;
-    if (form.what === 'dcdc_mode') demo.sources[1].mode = v;
-    if (form.what === 'switch' || form.what === 'relay') demo.vswitches.find(x => x.service === form.service && x.output === form.output).state = v;
-    return okr();
-  }
-  if (path === '/api/security' && form.code !== '123456') return Promise.resolve({ status: 403, ok: false, data: { ok: false, error: 'wrong code' } });
-  if (path === '/api/security') { demo.security.mode = form.mode; demo.security.armed = form.mode === 'on'; demo.camera.armed = form.mode === 'on'; return okr(demo.security); }
-  if (path === '/api/camera_request') { demo.camera.latest = { id: 'demo', time: Date.now() / 1000, reason: 'request' }; return okr(); }
-  if (path === '/api/camera') return okr(demo.camera);
-  if (path === '/api/ioboard_set') { demo.switches.find(x => x.output === form.output).state = +form.value; return okr(); }
-  if (path === '/api/fridge_set') {
-    const z = demo.fridge.zones.find(x => x.output === form.output);
-    if (z) z.target = +form.value; else demo.fridge[form.output] = +form.value;
-    return okr();
-  }
-  if (path === '/api/sender_cmd' && form) {
-    const t = demo.truma, g = k => (form.c.match(new RegExp(k + '=(\\w+)')) || [])[1];
-    if (g('heat')) t.heat = g('heat') === 'on' ? 1 : 0;
-    if (g('room')) t.set = +g('room');
-    if (g('water')) t.water = g('water');
-    if (g('fan')) t.fan = g('fan');
-    demoAnswer = 'ok ' + form.c;
-    return okr();
-  }
-  if (path === '/api/sender_cmd') return okr({ result: demoAnswer });
-  return Promise.resolve({ status: 404, ok: false, data: {} });
-}
-
 
 // ------------------------------------------------------------------ start
 render();

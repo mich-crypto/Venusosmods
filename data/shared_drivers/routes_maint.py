@@ -202,8 +202,6 @@ class MaintRoutes(object):
             self._health = health.Tracker()
         if self._started is None:
             self._started = now
-        if self.demo:
-            return []                                  # the made-up van is always fine
         services = self.service_states()
         restarts = self._health.note_services(services, now)
         rssi = {n['name']: n.get('rssi') for n in self.ms_nodes_brief() if n.get('rssi') is not None}

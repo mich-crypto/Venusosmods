@@ -151,9 +151,8 @@ never a shell; services and files are only accepted from fixed lists.
 
 ## Van Display app (`android/`)
 
-Plain Java, no libraries. `MainActivity` is a full-screen WebView on `http://<pi>:8088/dashboard` (or the
-built-in demo page), the home screen, and in lock-task mode when the app is the **device owner** (installed with
-the QR code, `Kiosk.java`). It only loads pages of the Pi and its own demo page, and gives the dashboard a small
+Plain Java, no libraries. `MainActivity` is a full-screen WebView on `http://<pi>:8088/dashboard`, the home screen, and in lock-task mode when the app is the **device owner** (installed with
+the QR code, `Kiosk.java`). It only loads pages of the Pi, and gives the dashboard a small
 bridge (`window.VanApp`: battery level, sleep, sunrise/sunset, and for the alarm camera `setAlarm`, `snapshot`,
 `setAuth`). `CameraWatch.java` runs the front camera only while the alarm is armed or for one photo, detects movement
 on a 16 x 12 brightness grid and sends JPEGs to `POST /api/camera_photo`. `Updater.java` installs newer signed versions
@@ -165,7 +164,7 @@ from `android/release/latest.json` or `display-v*` GitHub releases. Details and 
 |---|---|---|
 | Unit tests (decoders, drivers with fake D-Bus, every API route, firmware protocol, install script) | `python3 -m unittest discover tests` | Python 3 only |
 | Drivers and page on a real D-Bus with simulated sensors | `VELIB=/tmp/velib_python dbus-run-session -- python3 tests/integration_dbus.py` | dbus-python, PyGObject, velib_python |
-| Mods page and both firmware pages in a browser, at 1280 and 390 px (60 checks) | `node tests/ui_smoke.mjs [screenshot dir]`: starts `tests/ui_server.py` (the real page on the unit tests' fake setup, demo mode, real login) by itself | Playwright with Chromium |
+| Mods page and both firmware pages in a browser, at 1280 and 390 px (60 checks) | `node tests/ui_smoke.mjs [screenshot dir]`: starts `tests/ui_server.py` (the real page on the unit tests' fake setup and the test van in `tests/fake_van.py`, real login) by itself | Playwright with Chromium |
 | Truma LIN code on a PC | part of the unit tests (`tests/firmware/test_truma_lin.cpp`, built with g++) | g++ |
 | Android app | `cd android && echo sdk.dir=$ANDROID_HOME > local.properties && gradle assembleRelease` | JDK 17+, Android SDK 35 |
 

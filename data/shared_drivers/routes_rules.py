@@ -92,9 +92,7 @@ class RulesRoutes(object):
     # ------------------------------------------------ running them
 
     def rules_tick(self, now=None):
-        """Timer: look at the van, run what the rules say. Not in demo mode (the van is made up)."""
-        if self.demo:
-            return True
+        """Timer: look at the van, run what the rules say."""
         try:
             data = self.rules_data()
             if not data['rules']:

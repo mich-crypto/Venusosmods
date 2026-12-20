@@ -4,6 +4,12 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.36.28 – 2026-12-20
+- **Demo mode is gone** from the mods page, the dashboard and the Van Display app: every page shows only the real
+  van. Settings → *Page and demo* is now *Login and dashboard*. The made-up van lives on only in the tests
+  (`tests/fake_van.py`). The app no longer carries its own copy of the dashboard (the next app release); an app set
+  to *Demo* asks for the Pi's address.
+
 ## 2.36.27 – 2026-12-20
 - **Fixed: the Update button froze the page and never updated.** Before an update the page keeps a copy of the
   running version (for "Go back"). That copy also opened daemontools' named pipes in each service folder

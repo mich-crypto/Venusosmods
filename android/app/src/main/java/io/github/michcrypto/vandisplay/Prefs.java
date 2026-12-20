@@ -7,7 +7,6 @@ import android.content.SharedPreferences;
 final class Prefs {
     static final String DEFAULT_PIN = "";               // no PIN: holding the corner opens the settings
     /** The dashboard built into the app, with made-up values: for trying it without a Pi. */
-    static final String DEMO_URL = "file:///android_asset/dashboard.html";
 
     private Prefs() {}
 
@@ -37,7 +36,7 @@ final class Prefs {
     static String dashboardUrl(Context c) {
         String a = address(c).trim();
         if (a.isEmpty()) return null;
-        if (a.equalsIgnoreCase("demo")) return DEMO_URL;
+        if (a.equalsIgnoreCase("demo")) return null;          // the old built-in demo (gone): set up a Pi
         if (!a.contains(":")) a = a + ":8088";
         return "http://" + a + "/dashboard";
     }

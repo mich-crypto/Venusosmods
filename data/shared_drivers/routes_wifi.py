@@ -52,8 +52,6 @@ class WifiRoutes(object):
     def backup_report(self):
         """For /api/state (no login needed: flags only)."""
         ssid, _pw, auto = self.backup_conf()
-        if self.demo:
-            return {'set': True, 'auto': True, 'on': False, 'van_seen': False, 'since': None}
         return dict(bw.report(self.backup_state(), time.time()), set=bool(ssid), auto=auto)
 
     # ------------------------------------------------------------- the tick
@@ -65,8 +63,6 @@ class WifiRoutes(object):
         return True
 
     def _backup_tick(self, now):
-        if self.demo:
-            return
         ssid, pw, _auto = self.backup_conf()
         state = self.backup_state()
         self.backup_connman_file(bw.connman_config(ssid, pw))
@@ -183,11 +179,6 @@ class WifiRoutes(object):
     def api_backup_wifi(self, req):
         ssid, _pw, auto = self.backup_conf()
         now = time.time()
-        if self.demo:
-            ssid = ssid or 'Van phone'
-            rows = [{'name': 'Raspberry Pi', 'status': 'ready'}, {'name': 'I/O extension', 'status': 'ready'},
-                    {'name': 'Air sensor', 'status': 'ready'}, {'name': 'Presence sensor', 'status': 'old'}]
-            return jsonr({'ok': True, 'ssid': ssid, 'auto': True, 'van': 'Starlink', 'on': False, 'devices': rows})
         state = self.backup_state()
         has_connman = any(os.path.isdir(d) for d in self.CONNMAN_DIRS)
         rows = [{'name': 'Raspberry Pi',

@@ -61,11 +61,9 @@ public class SettingsActivity extends Activity {
 
     private final Handler ui = new Handler(Looper.getMainLooper());
     private EditText address, pin;
-    private Spinner source, rotationBox, nightBox, flipBox, driveBox;
-    private LinearLayout ipBlock;
+    private Spinner rotationBox, nightBox, flipBox, driveBox;
     private String rotation;
     // the choices of the dropdowns
-    static final String[] SOURCES = { "Raspberry Pi (Venus OS)", "Demo: made-up values, no Pi" };
     static final String[] ROTATIONS = { "right", "left", "auto" };
     static final String[] ROTATION_LABELS = { "Camera on the right", "Camera on the left", "Turn with the phone" };
     static final float[] NIGHT_LUX = { 0f, 2f, 5f, 20f };
@@ -134,9 +132,9 @@ public class SettingsActivity extends Activity {
             : "left".equals(rotation) ? ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE : ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
     }
 
-    /** "demo", or the Pi's IP as typed (without port or http://). */
+    /** The Pi's IP as typed (without port or http://). */
     private String currentAddress() {
-        return source.getSelectedItemPosition() == 1 ? "demo" : ipOnly(address.getText().toString());
+        return ipOnly(address.getText().toString());
     }
 
     /** "http://192.168.1.20:8088/" → "192.168.1.20": the port is always 8088. */
@@ -171,15 +169,11 @@ public class SettingsActivity extends Activity {
         st.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
         c.addView(st);
 
-        boolean demo = Prefs.address(this).equalsIgnoreCase("demo");
-        c.addView(hint("Show the data of"));
-        source = dropdown(SOURCES, demo ? 1 : 0, i -> { ipBlock.setVisibility(i == 0 ? View.VISIBLE : View.GONE); testVenus(currentAddress(), false); });
-        c.addView(source);
-        ipBlock = column();
-        ipBlock.addView(hint("IP address of the Raspberry Pi (only the address, e.g. 192.168.1.20)"));
-        address = field(demo ? "" : ipOnly(Prefs.address(this)), "192.168.1.20", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        boolean old = Prefs.address(this).equalsIgnoreCase("demo");     // the built-in demo is gone
+        c.addView(hint("IP address of the Raspberry Pi (only the address, e.g. 192.168.1.20)"));
+        address = field(old ? "" : ipOnly(Prefs.address(this)), "192.168.1.20", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         address.setOnFocusChangeListener((v, has) -> { if (!has) testVenus(currentAddress(), false); });
-        ipBlock.addView(address);
+        c.addView(address);
         LinearLayout r = row();
         r.setPadding(0, dp(8), 0, 0);
         searchBtn = button("Search for the Raspberry Pi", true, v -> search());
@@ -187,9 +181,7 @@ public class SettingsActivity extends Activity {
         r.addView(space(dp(8)));
         testBtn = button("Test", false, v -> testVenus(currentAddress(), true));
         r.addView(testBtn);
-        ipBlock.addView(r);
-        ipBlock.setVisibility(demo ? View.GONE : View.VISIBLE);
-        c.addView(ipBlock);
+        c.addView(r);
         return c;
     }
 
@@ -323,7 +315,6 @@ public class SettingsActivity extends Activity {
     /** Checks the address and shows connected / not connected. */
     private void testVenus(String a, boolean loud) {
         if (a.isEmpty()) { venus(DIM, "Not set up", "Enter the Pi's IP address, or press Search for the Raspberry Pi"); return; }
-        if (a.equalsIgnoreCase("demo")) { venus(BLUE, "Demo", "Made-up values, no Pi needed"); return; }
         final String hp = ipOnly(a) + ":8088";
         venus(DIM, "Checking …", hp);
         if (loud) busy(testBtn, "Testing");
@@ -516,7 +507,7 @@ public class SettingsActivity extends Activity {
         String a = currentAddress();
         String p = pin.getText().toString().trim();
         if (a.isEmpty()) { toast("Enter the IP address of the Pi, or press Search for the Raspberry Pi."); return; }
-        if (!a.equals("demo") && !a.matches("[0-9A-Za-z.\\-]+")) { toast("Only the IP address, e.g. 192.168.1.20"); return; }
+        if (!a.matches("[0-9A-Za-z.\\-]+")) { toast("Only the IP address, e.g. 192.168.1.20"); return; }
         if (!p.isEmpty() && p.length() < 4) { toast("A PIN needs at least 4 digits (or leave it empty: no PIN)."); return; }
         int night = nightBox.getSelectedItemPosition();
         android.content.SharedPreferences.Editor ed = Prefs.of(this).edit().putString("address", a).putString("pin", p)

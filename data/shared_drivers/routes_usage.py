@@ -24,7 +24,6 @@ class UsageRoutes(object):
     """Mixin for web_ui.App."""
     _usage = None
     _usage_n = 0
-    _usage_demo = None     # (time made, ledger)
 
     def usage_path(self):
         return os.path.join(self.state_dir, 'usage.json')
@@ -40,9 +39,7 @@ class UsageRoutes(object):
         return web_ui.dashboard_data(self.dashboard_services(), self.relay_settings())
 
     def record_usage(self, now=None):
-        """Timer (60 s): one sample into the ledger. Not in demo mode: no history from made-up values."""
-        if self.demo:
-            return True
+        """Timer (60 s): one sample into the ledger."""
         try:
             s = us.sample_from_dashboard(self.usage_now())
         except Exception:                          # noqa: BLE001 - never stop the timer
@@ -70,13 +67,7 @@ class UsageRoutes(object):
         now = time.time()
         d = self.usage_now()
         s = us.sample_from_dashboard(d) or {}
-        if self.demo:
-            made, led = self._usage_demo or (0, None)
-            if led is None or now - made > 600:
-                led = us.demo_ledger(now, s.get('soc') or 75, s.get('fresh_l') or 57, s.get('grey_l') or 20, s.get('gas_pct') or 46)
-                self._usage_demo = (now, led)
-        else:
-            led = self.usage_ledger()
+        led = self.usage_ledger()
         levels = {k: s.get(k) for k in ('fresh_l', 'fresh_cap', 'grey_l', 'grey_cap', 'gas_pct')}
         out = us.stats(led, now, levels, days=min(31, max(1, int(req.query.get('days', '14') or 14)
                                                            if str(req.query.get('days', '14')).isdigit() else 14)))

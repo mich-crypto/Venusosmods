@@ -48,7 +48,7 @@ final class CameraWatch {
     private static final long STALL_MS = 15_000;       // no frame for this long while armed: open the camera again
 
     interface Target {
-        /** "http://<pi>:8088", or null (demo: nothing is sent). */
+        /** "http://<pi>:8088", or null (no Pi set up: nothing is sent). */
         String base();
         /** The Authorization header the dashboard uses (the mods page PIN). */
         String auth();
@@ -335,7 +335,7 @@ final class CameraWatch {
     /** To the Pi, in the background; the Pi stores it and (motion, armed) sends it to Telegram. */
     private void send(final byte[] jpeg, final String reason, final String request) {
         final String base = target.base(), auth = target.auth();
-        if (base == null) { status = "demo: photo not sent"; Log.i(LOG, "alarm camera: demo, photo not sent"); return; }
+        if (base == null) { status = "no Pi: photo not sent"; Log.i(LOG, "alarm camera: no Pi set up, photo not sent"); return; }
         status = "sending a photo…";
         new Thread(() -> {
             try {

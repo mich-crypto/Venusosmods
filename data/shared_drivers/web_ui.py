@@ -43,7 +43,6 @@ import config_tools as ct  # noqa: E402
 import devices  # noqa: E402
 import microsensor_link as ms  # noqa: E402
 import rawlog  # noqa: E402
-import demo_bus  # noqa: E402
 import security  # noqa: E402
 import netmon  # noqa: E402
 import notifier  # noqa: E402
@@ -63,7 +62,7 @@ from web_core import (  # noqa: E402,F401  re-exported: other modules and the te
 
 log = logging.getLogger('web_ui')
 
-VERSION = '2.36.27'   # Venus OS mods version, shown at the top of the page
+VERSION = '2.36.28'   # Venus OS mods version, shown at the top of the page
 # digitalinput /State as Venus OS shows it; DI_ACTIVE: the states that mean "on" / "active"
 DI_STATES = {0: 'low', 1: 'high', 2: 'off', 3: 'on', 4: 'no', 5: 'yes', 6: 'open', 7: 'closed',
              8: 'ok', 9: 'alarm', 10: 'running', 11: 'stopped'}
@@ -564,65 +563,6 @@ def tank_levels(ours):
     return out
 
 
-# demo mode: a made-up week for the level graphs, ending at the simulated van's level now
-# kind -> (% per day, low end, high end, capacity in litres); positive: it empties, negative: it fills
-DEMO_LEVEL = {'fresh': (14.0, 18.0, 100.0, 100.0), 'grey': (-11.0, 4.0, 88.0, 80.0), 'gas': (3.0, 8.0, 95.0, 11.0)}
-
-
-# The demo's two micro sensors: an air sensor (the demo bus publishes its Venus OS service, microsensor_a1b2c3)
-# and a presence radar in the cab. Pure: the same `now` gives the same values.
-DEMO_MS = (('a1b2c3', 'air', 'Van air', '192.168.0.51'), ('d4e5f6', 'presence', 'Cab radar', '192.168.0.52'))
-
-
-def demo_ms_status(kind, now, armed=False):
-    if kind == 'air':
-        co2 = int(640 + 40 * math.sin(now / 600.0))
-        return {'type': 'air', 'fw': '1.0.1', 'air': {'ok': True, 'co2': co2, 't': 20.4, 'rh': 56,
-                                                       'level': 'good' if co2 < 1000 else 'warn'}}
-    present = int(now // 120) % 3 != 0                  # someone moves about two minutes out of three
-    return {'type': 'presence', 'fw': '1.0.1',
-            'radar': {'ok': True, 'present': present, 'moving': present, 'mv_cm': 180 if present else 0, 'still': False, 'st_cm': 0},
-            'alarm': {'armed': bool(armed), 'intrusion': False, 'state': 'armed' if armed else 'disarmed'}}
-
-
-def demo_microsensors(now, armed=False):
-    """The nodes for /api/microsensors in demo mode."""
-    return [{'id': nid, 'section': 'microsensor_' + nid, 'type': kind, 'name': name, 'address': ip,
-             'status': demo_ms_status(kind, now, armed), 'summary': ms.node_summary(demo_ms_status(kind, now, armed)),
-             'age': 2, 'online': True, 'error': '', 'fw': '1.0.1', 'co2_notify': 'warning', 'update': False,
-             'intrusion_alarm': 'no'} for nid, kind, name, ip in DEMO_MS]
-
-
-def demo_ms_history(kind, now, days=7):
-    """A simulated week in 15-min points like microsensor_link.hist_add: air [t, co2, t, rh, n],
-    presence [t, seen, intrusion, n] (people around in the evening and the morning)."""
-    step, out = ms.HIST_STEP_S, []
-    end = int(now // step * step)
-    for t in range(end - days * 86400 + step, end + 1, step):
-        hour = time.localtime(t).tm_hour
-        home = hour >= 17 or hour < 9
-        if kind == 'air':
-            co2 = 520 + (380 if home and hour < 7 else 180 if home else 40) + 30 * math.sin(t / 5000.0)
-            out.append([t, round(co2), 20.5 if home else 17.5, 55 if home else 50, 3])
-        else:
-            out.append([t, 1.0 if home and hour not in (1, 2, 3, 4, 5) else 0.0, 0.0, 3])
-    return out
-
-
-def demo_level_history(kind, level_now, now, window, step=600):
-    """[[t, level, litres], ...] every `step` s over `window` s: a steady use with a refill (or an emptying) (pure)."""
-    rate, lo, hi, cap = DEMO_LEVEL[kind]
-    span = hi - lo
-    now_level = level_now if isinstance(level_now, (int, float)) else (lo + hi) / 2
-    rows = []
-    for k in range(int(window // step) - 1, -1, -1):        # the last row is now
-        t = now - k * step
-        x = now_level + rate * k * step / 86400.0           # going back in time: fuller (fresh, gas) or emptier (grey)
-        x = lo + (x - lo) % span if rate > 0 else hi - (hi - x) % span
-        rows.append([int(t), round(x, 1), round(cap * x / 100.0, 1)])
-    return rows
-
-
 def firmware_list(services, mods, io_latest, ms_nodes, ms_latest):
     """The Update page's list: only what this page updates (the mods, the I/O extension, the micro sensors), with
     the installed and latest version. Venus OS and Victron devices are updated elsewhere and are not listed.
@@ -650,9 +590,6 @@ def firmware_list(services, mods, io_latest, ms_nodes, ms_latest):
 
 class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.TrumaRoutes, routes_maint.MaintRoutes, routes_usage.UsageRoutes,
           routes_rules.RulesRoutes):
-    demo = False                          # demo mode (see api_demo); set from state/demo in __init__
-    _demo_bus = None
-    _demo_recorder = None
     def __init__(self, opts):
         self.driver_config = opts['driver_config']
         self.init_dir = opts['init_dir']
@@ -674,7 +611,6 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
         self.failures = {}                  # ip -> [count, first time]
         self.bad_headers = {}               # ip -> wrong Authorization headers seen in the current minute
         self._bus = None
-        self._demo_bus = None               # demo mode: the simulated van (demo_bus.py) instead of D-Bus
         self.recorder = battery_debug.Recorder(interval=opts.get('sample_s', 10))
         self.state_dir = opts.get('state_dir') or os.path.join(HERE, 'state')
         self.http_port = int(opts.get('port') or 8088)
@@ -723,28 +659,17 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
         self._ms_seen_saved = 0
         self._ms_armed = None             # the arm state the presence nodes were last told
         self._ms_co2_alert = {}           # id -> last "CO2 high" Telegram message
-        self.demo = os.path.exists(self.demo_flag())
 
     # ---------------------------------------------------------- plumbing
 
     @property
     def bus(self):
-        if self.demo:                     # every read of the pages goes to the simulated van
-            if self._demo_bus is None:
-                self._demo_recorder = battery_debug.Recorder(interval=self.recorder.interval)
-                van = demo_bus.van_with_history(self._demo_recorder)
-                self._demo_bus = demo_bus.DemoBus(self.real_bus, van=van, water_service=self.water_service_name())
-            return self._demo_bus
         return self.real_bus()
 
     def real_bus(self):
         if self._bus is None:
             self._bus = dbus.SystemBus()
         return self._bus
-
-    # ---------------------------------------------------------- demo mode
-    def demo_flag(self):
-        return os.path.join(self.state_dir, 'demo')
 
     # ---------------------------------------------------------- dashboard style
     DASH_STYLES = ('classic', 'brief', 'flow', 'tiles', 'battery')
@@ -773,37 +698,6 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
     def water_service_name(self):
         sec = self.sender_section() or {}
         return 'com.victronenergy.tank.%s' % (sec.get('service') or 'esp32_hydro')
-
-    def api_demo(self, req):
-        """Demo mode on or off: every value simulated on the mods page and the dashboard, nothing switched for real,
-        no alarm and no Telegram while it is on. Kept across restarts (state/demo)."""
-        on = (req.form.get('demo') or '').strip().lower()
-        engine = (req.form.get('engine') or '').strip().lower()
-        if engine in ('on', 'off') and not on:              # demo: the engine runs, the Orion XS charges
-            if not self.demo:
-                return jsonr({'ok': False, 'error': 'demo mode is off'}, 400)
-            self.bus.van.engine = engine == 'on'
-            return jsonr({'ok': True, 'demo': True, 'engine': self.bus.van.engine,
-                          'message': 'Demo: engine running, the Orion XS charges' if engine == 'on' else 'Demo: engine off'})
-        if on not in ('on', 'off'):
-            return jsonr({'ok': False, 'error': 'demo must be on or off'}, 400)
-        try:
-            if on == 'on':
-                os.makedirs(self.state_dir, exist_ok=True)
-                with open(self.demo_flag(), 'w') as f:
-                    f.write('on\n')
-            elif os.path.exists(self.demo_flag()):
-                os.remove(self.demo_flag())
-        except OSError as e:
-            return jsonr({'ok': False, 'error': 'could not save: %s' % e}, 500)
-        self.demo = on == 'on'
-        self._demo_bus = None
-        self._dumps.clear()                # the pages show the other source at once
-        self._dump_failed.clear()
-        self._pending.clear()
-        log.info('demo mode %s', on)
-        return jsonr({'ok': True, 'demo': self.demo, 'engine': False,
-                      'message': 'Demo mode on: all values are simulated' if self.demo else 'Demo mode off: real values again'})
 
     def authed(self, req):
         if not self.login:
@@ -917,7 +811,6 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
             'POST /api/driver_config': self.api_driver_config_save,
             'GET /api/battery': self.api_battery,
             'GET /api/dashboard': self.api_dashboard,
-            'POST /api/demo': self.api_demo,
             'POST /api/dashboard_style': self.api_dashboard_style,
             'GET /api/firmware': self.api_firmware,
             'GET /api/dashboard_climate': self.api_dashboard_climate,
@@ -1359,10 +1252,7 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
             return []
 
     def battery_recorder(self):
-        """The Battery tab's history: the simulated battery's own while demo mode is on, the real one stays untouched."""
-        if self.demo:
-            self.bus                                     # makes the simulated van with an hour of history
-            return self._demo_recorder
+        """The Battery tab's history."""
         return self.recorder
 
     def sample_batteries(self):
@@ -1495,8 +1385,6 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
 
     def record_mopeka(self):
         """Timer: remember the gas sensor's battery, and warn when it runs low."""
-        if self.demo:
-            return True                    # demo mode: no alarms, no Telegram, no history from made-up values
         v = self.mopeka_values()
         if v is None:
             return True
@@ -1526,16 +1414,11 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
         rows = self.starlink.store.data.get('series', {}).get('gas', [])
         since = time.time() - window
         v = self.mopeka_values() or {}
-        if self.demo:                      # the simulated van: a made-up week, so the graph shows something
-            return jsonr({'ok': True, 'available': bool(v), 'window': window, 'level': v.get('/Level'),
-                          'rows': demo_level_history('gas', v.get('/Level'), int(time.time()), window)})
         return jsonr({'ok': True, 'available': bool(v), 'window': window, 'level': v.get('/Level'),
                       'rows': [r for r in rows if r[0] >= since]})
 
     def record_tanks(self):
         """Timer (10 min): fresh and grey water levels, for the graphs on their tabs."""
-        if self.demo:
-            return True                    # no history from made-up values
         now = int(time.time())
         for key, (level, litres) in tank_levels(self.devices()[0]).items():
             self.starlink.store.add_series(key, [now, level, litres], keep=4500)     # about 4 weeks
@@ -1549,11 +1432,8 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
         raw = req.query.get('window', '')
         window = max(3600, min(60 * 86400, int(raw))) if raw.isdigit() else 7 * 86400
         now = tank_levels(self.devices()[0]).get(tank)
-        if self.demo:
-            rows = demo_level_history(tank, now[0] if now else None, int(time.time()), window) if now else []
-        else:
-            since = time.time() - window
-            rows = [r for r in self.starlink.store.data.get('series', {}).get(tank, []) if r[0] >= since]
+        since = time.time() - window
+        rows = [r for r in self.starlink.store.data.get('series', {}).get(tank, []) if r[0] >= since]
         return jsonr({'ok': True, 'available': bool(now), 'window': window, 'level': now[0] if now else None,
                       'rows': rows})
 
@@ -1758,8 +1638,6 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
 
     def record_climate(self):
         """Timer: inside/outside temperature, humidity and CO2 for the dashboard's 7-day graph."""
-        if self.demo:
-            return True                    # demo mode: no alarms, no Telegram, no history from made-up values
         try:
             row = climate_row(dashboard_data(self.dashboard_services(), self.relay_settings()), time.time())
         except Exception:                                   # noqa: BLE001 - a graph is no reason to stop
@@ -1803,7 +1681,7 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
         phone = None
         if self.phone:
             phone = dict(self.phone, age=int(time.time() - self.phone['time']), min=PHONE_MIN, max=PHONE_MAX)
-        return jsonr(dict(out, starlink=sl, sun=sun, phone=phone, weather=self.weather(), camera=self.camera.summary(), security=self.security_view(), version=VERSION, ok=True, time=int(time.time()), demo=self.demo, style=self.dashboard_style(),
+        return jsonr(dict(out, starlink=sl, sun=sun, phone=phone, weather=self.weather(), camera=self.camera.summary(), security=self.security_view(), version=VERSION, ok=True, time=int(time.time()), style=self.dashboard_style(),
                           authed=self.authed(req), password_set=bool(self.password) or not self.login, login=self.login))
 
     def _dashboard_switch(self, what, service, output, raw):
@@ -2094,8 +1972,6 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
 
     def security_tick(self):
         """Timer: keep the camera in step, report while the alarm runs, tell when auto arms or disarms."""
-        if self.demo:
-            return True                    # demo mode: no alarms, no Telegram, no history from made-up values
         try:
             sec = self.security
             armed = sec.armed()
@@ -2576,8 +2452,6 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
 
     def notify_check(self):
         """Timer: look at the camper and send what changed."""
-        if self.demo:
-            return True                    # demo mode: no alarms, no Telegram, no history from made-up values
         try:
             snap = self.notify_snapshot()
             self.notifier.check(snap)
@@ -3348,10 +3222,6 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
         return job_id
 
     def api_microsensors(self, req):
-        if self.demo:
-            return jsonr({'ok': True, 'nodes': demo_microsensors(time.time(), self.security.armed()), 'found': [],
-                          'listening': True, 'armed': self.security.armed(), 'trigger': bool(self.security.triggers.get('presence')),
-                          'service': None, 'fw_latest': '1.0.1', 'fw_error': None, 'fw_job': None})
         conf = self.ms_configured()
         nodes = []
         for nid, v in sorted(conf.items()):
@@ -3373,10 +3243,6 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
     def api_microsensor_history(self, req):
         """The last 7 days in 15-min points: air [t, co2, temp, rh, n], presence [t, seen, intrusion, n]."""
         nid = (req.query.get('id') or '').strip().lower()
-        demo = dict((x[0], x[1]) for x in DEMO_MS) if self.demo else {}
-        if nid in demo:
-            return jsonr({'ok': True, 'id': nid, 'type': demo[nid], 'step': ms.HIST_STEP_S,
-                          'points': demo_ms_history(demo[nid], time.time())})
         v = self.ms_configured().get(nid)
         if not v:
             return jsonr({'ok': False, 'error': 'unknown sensor'}, 404)
@@ -3635,7 +3501,7 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
             'power': self.pi_power(),
             'microsensors_new': self.ms_new(),
             'device_list': self.device_list(),
-            'dashboard_style': self.dashboard_style(), 'demo': self.demo, 'demo_engine': bool(self.demo and self.bus.van.engine),
+            'dashboard_style': self.dashboard_style(),
             'addresses': self.pi_addresses() if self.authed(req) else None,
             'backup': self.backup_report(),
         })
@@ -3665,8 +3531,6 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
 
     def ms_nodes_brief(self):
         """[{'id', 'name', 'age', 'fw'}] of the configured micro sensors, from their state files."""
-        if self.demo:
-            return [{'id': nid, 'name': name, 'fw': '1.0.1', 'age': 2} for nid, kind, name, ip in DEMO_MS]
         out = []
         for nid, v in sorted(self.ms_configured().items()):
             st = ms.read_json(ms.state_path(self.state_dir, nid), {}) or {}

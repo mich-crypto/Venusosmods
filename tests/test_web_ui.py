@@ -2313,16 +2313,24 @@ if __name__ == '__main__':
     unittest.main()
 
 
-class DemoModeTests(AppTestCase):
-    """Demo mode: a simulated van for the mods page and the dashboard, nothing real is switched or sent."""
+class NoDemoModeTests(AppTestCase):
+    def test_demo_mode_is_gone(self):
+        self.assertNotIn('demo', body_of(self.get('/api/state')))
+        self.assertEqual(self.post('/api/demo', {'demo': 'on'}).status, 404)
 
-    def test_demo_on_shows_a_whole_van_and_switches_work(self):
-        self.assertFalse(body_of(self.get('/api/state'))['demo'])
-        self.assertEqual(self.post('/api/demo', {'demo': 'maybe'}).status, 400)
-        self.assertEqual(self.post('/api/demo', {'demo': 'on'}, auth=False).status, 401)
-        self.assertTrue(body_of(self.post('/api/demo', {'demo': 'on'}))['demo'])
+
+class TestVanTests(AppTestCase):
+    """The browser tests' van (tests/fake_van.py) behind the real page server: every page has values."""
+
+    def setUp(self):
+        AppTestCase.setUp(self)
+        import fake_van
+        self.fv = fake_van
+        self.van = fake_van.seed(self.app)
+        self.app.poll_dumps()
+
+    def test_a_whole_van_and_switches_work(self):
         d = body_of(self.get('/api/dashboard'))
-        self.assertTrue(d['demo'])
         self.assertIsNotNone(d['battery']['soc'])
         self.assertIn('solar', [x['kind'] for x in d['sources']])
         self.assertEqual([t['fluid'] for t in d['tanks']], ['fresh', 'waste', 'lpg'])
@@ -2331,81 +2339,103 @@ class DemoModeTests(AppTestCase):
         self.assertTrue(d['truma']['live'])
         self.assertEqual(d['inside']['rh'], 54.0)
         st = body_of(self.get('/api/state'))
-        self.assertTrue(st['demo'])
         self.assertTrue(any('/Hydro/HeightMm' in x['values'] for x in st['devices']))
-        # a switch on the dashboard: the simulation follows, and the mods page sees it too
         self.assertEqual(self.post('/api/ioboard_set', {'output': 'out1', 'value': '1'}).status, 200)
         self.app._dumps.clear()
         io = body_of(self.get('/api/ioboard'))
         self.assertEqual([o['state'] for o in io['outputs'] if o['output'] == 'out1'], [1])
-        # a command to the board: answered by the simulation
         self.assertEqual(self.post('/api/sender_cmd', {'c': 'grey threshold 800'}).status, 200)
         self.assertEqual(body_of(self.get('/api/sender_cmd'))['result'], 'ok grey threshold 800 mV')
-        # no alarm and no Telegram from made-up values
-        sent = []
-        self.app.notifier.check = lambda snap: sent.append(snap)
-        self.assertTrue(self.app.notify_check())
-        self.assertEqual(sent, [])
-        # off again: kept across a restart until then
-        self.assertTrue(self.make_app(self.PASSWORD).demo)
-        self.assertFalse(body_of(self.post('/api/demo', {'demo': 'off'}))['demo'])
-        self.assertFalse(self.make_app(self.PASSWORD).demo)
 
-
-class DemoVanTests(unittest.TestCase):
-    def test_values_move_and_commands_change_the_van(self):
-        import demo_bus
-        van = demo_bus.DemoVan(now=1000.0)
-        soc = van.soc
-        van.state[demo_bus.SOLAR]['/Mode'] = 4                     # no sun: the battery only discharges
-        van.step(now=1000.0 + 3600)
-        self.assertLess(van.soc, soc)
-        bus = demo_bus.DemoBus(van=van, water_service='com.victronenergy.tank.water1')
-        self.assertIn('com.victronenergy.tank.water1', bus.list_names())
-        self.assertIn('com.victronenergy.tank.water1_grey', bus.list_names())
-        self.assertEqual(bus.call_blocking('com.victronenergy.tank.water1', '/Hydro/Command', None, 'SetValue', 'v',
-                                           ['truma set heat=off room=18']), 0)
-        self.assertEqual((van.heat['heat'], van.heat['set']), (0, 18))
-        self.assertEqual(bus.call_blocking(demo_bus.MULTI, '/Mode', None, 'SetValue', 'v', [1]), 0)
-        self.assertEqual(bus.get_object(demo_bus.MULTI, '/Mode').GetValue(), 1)
-        self.assertEqual(bus.call_blocking(demo_bus.MULTI, '/Nonsense', None, 'SetValue', 'v', [1]), -1)
-        got = []
-        bus.get_object(demo_bus.BAT, '/').GetValue(reply_handler=got.append)
-        self.assertEqual(got[0]['/ProductName'], 'JK BMS')
-
-
-class DemoBatteryTests(AppTestCase):
-    def test_battery_page_has_an_hour_of_simulated_history(self):
-        self.post('/api/demo', {'demo': 'on'})
+    def test_battery_page_has_an_hour_of_history(self):
         d = body_of(self.get('/api/battery'))
         self.assertTrue(d['service'].startswith('com.victronenergy.battery.'))
         self.assertGreater(len(d['history']['t']), 300)                # an hour at 10 s
         self.assertEqual(len(d['history']['cells']), 4)
-        self.assertEqual(self.app.recorder.services(), [])      # the real history stays untouched
 
-
-class DemoMicrosensorTests(AppTestCase):
-    def test_pure_status_and_history(self):
-        air, radar = web_ui.demo_ms_status('air', 1000.0), web_ui.demo_ms_status('presence', 1000.0, armed=True)
-        self.assertTrue(air['air']['ok'] and 600 <= air['air']['co2'] <= 680)
-        self.assertEqual(radar['alarm']['state'], 'armed')
-        self.assertIsNotNone(web_ui.ms.hist_sample(air))
-        self.assertIsNotNone(web_ui.ms.hist_sample(radar))
-        h = web_ui.demo_ms_history('air', 1700000000.0)
-        self.assertEqual(len(h), 7 * 86400 // web_ui.ms.HIST_STEP_S)
-        self.assertEqual(len(h[0]), 5)
-        self.assertEqual(len(web_ui.demo_ms_history('presence', 1700000000.0)[0]), 4)
-
-    def test_routes_in_demo_mode(self):
-        self.app.demo = True
+    def test_micro_sensors(self):
         d = body_of(self.get('/api/microsensors'))
         self.assertEqual([n['type'] for n in d['nodes']], ['air', 'presence'])
         self.assertTrue(all(n['online'] for n in d['nodes']))
         h = body_of(self.get('/api/microsensor_history', query='id=d4e5f6'))
         self.assertEqual(h['type'], 'presence')
         self.assertTrue(h['points'])
-        self.app.demo = False
-        self.assertEqual(body_of(self.get('/api/microsensors'))['nodes'], [])
+
+    def test_a_week_of_tank_levels(self):
+        for tank in ('fresh', 'grey'):
+            d = body_of(self.get('/api/tank_history', query='tank=' + tank))
+            self.assertTrue(d['available'], tank)
+            self.assertGreater(len(d['rows']), 500)
+        g = body_of(self.get('/api/gas_history', query='window=604800'))
+        self.assertGreater(len(g['rows']), 500)
+
+    def test_usage(self):
+        r = body_of(self.get('/api/usage'))
+        self.assertGreater(len(r['rows']), 10)
+        self.assertIsNotNone(r['outlook'])
+
+    def test_firmware_lists_its_devices(self):
+        names = [r['name'] for r in body_of(self.get('/api/firmware'))['devices']]
+        self.assertIn('I/O extension', names)
+        self.assertIn('Venus OS mods', names)
+
+    def test_engine_makes_the_orion_charge(self):
+        self.van.engine = True
+        self.app.poll_dumps()
+        orion = [s for s in body_of(self.get('/api/dashboard'))['sources'] if s['kind'] == 'alternator'][0]
+        self.assertEqual((orion['charging'], orion['state']), (True, 'Bulk'))
+        self.van.engine = False
+        self.app.poll_dumps()
+        orion = [s for s in body_of(self.get('/api/dashboard'))['sources'] if s['kind'] == 'alternator'][0]
+        self.assertEqual((orion['charging'], orion['off_reason']), (False, 'engine off'))
+
+
+class TestVanPureTests(unittest.TestCase):
+    def test_values_move_and_commands_change_the_van(self):
+        import fake_van
+        van = fake_van.DemoVan(now=1000.0)
+        soc = van.soc
+        van.state[fake_van.SOLAR]['/Mode'] = 4                     # no sun: the battery only discharges
+        van.step(now=1000.0 + 3600)
+        self.assertLess(van.soc, soc)
+        bus = fake_van.DemoBus(van=van, water_service='com.victronenergy.tank.water1')
+        self.assertIn('com.victronenergy.tank.water1', bus.list_names())
+        self.assertIn('com.victronenergy.tank.water1_grey', bus.list_names())
+        self.assertEqual(bus.call_blocking('com.victronenergy.tank.water1', '/Hydro/Command', None, 'SetValue', 'v',
+                                           ['truma set heat=off room=18']), 0)
+        self.assertEqual((van.heat['heat'], van.heat['set']), (0, 18))
+        self.assertEqual(bus.call_blocking(fake_van.MULTI, '/Mode', None, 'SetValue', 'v', [1]), 0)
+        self.assertEqual(bus.get_object(fake_van.MULTI, '/Mode').GetValue(), 1)
+        self.assertEqual(bus.call_blocking(fake_van.MULTI, '/Nonsense', None, 'SetValue', 'v', [1]), -1)
+        got = []
+        bus.get_object(fake_van.BAT, '/').GetValue(reply_handler=got.append)
+        self.assertEqual(got[0]['/ProductName'], 'JK BMS')
+
+    def test_micro_sensor_status_and_history(self):
+        import fake_van
+        air, radar = fake_van.demo_ms_status('air', 1000.0), fake_van.demo_ms_status('presence', 1000.0, armed=True)
+        self.assertTrue(air['air']['ok'] and 600 <= air['air']['co2'] <= 680)
+        self.assertEqual(radar['alarm']['state'], 'armed')
+        self.assertIsNotNone(web_ui.ms.hist_sample(air))
+        self.assertIsNotNone(web_ui.ms.hist_sample(radar))
+        h = fake_van.demo_ms_history('air', 1700000000.0)
+        self.assertEqual(len(h), 7 * 86400 // web_ui.ms.HIST_STEP_S)
+        self.assertEqual(len(h[0]), 5)
+        self.assertEqual(len(fake_van.demo_ms_history('presence', 1700000000.0)[0]), 4)
+
+    def test_level_history_ends_at_now_and_stays_in_range(self):
+        import fake_van
+        for kind in ('fresh', 'grey', 'gas'):
+            rows = fake_van.demo_level_history(kind, 50, 1000000, 7 * 86400)
+            self.assertEqual(len(rows), 7 * 144)
+            self.assertEqual(rows[-1][0], 1000000)
+            self.assertAlmostEqual(rows[-1][1], 50, places=1)
+            lo, hi = fake_van.DEMO_LEVEL[kind][1:3]
+            self.assertTrue(all(lo <= r[1] <= hi for r in rows))
+        fresh = fake_van.demo_level_history('fresh', 50, 1000000, 86400)
+        self.assertGreater(fresh[0][1], fresh[-1][1])             # fresh water goes down over a day
+        grey = fake_van.demo_level_history('grey', 50, 1000000, 86400)
+        self.assertLess(grey[0][1], grey[-1][1])                  # grey water goes up
 
 
 class TankHistoryTests(AppTestCase):
@@ -2415,19 +2445,6 @@ class TankHistoryTests(AppTestCase):
                 {'kind': 'tank', 'values': {'/Mopeka/DistanceMm': 100, '/Level': 40}},
                 {'kind': 'temperature', 'values': {'/Level': 1}}]
         self.assertEqual(web_ui.tank_levels(ours), {'fresh': (57.0, 57.0), 'grey': (25, None)})
-
-    def test_demo_history_ends_at_now_and_stays_in_range(self):
-        for kind in ('fresh', 'grey', 'gas'):
-            rows = web_ui.demo_level_history(kind, 50, 1000000, 7 * 86400)
-            self.assertEqual(len(rows), 7 * 144)
-            self.assertEqual(rows[-1][0], 1000000)
-            self.assertAlmostEqual(rows[-1][1], 50, places=1)
-            lo, hi = web_ui.DEMO_LEVEL[kind][1:3]
-            self.assertTrue(all(lo <= r[1] <= hi for r in rows))
-        fresh = web_ui.demo_level_history('fresh', 50, 1000000, 86400)
-        self.assertGreater(fresh[0][1], fresh[-1][1])             # fresh water goes down over a day
-        grey = web_ui.demo_level_history('grey', 50, 1000000, 86400)
-        self.assertLess(grey[0][1], grey[-1][1])                  # grey water goes up
 
     def test_route_and_recorder(self):
         self.assertEqual(self.get('/api/tank_history', query='tank=black').status, 400)
@@ -2439,18 +2456,6 @@ class TankHistoryTests(AppTestCase):
         g = body_of(self.get('/api/tank_history', query='tank=grey'))
         self.assertFalse(g['available'])
         self.assertEqual(g['rows'], [])
-
-    def test_demo_mode_gives_a_simulated_week(self):
-        self.post('/api/demo', {'demo': 'on'})
-        for tank in ('fresh', 'grey'):
-            d = body_of(self.get('/api/tank_history', query='tank=' + tank))
-            self.assertTrue(d['available'], tank)
-            self.assertGreater(len(d['rows']), 500)
-        g = body_of(self.get('/api/gas_history', query='window=604800'))
-        self.assertGreater(len(g['rows']), 500)
-        n = len(self.app.starlink.store.data.get('series', {}).get('fresh', []))
-        self.app.record_tanks()                                    # demo: nothing recorded
-        self.assertEqual(len(self.app.starlink.store.data.get('series', {}).get('fresh', [])), n)
 
 
 class FirmwareListTests(unittest.TestCase):
@@ -2483,15 +2488,6 @@ class FirmwareListTests(unittest.TestCase):
         self.assertEqual([r['state'] for r in rows], ['unknown', 'unknown'])
 
 
-class FirmwareRouteTests(AppTestCase):
-    def test_demo_van_lists_its_devices(self):
-        self.post('/api/demo', {'demo': 'on'})
-        self.app.poll_dumps()
-        names = [r['name'] for r in body_of(self.get('/api/firmware'))['devices']]
-        self.assertIn('I/O extension', names)
-        self.assertIn('Venus OS mods', names)
-
-
 class OrionChargingTests(unittest.TestCase):
     """The driving view: when the Orion XS charges, by Victron's /Mode, /State and /DeviceOffReason."""
     def orion(self, **v):
@@ -2509,21 +2505,6 @@ class OrionChargingTests(unittest.TestCase):
         self.assertFalse(self.orion(**{'/State': 11, '/Dc/0/Current': 5.0})['charging'])      # power supply mode
         self.assertFalse(self.orion(**{'/State': 3, '/Mode': 4})['charging'])                 # switched off
         self.assertEqual(self.orion(**{'/State': 2, '/ErrorCode': 17})['error'], 17)
-
-
-class DemoEngineTests(AppTestCase):
-    def test_engine_makes_the_orion_charge(self):
-        self.assertEqual(self.post('/api/demo', {'engine': 'on'}).status, 400)       # only in demo mode
-        self.post('/api/demo', {'demo': 'on'})
-        self.assertTrue(body_of(self.post('/api/demo', {'engine': 'on'}))['engine'])
-        self.app.poll_dumps()
-        orion = [s for s in body_of(self.get('/api/dashboard'))['sources'] if s['kind'] == 'alternator'][0]
-        self.assertEqual((orion['charging'], orion['state']), (True, 'Bulk'))
-        self.assertTrue(body_of(self.get('/api/state'))['demo_engine'])
-        self.post('/api/demo', {'engine': 'off'})
-        self.app.poll_dumps()
-        orion = [s for s in body_of(self.get('/api/dashboard'))['sources'] if s['kind'] == 'alternator'][0]
-        self.assertEqual((orion['charging'], orion['off_reason']), (False, 'engine off'))
 
 
 class PageTransferTests(AppTestCase):

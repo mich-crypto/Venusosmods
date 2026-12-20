@@ -16,6 +16,7 @@ import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import DASHBOARD_STATE from './fixtures/dashboard_state.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 
@@ -127,15 +128,9 @@ async function tapAndFollow(page, m, name, sel, opts = {}) {
 
 // ---------------------------------------------------------------- dashboard
 {
-  const demo = await (async () => {
-    const p = await newPage();
-    await p.goto('file://' + join(WEB, 'dashboard.html') + '?demo');
-    const d = await p.evaluate(() => JSON.parse(JSON.stringify(DEMO_STATE)));
-    await p.context().close();
-    return d;
-  })();
-  demo.authed = true;
-  // the page's own HTML, served from a fake origin so it talks to the fake API (not demo mode)
+  const sample = JSON.parse(JSON.stringify(DASHBOARD_STATE));
+  sample.authed = true;
+  // the page's own HTML, served from a fake origin so it talks to the fake API
   const html = readFileSync(join(WEB, 'dashboard.html'), 'utf8');
   const serve = async (page, m) => {
     await fakeApi(page, m);
@@ -154,10 +149,10 @@ async function tapAndFollow(page, m, name, sel, opts = {}) {
     return false;
   };
 
-  const m = device(demo);
+  const m = device(sample);
   const page = await newPage();
   await serve(page, m);
-  const d = demo;
+  const d = sample;
   const cases = [];
   const sw = (d.switches || []).find(s => s.available !== false && s.output !== 'ebl');
   if (sw) cases.push(['I/O output ' + sw.output, `[data-act=switch][data-o="${sw.output}"]`]);
@@ -203,7 +198,7 @@ async function tapAndFollow(page, m, name, sel, opts = {}) {
 
   // a device that never takes it: the real state again after 20 s, with a toast
   if (sw) {
-    const m2 = device(demo);
+    const m2 = device(sample);
     m2.never = true;
     const p2 = await newPage(null, true);
     await serve(p2, m2);

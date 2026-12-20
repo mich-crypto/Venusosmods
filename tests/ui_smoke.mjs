@@ -2,7 +2,7 @@
 //
 //   NODE_PATH=<global node_modules> node tests/ui_smoke.mjs [screenshot dir]
 //
-// Starts tests/ui_server.py (the real page on the unit tests' fake setup, demo mode, real login), and serves the
+// Starts tests/ui_server.py (the real page on the unit tests' fake setup and test van, real login), and serves the
 // I/O extension's page (firmware/io_board/web_page.h) and the micro sensor's page (firmware/microsensor/web/page.html)
 // with made-up status answers. Needs Playwright with Chromium. Exits 1 when a check fails.
 
@@ -252,14 +252,15 @@ try {
     }
   }
 
-  // ---- the dashboard (demo data) on an upright phone: every page fits the width, nothing sticks out on the right
+  // ---- the dashboard (the test van) on an upright phone: every page fits the width, nothing sticks out on the right
   {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
+    await ctx.addInitScript(a => { try { sessionStorage.setItem('venusAuth', a); } catch (e) { /* none */ } }, auth);
     const page = await ctx.newPage();
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
-    await page.goto('file://' + join(ROOT, 'data', 'shared_drivers', 'web', 'dashboard.html') + '?demo');
-    await page.waitForFunction(() => S.data);
+    await page.goto(base + '/dashboard');
+    await page.waitForFunction(() => S.data && S.data.authed);
     const wide = [];
     for (const pg of ['home', 'energy', 'bms', 'levels', 'climate', 'heater', 'weather', 'tilt', 'fridge', 'switches', 'venus']) {
       await page.evaluate(pg => { S.page = pg; render(); }, pg);

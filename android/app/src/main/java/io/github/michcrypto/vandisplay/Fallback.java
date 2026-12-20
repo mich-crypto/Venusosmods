@@ -72,9 +72,9 @@ final class Fallback {
     private void look() {
         JSONObject backup = null;
         String addr = Prefs.address(a);
-        boolean demo = addr.isEmpty() || addr.equalsIgnoreCase("demo");
-        if (demo) piLine = "Pi: demo";
-        if (!demo) {
+        boolean noPi = addr.isEmpty() || addr.equalsIgnoreCase("demo");
+        if (noPi) piLine = "Pi: not set up";
+        if (!noPi) {
             backup = piBackup(addr.contains(":") ? addr : addr + ":8088");
             if (backup == null) piLine = "Pi: no answer at " + addr + " (" + (piFails + 1) + "×)";
             if (backup == null && ++piFails >= 3 && !searching) {
@@ -94,7 +94,7 @@ final class Fallback {
             if (backup != null) { piFails = 0; piLine = "Pi: OK at " + Prefs.address(a) + (backup.has("set") ? "" : " (mods without backup Wi-Fi)"); }
         }
         final JSONObject b = backup;
-        ui.post(() -> { try { decide(b, demo); } finally { busy = false; } });
+        ui.post(() -> { try { decide(b, noPi); } finally { busy = false; } });
     }
 
     /** The "backup" object of the Pi's /api/state (mods 2.36.0+), or null when the Pi does not answer. */
@@ -145,12 +145,12 @@ final class Fallback {
     }
 
     @SuppressWarnings("deprecation")
-    private void decide(JSONObject bk, boolean demo) {
+    private void decide(JSONObject bk, boolean noPi) {
         WifiManager wm = wifi();
         boolean on = Hotspot.isOn(a), up = wifiUp(a);
         String ssid = up ? ssid(a) : null;
         wifiLine = on ? "This phone's hotspot is on" : !up ? "No Wi-Fi" : ssid != null ? "Wi-Fi: " + ssid : "Wi-Fi connected";
-        if (demo) { status = ""; return; }
+        if (noPi) { status = ""; return; }
         android.content.SharedPreferences p = Prefs.of(a);
         if (bk != null) {
             if (bk.has("set")) {                            // older mods answer without it: keep what we know
