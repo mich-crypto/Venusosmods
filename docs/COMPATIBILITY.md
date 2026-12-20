@@ -36,6 +36,7 @@ The contracts between them are in [protocols/](protocols/README.md).
 | Whether current flows through output 1 / 2 (Inputs & outputs, dashboard Switches) | 2.36.11 | 5.0 (`out[].load` in the `io` answer) | – | – |
 | The I/O extension updates itself from GitHub (its own page: System → Firmware) | – | 5.16 (`fwcheck`, `fwget latest`) | – | – |
 | Why the I/O extension could not join a Wi-Fi (Devices → I/O extension) | 2.36.7 | 5.13 (`sta_err` in `/api/info` and `/api/status`) | – | – |
+| Controls react at once, changes pushed to open pages (`/api/events`) | 2.36.19 | 5.19 for board changes within ~0.5 s (older: the next poll, 2 s) | – | – |
 
 **Last check (mods 2.31.1):**
 - I/O board 5.8: every `io` field `io_board.py` reads is written by the firmware (`power`, `ebl`, `out`, `in`, `usb`,

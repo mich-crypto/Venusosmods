@@ -63,7 +63,7 @@ from web_core import (  # noqa: E402,F401  re-exported: other modules and the te
 
 log = logging.getLogger('web_ui')
 
-VERSION = '2.36.18'   # Venus OS mods version, shown at the top of the page
+VERSION = '2.36.19'   # Venus OS mods version, shown at the top of the page
 # digitalinput /State as Venus OS shows it; DI_ACTIVE: the states that mean "on" / "active"
 DI_STATES = {0: 'low', 1: 'high', 2: 'off', 3: 'on', 4: 'no', 5: 'yes', 6: 'open', 7: 'closed',
              8: 'ok', 9: 'alarm', 10: 'running', 11: 'stopped'}
@@ -3180,21 +3180,37 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
                       'running': self.sender_update_running()})
 
     def update_running(self):
+        if getattr(self, 'update_starting', False):
+            return True
         proc = getattr(self, 'update_proc', None)
         return proc is not None and proc.poll() is None
 
     def api_update_run(self, req):
+        """Answers at once; saving the running version and starting update.sh follow right after the answer,
+        so the page never waits for the copy (a slow SD card) and starts following the log straight away."""
         if self.update_running():
             return jsonr({'ok': False, 'error': 'an update is already running'}, 409)
         script = os.path.join(HERE, 'update.sh')
         if not os.path.isfile(script):
             return jsonr({'ok': False, 'error': 'update.sh not found'}, 400)
-        self.keep_previous()                     # one tap back if the new version misbehaves
+        self.update_starting = True
+        GLib.timeout_add(50, self._update_start, script)
+        return jsonr({'ok': True, 'message': 'Update started. The page restarts when it is done.'})
+
+    def _update_start(self, script):
         try:
+            self.keep_previous()                 # one tap back if the new version misbehaves
             self.update_proc = self.run_maint_script(script)
         except OSError as e:
-            return jsonr({'ok': False, 'error': 'could not start the update: %s' % e}, 500)
-        return jsonr({'ok': True, 'message': 'Update started. The page restarts when it is done.'})
+            log.warning('could not start the update: %s', e)
+            try:
+                with open(self.UPDATE_LOG, 'a') as f:
+                    f.write('could not start the update: %s\n' % e)
+            except OSError:
+                pass
+        finally:
+            self.update_starting = False
+        return False
 
     def api_update_log(self, req):
         try:

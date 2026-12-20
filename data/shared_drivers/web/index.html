@@ -697,6 +697,51 @@ async function api(path, form, authOverride) {
   return { status: r.status, ok: r.ok && data.ok !== false, data };
 }
 
+// ------------------------------------------------------- what was asked for
+// A tap shows its result at once and keeps it until the device reports it, so a refresh never puts the old state
+// back. After 20 s without it: the real state again and "<name>: did not change".
+const WANT = {};
+const WANT_MS = 20000;
+function wantSet(key, v, label) { WANT[key] = { v, label, until: Date.now() + WANT_MS }; }
+function wantOf(key, actual) {
+  const w = WANT[key];
+  if (!w) return actual;
+  if (actual != null && +actual === +w.v) { delete WANT[key]; return actual; }
+  if (Date.now() > w.until) { delete WANT[key]; toast((w.label || 'The change') + ': did not change', true); return actual; }
+  return w.v;
+}
+const wanting = () => Object.keys(WANT).length > 0;
+
+// ------------------------------------------------------- changes pushed by the Pi
+// /api/events tells the page at once when a switch, tank, heater or the fridge changed (EventSource can't send the
+// login, so fetch() reads the stream). While it is open the regular refresh slows to every 10 s.
+async function listen() {
+  if (S.listening || !window.ReadableStream || !window.TextDecoder || location.protocol === 'file:') return;
+  S.listening = true;
+  try {
+    const hd = {};
+    if (S.auth) hd.Authorization = S.auth;
+    const r = await fetch('/api/events', { headers: hd });
+    if (r.ok && r.body) {
+      S.push = true;
+      const rd = r.body.getReader(), dec = new TextDecoder();
+      let buf = '';
+      for (;;) {
+        const { value, done } = await rd.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        let i;
+        while ((i = buf.indexOf('\n\n')) >= 0) {
+          const ev = buf.slice(0, i); buf = buf.slice(i + 2);
+          if (/^event: changed/m.test(ev)) tickSoon(30);
+        }
+      }
+    }
+  } catch (e) { /* the Pi restarted, Wi-Fi changed: polling until the stream is back */ }
+  S.push = false; S.listening = false;
+  setTimeout(listen, 4000);
+}
+
 const num = (v, d) => (v === null || v === undefined || isNaN(v)) ? '–' : Number(v).toFixed(d === undefined ? 1 : d);
 const val = (dev, path) => dev && dev.values ? dev.values[path] : undefined;
 const canEdit = () => !!(S.state && S.state.authed);
@@ -932,8 +977,12 @@ async function tabIo(main) {
   }
   const outCard = h('div', { class: 'card ovg' }), inCard = h('div', { class: 'card ovg' }), note = h('div', { class: 'muted', style: 'min-height:1.4em' });
   main.append(h('div', { class: 'ovgrid' }, outCard, inCard), note);
-  let wanted = {}, polls = 0;
   const tab = S.tab;
+  const flip = async (key, v, label, send) => {
+    wantSet(key, v, label); note.textContent = 'Waiting for ' + label + '…'; draw();
+    const r = await send();
+    if (!r.ok) { delete WANT[key]; note.textContent = ''; toast(r.data.error || 'Not switched', true); draw(); }
+  };
   const seg = (on, ok, set) => h('div', { class: 'seg', role: 'group' },
     h('button', { type: 'button', 'aria-pressed': on === 0, disabled: !canEdit() || !ok, onclick: () => set(0) }, 'Off'),
     h('button', { type: 'button', 'aria-pressed': on === 1, disabled: !canEdit() || !ok, onclick: () => set(1) }, 'On'));
@@ -946,35 +995,25 @@ async function tabIo(main) {
     const board = io.ok && io.data.available ? io.data : null, d = dash.ok ? dash.data : {};
     const outs = [];
     for (const o of board ? board.outputs : []) {
-      const w = wanted['io:' + o.output], state = w == null ? o.state : w;
-      outs.push(row(o.name, 'I/O extension' + (o.load == null ? '' : o.load ? ' · current flows' : ' · no current'), seg(state, o.available && board.connected === 1, async v => {
-        const r = await api('/api/ioboard_set', { output: o.output, value: String(v) });
-        if (!r.ok) { toast(r.data.error || 'Not sent', true); return; }
-        wanted['io:' + o.output] = v; polls = 0; note.textContent = 'Sent. Waiting for the I/O extension to confirm…'; draw();
-      })));
+      const key = 'io:' + o.output, state = wantOf(key, o.state);
+      outs.push(row(o.name, 'I/O extension' + (o.load == null ? '' : o.load ? ' · current flows' : ' · no current'), seg(state, o.available && board.connected === 1,
+        v => flip(key, v, o.name + (v ? ' on' : ' off'), () => api('/api/ioboard_set', { output: o.output, value: String(v) })))));
     }
     for (const o of d.vswitches || []) {
-      const key = o.service + ':' + o.output, w = wanted[key], state = w == null ? o.state : w;
-      outs.push(row(o.name, 'Venus OS · ' + (o.service === 'relay' ? 'GX relay' : o.group), seg(state, o.available, async v => {
-        const r = await api('/api/dashboard_set', { what: o.service === 'relay' ? 'relay' : 'switch', service: o.service, output: o.output, value: String(v) });
-        if (!r.ok) { toast(r.data.error || 'Not switched', true); return; }
-        wanted[key] = v; polls = 0; draw();
-      })));
+      const key = 'vs:' + o.service + ':' + o.output, state = wantOf(key, o.state);
+      outs.push(row(o.name, 'Venus OS · ' + (o.service === 'relay' ? 'GX relay' : o.group), seg(state, o.available,
+        v => flip(key, v, o.name + (v ? ' on' : ' off'),
+          () => api('/api/dashboard_set', { what: o.service === 'relay' ? 'relay' : 'switch', service: o.service, output: o.output, value: String(v) })))));
     }
     if (!canEdit() && outs.length) outs.unshift(lockedNotice());
     outCard.replaceChildren(head('Outputs'), ...(outs.length ? outs : [h('div', { class: 'muted', style: 'padding:6px 16px' }, 'No outputs. The I/O extension (Devices) and Venus OS switches show up here.')]));
     const ins = (d.inputs || []).map(i => row(i.name, i.group === 'I/O board' ? 'I/O extension' : i.group,
       h('span', { class: 'chip ' + (i.alarm >= 2 ? 'bad' : i.alarm === 1 ? 'warn' : i.on ? 'ok' : '') }, i.alarm >= 2 ? 'ALARM' : i.alarm === 1 ? 'warning' : i.state)));
     inCard.replaceChildren(head('Inputs'), ...(ins.length ? ins : [h('div', { class: 'muted', style: 'padding:6px 16px' }, 'No inputs.')]));
-    // a switch is confirmed once the device reports the new state; after 10 tries the wish is dropped
-    const now = {};
-    (board ? board.outputs : []).forEach(o => { now['io:' + o.output] = o.state; });
-    (d.vswitches || []).forEach(o => { now[o.service + ':' + o.output] = o.state; });
-    for (const k of Object.keys(wanted)) if (now[k] === wanted[k]) delete wanted[k];
-    if (Object.keys(wanted).length && ++polls >= 10) { wanted = {}; note.textContent = 'No confirmation: is the device on the network? See Debug for its log.'; }
-    else if (!Object.keys(wanted).length && note.textContent.startsWith('Sent')) note.textContent = 'Confirmed.';
+    if (!wanting() && note.textContent.startsWith('Waiting')) note.textContent = 'Confirmed.';
   }
   await draw();
+  S.onPush = { tab, fn: draw };
   S.ioTimer = setInterval(() => { if (!document.hidden && S.tab === tab && !onSettings() && !$('#dlg').open) draw(); }, 3000);
 }
 
@@ -1163,16 +1202,19 @@ async function tabHome(main) {
   if (ins || air) tiles.push(tile('therm', 'Inside', 'climate', [big(ins ? num(ins.c, 1) + '°' : num(air.c, 1) + '°', ins && ins.rh != null ? Math.round(ins.rh) + ' %' : ''),
     sm([air ? 'CO₂ ' + air.co2 + ' ppm' : '', d.outside && d.outside.c != null ? 'outside ' + num(d.outside.c, 1) + '°' : ''].filter(Boolean).join(' · '))]));
   // switches: the I/O extension's outputs and Venus OS switches, right here
-  const sws = [...(d.switches || []).map(o => ({ name: o.name, state: o.state, ok: o.available, set: v => api('/api/ioboard_set', { output: o.output, value: String(v) }) })),
-    ...(d.vswitches || []).map(o => ({ name: o.name, state: o.state, ok: o.available,
+  const sws = [...(d.switches || []).map(o => ({ key: 'io:' + o.output, name: o.name, state: wantOf('io:' + o.output, o.state), ok: o.available,
+    set: v => api('/api/ioboard_set', { output: o.output, value: String(v) }) })),
+    ...(d.vswitches || []).map(o => ({ key: 'vs:' + o.service + ':' + o.output, name: o.name, state: wantOf('vs:' + o.service + ':' + o.output, o.state), ok: o.available,
       set: v => api('/api/dashboard_set', { what: o.service === 'relay' ? 'relay' : 'switch', service: o.service, output: o.output, value: String(v) }) }))];
   if (sws.length) tiles.push(tile('power', 'Switches', null, [h('div', { style: 'margin-top:auto' }, sws.map(o => {
     const btn = h('button', { type: 'button', class: 'hsw' + (o.state ? ' on' : ''), disabled: !canEdit() || !o.ok, 'aria-pressed': o.state ? 'true' : 'false',
       onclick: async () => {
         const v = btn.classList.contains('on') ? 0 : 1;
-        btn.classList.toggle('on', !!v);
+        btn.classList.toggle('on', !!v); btn.setAttribute('aria-pressed', v ? 'true' : 'false');
+        wantSet(o.key, v, o.name + (v ? ' on' : ' off'));
         const x = await o.set(v);
-        if (!x.ok) { btn.classList.toggle('on', !v); toast(x.data.error || 'Not switched', true); }
+        if (!x.ok) { delete WANT[o.key]; btn.classList.toggle('on', !v); toast(x.data.error || 'Not switched', true); return; }
+        tickSoon(250);
       } }, h('span', {}, o.name), h('em', {}));
     return btn;
   }))], 'sw', canEdit() ? null : 'unlock to switch'));
@@ -1994,15 +2036,16 @@ function fridgeControls() {
   const body = h('div', {}), status = h('div', { class: 'muted', style: 'min-height:1.4em;margin-top:6px' });
   card.append(body, status);
   let wanted = {}, polls = 0, busy = false;
+  let last = null;
   const send = async (output, value) => {
-    status.textContent = 'Sending…';
+    wanted[output] = Number(value); polls = 0; status.textContent = 'Waiting for the fridge…';
+    if (last) show(last);                                // the new state at once
     const r = await api('/api/fridge_set', { output, value: String(value) });
-    if (!r.ok) { status.textContent = ''; toast(r.data.error || 'Not sent', true); wanted = {}; await draw(); return; }
-    wanted[output] = Number(value); polls = 0; status.textContent = 'Sent. Waiting for the fridge to confirm (a few seconds)…';
+    if (!r.ok) { status.textContent = ''; toast(r.data.error || 'Not sent', true); delete wanted[output]; await draw(); return; }
     schedule();
   };
   let timer = null;
-  const schedule = () => { clearTimeout(timer); timer = setTimeout(draw, 2000); };
+  const schedule = () => { clearTimeout(timer); timer = setTimeout(draw, 1000); };
   const toggle = (label, output, on) => h('div', {}, h('div', { class: 'name' }, label),
     h('div', { class: 'seg', role: 'group' }, h('button', { type: 'button', 'aria-pressed': on === 0, disabled: !canEdit(), onclick: () => send(output, 0) }, 'Off'),
       h('button', { type: 'button', 'aria-pressed': on === 1, disabled: !canEdit(), onclick: () => send(output, 1) }, 'On')));
@@ -2027,14 +2070,27 @@ function fridgeControls() {
     if (!r.ok) { body.append(h('div', { class: 'muted' }, r.data.error || 'Could not read the fridge')); return; }
     const d = r.data;
     if (!d.available) { body.append(h('div', { class: 'muted' }, 'The controls appear after the first successful reading of the fridge (and need control = yes). If the phone app is connected to the fridge, close it.')); return; }
+    const has = k => k === 'power' ? d.power : k === 'eco' ? d.eco : (d.zones.find(z => z.output === k) || {}).target;
+    for (const [k, v] of Object.entries(wanted)) if (has(k) === v) delete wanted[k];
+    const waiting = Object.keys(wanted).length;
+    if (waiting && ++polls < 20) schedule();
+    else if (waiting) { status.textContent = 'No confirmation yet. The fridge may be busy with the phone app; the change is sent again when it is free.'; wanted = {}; }
+    else if (status.textContent.startsWith('Waiting')) status.textContent = 'The fridge confirmed.';
+    last = d;
+    show(d);
+  }
+  // what is on screen: the fridge's values, with what was asked for on top until the fridge reports it
+  function show(d0) {
+    const d = Object.assign({}, d0, { zones: d0.zones.map(z => Object.assign({}, z)) });
+    for (const [k, v] of Object.entries(wanted)) {
+      if (k === 'power' || k === 'eco') d[k] = v; else { const z = d.zones.find(y => y.output === k); if (z) z.target = v; }
+    }
+    clear(body);
     if (!canEdit()) body.append(lockedNotice());
     body.append(h('div', { class: 'ctl' }, toggle('Power', 'power', d.power), toggle('Eco mode', 'eco', d.eco)), h('div', { class: 'ctl zones' }, d.zones.map(zone)));
-    const confirmed = Object.entries(wanted).every(([k, v]) => k === 'power' ? d.power === v : (k === 'eco' ? d.eco === v : (d.zones.find(z => z.output === k) || {}).target === v));
-    if (Object.keys(wanted).length && confirmed) { status.textContent = 'The fridge confirmed.'; wanted = {}; }
-    else if (Object.keys(wanted).length && ++polls < 15) schedule();
-    else if (Object.keys(wanted).length) { status.textContent = 'No confirmation yet. The fridge may be busy with the phone app; the change is sent again when it is free.'; wanted = {}; }
   }
   draw();
+  S.onPush = { tab: 'fridge', fn: draw };
   S.fridgeTimer = setInterval(() => { if (!document.hidden && S.tab === 'fridge' && !Object.keys(wanted).length && !$('#dlg').open) draw(); }, 10000);
   return card;
 }
@@ -4580,9 +4636,11 @@ async function updatePanel() {
       h('button', { class: 'btn small' + (d.available ? ' primary' : ''), disabled: d.running || !canEdit(), onclick: () => confirmThen('Download the latest version and restart the services?', async () => {
         progSet('mods', 'Starting the update…');
         if (!$('#prog-mods')) { body.querySelectorAll('details').forEach(x => x.remove()); body.append(progBox('mods')); }
-        const x = await api('/api/update_run', {});
-        toast(x.ok ? x.data.message : x.data.error, !x.ok);
-        if (x.ok) watchUpdate();
+        // follow the log even when the answer gets lost (Tailscale, a busy Pi): the update runs on the Pi anyway
+        const x = await Promise.race([api('/api/update_run', {}), new Promise(r => setTimeout(() => r(null), 8000))]);
+        if (x && !x.ok && x.status) { toast(x.data.error || 'Not started', true); progSet('mods', x.data.error || 'Not started'); return; }
+        if (x) toast(x.data.message);
+        watchUpdate();
       }) }, d.available ? 'Update now' : 'Reinstall latest'), d.available ? h('span', { class: 'chip warn' }, 'update available') : (d.installed && d.latest ? h('span', { class: 'chip ok' }, 'up to date') : null)));
     if (d.previous && d.previous.version) {
       const when = d.previous.time ? new Date(d.previous.time * 1000).toLocaleDateString() : '';
@@ -5423,8 +5481,30 @@ async function boot() {
     S.fillBusy = true;
     try { await refreshState(); if (S.tab === 'water') refreshDeviceTop(); } finally { S.fillBusy = false; }
   }, 1000);
-  setInterval(async () => {
+  setInterval(() => {
     if (document.hidden) return;
+    const every = wanting() ? 2000 : S.push ? 10000 : 5000;
+    if (Date.now() - (S.lastTick || 0) >= every - 100) tickSoon(0);
+  }, 1000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) tickSoon(0); });
+  setTimeout(listen, 1500);
+}
+// the regular refresh of what is on screen; at once when the Pi pushes a change
+let tickT = null, ticking = false, tickAgain = false;
+function tickSoon(ms) {
+  clearTimeout(tickT);
+  tickT = setTimeout(async () => {
+    if (ticking) { tickAgain = true; return; }
+    ticking = true;
+    try { await tick(); } catch (e) { /* the next one */ } finally { ticking = false; }
+    if (tickAgain) { tickAgain = false; tickSoon(0); }
+  }, ms || 0);
+}
+async function tick() {
+  S.lastTick = Date.now();
+  {
+    const p = S.onPush;
+    if (p && p.tab === S.tab && !onSettings() && !$('#dlg').open) p.fn();
     await refreshState();
     refreshDeviceTop();
     // the heater tab follows the heater (dial, status), unless the dial is being turned or a field is in use
@@ -5438,7 +5518,7 @@ async function boot() {
       await (tab === 'venus' ? tabVenus : tab === 'pi' ? async el => { el.append(await systemCard(S.state)); } : tabDevices)(next);
       if (S.tab === tab && !$('#dlg').open) $('#main').replaceChildren(...next.childNodes);
     }
-  }, 5000);
+  }
 }
 boot();
 </script>

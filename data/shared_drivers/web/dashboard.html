@@ -261,7 +261,7 @@ button:disabled { opacity:.35; cursor:default; }
   font-size:.7rem; color:var(--ink-2); }
 .qb svg { width:22px; height:22px; }
 .qb.on { background:var(--orange-dim); color:var(--ink); box-shadow:inset 0 0 0 1.5px var(--orange); }
-.qb:active, .tog:active { transform:scale(.97); }
+.qb:active, .tog:active { transform:scale(.97); filter:brightness(1.25); }
 
 /* home: tanks, switches with the alarm, Truma, fridge */
 .home { display:grid; grid-template-columns:1fr 1fr 1.1fr; grid-template-rows:auto 1fr 1fr; gap:8px; height:100%; }
@@ -601,6 +601,7 @@ async function api(path, form, auth) {
   return { status: r.status, ok: r.ok && data.ok !== false, data };
 }
 async function refresh() {
+  S.lastRefresh = Date.now();
   const r = await api('/api/dashboard');
   S.link = r.ok;
   if (r.status === 401) { S.link = true; askPassword(); }
@@ -610,6 +611,7 @@ async function refresh() {
     S.version = r.data.version || S.version;
     if (S.dragging) return;                       // do not redraw under a finger on the dial
     S.data = r.data;
+    wantOverlay(r.data);
     trumaOverlay(r.data);
     driveCheck(r.data);
     if (APP && r.data.sun && r.data.sun.rise) APP.setSun(r.data.sun.rise, r.data.sun.set);
@@ -1441,7 +1443,9 @@ document.addEventListener('click', ev => {
   }
   if (act === 'switch') {
     const x = d.switches.find(y => y.output === b.dataset.o), v = x.state ? 0 : 1;
-    const go = () => post('/api/ioboard_set', { output: x.output, value: v }, (x.output === 'usb' ? 'Phone charging' : x.name) + (v ? ' on' : ' off'), () => { x.state = v; });
+    const o = x.output, sw = d => d.switches.find(y => y.output === o);
+    const go = () => post('/api/ioboard_set', { output: o, value: v }, (o === 'usb' ? 'Phone charging' : x.name) + (v ? ' on' : ' off'),
+      ['io:' + o, d => sw(d).state, (d, s) => { sw(d).state = s; }, v]);
     return x.output === 'ebl' && !v ? confirmAsk('12 V system off', 'Lights, pump and sockets go off.', go) : go();
   }
   if (act === 'ac') {
@@ -1456,13 +1460,14 @@ document.addEventListener('click', ev => {
     const label = { off: 'Alarm off', on: 'Alarm armed', auto: 'Alarm on auto' }[m];
     if (sec.alarm && m !== 'off') return;
     const go = code => post('/api/security', { mode: m, by: 'dashboard', code }, label,
-      () => { d.security = Object.assign({}, sec, { mode: m, armed: m === 'on', alarm: m === 'off' ? null : sec.alarm }); });
+      ['security', d => (d.security || {}).mode, (d, v) => { const s = d.security || {}; d.security = Object.assign({}, s, { mode: v, armed: v === 'on', alarm: v === 'off' ? null : s.alarm }); }, m]);
     return askCode(go, label);                         // on the dashboard always with the code
   }
   if (act === 'vswitch') {
     const x = (d.vswitches || []).find(y => y.service === b.dataset.s && y.output === b.dataset.o), v = x.state ? 0 : 1;
+    const vs = d => (d.vswitches || []).find(y => y.service === x.service && y.output === x.output);
     const go = () => post('/api/dashboard_set', { what: x.service === 'relay' ? 'relay' : 'switch', service: x.service, output: x.output, value: v },
-      x.name + (v ? ' on' : ' off'), () => { x.state = v; });
+      x.name + (v ? ' on' : ' off'), ['vs:' + x.service + ':' + x.output, d => vs(d).state, (d, s) => { vs(d).state = s; }, v]);
     if (!v && /starlink/i.test(x.name)) return confirmAsk(x.name + ' off', 'The van Wi-Fi may go off with it.', go);
     return v ? go() : confirmAsk(x.name + ' off', 'Switch ' + x.name + ' off?', go);
   }
@@ -1477,13 +1482,16 @@ document.addEventListener('click', ev => {
     clearTimeout(S.fzTimer);
     S.fzTimer = setTimeout(() => {
       const val = S.pendingFz[z.output];
-      post('/api/fridge_set', { output: z.output, value: val }, z.name + ' ' + val + ' °C', () => { z.target = val; }).then(() => { delete S.pendingFz[z.output]; });
+      const zo = z.output, zone = d => d.fridge.zones.find(y => y.output === zo);
+      post('/api/fridge_set', { output: zo, value: val }, z.name + ' ' + val + ' °C',
+        ['fz:' + zo, d => zone(d).target, (d, s) => { zone(d).target = s; }, val]).then(() => { delete S.pendingFz[zo]; });
     }, 900);
     return;
   }
   if (act === 'fridge' || act === 'fridgeeco') {
     const key = act === 'fridge' ? 'power' : 'eco', v = d.fridge[key] ? 0 : 1;
-    const go = () => post('/api/fridge_set', { output: key, value: v }, (act === 'fridge' ? 'Fridge' : 'Eco mode') + (v ? ' on' : ' off'), () => { d.fridge[key] = v; });
+    const go = () => post('/api/fridge_set', { output: key, value: v }, (act === 'fridge' ? 'Fridge' : 'Eco mode') + (v ? ' on' : ' off'),
+      ['fridge:' + key, d => d.fridge[key], (d, s) => { d.fridge[key] = s; }, v]);
     return act === 'fridge' && !v ? confirmAsk('Fridge off', 'The fridge stops cooling.', go) : go();
   }
   if (act === 'scopen' || act === 'scon') return schedAct(act, b.dataset.v);
@@ -1517,23 +1525,89 @@ function trumaCmd(t, c) {
     ' fan=' + (c.fan || (t.fan === 'high' ? 'high' : 'eco'));
   return c.water ? cmd + ' water=' + c.water : cmd;
 }
-async function post(path, form, label, optimistic) {
-  if (optimistic) { optimistic(); render(); }          // react at once; the Pi's answer confirms it
+// ------------------------------------------------------------------ what was asked for
+// A tap shows its result at once and keeps it until the device reports it, so a refresh never puts the old state
+// back. W[key] = { label, get(d), set(d, v), value, until }. Confirmed: "<label> ✓". After 20 s without it: the
+// real state again and "<label>: did not change".
+const W = {};
+const WANT_MS = 20000;
+const same = (a, b) => (typeof a === 'string' || typeof b === 'string') ? String(a) === String(b) : +a === +b;
+function want(key, label, get, set, value) {
+  W[key] = { label, get, set, value, until: Date.now() + WANT_MS, at: Date.now() };
+  if (S.data) { try { set(S.data, value); } catch (e) { /* not on this page */ } }
+  render();
+}
+function wantOverlay(d) {
+  for (const k of Object.keys(W)) {
+    const w = W[k];
+    let now;
+    try { now = w.get(d); } catch (e) { now = undefined; }
+    if (now !== undefined && same(now, w.value)) { delete W[k]; if (w.sent) toast(w.label + ' ✓'); continue; }
+    if (Date.now() > w.until) { delete W[k]; toast(w.label + ': did not change', true); continue; }
+    try { w.set(d, w.value); } catch (e) { /* gone */ }
+  }
+}
+const wanting = () => Object.keys(W).length > 0;
+// one want: [key, get, set, value]
+async function post(path, form, label, w) {
+  if (w) want(w[0], label, w[1], w[2], w[3]);         // react at once; the device's own value confirms it
   const r = await api(path, form);
-  if (r.status === 401) { askPassword(); refresh(); return false; }
-  if (!r.ok) { toast(r.data.error || 'Not accepted', true); refresh(); return false; }
-  toast(label + ' ✓');
-  setTimeout(refresh, 1500);
+  if (!r.ok) {
+    if (w) delete W[w[0]];
+    if (r.status === 401) askPassword(); else toast(r.data.error || 'Not accepted', true);
+    refresh(); return false;
+  }
+  if (w && W[w[0]]) W[w[0]].sent = true;
+  refreshSoon(250);                                   // the page server has it already; the device follows
   return true;
 }
-// shown at once when the Pi accepts it; the next refresh brings the device's own value
-const victron = (what, service, value, label) => post('/api/dashboard_set', { what, service, value }, label, () => {
-  const d = S.data;
-  if (what === 'multi_mode') d.multi.mode = value;
-  if (what === 'multi_limit') d.multi.limit_a = value;
-  const src = d.sources.find(x => x.service === service);
-  if (src && /_mode$/.test(what) && what !== 'multi_mode') src.mode = value;
-});
+const victron = (what, service, value, label) => {
+  const src = d => d.sources.find(x => x.service === service);
+  const w = what === 'multi_mode' ? [d => d.multi.mode, (d, v) => { d.multi.mode = v; }]
+    : what === 'multi_limit' ? [d => d.multi.limit_a, (d, v) => { d.multi.limit_a = v; }]
+    : [d => src(d).mode, (d, v) => { src(d).mode = v; }];
+  return post('/api/dashboard_set', { what, service, value }, label, [what + ':' + service].concat(w, [value]));
+};
+
+// ------------------------------------------------------------------ changes pushed by the Pi
+// /api/events tells the page at once when a switch, tank, heater, fridge or the Multi changed. EventSource can't
+// send the login, so fetch() reads the stream. While it is open, the regular refresh slows to every 10 s.
+let refreshT = null, refreshing = false, refreshAgain = false;
+function refreshSoon(ms) {
+  clearTimeout(refreshT);
+  refreshT = setTimeout(async () => {
+    if (refreshing) { refreshAgain = true; return; }
+    refreshing = true;
+    try { if (!S.dragging) await refresh(); } finally { refreshing = false; }
+    if (refreshAgain) { refreshAgain = false; refreshSoon(0); }
+  }, ms || 0);
+}
+async function listen() {
+  if (DEMO || S.listening || !window.ReadableStream || !window.TextDecoder) return;
+  S.listening = true;
+  try {
+    const h = {};
+    if (S.auth) h.Authorization = S.auth;
+    const r = await fetch('/api/events', { headers: h });
+    if (r.ok && r.body) {
+      S.push = true;
+      const rd = r.body.getReader(), dec = new TextDecoder();
+      let buf = '';
+      for (;;) {
+        const { value, done } = await rd.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        let i;
+        while ((i = buf.indexOf('\n\n')) >= 0) {
+          const ev = buf.slice(0, i); buf = buf.slice(i + 2);
+          if (/^event: changed/m.test(ev)) refreshSoon(30);
+        }
+      }
+    }
+  } catch (e) { /* the Pi restarted, Wi-Fi changed: polling until the stream is back */ }
+  S.push = false; S.listening = false;
+  setTimeout(listen, 4000);
+}
 // what a Truma command changes, for the screen until the heater reports it
 function trumaApply(t, c) {
   const g = k => { const m = [...c.matchAll(new RegExp(k + '=(\\w+)', 'g'))]; return m.length ? m[m.length - 1][1] : undefined; };   // the newest wins
@@ -1750,7 +1824,14 @@ function demoApi(path, form) {
 // ------------------------------------------------------------------ start
 render();
 refresh();
-setInterval(() => { if (!document.hidden && !S.busy) refresh(); }, 3000);
+// the regular refresh: every 3 s, every 10 s while the Pi pushes changes; every second while a change is on its way
+setInterval(() => {
+  if (document.hidden || S.busy) return;
+  const every = wanting() ? 1000 : S.push ? 10000 : 3000;
+  if (Date.now() - (S.lastRefresh || 0) >= every - 100) refreshSoon(0);
+}, 1000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshSoon(0); });
+setTimeout(listen, 1500);
 setInterval(() => { const c = $('clock'); if (c) c.textContent = clock(); document.querySelectorAll('.ph .dt').forEach(e => { e.textContent = dateTime(); }); }, 10000);
 if (P.has('sleep')) setTimeout(() => sleep(true), 300);
 </script>

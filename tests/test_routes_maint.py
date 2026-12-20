@@ -127,6 +127,25 @@ class BackupRoutes(AppTestCase):
         with open(app.UPDATE_LOG) as f:
             self.assertIn('Update finished', f.read())
 
+    def test_update_button_answers_at_once_and_starts_right_after(self):
+        """The page must not wait for the copy of the running version: it follows the log at once."""
+        from unittest import mock
+        import web_ui
+        app = self.app
+        later, started = [], []
+        app.keep_previous = lambda: started.append('copy')
+        app.run_maint_script = lambda script: started.append('run') or mock.Mock(poll=lambda: None)
+        with mock.patch.object(web_ui.GLib, 'timeout_add', side_effect=lambda ms, fn, *a: later.append((fn, a))):
+            r = self.post('/api/update_run', {})
+        self.assertEqual(r.status, 200, r.body)
+        self.assertEqual(started, [])                                       # nothing slow before the answer
+        self.assertTrue(body_of(self.get('/api/update_log'))['running'])    # the page sees it running already
+        self.assertEqual(self.post('/api/update_run', {}).status, 409)
+        fn, a = later[0]
+        fn(*a)
+        self.assertEqual(started, ['copy', 'run'])
+        self.assertTrue(app.update_running())
+
     def test_the_last_three_update_logs_are_kept(self):
         app = self.app
         for n in range(4):

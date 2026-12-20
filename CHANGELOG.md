@@ -4,6 +4,18 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.36.19 – 2026-12-20
+- **Every control reacts at once and stays.** Switches, relays, the MultiPlus, solar, fridge, alarm and heater show
+  the new state the moment they are tapped and keep it until the device reports it, then "✓". No more flipping back
+  to the old state; if the device never takes it within 20 s the real state comes back with "did not change".
+- **Changes show up by themselves.** Open pages are told at once when a switch, tank, heater, fridge or the
+  MultiPlus changes (a wall switch, the CP plus panel), instead of on the next refresh.
+- **Faster page server.** Switching no longer waits for Venus OS: the page answers at once, and what changed is
+  read again every 0.5 s for a while. Requests slower than 0.3 s are noted in the page's log.
+- **I/O extension 5.19:** tells the Pi at once when something changes; a light with a wall switch no longer turns
+  back on when "off" is tapped twice. The Pi takes a command while the board is being read right after, not 2 s later.
+- **Update button:** answers at once and follows the update's log even if the first answer gets lost.
+
 ## 2.36.18 – 2026-12-20
 - **Heater: scrolling no longer turns the dial.** Only a finger that starts on the ring turns it; in the middle or
   beside it the page scrolls as usual (Home dashboard and the mods page Heater tab).
