@@ -264,6 +264,16 @@ static String wifiScan() {
   bkScanOwn = false;
   WiFi.scanDelete();
   int n = WiFi.scanNetworks();
+  if (n < 0) {
+    // the ESP refuses to scan while it is joining a network (a saved one out of range keeps it joining):
+    // pause the join, scan, and let updateWifi() join again
+    dlog("Wi-Fi scan refused (%d) while joining: pausing the join to scan", n);
+    WiFi.disconnect(false);
+    delay(150);
+    n = WiFi.scanNetworks();
+    if (staOn) staDirty = true;
+  }
+  if (n < 0) { dlog("Wi-Fi scan failed (%d)", n); return ""; }
   String j = "[";
   int shown = 0;
   for (int i = 0; i < n && shown < 20; i++) {
@@ -375,7 +385,12 @@ void net_begin() {
   server.on("/api/status", HTTP_GET, handleStatus);
   server.on("/api/config", HTTP_GET, []() { used(); server.send(200, "application/json", settings_schemaJson()); });
   server.on("/api/config", HTTP_POST, handleConfigPost);
-  server.on("/api/wifiscan", HTTP_GET, []() { used(); server.send(200, "application/json", wifiScan()); });
+  server.on("/api/wifiscan", HTTP_GET, []() {
+    used();
+    String j = wifiScan();
+    if (j.length()) server.send(200, "application/json", j);
+    else server.send(503, "text/plain", "The Wi-Fi scan failed. Try again in a few seconds.");
+  });
   server.on("/api/wifi", HTTP_POST, handleWifi);
   server.on("/api/wifi/forget", HTTP_POST, handleForget);
   server.on("/api/cmd", HTTP_POST, handleCmd);

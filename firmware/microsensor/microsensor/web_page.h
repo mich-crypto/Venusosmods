@@ -336,7 +336,7 @@ async function save(group,out){const body={};C.fields.forEach(f=>{const id='c-'+
   else if(f.t==='p'){if($(id).value!=='')body[f.k]=$(id).value}
   else body[f.k]=$(id).value});
   const r=await post('/api/config',body);msg(out||'m-cfg',r);if(r.ok){C=null;await loadCfg(true);renderCfg();poll()}}
-async function scan(){$('nets').innerHTML='<div class="mut">Scanning …</div>';try{const l=await (await fetch('/api/wifiscan')).json();
+async function scan(){$('nets').innerHTML='<div class="mut">Scanning …</div>';try{const r=await fetch('/api/wifiscan');if(!r.ok){$('nets').innerHTML=`<div class="msg err">${esc(await r.text())}</div>`;return}const l=await r.json();
   $('nets').innerHTML=l.length?l.map(n=>`<div class="net" onclick="pickNet(this.dataset.s,${n.o?'true':'false'})" data-s="${esc(n.s)}"><span>${n.o?'':'🔒 '}${esc(n.s)}</span><span class="mut">${n.r} dBm</span></div>`).join(''):'<div class="mut">None found</div>'}catch(e){$('nets').innerHTML='<div class="msg err">Scan failed</div>'}}
 function pickNet(s,open){$('joinForm').classList.remove('hide');$('j-ssid').value=s;$('j-pass').value='';
   $('passRow').classList.toggle('hide',open);(s?(open?$('j-ssid'):$('j-pass')):$('j-ssid')).focus()}
