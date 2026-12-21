@@ -4,6 +4,11 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.36.37 – 2026-12-21
+- **The presence graph is redrawn:** a thin timeline with one rounded bar per time someone was there, a red mark per
+  intrusion, and the days under it at the real midnights. The activity log below has one line per stay: the times,
+  and how long on the right.
+
 ## 2.36.36 – 2026-12-21
 - **Micro sensor updates are followed to the end.** Settings → Updates keeps its log up to date while the
   sensors update. Each sensor gets its own lines: downloading, installing with the percentage, restarting, and then

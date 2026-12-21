@@ -66,6 +66,17 @@ body { margin:0; background:var(--bg); color:var(--ink); font-family:var(--font)
 /* the head of a page: back to its section, the page's own settings (gear), the title */
 .tabhead { display:flex; flex-direction:column; gap:6px; margin:0 0 16px; }
 .tabhead .tabnav { display:flex; align-items:center; gap:8px; }
+.prstrip { margin:8px 0 2px; } .prtrack { position:relative; height:26px; }
+.prtrack .prbase { position:absolute; left:0; right:0; top:12px; height:2px; border-radius:1px; background:var(--soft); }
+.prtrack .prtick { position:absolute; top:4px; bottom:4px; width:1px; background:var(--line); opacity:.6; }
+.prtrack .prrun { position:absolute; top:10px; height:6px; border-radius:3px; background:#4d94ff; }
+.prtrack .prx { position:absolute; top:5px; width:2px; height:16px; margin-left:-1px; border-radius:1px; background:var(--bad); }
+.pract { display:flex; align-items:center; gap:10px; padding:5px 0; font-size:.9rem; border-bottom:1px solid var(--line-soft); }
+.pract i { width:6px; height:6px; border-radius:3px; background:#4d94ff; flex:none; } .pract.bad i { background:var(--bad); }
+.pract b { font-weight:500; } .pract span { margin-left:auto; color:var(--muted); font-size:.82rem; white-space:nowrap; } .pract.bad, .pract.bad span { color:var(--bad); }
+.prdays { position:relative; height:14px; font-size:.7rem; color:var(--muted); }
+.prdays span { position:absolute; transform:translateX(-50%); white-space:nowrap; }
+.prdays.hours span:first-child { transform:none; } .prdays.hours span:last-child { transform:translateX(-100%); }
 .autocol { max-width:760px; } .autocol > .card { margin-bottom:10px; }
 .savefoot { display:flex; justify-content:flex-end; margin-top:12px; } .savefoot .btn { min-width:160px; }
 .tabhead h2 { margin:0; font-size:1.9rem; font-weight:300; letter-spacing:-.01em; text-transform:none; color:var(--ink); }
@@ -5528,12 +5539,39 @@ function msChart(n, win) {
         series: [{ id: 'temp', name: 'Temperature °C', color: '#ff8a3d', vals: temp, w: 2 },
                  { id: 'rh', name: 'Humidity %', color: '#2ec4b6', vals: rh, w: 2 }] }));
   }
-  // presence: the slots (blue: someone there, red: intrusion) ...
-  const W = 600, H = 60, x = tt => ((tt - t0) / span * W).toFixed(1), kids = [];
-  const days = Math.round(span / 86400);
-  for (let d = 1; d < (days > 1 ? days : 4); d++) kids.push(svg('line', { x1: d * W / (days > 1 ? days : 4), x2: d * W / (days > 1 ? days : 4), y1: 0, y2: H, stroke: 'var(--line)', 'stroke-width': 1 }));
-  const bw = Math.max(1, W * 900 / span);
-  for (const p of pts) if (p[1] || p[2]) kids.push(svg('rect', { x: x(p[0]), y: p[2] ? 0 : H * 0.35, width: bw.toFixed(2), height: p[2] ? H : H * 0.65, fill: p[2] ? 'var(--bad)' : '#4d94ff' }));
+  // presence: a thin timeline. One rounded pill per stretch of 15-min slots with someone there, a red mark per
+  // intrusion, the days under it (drawn in %, so it stays crisp at any width)
+  const pc = tt => Math.max(0, Math.min(100, (tt - t0) / span * 100));
+  const runs = [], marks = [];
+  for (const p of pts) {
+    if (p[2]) marks.push(p[0]);
+    if (!(p[1] || p[2])) continue;
+    const last = runs[runs.length - 1];
+    if (last && p[0] - last.to <= 960) last.to = p[0] + 900; else runs.push({ from: p[0], to: p[0] + 900 });
+  }
+  for (const [t, what] of hist.events || []) if (what === 'intrusion' && t >= t0 && !marks.some(m => Math.abs(m - t) < 900)) marks.push(t);
+  // ticks at the real midnights, each day's name in the middle of its part of the strip
+  const days = Math.max(1, Math.round(span / 86400)), ticks = [], labels = [];
+  if (days > 1) {
+    const mids = [], d0 = new Date(t0 * 1000); d0.setHours(24, 0, 0, 0);
+    for (let d = new Date(d0); d.getTime() / 1000 < now; d.setDate(d.getDate() + 1)) mids.push(d.getTime() / 1000);
+    const edges = [t0, ...mids, now];
+    mids.forEach(m => ticks.push(h('i', { class: 'prtick', style: 'left:' + pc(m) + '%' })));
+    for (let i = 0; i + 1 < edges.length; i++) {
+      if (edges[i + 1] - edges[i] < span / days * 0.45) continue;             // a sliver of a day: no name
+      labels.push(h('span', { style: 'left:' + ((pc(edges[i]) + pc(edges[i + 1])) / 2) + '%' },
+        new Date((edges[i] + 1) * 1000).toLocaleDateString(undefined, { weekday: 'short' })));
+    }
+  } else for (let q = 0; q <= 4; q++) {
+    const at = t0 + q * span / 4;
+    if (q && q < 4) ticks.push(h('i', { class: 'prtick', style: 'left:' + (q * 25) + '%' }));
+    labels.push(h('span', { style: 'left:' + (q * 25) + '%' }, clock(at)));
+  }
+  const strip = h('div', { class: 'prstrip' },
+    h('div', { class: 'prtrack' }, ticks, h('i', { class: 'prbase' }),
+      runs.map(r => h('i', { class: 'prrun', title: clock(r.from) + ' – ' + clock(r.to), style: 'left:' + pc(r.from) + '%;width:max(3px,' + (pc(r.to) - pc(r.from)) + '%)' })),
+      marks.map(t => h('i', { class: 'prx', title: clock(t) + ' intrusion', style: 'left:' + pc(t) + '%' }))),
+    h('div', { class: 'prdays' + (days > 1 ? '' : ' hours') }, labels));
   // ... and the log: periods "someone there from – to", intrusions, newest first
   const ev = (hist.events || []).filter(e => e[0] >= t0 - 86400), rows = [];
   let start = null;
@@ -5553,12 +5591,12 @@ function msChart(n, win) {
       list.push(h('div', { class: 'muted', style: 'margin:8px 0 2px;font-size:.78rem' }, new Date(r.t * 1000).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })));
     }
     list.push(r.intrusion
-      ? h('div', { style: 'color:var(--bad)' }, clock(r.t) + '  intrusion alarm')
-      : h('div', {}, clock(r.t) + ' – ' + (r.to == null ? 'now' : clock(r.to, false, !sameDay(r.t, r.to))),
-          h('span', { class: 'muted' }, '  someone there · ' + fmtDuration((r.to == null ? now : r.to) - r.t))));
+      ? h('div', { class: 'pract bad' }, h('i', {}), h('b', {}, clock(r.t)), h('span', {}, 'intrusion alarm'))
+      : h('div', { class: 'pract' }, h('i', {}), h('b', {}, clock(r.t) + ' – ' + (r.to == null ? 'now' : clock(r.to, false, !sameDay(r.t, r.to)))),
+          h('span', {}, fmtDuration((r.to == null ? now : r.to) - r.t))));
   }
   return h('div', { style: 'margin-top:10px' }, h('div', { class: 'muted' }, label),
-    svg('svg', { viewBox: '0 0 ' + W + ' ' + H, preserveAspectRatio: 'none', style: 'width:100%;height:60px;display:block;border:1px solid var(--line);border-radius:6px' }, kids),
+    strip,
     h('h3', { style: 'margin:14px 0 2px' }, 'Activity'),
     list.length ? h('div', { style: 'max-height:260px;overflow:auto;font-variant-numeric:tabular-nums' }, list)
       : h('div', { class: 'muted' }, ev.length || pts.length ? 'Nobody seen in this time.' : 'Nothing logged yet: the Pi logs each time someone comes or goes.'),
