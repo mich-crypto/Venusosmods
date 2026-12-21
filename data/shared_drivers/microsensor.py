@@ -60,6 +60,9 @@ class Node(object):
         self.was_intrusion = False
         self.hist = ms.read_json(ms.hist_path(self.state_dir, self.id), []) or []
         self.hist_saved = time.time()
+        self.activity = ms.read_json(ms.activity_path(self.state_dir, self.id), []) or []
+        last = self.activity[-1][1] if self.activity else 'empty'
+        self.act_state = {'present': last == 'seen', 'intrusion': False}
         self.devices = []
         inst = c.getint('device_instance', 60)
         conn = 'Micro sensor (Wi-Fi)'
@@ -172,7 +175,10 @@ class Node(object):
     def record(self, d, now=None):
         """7-day history for the mods page's chart; written every 5 min."""
         now = time.time() if now is None else now
-        ms.hist_add(self.hist, now, ms.hist_sample(d), self.type)
+        sample = ms.hist_sample(d)
+        ms.hist_add(self.hist, now, sample, self.type)
+        if self.type == 'presence' and ms.activity_add(self.activity, self.act_state, now, sample):
+            ms.write_json(ms.activity_path(self.state_dir, self.id), self.activity)   # rare: on each change
         if now - self.hist_saved >= 300:
             self.hist_saved = now
             ms.write_json(ms.hist_path(self.state_dir, self.id), self.hist)
