@@ -15,3 +15,5 @@
   `build.sh` runs the host tests and builds `bin/`). Its contract with the Pi is `docs/protocols/microsensor.md`.
   Its hardware (case CAD, drawings, assembly) is in `hardware/microsensor`, its user docs in `docs/microsensor`.
 - Both firmwares fetch updates from this repository's `master` branch (`firmware/bin`, `firmware/microsensor/bin`).
+- **Push every firmware release to `master` once it is built and its tests pass** (the user's standing
+  instruction): devices update from there, so a fix that waits on a branch helps no one.
