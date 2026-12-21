@@ -244,7 +244,7 @@ function pres(){const r=S.radar,a=S.alarm;$('st-pres').classList.remove('hide');
   $('bars').innerHTML=r.gm.map((m,i)=>`<div><b style="height:${m}%"></b><b class="s" style="height:${r.gs[i]}%"></b>${ms[i]!=null?`<u style="bottom:${ms[i]}%"></u><u class="s" style="bottom:${ss[i]}%"></u>`:''}</div>`).join('');
   $('gticks').innerHTML=r.gm.map((_,i)=>`<span>${(i*r.gate_cm/100).toFixed(i?2:0)}</span>`).join('');
   $('calBtn').disabled=r.calib_s>0;if(r.calib_s>0)$('m-cal').textContent=r.calib_s+' s left';}
-function render(){if(!S)return;$('name').textContent=S.name;pills();
+function render(){if(!S)return;$('name').innerHTML=esc(S.name)+` <span class="mut" style="font-size:14px;vertical-align:middle">v${esc(S.fw)}</span>`;pills();
   ['st-air','st-pres','st-unknown'].forEach(i=>$(i).classList.add('hide'));
   if(S.type==='air'&&S.air)air();else if(S.type==='presence'&&S.radar)pres();else{$('st-unknown').classList.remove('hide');$('detect').textContent=S.detect}
   const n=S.net,l=S.link;$('addHint').classList.toggle('hide',l.paired||!n.up);
