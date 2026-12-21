@@ -48,7 +48,11 @@ NodeType detectSensor() {
   pinMode(PRES_PIN_RX, INPUT_PULLDOWN);
   pinMode(AIR_PIN_SCL, INPUT_PULLDOWN);
   delay(5);
-  bool g1 = digitalRead(PRES_PIN_RX), g4 = digitalRead(AIR_PIN_SCL);
+  // The radar's TX idles high but sends ~10 frames a second, so one read can land on a 0 bit:
+  // high in any of 10 reads over ~20 ms counts. The air node's LED DIN never drives GPIO1.
+  bool g1 = false;
+  for (int i = 0; i < 10 && !g1; i++) { g1 = digitalRead(PRES_PIN_RX); if (!g1) delay(2); }
+  bool g4 = digitalRead(AIR_PIN_SCL);
   pinMode(AIR_PIN_SCL, INPUT);
   NodeType found = NODE_UNKNOWN;
 
