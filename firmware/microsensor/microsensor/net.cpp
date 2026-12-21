@@ -4,14 +4,15 @@
 //   when the network is gone for 5 minutes.
 //
 //   GET  /                 the page (web_page.h)
-//   GET  /api/status       everything the node knows (?pi=1 + X-Token: a poll from Venus Mods, &armed=0|1)
+//   GET  /api/status       everything the node knows (?pi=1 + X-Token: a poll from Venus Mods, &armed=0|1,
+//                          &alt=<m>, &t=<Unix s>; the page sends t= too: the clock for the history)
 //   GET  /api/config       settings with ranges and help        POST /api/config  change them
 //   GET  /api/wifiscan     networks nearby                      POST /api/wifi    ssid, pass: join
 //   POST /api/cmd  c=      arm | disarm | reboot | factory-reset | calibrate [s] | frc <ppm> | fwget <url>
 //                          | github-check | github-install | led on|off | unpair
 //                          | backup (+ ssid, pass: the phone hotspot while the van Wi-Fi is gone; empty ssid = none)
 //   POST /api/pair         token, port: Venus Mods adds the sensor
-//   GET  /api/log          debug log
+//   GET  /api/log          debug log                            GET  /api/history  the page's graphs
 //   POST /update           firmware file upload
 // Changes need the page password if one is set (X-Pass), or Venus Mods' key (X-Token).
 #include "common.h"
@@ -31,6 +32,22 @@ static uint32_t staLostSince = 0, lastWebUse = 0;
 static String bkSsid, bkPass;            // the backup network (phone hotspot): only while the van Wi-Fi is gone
 static BackupState bk;
 static bool bkScanOwn = false;
+
+// The join result for the page. A disconnect's reason comes from the Wi-Fi task (onEvent); updateWifi reads it.
+static volatile uint8_t discReason = 0;
+static volatile uint16_t discCount = 0;
+static String joinSsid, joinState = "", joinMsg, prevSsid, prevPass;   // joinState: "" | trying | ok | failed
+static bool joinFresh = false;          // typed in on the page just now: a wrong password takes it back
+static uint8_t joinBad = 0;             // wrong-password answers in a row
+static uint32_t joinAt = 0;
+static String scanSsid[20];             // the last scan, for "the signal is weak" in the message
+static int8_t scanRssi[20];
+static int scanN = 0;
+
+static int scanSignal(const String &s) {
+  for (int i = 0; i < scanN; i++) if (scanSsid[i] == s) return scanRssi[i];
+  return 0;
+}
 
 bool net_setupMode() { return apOn && !ssid.length(); }
 bool net_apOn() { return apOn; }
@@ -106,6 +123,48 @@ static void backupCheck(uint32_t now, bool wantSta) {
   else backupApply(a);
 }
 
+static void forgetKnown(const String &s) {
+  for (int i = 0; i < MAX_KNOWN; i++) if (knownSsid[i] == s) {
+    for (int k = i; k < MAX_KNOWN - 1; k++) { knownSsid[k] = knownSsid[k + 1]; knownPass[k] = knownPass[k + 1]; }
+    knownSsid[MAX_KNOWN - 1] = ""; knownPass[MAX_KNOWN - 1] = "";
+  }
+}
+
+// Each failed attempt: why. A wrong password twice on a network just typed in: it is taken back (forgotten,
+// the network before it joined again), so the sensor doesn't keep trying with it.
+static void joinCheck(uint32_t now) {
+  static uint16_t seen = 0;
+  if (discCount == seen) return;
+  seen = discCount;
+  int reason = discReason;
+  if (reason == 8) return;                // ASSOC_LEAVE: our own disconnect (a scan, a network change)
+  if (net_staUp() || !joinState.length() || joinState == "ok") {
+    if (!net_staUp() && joinSsid.length()) dlog("Wi-Fi '%s': no connection (reason %d)", ssid.c_str(), reason);
+    return;
+  }
+  WifiFail k = wifiFailKind(reason);
+  dlog("Wi-Fi '%s' failed: reason %d, %s", joinSsid.c_str(), reason, wifiFailText(k));
+  if (joinState == "failed") return;
+  joinBad = k == WF_PASSWORD ? joinBad + 1 : 0;
+  String why = wifiFailText(k);
+  int r = scanSignal(joinSsid);
+  if (k == WF_PASSWORD && r && r < -85) why = "The password is wrong, or the signal (" + String(r) + " dBm) is too weak to log in.";
+  if (k == WF_PASSWORD && joinBad >= 2 && joinFresh) {
+    forgetKnown(joinSsid);
+    if (prevSsid.length() && prevSsid != joinSsid) { ssid = prevSsid; pass = prevPass; why += " Back to '" + prevSsid + "'."; }
+    else { ssid = knownSsid[0]; pass = knownPass[0]; }
+    saveWifi();
+    staDirty = true;
+    bk = BackupState();
+    joinState = "failed"; joinMsg = "'" + joinSsid + "': " + why + " Not remembered: enter it again.";
+    joinFresh = false;
+    return;
+  }
+  // still trying (it may be a passing failure): show why so far
+  joinMsg = "Joining '" + joinSsid + "' … " + why;
+  if (k != WF_PASSWORD && now - joinAt > 60000) joinFresh = false;   // too long: the old network isn't coming back
+}
+
 static void updateWifi() {
   static uint32_t last = 0;
   static bool first = true;   // the first call (from net_begin, <1 s after boot) must run: it starts
@@ -159,9 +218,17 @@ static void updateWifi() {
   }
   if (net_staUp() != wasUp) {
     wasUp = net_staUp();
-    if (wasUp) dlog("Wi-Fi '%s' connected: %s, %d dBm", WiFi.SSID().c_str(), WiFi.localIP().toString().c_str(), WiFi.RSSI());
-    else dlog("Wi-Fi lost");
+    if (wasUp) {
+      dlog("Wi-Fi '%s' connected: %s, %d dBm", WiFi.SSID().c_str(), WiFi.localIP().toString().c_str(), WiFi.RSSI());
+      static bool sntp = false;               // the clock from the internet (history.cpp reads it), if there is one
+      if (!sntp) { configTime(0, 0, "pool.ntp.org", "time.google.com"); sntp = true; }
+      if (joinState == "trying" && WiFi.SSID() == joinSsid) {
+        joinState = "ok"; joinMsg = "Connected to '" + joinSsid + "': " + WiFi.localIP().toString() + ", " + String(WiFi.RSSI()) + " dBm.";
+        joinFresh = false;
+      }
+    } else dlog("Wi-Fi lost");
   }
+  joinCheck(now);
   backupCheck(now, wantSta);
 }
 
@@ -171,6 +238,7 @@ String net_json() {
   j += ",\"ip\":\"" + net_ip() + "\",\"rssi\":" + String(net_staUp() ? WiFi.RSSI() : 0);
   j += ",\"ap\":" + String(jb(apOn)) + ",\"ap_name\":\"" + jsonEsc(apName()) + "\",\"ap_open\":" + jb(cfg.apPass.length() < 8);
   j += ",\"ap_mode\":\"" + jsonEsc(cfg.wifiMode) + "\",\"ap_why\":\"" + String(apWhy) + "\"";
+  j += ",\"join\":{\"ssid\":\"" + jsonEsc(joinSsid) + "\",\"st\":\"" + joinState + "\",\"msg\":\"" + jsonEsc(joinMsg) + "\"}";
   j += ",\"host\":\"microsensor-" + nodeId + ".local\",\"known\":[";
   for (int i = 0, k = 0; i < MAX_KNOWN; i++) if (knownSsid[i].length()) { if (k++) j += ','; j += "\"" + jsonEsc(knownSsid[i]) + "\""; }
   return j + "]}";
@@ -195,7 +263,7 @@ static String statusJson() {
   j += ",\"name\":\"" + jsonEsc(cfg.name) + "\",\"up\":" + String(millis() / 1000);
   j += ",\"detect\":\"" + jsonEsc(detectNote) + "\",\"led\":[" + c.r + "," + c.g + "," + c.b + "]";
   j += ",\"locked\":" + String(jb(cfg.pagePass.length() > 0)) + ",\"heap\":" + String(ESP.getFreeHeap());
-  j += "," + net_json() + "," + link_json() + "," + ota_json();
+  j += "," + net_json() + "," + link_json() + "," + ota_json() + "," + clock_json();
   if (nodeType == NODE_PRESENCE) j += "," + radar_json();
   if (nodeType == NODE_AIR) j += "," + scd_json() + ",\"led_on\":" + jb(cfg.ledOn);
   return j + "}";
@@ -206,8 +274,10 @@ static void handleStatus() {
     link_seen(server.client().remoteIP().toString());
     if (nodeType == NODE_PRESENCE && server.hasArg("armed")) alarm_setArmed(server.arg("armed") == "1", "Venus OS");
     if (nodeType == NODE_AIR && server.hasArg("alt")) scd_setAltitude(server.arg("alt").toInt());
+    if (server.hasArg("t")) clock_set((uint32_t)strtoul(server.arg("t").c_str(), nullptr, 10), CLK_PI);
   } else {
     used();
+    if (server.hasArg("t")) clock_set((uint32_t)strtoul(server.arg("t").c_str(), nullptr, 10), CLK_PHONE);
   }
   server.sendHeader("Cache-Control", "no-store");
   server.send(200, "application/json", statusJson());
@@ -234,23 +304,22 @@ static void handleWifi() {
   s.trim();
   if (!s.length() || s.length() > 32 || p.length() > 63) { server.send(400, "text/plain", "Network name 1-32 characters, password up to 63."); return; }
   if (!server.hasArg("pass")) for (int i = 0; i < MAX_KNOWN; i++) if (knownSsid[i] == s) p = knownPass[i];
+  if (s != ssid) { prevSsid = ssid; prevPass = pass; } else { prevSsid = ""; prevPass = ""; }
   ssid = s; pass = p;
   bk = BackupState();
   remember(s, p);
+  joinSsid = s; joinState = "trying"; joinMsg = "Joining '" + s + "' …"; joinFresh = true; joinBad = 0; joinAt = millis();
   saveWifi();
   staDirty = true;
-  server.send(200, "text/plain", "Joining '" + s + "'. If it works, the sensor shows up in Venus OS within a minute; "
-              "the setup Wi-Fi switches off a minute later.");
+  server.send(200, "text/plain", "Joining '" + s + "' …");
 }
 
 static void handleForget() {
   used();
   if (denied()) return;
   String s = server.arg("ssid");
-  for (int i = 0; i < MAX_KNOWN; i++) if (knownSsid[i] == s) {
-    for (int k = i; k < MAX_KNOWN - 1; k++) { knownSsid[k] = knownSsid[k + 1]; knownPass[k] = knownPass[k + 1]; }
-    knownSsid[MAX_KNOWN - 1] = ""; knownPass[MAX_KNOWN - 1] = "";
-  }
+  forgetKnown(s);
+  if (s == joinSsid) { joinSsid = ""; joinState = ""; joinMsg = ""; }
   if (s == ssid) {                                  // next remembered one, or none
     ssid = knownSsid[0]; pass = knownPass[0]; staDirty = true; bk = BackupState();
   }
@@ -276,12 +345,14 @@ static String wifiScan() {
   if (n < 0) { dlog("Wi-Fi scan failed (%d)", n); return ""; }
   String j = "[";
   int shown = 0;
+  scanN = 0;
   for (int i = 0; i < n && shown < 20; i++) {
     String s = WiFi.SSID(i);
     if (!s.length()) continue;
     bool dup = false;
     for (int k = 0; k < i; k++) if (WiFi.SSID(k) == s) { dup = true; break; }
     if (dup) continue;
+    if (scanN < 20) { scanSsid[scanN] = s; scanRssi[scanN++] = (int8_t)WiFi.RSSI(i); }
     if (shown++) j += ',';
     j += "{\"s\":\"" + jsonEsc(s) + "\",\"r\":" + String(WiFi.RSSI(i)) + ",\"o\":" + jb(WiFi.encryptionType(i) == WIFI_AUTH_OPEN) + "}";
   }
@@ -380,6 +451,10 @@ static void handleUpload() {
 
 void net_begin() {
   loadWifi();
+  WiFi.onEvent([](arduino_event_id_t, arduino_event_info_t info) {
+    discReason = info.wifi_sta_disconnected.reason;
+    discCount = discCount + 1;
+  }, ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
   updateWifi();
   server.on("/", HTTP_GET, []() { used(); server.send_P(200, "text/html", PAGE); });
   server.on("/api/status", HTTP_GET, handleStatus);
@@ -397,6 +472,7 @@ void net_begin() {
   server.on("/api/pair", HTTP_POST, handlePair);
   server.on("/api/log", HTTP_GET, []() { server.send(200, "text/plain; charset=utf-8", dlogText()); });
   server.on("/api/history", HTTP_GET, []() {
+    if (server.hasArg("t")) clock_set((uint32_t)strtoul(server.arg("t").c_str(), nullptr, 10), CLK_PHONE);
     server.setContentLength(CONTENT_LENGTH_UNKNOWN);
     server.sendHeader("Cache-Control", "no-store");
     server.send(200, "application/json", "");

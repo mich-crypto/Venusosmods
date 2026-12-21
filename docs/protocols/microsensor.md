@@ -36,9 +36,13 @@ The sensor sends a hello every 10 s while unpaired, and every 60 s once paired:
 
 ## 3. Status (Pi → sensor, every 5 s)
 
-`GET /api/status?pi=1&armed=0|1[&alt=<m>]` with the header `X-Token: <key>`.
+`GET /api/status?pi=1&armed=0|1[&alt=<m>][&t=<Unix s>]` with the header `X-Token: <key>`.
 - `armed` follows the van alarm.
 - `alt` is the GPS altitude, used for CO₂ pressure compensation.
+- `t` is the Pi's clock (mods 2.36.39+, only once it is set): firmware 1.0.18+ dates its history with it. Older
+  firmware ignores it. The sensor also takes the time from the internet (SNTP) and from the page (`t=` there too);
+  the best source wins: internet, then Venus OS, then the phone. `/api/status` shows `clock: {now, src}`.
+- `net.join` (1.0.18+): the last join from the page, `{ssid, st: trying|ok|failed, msg}`.
 
 The answer is JSON. The Pi reads exactly these fields (`microsensor_link.air_values`, `presence_values` and
 `hist_sample`, tested in `tests/test_microsensor.py`):
@@ -87,11 +91,15 @@ No PIN: the request is checked against the sensor's key. Wrong keys count toward
   options in `o` are written `key:Label|…`. The mods page builds its settings dialog from it, leaving out the
   `Wi-Fi` group and folding `Advanced`. A new setting therefore needs no change on the Pi.
 - **Also:** `GET /api/wifiscan`, `POST /api/wifi`, `POST /api/wifi/forget`, `GET /api/log`.
-- **History for the sensor's own page (firmware 1.0.10+):** `GET /api/history`, open like `/api/status`. Times are
-  seconds since the sensor started (`up` is now on that clock); it is kept in RAM, so it starts again after a
-  restart. Air: `{"up":s,"step":900,"air":[[t,co2,temp,rh],…]}`, one 15-min average per point, 7 days.
-  Presence: `{"up":s,"events":[[t,"seen"|"empty"|"intrusion"],…]}`, the last 120 changes; `empty` comes after
-  30 s without anyone and carries the time they left. The Pi does not read it: it keeps its own 7 days.
+- **History for the sensor's own page (firmware 1.0.10+):** `GET /api/history`, open like `/api/status`.
+  Air: `{"up":s,"now":s,"step":900,"air":[[t,co2,temp,rh],…]}`, one 15-min average per point.
+  Presence: `{"up":s,"now":s,"events":[[t,"seen"|"empty"|"intrusion"],…]}`, the last 120 changes; `empty` comes
+  after 30 s without anyone and carries the time they left. The Pi does not read it: it keeps its own 7 days.
+  - **1.0.18+:** `now` is the sensor's clock (Unix s), 0 while it has none. With a clock, `t` is a clock time; without
+    one, seconds since the start (as `up`). 48 h of air points, kept in the NVS (`hist`) through a restart: saved
+    at each new point, a minute after a presence change and before a planned restart. A stay still open at a
+    restart ends at the last save.
+  - **1.0.10 – 1.0.17:** no `now`, `t` in seconds since the start, 7 days in RAM only.
 
 ## 6. Firmware
 

@@ -83,7 +83,7 @@ details summary{cursor:pointer;color:var(--mut);font-size:14px;padding:4px 0}
       <button onclick="if(confirm('Sensor outside for 3 min?'))cmd('frc 420')">Calibrate outside</button></div>
     <div class="msg" id="m-air"></div>
     <div class="card" style="margin-top:12px">
-      <div class="hhead"><h2>History</h2><div class="seg hwin"><button data-w="86400" class="on">24 h</button><button data-w="604800">7 days</button></div></div>
+      <div class="hhead"><h2>History</h2><div class="seg hwin"><button data-w="86400" class="on">24 h</button><button data-w="172800">48 h</button></div></div>
       <div class="hl" id="hl-co2">CO₂ ppm</div><svg class="hc" id="h-co2"></svg>
       <div class="hl" id="hl-th"><span style="color:var(--warn)">Temperature °C</span> · <span style="color:var(--teal)">Humidity %</span></div><svg class="hc" id="h-th"></svg>
       <div class="mut h-since" style="margin-top:6px"></div>
@@ -103,7 +103,7 @@ details summary{cursor:pointer;color:var(--mut);font-size:14px;padding:4px 0}
     <div class="row"><button id="calBtn" onclick="if(confirm('Leave the van and close the door. 60 s.'))cmd('calibrate 60')">Calibrate empty van</button></div>
     <div class="msg" id="m-cal"></div>
     <div class="card">
-      <div class="hhead"><h2>Activity</h2><div class="seg hwin"><button data-w="86400" class="on">24 h</button><button data-w="604800">7 days</button></div></div>
+      <div class="hhead"><h2>Activity</h2><div class="seg hwin"><button data-w="86400" class="on">24 h</button><button data-w="172800">48 h</button></div></div>
       <svg class="hc" id="h-pres" style="height:44px"></svg>
       <div id="h-log" style="max-height:300px;overflow:auto"></div>
       <div class="mut h-since" style="margin-top:6px"></div>
@@ -256,11 +256,11 @@ function render(){if(!S)return;$('name').innerHTML=esc(S.name)+` <span class="mu
   $('s-ip').textContent=n.up?n.ip:'–';$('s-pi').textContent=l.pi||'–';
   const o=S.ota;$('s-gh').textContent='GitHub: '+(o.err?o.err:o.latest?o.latest+(o.newer?' (new)':' (up to date)'):'not checked')+(o.rolled_back?' · last update did not start':'')+(o.trial?' · new firmware on trial':'');$('ghInstall').classList.toggle('hide',!o.newer);
   if(o.state.startsWith('install')||o.state==='downloading')$('m-sys').textContent='Update: '+o.state;}
-async function poll(){try{const r=await fetch('/api/status');S=await r.json();if(!C)loadCfg(true);render();if(!H&&(S.type==='air'||S.type==='presence'))loadHist();else histLive()}catch(e){}}
-// ---- history (GET /api/history: times in seconds since the sensor started; the phone's clock makes them clock times)
+async function poll(){try{const r=await fetch('/api/status?t='+Math.round(Date.now()/1000));S=await r.json();if(!C)loadCfg(true);render();if(!H&&(S.type==='air'||S.type==='presence'))loadHist();else histLive()}catch(e){}}
+// ---- history (GET /api/history: clock times when "now" is set, else seconds since the sensor started; t= gives it the phone's clock)
 let H=null,HW=86400;
 let hAt=0,hBusy=false;
-async function loadHist(){if(hBusy)return;hBusy=true;hAt=Date.now();try{const h=await (await fetch('/api/history')).json();h.off=Date.now()/1000-h.up;H=h;drawHist()}catch(e){}hBusy=false}
+async function loadHist(){if(hBusy)return;hBusy=true;hAt=Date.now();try{const h=await (await fetch('/api/history?t='+Math.round(Date.now()/1000))).json();h.off=Date.now()/1000-(h.now||h.up);H=h;drawHist()}catch(e){}hBusy=false}
 // presence: the log every 5 s and the "now" durations at every status poll; air: a new point is due every 15 min
 function histLive(){if(!H||tab!=='Status')return;if(S.type==='presence'){if(Date.now()-hAt>5000)loadHist();else drawHist()}else if(Date.now()-hAt>60000)loadHist()}
 document.querySelectorAll('.hwin').forEach(g=>g.onclick=e=>{const w=+e.target.dataset.w;if(!w)return;HW=w;
@@ -293,7 +293,7 @@ function chart(el,lab,labText,t0,t1,series,lines){
     lab.innerHTML=`<b>${long?dm(pts[b][0])+' ':''}${hm(pts[b][0])}</b> · `+series.map(sr=>{const p=sr.pts.find(q=>q[0]===pts[b][0]);return `<span style="color:${sr.col}">${p?p[1].toFixed(sr.dec):'–'} ${sr.unit}</span>`}).join(' · ')};
   el.onpointerleave=()=>{$(el.id+'-x').setAttribute('visibility','hidden');lab.innerHTML=labText};}
 function drawHist(){if(!H||!S)return;const now=Date.now()/1000,t0=now-HW,abs=t=>t+H.off;
-  const since=H.up<HW?'Since the sensor started '+dur(H.up)+' ago (the history starts again after a restart; Venus OS keeps 7 days).':'';
+  const since=H.now?'Kept for 48 h, also through a restart.':H.up<HW?'Since the sensor started '+dur(H.up)+' ago. Older points come back once the sensor has the time (internet, Venus OS or this phone).':'';
   document.querySelectorAll('.h-since').forEach(e=>e.textContent=since);
   if(S.type==='air'&&H.air){const p=H.air.map(q=>[abs(q[0]),q[1],q[2],q[3]]).filter(q=>q[0]>=t0);
     const w=cfgV('co2_warn')||800,b=cfgV('co2_bad')||1200;
@@ -340,7 +340,15 @@ async function scan(){$('nets').innerHTML='<div class="mut">Scanning …</div>';
   $('nets').innerHTML=l.length?l.map(n=>`<div class="net" onclick="pickNet(this.dataset.s,${n.o?'true':'false'})" data-s="${esc(n.s)}"><span>${n.o?'':'🔒 '}${esc(n.s)}</span><span class="mut">${n.r} dBm</span></div>`).join(''):'<div class="mut">None found</div>'}catch(e){$('nets').innerHTML='<div class="msg err">Scan failed</div>'}}
 function pickNet(s,open){$('joinForm').classList.remove('hide');$('j-ssid').value=s;$('j-pass').value='';
   $('passRow').classList.toggle('hide',open);(s?(open?$('j-ssid'):$('j-pass')):$('j-ssid')).focus()}
-async function join(){const s=$('j-ssid').value.trim();if(!s)return;const b={ssid:s};if($('j-pass').value)b.pass=$('j-pass').value;msg('m-wifi',await post('/api/wifi',b))}
+async function join(){const s=$('j-ssid').value.trim();if(!s)return;const b={ssid:s};if($('j-pass').value)b.pass=$('j-pass').value;
+  const r=await post('/api/wifi',b);msg('m-wifi',r);if(!r.ok)return;joinWatch(s,Date.now())}
+// the join's result from /api/status (net.join): connected, wrong password, not in range ... for up to 45 s
+async function joinWatch(s,t0){await new Promise(z=>setTimeout(z,2000));let j=null;
+  try{S=await (await fetch('/api/status?t='+Math.round(Date.now()/1000))).json();render();j=S.net.join}catch(e){}
+  if(j&&j.ssid===s&&j.st==='ok'){msg('m-wifi',{ok:true,text:j.msg+' The sensor shows up in Venus OS within a minute.'});scan();return}
+  if(j&&j.ssid===s&&j.st==='failed'){msg('m-wifi',{ok:false,text:j.msg});$('j-pass').value='';$('j-pass').focus();return}
+  if(Date.now()-t0>45000){msg('m-wifi',{ok:false,text:(j&&j.ssid===s?j.msg+' ':'')+'No connection after 45 s. Check the password and the signal.'});return}
+  const m=$('m-wifi');m.textContent=j&&j.ssid===s&&j.msg?j.msg:'Joining \''+s+'\' …';m.className='msg';joinWatch(s,t0)}
 async function forget(s){msg('m-wifi',await post('/api/wifi/forget',{ssid:s}));poll()}
 async function upload(){const f=$('file').files[0];if(!f)return;$('m-sys').textContent='Uploading …';const fd=new FormData();fd.append('f',f);
   const r=await fetch('/update',{method:'POST',headers:{'X-Pass':pass},body:fd});msg('m-sys',{ok:r.ok,text:await r.text()})}

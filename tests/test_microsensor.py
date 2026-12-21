@@ -127,6 +127,10 @@ class HelperTests(unittest.TestCase):
         ms.hist_add(pp, t + 5, ms.hist_sample({'radar': {'ok': True, 'present': False}, 'alarm': {'intrusion': True}}), 'presence')
         self.assertEqual(pp, [[t, 1.0, 1.0, 2]])                         # presence: anything in the 15 min
 
+    def test_clock_arg(self):
+        self.assertEqual(ms.clock_arg(1766300000.7), '&t=1766300000')
+        self.assertEqual(ms.clock_arg(1600000000), '')               # the Pi's clock is not set yet
+
     def test_activity_log(self):
         ev, st = [], {'present': False, 'intrusion': False}
         seen = lambda p, i=False: ms.hist_sample({'radar': {'ok': True, 'present': p}, 'alarm': {'intrusion': i}})
@@ -390,7 +394,7 @@ class DriverTests(unittest.TestCase):
         self.assertEqual(len(n.devices), 2)                            # temperature + CO2 alarm input
         n.poll()
         argv, cb = self.sent[-1]
-        self.assertEqual(argv[4], 'http://192.168.1.50/api/status?pi=1')
+        self.assertEqual(argv[4].split('&t=')[0], 'http://192.168.1.50/api/status?pi=1')
         status = {'id': 'a1b2c3', 'type': 'air', 'fw': '1.0.0', 'link': {'paired': True},
                   'air': {'ok': True, 'co2': 1400, 't': 22.5, 'rh': 51, 'level': 'bad'}}
         cb(0, (json.dumps(status) + '\n200').encode())
@@ -407,14 +411,15 @@ class DriverTests(unittest.TestCase):
         self.assertEqual(load(ms.hist_path(self.state, 'a1b2c3'))[-1][1:3], [1400.0, 22.5])
         ms.write_json(os.path.join(self.state, ms.ARM_FILE), {'armed': False, 'alt': 1234.4})
         n.poll()
-        self.assertEqual(self.sent[-1][0][4], 'http://192.168.1.50/api/status?pi=1&alt=1234')
+        self.assertEqual(self.sent[-1][0][4].split('&t=')[0], 'http://192.168.1.50/api/status?pi=1&alt=1234')
 
     def test_presence_and_intrusion(self):
         n = self.node('[microsensor_d4e5f6]\ntype = presence\ntoken = abc\nhost = 10.0.0.9\n')
         ms.write_json(os.path.join(self.state, ms.ARM_FILE), {'armed': True})
         n.poll()
         argv, cb = self.sent[-1]
-        self.assertEqual(argv[4], 'http://10.0.0.9/api/status?pi=1&armed=1')
+        self.assertEqual(argv[4].split('&t=')[0], 'http://10.0.0.9/api/status?pi=1&armed=1')
+        self.assertRegex(argv[4], r'&t=\d{10}$')
         status = {'id': 'd4e5f6', 'type': 'presence', 'fw': '1.0.0', 'link': {'paired': True},
                   'radar': {'ok': True, 'present': True, 'moving': True, 'mv_cm': 150},
                   'alarm': {'state': 'intrusion', 'armed': True, 'intrusion': True}}

@@ -149,6 +149,47 @@ void AirHistory::add(uint32_t nowS, int co2, float temp, float rh) {
   else { p[first] = q; first = (first + 1) % N; }
 }
 
+void AirHistory::rebase(uint32_t offset) {
+  for (int i = 0; i < n; i++) {
+    AirPoint &q = p[(first + i) % N];
+    if (!isClock(q.t)) q.t = (q.t + offset) / STEP * STEP;
+  }
+}
+
+static void put16(uint8_t *&b, uint16_t v) { *b++ = v & 0xFF; *b++ = v >> 8; }
+static void put32(uint8_t *&b, uint32_t v) { put16(b, v & 0xFFFF); put16(b, v >> 16); }
+static uint16_t get16(const uint8_t *&b) { uint16_t v = b[0] | b[1] << 8; b += 2; return v; }
+static uint32_t get32(const uint8_t *&b) { uint32_t lo = get16(b); return lo | (uint32_t)get16(b) << 16; }
+
+int AirHistory::save(uint8_t *b) const {
+  uint8_t *o = b + 3;
+  int k = 0;
+  for (int i = 0; i < n; i++) {
+    const AirPoint &q = at(i);
+    if (!isClock(q.t)) continue;
+    put32(o, q.t); put16(o, q.co2); put16(o, (uint16_t)q.temp10); put16(o, q.rh10);
+    k++;
+  }
+  b[0] = 1; b[1] = k & 0xFF; b[2] = k >> 8;
+  return 3 + k * 10;
+}
+
+void AirHistory::load(const uint8_t *b, int len) {
+  first = n = 0;
+  if (len < 3 || b[0] != 1) return;
+  int k = b[1] | b[2] << 8;
+  if (k > N || len < 3 + k * 10) return;
+  const uint8_t *i = b + 3;
+  uint32_t prev = 0;
+  for (int j = 0; j < k; j++) {
+    AirPoint q;
+    q.t = get32(i); q.co2 = get16(i); q.temp10 = (int16_t)get16(i); q.rh10 = get16(i); q.n = 1;
+    if (!isClock(q.t) || q.t <= prev) continue;     // only clock times, in order
+    prev = q.t;
+    p[n++] = q;
+  }
+}
+
 const char *presKindName(PresKind k) { return k == PRES_SEEN ? "seen" : k == PRES_INTRUSION ? "intrusion" : "empty"; }
 
 void PresenceLog::push(uint32_t t, PresKind k) {
@@ -167,4 +208,74 @@ void PresenceLog::update(uint32_t nowS, bool present, bool intrusion) {
   }
   if (intrusion && !intr) push(nowS, PRES_INTRUSION);
   intr = intrusion;
+}
+
+void PresenceLog::rebase(uint32_t offset) {
+  for (int i = 0; i < n; i++) { PresEvent &v = e[(first + i) % N]; if (!isClock(v.t)) v.t += offset; }
+  if (leaving && !isClock(leftAt)) leftAt += offset;
+}
+
+int PresenceLog::save(uint8_t *b, uint32_t nowS) const {
+  uint8_t *o = b + 7;
+  int k = 0;
+  for (int i = 0; i < n; i++) {
+    const PresEvent &v = at(i);
+    if (!isClock(v.t)) continue;
+    put32(o, v.t); *o++ = v.kind;
+    k++;
+  }
+  b[0] = 1; b[1] = k & 0xFF; b[2] = k >> 8;
+  uint8_t *h = b + 3;
+  put32(h, nowS);
+  return 7 + k * 5;
+}
+
+void PresenceLog::load(const uint8_t *b, int len) {
+  first = n = 0; shown = intr = leaving = false;
+  if (len < 7 || b[0] != 1) return;
+  int k = b[1] | b[2] << 8;
+  if (k > N || len < 7 + k * 5) return;
+  const uint8_t *i = b + 3;
+  uint32_t savedAt = get32(i), prev = 0;
+  bool open = false;
+  for (int j = 0; j < k; j++) {
+    uint32_t t = get32(i);
+    uint8_t kind = *i++;
+    if (!isClock(t) || t < prev || kind > PRES_INTRUSION) continue;
+    prev = t;
+    push(t, (PresKind)kind);
+    if (kind == PRES_SEEN) open = true; else if (kind == PRES_EMPTY) open = false;
+  }
+  if (open) push(isClock(savedAt) && savedAt >= prev ? savedAt : prev, PRES_EMPTY);
+}
+
+// ------------------------------------------------------------------ clock
+const char *clockSrcName(ClockSrc s) {
+  return s == CLK_NET ? "internet" : s == CLK_PI ? "Venus OS" : s == CLK_PHONE ? "phone" : "";
+}
+bool clockTake(ClockSrc have, ClockSrc offered, uint32_t epoch) {
+  return isClock(epoch) && offered != CLK_NONE && (have == CLK_NONE || offered >= have);
+}
+
+// ------------------------------------------------------------------ Wi-Fi join result
+// esp_wifi_types.h: 2 AUTH_EXPIRE, 4 ASSOC_EXPIRE, 14 MIC_FAILURE, 15 4WAY_HANDSHAKE_TIMEOUT, 23 802_1X_AUTH_FAILED,
+// 200 BEACON_TIMEOUT, 201 NO_AP_FOUND, 202 AUTH_FAIL, 203 ASSOC_FAIL, 204 HANDSHAKE_TIMEOUT, 205 CONNECTION_FAIL,
+// 210 NO_AP_FOUND_W_COMPATIBLE_SECURITY, 211 NO_AP_FOUND_IN_AUTHMODE_THRESHOLD, 212 NO_AP_FOUND_IN_RSSI_THRESHOLD
+WifiFail wifiFailKind(int reason) {
+  switch (reason) {
+    case 14: case 15: case 23: case 202: case 204: return WF_PASSWORD;
+    case 201: return WF_NOT_FOUND;
+    case 2: case 4: case 200: case 203: case 205: case 212: return WF_WEAK;
+    case 210: case 211: return WF_SECURITY;
+    default: return WF_OTHER;
+  }
+}
+const char *wifiFailText(WifiFail k) {
+  switch (k) {
+    case WF_PASSWORD: return "The password is wrong.";
+    case WF_NOT_FOUND: return "The network is not in range.";
+    case WF_WEAK: return "The network does not answer: the signal is too weak.";
+    case WF_SECURITY: return "The network uses a security the sensor can't (WPA3 only, or enterprise).";
+    default: return "The sensor could not join.";
+  }
 }

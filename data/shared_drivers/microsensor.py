@@ -119,6 +119,7 @@ class Node(object):
         alt = self.pi_info().get('alt')
         if self.type == 'air' and isinstance(alt, (int, float)):
             url += '&alt=%d' % int(round(alt))          # GPS altitude: the SCD40's pressure compensation
+        url += ms.clock_arg(time.time())                # the sensor's clock for its own graphs (1.0.18+)
         run_async(ms.request_argv(url, token=self.token, timeout=4), self._answer, timeout=6)
 
     def _answer(self, rc, out):

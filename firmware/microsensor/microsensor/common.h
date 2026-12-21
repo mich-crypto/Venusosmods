@@ -85,8 +85,13 @@ int scd_co2();
 
 // ------------------------------------------------------------------ history.cpp (the page's graphs)
 uint32_t uptimeS();
+uint32_t clock_now();                           // Unix seconds, 0 = no clock yet
+void clock_set(uint32_t epoch, ClockSrc src);   // internet (SNTP), Venus OS (t= in its poll) or the phone
+String clock_json();                            // "clock":{...} for /api/status
+void hist_begin();                              // after the sensor type is known: the saved history
+void hist_save();                               // before a planned restart too
 void hist_air(int co2, float temp, float rh);   // each SCD40 reading
-void hist_poll();                               // presence: once a second
+void hist_poll();                               // once a second: clock, presence, saving
 void hist_stream(void (*out)(const String &));  // GET /api/history, in pieces
 
 // ------------------------------------------------------------------ led.cpp

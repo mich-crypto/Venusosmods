@@ -230,8 +230,57 @@ static void testHistory() {
   CHECK(!strcmp(presKindName(PRES_SEEN), "seen"));
 }
 
+
+static void testPersist() {
+  const uint32_t T = 1766000000;                // a clock time (Dec 2025)
+  static AirHistory a;
+  a.add(100, 700, 20.0f, 50.0f);                // before the clock: seconds since boot
+  CHECK(!isClock(a.at(0).t));
+  static uint8_t buf[AirHistory::BYTES];
+  CHECK(a.save(buf) == 3);                      // nothing with a clock time yet
+  a.rebase(T);                                  // the clock came
+  CHECK(a.at(0).t == (T + 0) / 900 * 900);
+  a.add(T + 900, 800, 21.0f, 55.0f);
+  CHECK(a.size() == 2);
+  int len = a.save(buf);
+  CHECK(len == 3 + 2 * 10);
+  static AirHistory b;
+  b.add(5, 500, 1.0f, 1.0f);
+  b.load(buf, len);                             // after a restart
+  CHECK(b.size() == 2 && b.at(1).co2 == 800 && b.at(1).temp10 == 210 && b.at(1).rh10 == 550 && b.at(0).t == a.at(0).t);
+  b.add(50, 600, 20.0f, 50.0f);                 // new points before the clock: after the saved ones once rebased
+  b.rebase(T + 7200);
+  CHECK(b.size() == 3 && b.at(2).t > b.at(1).t);
+  buf[0] = 9; b.load(buf, len); CHECK(b.size() == 0);   // bad image: empty, no crash
+  b.load(buf, 2); CHECK(b.size() == 0);
+
+  static PresenceLog l;
+  l.update(10, true, false);                    // seen at boot second 10
+  l.rebase(T);
+  CHECK(l.at(0).t == T + 10);
+  l.update(T + 20, true, false);
+  static uint8_t pb[PresenceLog::BYTES];
+  len = l.save(pb, T + 500);                    // saved while someone is there
+  CHECK(len == 7 + 5);
+  static PresenceLog m;
+  m.load(pb, len);
+  CHECK(m.size() == 2 && m.at(0).kind == PRES_SEEN && m.at(1).kind == PRES_EMPTY && m.at(1).t == T + 500);
+  m.update(5, true, false);                     // still there after the restart: a new stay
+  CHECK(m.size() == 3 && m.at(2).kind == PRES_SEEN);
+
+  CHECK(clockTake(CLK_NONE, CLK_PHONE, T));
+  CHECK(!clockTake(CLK_NET, CLK_PHONE, T) && clockTake(CLK_PHONE, CLK_NET, T) && clockTake(CLK_PI, CLK_PI, T));
+  CHECK(!clockTake(CLK_NONE, CLK_PI, 1000));    // not a clock time
+  CHECK(!strcmp(clockSrcName(CLK_NET), "internet"));
+
+  CHECK(wifiFailKind(15) == WF_PASSWORD && wifiFailKind(202) == WF_PASSWORD && wifiFailKind(204) == WF_PASSWORD);
+  CHECK(wifiFailKind(201) == WF_NOT_FOUND && wifiFailKind(200) == WF_WEAK && wifiFailKind(210) == WF_SECURITY);
+  CHECK(wifiFailKind(8) == WF_OTHER);
+  CHECK(strstr(wifiFailText(WF_PASSWORD), "password") != nullptr);
+}
+
 int main() {
-  testHistory();
+  testHistory(); testPersist();
   testCo2(); testLed(); testReset(); testAlarm(); testLdParser(); testVersion(); testNames(); testPressure();
   std::printf("%d checks, %d failed\n", checks, fails);
   return fails ? 1 : 0;

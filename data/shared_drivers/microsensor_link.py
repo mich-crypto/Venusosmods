@@ -318,6 +318,15 @@ ACT_KEEP_S = 7 * 24 * 3600
 ACT_MAX = 1000                              # events kept at most (a busy week stays well below)
 
 
+def clock_arg(now):
+    """'&t=<Unix s>' for the status poll: the sensor has no clock of its own. Nothing while the Pi's own clock is
+    not set yet (before GPS or the internet set it, it starts in 1970 or at the image's build date)."""
+    return '&t=%d' % int(now) if now >= CLOCK_MIN else ''
+
+
+CLOCK_MIN = 1735689600   # 2025-01-01: a clock before that is not set
+
+
 def activity_path(state_dir, nid):
     return os.path.join(state_dir, 'microsensor_%s_activity.json' % nid)
 

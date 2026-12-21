@@ -4,6 +4,18 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.36.39 – 2026-12-21
+- **The micro sensors get the time from Venus OS** with every poll, so their own page keeps its graphs through a
+  restart (micro sensor 1.0.18).
+- **Micro sensor 1.0.18:**
+  - **Its graphs survive a restart.** The page keeps 48 h of CO₂, temperature and humidity, or the presence
+    activity, in the sensor's memory. The time comes from the internet, from Venus OS or from the phone that opens
+    the page.
+  - **Joining a Wi-Fi says what happened:** connected (with the address), the password is wrong, the network is
+    not in range, or the signal is too weak. A wrong password for a network just typed in is not remembered,
+    and the sensor goes back to the network it had.
+  - **Scanning works while the sensor tries to join a saved network that is out of range** (1.0.17).
+
 ## 2.36.38 – 2026-12-21
 - **Fewer Telegram messages for alarms that come and go.** An alarm is sent once, and "back to normal" only after it
   has stayed away for 10 minutes. The same alarm again within 30 minutes stays quiet, also after a restart.

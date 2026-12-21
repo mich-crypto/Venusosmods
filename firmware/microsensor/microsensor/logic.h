@@ -77,14 +77,22 @@ int versionCmp(const char *a, const char *b);
 int pressureHpaAt(int altitudeM);
 
 // ------------------------------------------------------------------ history for the sensor's own page
-// Kept in RAM (gone after a restart; the Pi keeps its own). Times are seconds since boot: the sensor has no
-// clock, the page turns them into clock times with the phone's.
+// Times are clock times (Unix seconds) once the sensor knows the time (internet, Venus OS or the phone), before
+// that seconds since boot; rebase() turns those into clock times when the clock comes. Only clock times are
+// saved (save/load: a byte image for the NVS), so the history survives a restart.
+const uint32_t EPOCH_MIN = 1700000000;      // below: seconds since boot, not a clock time
+inline bool isClock(uint32_t t) { return t >= EPOCH_MIN; }
+
 struct AirPoint { uint32_t t; uint16_t co2; int16_t temp10; uint16_t rh10; uint16_t n; };   // t: slot start
 class AirHistory {
  public:
-  static const int N = 672;                 // 7 days
+  static const int N = 192;                 // 48 h
   static const uint32_t STEP = 900;         // one point per 15 min: the average of the readings in it
+  static const int BYTES = 3 + N * 10;      // save(): version, count, then t co2 temp10 rh10 per point
   void add(uint32_t nowS, int co2, float temp, float rh);
+  void rebase(uint32_t offset);             // boot-time points + offset, on the 15-min grid
+  int save(uint8_t *b) const;               // clock-time points only; returns the length
+  void load(const uint8_t *b, int len);     // replaces the content; a bad image leaves it empty
   int size() const { return n; }
   const AirPoint &at(int i) const { return p[(first + i) % N]; }   // 0 = oldest
  private:
@@ -101,7 +109,13 @@ class PresenceLog {
  public:
   static const int N = 120;
   static const uint32_t HOLD_S = 30;
+  static const int BYTES = 7 + N * 5;       // save(): version, count, saved-at, then t kind per event
   void update(uint32_t nowS, bool present, bool intrusion);
+  void rebase(uint32_t offset);
+  int save(uint8_t *b, uint32_t nowS) const;
+  // load: a stay still open when it was saved ends at the save time (the sensor restarted); a new "seen"
+  // follows if someone is still there
+  void load(const uint8_t *b, int len);
   int size() const { return n; }
   const PresEvent &at(int i) const { return e[(first + i) % N]; }  // 0 = oldest
  private:
@@ -111,3 +125,14 @@ class PresenceLog {
   bool shown = false, intr = false, leaving = false;
   uint32_t leftAt = 0;
 };
+
+// The clock's sources, best last. A source replaces the clock if it is as good or better, or there is none.
+enum ClockSrc : uint8_t { CLK_NONE = 0, CLK_PHONE = 1, CLK_PI = 2, CLK_NET = 3 };
+const char *clockSrcName(ClockSrc s);       // "" | "phone" | "Venus OS" | "internet"
+bool clockTake(ClockSrc have, ClockSrc offered, uint32_t epoch);
+
+// ------------------------------------------------------------------ Wi-Fi join result
+// What a station disconnect reason (esp_wifi wifi_err_reason_t) means for the person joining.
+enum WifiFail : uint8_t { WF_OTHER = 0, WF_PASSWORD = 1, WF_NOT_FOUND = 2, WF_WEAK = 3, WF_SECURITY = 4 };
+WifiFail wifiFailKind(int reason);
+const char *wifiFailText(WifiFail k);       // a sentence for the page

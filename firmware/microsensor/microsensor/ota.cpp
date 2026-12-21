@@ -53,6 +53,7 @@ static void install(NetworkClient &client, const String &url) {
   state = "downloading";
   dlog("update from %s", url.c_str());
   updater.rebootOnUpdate(true);
+  hist_save();                         // it restarts by itself when done: keep the graph
   updater.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
   updater.onProgress(onProgress);
   t_httpUpdate_return r = updater.update(client, url);

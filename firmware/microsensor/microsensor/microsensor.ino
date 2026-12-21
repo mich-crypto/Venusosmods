@@ -3,7 +3,7 @@
  *
  * At every start it looks at what is soldered on the header and becomes that node:
  *   presence  HLK-LD2410C 24 GHz radar (UART GPIO1/2, OUT GPIO3), LED on GPIO7: alarm for the van
- *   air       Sensirion SCD40 (I2C GPIO3/4), LED on GPIO1: CO2 as green / orange / red
+ *   air       Sensirion SCD40 (I2C GPIO3/4), LED on GPIO7: CO2 as green / orange / red
  *
  * Wi-Fi set-up page, Venus Mods pairing (UDP 41900 + HTTP), firmware updates from Venus Mods or GitHub.
  * Factory reset: power it on 5 times in a row, unplugging within 5 s each time (or hold BOOT 10 s,
@@ -37,7 +37,7 @@ static void pollSerial() {
     line.trim();
     if (line == "log") Serial.print(dlogText());
     else if (line == "factory-reset") factoryReset();
-    else if (line == "reboot") ESP.restart();
+    else if (line == "reboot") { hist_save(); ESP.restart(); }
     else if (line == "unpair") link_unpair();
     else if (line.length()) Serial.println("commands: log | reboot | unpair | factory-reset");
     line = "";
@@ -71,6 +71,7 @@ void setup() {
 
   pinMode(PIN_BOOT_BUTTON, INPUT_PULLUP);
   settings_load();
+  hist_begin();
   if (nodeType == NODE_PRESENCE) radar_begin();
   if (nodeType == NODE_AIR) scd_begin();
   link_begin();
@@ -89,7 +90,8 @@ void loop() {
   } else {
     buttonDown = 0;
   }
-  if (nodeType == NODE_PRESENCE) { radar_poll(); alarm_poll(); hist_poll(); }
+  if (nodeType == NODE_PRESENCE) { radar_poll(); alarm_poll(); }
+  hist_poll();
   if (nodeType == NODE_AIR) scd_poll();
   net_poll();
   link_poll();
@@ -97,6 +99,6 @@ void loop() {
   led_poll();
   ota_guard_poll();
   pollSerial();
-  if (rebootAt && (int32_t)(now - rebootAt) >= 0) ESP.restart();
+  if (rebootAt && (int32_t)(now - rebootAt) >= 0) { hist_save(); ESP.restart(); }
   delay(2);
 }
