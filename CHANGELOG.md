@@ -4,6 +4,19 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.36.35 – 2026-12-21
+- **The mods page is arranged anew.**
+  - **Home in sections:** Energy (battery, solar, Orion and other chargers, outlook), Climate, Levels (fresh water,
+    grey water and gas, each its own tile), Switches & inputs, Alarm, Starlink and System.
+  - **Alarm has its own place in the menu.** Its settings (triggers, geofence radius, movement alarm) have one
+    **Save** at the bottom for everything.
+  - **Devices shows only whether each device answers** (with firmware), no readings: the readings are on Home. The
+    **Devices** chip at the top right lists them too, on hover with a mouse.
+  - **Gas and Fridge have a Settings page** (the gear at the top).
+  - **Automations in one column by topic:** Heater, Water, Climate, Messages (Telegram), Your rules.
+- **The page no longer blinks on a phone or iPad.** A refresh now changes only the tiles whose values changed, instead
+  of redrawing the whole page.
+
 ## 2.36.34 – 2026-12-21
 - **History updates by itself.** While the page is open, a presence sensor's activity log refreshes every 15 s
   and the air graphs every 5 minutes; before, they stayed as they were when the page opened.
