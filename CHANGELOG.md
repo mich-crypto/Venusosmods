@@ -9,6 +9,9 @@ The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van
   has stayed away for 10 minutes. The same alarm again within 30 minutes stays quiet, also after a restart.
 - **"Van moving" goes to Telegram only while the van alarm is armed.** The tilt sensor also feels people
   moving inside the van.
+- **I/O extension 5.23 keeps the EBL's 12 V system on.** After a start the board switches the 12 V on, and switches
+  it on again 15 s after it went off. It does not do this below 12.0 V battery. "12 V off" pauses it until "12 V on".
+  The setting is on the board's 12 V system tab (on by default).
 
 ## 2.36.37 – 2026-12-21
 - **The presence graph is redrawn:** a thin timeline with one rounded bar per time someone was there, a red mark per

@@ -1,7 +1,7 @@
 // Settings of the I/O board firmware. Pins are in pins.h (checked against hardware/io-board by tests/test_firmware.py).
 #pragma once
 
-#define FW_VERSION           "5.22"
+#define FW_VERSION           "5.23"
 // where "fwcheck" and "fwget latest" look for releases (firmware/bin: VERSION and the update files)
 #define FW_RELEASE_URL       "https://raw.githubusercontent.com/mich-crypto/Venusosmods/master/firmware/bin/"
 
@@ -78,6 +78,11 @@
 // ---------------------------------------------------------------- EBL 119
 #define EBL_PULSE_MS         300    // ON / OFF pulse to ground, like the LT 100's buttons
 #define EBL_CONFIRM_MS       2000   // the white wire must follow within this time
+#define EBL_KEEP_START_MS    3000   // keep 12 V on: after a start, switch on this long after boot
+#define EBL_KEEP_RETRY_MS    15000  // 12 V off this long: switch it on again
+#define EBL_KEEP_TRIES       3      // ON pulses in a row that did nothing: then only every ...
+#define EBL_KEEP_BACKOFF_MS  600000 // ... 10 minutes
+#define EBL_KEEP_MIN_V       12.0f  // not below this battery voltage (the EBL cuts at 10.5 V on purpose)
 #define DEBOUNCE_MS          50
 // 5.19: change notices to the Pi (UDP) and the settle time of a two-way output after a flip
 #define NOTIFY_PORT_IO       41236

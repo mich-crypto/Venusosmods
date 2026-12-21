@@ -85,6 +85,8 @@ table{border-collapse:collapse;width:100%;font-size:13px}td,th{text-align:left;p
 <section id="t-ebl"><div class="card"><h2>12 V system (EBL 119)</h2>
  <div class="big" id="ebl-on">–</div><div id="ebl-st"></div>
  <div class="row"><button class="p" onclick="cmd('ebl on')">12 V on</button><button onclick="cmd('ebl off')">12 V off</button></div>
+ <div class="row"><span>Keep 12 V on</span><span class="seg"><button id="ebl-k1" onclick="cmd('ebl keep on',1)">On</button><button id="ebl-k0" onclick="cmd('ebl keep off',1)">Off</button></span></div>
+ <p class="mut tip">Keep 12 V on: switched on after a start and again when it goes off, not with a low battery. "12 V off" pauses it until "12 V on".</p>
  <p class="mut tip">Sends a short pulse on the green (on) or yellow (off) wire, like the LT 100's buttons; the white wire confirms. The button on the front plate toggles the same way (wait about 15 s between presses), also when the board's software is off.</p></div></section>
 
 <section id="t-fresh"><div class="card"><h2>Fresh water</h2>
@@ -346,7 +348,8 @@ function render(){const s=S,io=s.io||{},pw=io.power||{},e=io.ebl||{},fr=io.fresh
  $('pw-v').textContent=f(pw.v,2,' V');$('pw-st').innerHTML=pw.low?chip('LOW','bad'):chip('ok','ok');$('pw-low').textContent=f(pw.low_v,1);$('pw-calv').textContent='calibration: gain '+f(pw.cal,4)+(pw.off?', offset '+f(pw.off,3,' V'):'')+' ('+(pw.pts||0)+' point'+(pw.pts===1?'':'s')+')';
  // ebl
  $('ebl-on').innerHTML=e.on?'<span class="on-txt">12 V on</span>':'<span class="off-txt">12 V off</span>';
- $('ebl-st').innerHTML=chip(e.mains?'mains present':'no mains',e.mains?'ok':'')+(e.busy?chip('switching…','warn'):'')+(e.result?chip('last: '+e.result,/stayed/.test(e.result)?'bad':''):'');
+ $('ebl-st').innerHTML=chip(e.mains?'mains present':'no mains',e.mains?'ok':'')+(e.busy?chip('switching…','warn'):'')+(e.result?chip('last: '+e.result,/stayed/.test(e.result)?'bad':''):'')+(e.keep_paused?chip('keep on paused','warn'):'');
+ if(e.keep!==undefined){$('ebl-k1').className=e.keep?'on':'';$('ebl-k0').className=e.keep?'':'on';}
  // fresh
  $('fr-pct').textContent=f(fr.pct,0,' %');$('fr-bar').style.width=Math.max(0,Math.min(100,fr.pct||0))+'%';$('fr-l').textContent=f(fr.l,1)+' / '+f(fr.cap,0)+' L';
  $('fr-mm').textContent=f(fr.mm,0,' mm');$('fr-sig').textContent=f(fr.v,3,' V');const w=io.water||{};$('fr-tn').textContent=w.name||'Water temperature';$('fr-t').textContent=f(w.c,1,' °C');
