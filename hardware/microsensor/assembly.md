@@ -34,7 +34,8 @@ Steps:
 3. **Wire power:** solder short wires from the radar's VCC and GND joints (antenna side) to the ESP's **5V** and **G** holes.
 4. **Trim** the pin tails under the ESP to about 2 mm. They press into the slotted rail in the case.
 5. **LED:**
-   - 5V: through a **1N4148** to the 5V hole/wire.
+   - 5V: through a **1N4148** to the 5V hole/wire, band towards the LED. No diode: take the **3.3 V** pad
+     on the ESP's underside instead (a little dimmer; never 5 V straight, the 3.3 V data is then too low).
    - GND: to GND.
    - DIN: to the hole printed **7** (the other row, third from the USB end).
    - DOUT: leave empty.
@@ -58,9 +59,11 @@ Steps:
 1. **Fit the header to the SCD40:** put the loose header through the SCD40 from below, with the **plastic underneath and the long pins pointing down**. Solder on top.
 2. **Seat it on the ESP:** push the long pins through the ESP holes printed G, 3.3, 4 and 3 until the plastic sits flat on the ESP. Solder underneath, then trim the tails to about 2 mm.
 3. **LED:**
-   - 5V: through a **1N4148** from the **5V** hole.
+   - 5V: through a **1N4148** from the **5V** hole, band towards the LED. No diode: the SCD40's **3.3** pin
+     tail under the ESP instead (a little dimmer).
    - GND: to the **G** tail.
-   - DIN: to the hole printed **1**.
+   - DIN: to the hole printed **7** (the other row, third from the USB end), as on the presence node.
+     Firmware 1.0.13 and older drive the hole printed 1 instead.
    - DOUT: leave empty.
    - Glue the LED board into the pocket on the white LED bridge, LED facing up.
 

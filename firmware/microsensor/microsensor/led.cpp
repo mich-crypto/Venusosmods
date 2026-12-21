@@ -1,4 +1,4 @@
-// The WS2812B under the translucent cap: GPIO7 on the presence node, GPIO1 on the air node.
+// The WS2812B under the translucent cap: GPIO7 on both nodes (the air node had GPIO1 before 1.0.14).
 // What it shows comes from ledColor() in logic.cpp.
 #include "common.h"
 

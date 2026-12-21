@@ -1,5 +1,5 @@
 // Which sensor is on the header? Checked at every start, passively first:
-//   1. GPIO1 with the pull-down on: the radar's TX idles high, the LED's DIN (air node) doesn't drive it.
+//   1. GPIO1 with the pull-down on: the radar's TX idles high, nothing on the air node drives it.
 //      If high, listen at 256000 baud for LD2410 frames (it sends ~10 a second on its own).
 //   2. I2C on SDA 3 / SCL 4: does address 0x62 (SCD40) answer?
 //   3. Nothing found: the type found last time (stored), with a "sensor not answering" fault.
@@ -49,7 +49,7 @@ NodeType detectSensor() {
   pinMode(AIR_PIN_SCL, INPUT_PULLDOWN);
   delay(5);
   // The radar's TX idles high but sends ~10 frames a second, so one read can land on a 0 bit:
-  // high in any of 10 reads over ~20 ms counts. The air node's LED DIN never drives GPIO1.
+  // high in any of 10 reads over ~20 ms counts. Nothing on the air node drives GPIO1.
   bool g1 = false;
   for (int i = 0; i < 10 && !g1; i++) { g1 = digitalRead(PRES_PIN_RX); if (!g1) delay(2); }
   bool g4 = digitalRead(AIR_PIN_SCL);

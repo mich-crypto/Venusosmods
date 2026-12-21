@@ -1,7 +1,7 @@
 // Build settings and defaults. Everything here can stay as it is.
 #pragma once
 
-#define FW_VERSION "1.0.13"
+#define FW_VERSION "1.0.14"
 
 // ---- GitHub: where "Check GitHub" on the sensor's page looks (public repository, raw files)
 #define GH_BASE      "https://raw.githubusercontent.com/mich-crypto/Venusosmods/master/firmware/microsensor/bin/"
@@ -19,7 +19,7 @@
 // air-quality node (Sensirion SCD40)
 #define AIR_PIN_SDA   3
 #define AIR_PIN_SCL   4
-#define AIR_PIN_LED   1        // WS2812B DIN
+#define AIR_PIN_LED   7        // WS2812B DIN (1.0.14+; before: GPIO1), the same hole as on the presence node
 #define SCD40_ADDR    0x62
 
 // ---- Wi-Fi

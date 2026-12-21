@@ -42,7 +42,7 @@ One firmware (`firmware/microsensor/`) runs on both nodes. At boot it finds out 
 | | |
 |---|---|
 | Sensor | Sensirion SCD40 (photoacoustic NDIR CO₂), TENSTAR module, I²C address 0x62 |
-| Pins | SDA GPIO3, SCL GPIO4, sensor on 3V3; WS2812B LED DIN on GPIO1 |
+| Pins | SDA GPIO3, SCL GPIO4, sensor on 3V3; WS2812B LED DIN on GPIO7 (firmware 1.0.14+; GPIO1 before) |
 | CO₂ range | 400–2000 ppm specified; reads up to 40 000 ppm |
 | CO₂ accuracy | ±(50 ppm + 5 % of the reading), 400–2000 ppm |
 | Temperature | −10 to 60 °C, ±0.8 °C (15–35 °C). Corrected by the temperature offset, because the module and the ESP warm the cube |
