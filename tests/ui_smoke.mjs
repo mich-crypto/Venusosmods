@@ -71,7 +71,7 @@ try {
     let page = await newPage(w);
     await page.goto(base + '/#home');
     await page.locator('#tabs button.nv').first().waitFor();
-    check((await page.locator('#tabs button.nv').count()) === 5, `${w}: five sections in the bar`);
+    check((await page.locator('#tabs button.nv').count()) === 6, `${w}: six sections in the bar (Alarm is one)`);
     await page.getByRole('button', { name: 'Unlock' }).first().waitFor();
     check((await page.locator('.htile').count()) === 0, `${w}: without the PIN Home shows no readings, only Unlock`);
     await shot(page, `${w}-01-home-locked`);
@@ -91,17 +91,36 @@ try {
     await page.getByRole('button', { name: /^Unlocked/ }).waitFor();
     await page.locator('.htile', { hasText: 'Outlook' }).waitFor();
     check(true, `${w}: Home has the Outlook tile`);
-    check((await page.locator('.htile', { has: page.locator('.hl', { hasText: /^System$/ }) }).count()) === 1, `${w}: Home has the system health tile`);
+    check((await page.locator('.hsec', { has: page.locator('h3', { hasText: /^System$/ }) }).locator('.htile').count()) === 1, `${w}: Home has the system health tile`);
+    for (const sec of ['Energy', 'Climate', 'Levels', 'Switches & inputs', 'Alarm'])
+      check((await page.locator('.hsec h3', { hasText: sec }).count()) === 1, `${w}: Home has the ${sec} section`);
+    for (const t of ['Fresh water', 'Grey water', 'Gas'])
+      check((await page.locator('.hsec', { has: page.locator('h3', { hasText: 'Levels' }) }).locator('.htile', { hasText: t }).count()) === 1, `${w}: Levels has ${t}`);
+    {   // a refresh with nothing new keeps every tile (no blink on the phone)
+      const kept = await page.evaluate(async () => { document.querySelectorAll('.htile').forEach(t => { t._k = 1; }); await homeRefresh();
+        const all = [...document.querySelectorAll('.htile')]; return all.filter(t => t._k).length >= all.length - 3; });
+      check(kept, `${w}: a Home refresh keeps the tiles that did not change`);
+    }
     check(await noHScroll(page), `${w}: Home fits the width`);
     await shot(page, `${w}-02-home`);
 
     await section(page, 'Devices');
-    check((await page.locator('#main .card, main .card').count()) >= 3, `${w}: Devices lists the devices`);
+    check((await page.locator('.devlist .lrow').count()) >= 5, `${w}: Devices lists the devices`);
+    check((await page.locator('.devlist .hbig, .devlist .ovv').count()) === 0, `${w}: Devices shows status only, no readings`);
+    check((await page.locator('#devchip .chip').count()) === 1, `${w}: the devices chip is in the top bar`);
+    await page.evaluate(() => selectTab('geofence', 'settings'));
+    await page.locator('#alarmsave').waitFor();
+    check((await page.locator('#main button', { hasText: /^Save$/ }).count()) === 1, `${w}: Alarm settings have one Save for everything`);
+    await page.evaluate(() => selectTab('gas', 'settings'));
+    await page.locator('#main h2', { hasText: 'Gas settings' }).waitFor();
+    check(true, `${w}: Gas has a settings page`);
+    await section(page, 'Devices');
     check(await noHScroll(page), `${w}: Devices fits the width`);
     await shot(page, `${w}-03-devices`);
 
     await section(page, 'Automations');
-    await card(page, 'Your rules').getByRole('button', { name: '+ New rule' }).waitFor();
+    await page.locator('#rules').getByRole('button', { name: '+ New rule' }).waitFor();
+    check((await page.locator('#main h2', { hasText: /^(Heater|Water|Messages|Your rules)$/ }).count()) >= 3, `${w}: Automations is grouped by topic`);
     check((await page.getByText('Frost guard').count()) >= 1, `${w}: Automations has the frost guard`);
     const before = await page.locator('#rules .schedrow').count();
     await page.getByRole('button', { name: '+ New rule' }).click();
