@@ -1,7 +1,7 @@
 // Build settings and defaults. Everything here can stay as it is.
 #pragma once
 
-#define FW_VERSION "1.0.5"
+#define FW_VERSION "1.0.6"
 
 // ---- GitHub: where "Check GitHub" on the sensor's page looks (public repository, raw files)
 #define GH_BASE      "https://raw.githubusercontent.com/mich-crypto/Venusosmods/master/firmware/microsensor/bin/"
@@ -25,6 +25,8 @@
 // ---- Wi-Fi
 #define AP_PREFIX        "microsensor-"     // + last 4 hex digits of the MAC
 #define AP_CHANNEL       6
+#define WIFI_TX_POWER    WIFI_POWER_8_5dBm  // SuperMini clones: at full power the badly matched antenna
+                                            // garbles the signal, so the own Wi-Fi is not seen and joining fails
 #define MAX_KNOWN        3                  // remembered networks
 #define STA_FAIL_AP_MS   (5UL * 60 * 1000)  // the own Wi-Fi comes back after 5 min without a network
 #define WEB_IDLE_MS      (3UL * 60 * 1000)

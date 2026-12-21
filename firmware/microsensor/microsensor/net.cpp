@@ -143,6 +143,7 @@ static void updateWifi() {
       dlog("joining Wi-Fi '%s'%s", s.c_str(), bk.onBackup ? " (backup)" : "");
       staLostSince = now ? now : 1;
     }
+    if (m != WIFI_OFF) WiFi.setTxPower(WIFI_TX_POWER);   // after softAP/begin: they set the power back to full
     apOn = wantAp; staOn = wantSta; staDirty = false;
   }
   if (!mdnsUp && (apOn || net_staUp()) && MDNS.begin(("microsensor-" + nodeId).c_str())) {
