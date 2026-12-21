@@ -129,12 +129,17 @@ CP plus took it (or refused it, with a code) → heater shows it (its next statu
 * **One job on the Pi** (`truma_job.py`, `POST /api/truma`): the dashboard, the mods page and schedules send
   their changes there. Taps within 0.6 s go out as one `truma set …`. The Pi follows the change through the
   board's answers and publishes how far it got (`truma.want` in `/api/dashboard`, `truma_want` in
-  `/api/state`), so every screen shows the same step line. A change fails only when the board or the CP plus
-  says no, or after 2 minutes, with the step in words.
+  `/api/state`). Every screen shows it on the control that was tapped: a ring runs around it while the change
+  is on its way, it turns green with a ✓ when the heater has it, and it shakes when not (with one short message
+  why). A change fails only when the board or the CP plus says no, or after 2 minutes.
+* **Heater off = slow.** In standby the CP plus talks in bursts about 15 s apart, so a change takes 15 to 30 s;
+  with the heater on it polls several times a second and a change takes 2 to 5 s. The board calls the bus
+  "LIN silent" only after 60 s without a frame (5.21; the Pi rides through shorter gaps with any firmware) and
+  waits 30 s for the CP plus to take a fetched change.
 * **The board's trace** (5.20): the `truma` answer has `tr` (the last change: `id`, `age` ms, `st` = ms to
   asked / fetched / accepted / confirmed, `res` wait / ok / refused / none, `code`, `offers`, `merged`) and
   `poll` (average and slowest ms between the CP plus's polls and fetches). `truma trace` lists the last 10.
-  When the CP plus fetches a change but never answers, the board offers it once more after 10 s, then drops it
+  When the CP plus fetches a change but never answers, the board offers it once more after 30 s (10 s before 5.21), then drops it
   (before 5.20 every later change waited behind it).
 * **Response times** (mods page → Heater → Settings): the last 50 changes with a bar per step, the usual and
   slowest time per step, the CP plus's poll interval and the failures by step. *Measure now* re-sends the

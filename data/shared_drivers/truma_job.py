@@ -22,6 +22,8 @@ FAN = ('eco', 'high')
 ROOM_MIN, ROOM_MAX = 5, 30
 
 # What every screen offers, with the same words (the I/O extension's own page has a copy: a test compares them).
+# the Heater row: Off and these set points (a tap = heating on at it, the fan stays as it is)
+HEAT_STEPS = (8, 17, 21, 23)
 PRESETS = (
     {'key': 'comfort', 'label': 'Comfort 21°', 'icon': 'home', 'heat': True, 'room': 21, 'fan': 'eco'},
     {'key': 'night', 'label': 'Night 17°', 'icon': 'moon', 'heat': True, 'room': 17, 'fan': 'eco'},
@@ -32,7 +34,8 @@ PRESETS = (
 )
 WATER_LABELS = (('off', 'Off'), ('eco', 'Eco 40°'), ('hot', 'Hot 60°'), ('boost', 'Boost'))
 FAN_LABELS = (('eco', 'Eco'), ('high', 'High'))
-UI = {'presets': PRESETS, 'water': WATER_LABELS, 'fan': FAN_LABELS, 'room_min': ROOM_MIN, 'room_max': ROOM_MAX}
+UI = {'presets': PRESETS, 'heat_steps': HEAT_STEPS, 'water': WATER_LABELS, 'fan': FAN_LABELS,
+      'room_min': ROOM_MIN, 'room_max': ROOM_MAX}
 
 STEPS = ('pi', 'board', 'asked', 'fetched', 'accepted', 'shown')
 STEP_NAMES = {'pi': 'Pi sent it', 'board': 'I/O extension has it', 'asked': 'CP plus asked',
@@ -71,6 +74,22 @@ def clean(form):
     if not out:
         raise ValueError('nothing to change')
     return out
+
+
+GAP_S = 60             # heater off: the CP plus talks in bursts ~15 s apart; a gap shorter than this is not a loss
+
+
+def ride_gap(d, now, last_ok):
+    """The board's truma answer, with a short LIN gap not counted as a loss (firmware before 5.21 says
+    "LIN silent" after 10 s, which the CP plus's standby rhythm passes every 15 s). Returns (d, last_ok):
+    `last_ok` is when lin was last "ok"; a short gap keeps lin "ok" and puts the board's text in lin_board."""
+    if not isinstance(d, dict):
+        return d, last_ok
+    if d.get('lin') == 'ok':
+        return d, now
+    if d.get('lin') == 'LIN silent' and last_ok is not None and now - last_ok < GAP_S:
+        return dict(d, lin='ok', lin_board=d['lin']), last_ok
+    return d, last_ok
 
 
 def _num(v):

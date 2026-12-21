@@ -89,7 +89,7 @@ uint32_t truma_lin_queue(TrumaLin &L, uint8_t type, const uint8_t *buf, uint32_t
 bool truma_lin_busy(const TrumaLin &L);
 // from loop(): an update the CP plus fetched but never answered is offered once more after 10 s, then dropped
 void truma_lin_tick(TrumaLin &L, uint32_t nowMs);
-#define TRUMA_ACK_TIMEOUT_MS 10000
+#define TRUMA_ACK_TIMEOUT_MS 30000   // in standby the CP plus answers only in its next burst (~15 s)
 
 uint8_t truma_pid(uint8_t id);                         // ID with its two parity bits
 uint8_t truma_checksum(const uint8_t *d, int n, uint16_t start = 0);   // classic (start 0) or enhanced (start = PID)

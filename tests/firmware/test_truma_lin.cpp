@@ -249,6 +249,17 @@ int main() {
   CHECK(truma_lin_queue(L, 0x32, upd, nowMs) == id + 1);    // the next change goes through again
   CHECK(header(0x18)[0] == 0xFF);
 
+  // ---- standby: the CP plus answers in its next burst, ~20 s later: taken on the first offer
+  masterMessage(hex("BA.00.1F.00.1E.00.00.22.FF.FF.FF"));
+  CHECK(slaveMessage().size() == 29 && L.updSent);
+  tick(20000);
+  truma_lin_tick(L, nowMs);
+  CHECK(L.updSent && L.trace.offers == 1);                 // still waiting, not re-offered
+  masterMessage(ok);
+  CHECK(slaveMessage() == hex("FB"));
+  CHECK(!truma_lin_busy(L) && L.trace.result == TR_OK && L.trace.offers == 1);
+  while (truma_lin_event(L, e)) {}
+
   // ---- panel frames, bad checksums, listening only
   masterFrame(0x22, hex("80 F0 11 04 00 00 00 00"));
   CHECK(L.panel.have22 && L.panel.volts10 == 0x80);

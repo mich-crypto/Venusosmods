@@ -308,7 +308,10 @@ try {
       await page.mouse.move(cx + ring, cy, { steps: 5 }); await page.mouse.up();   // to 3 o'clock: about 26 °C
       await page.waitForTimeout(400);
       check(sent.length === 1 && /"room":2[567]/.test(sent[0]), 'dashboard: dragging the knob sends the set point once: ' + sent.join(' | '));
-      check(await page.locator('.hstep .actbar').count() === 1, 'dashboard: a change shows the step line until the heater has it');
+      check(await page.locator('#dial.hpend').count() === 1, 'dashboard: a set point on its way rings the dial');
+      await page.click('[data-act=hstep][data-v="21"]'); await page.waitForTimeout(200);
+      check(await page.locator('[data-act=hstep][data-v="21"].hpend').count() === 1, 'dashboard: a tapped heater step carries the ring');
+      check(!/Sending|Waiting for|CP plus/.test(await page.locator('#page').innerText()), 'dashboard: no step text while the heater takes a change');
     }
     check(errors.length === 0, 'dashboard at 390: no errors: ' + errors.join(' | '));
     await ctx.close();

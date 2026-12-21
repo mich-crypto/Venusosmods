@@ -49,8 +49,15 @@ dialog{border:0!important;border-radius:18px!important;padding:20px}dialog::back
 table{border-collapse:collapse;width:100%;font-size:13px}td,th{text-align:left;padding:5px 6px;border-bottom:1px solid var(--line)}th{color:var(--mut);font-weight:500}td.mono{font-family:ui-monospace,monospace}
 .tdial{width:220px;max-width:100%;margin:6px auto 0}.tdial svg{width:100%;display:block}.trow{display:flex;gap:18px;justify-content:center;align-items:center;margin:4px 0 8px}
 .rb{width:52px;height:52px;border-radius:50%;padding:0;font-size:24px}.rb.pw{width:62px;height:62px}.rb.pw.on{background:#e8590c;color:#fff}
-.tstep{min-height:34px;text-align:center;font-size:14px;color:var(--mut)}.tstep.ok{color:var(--ok)}.tstep.bad{color:var(--bad)}.tstep .bar{height:5px;max-width:260px;margin:5px auto 0}.tstep .bar i{background:#e8590c}.tstep.ok .bar i{background:var(--ok)}.tstep.bad .bar i{background:var(--bad)}
-.tpre{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:10px 0}.tpre button{padding:10px 4px}
+.tstep{text-align:center;font-size:14px;color:var(--bad)}.tstep:empty{display:none}.alloff{width:100%;margin-top:10px}
+@property --ra{syntax:'<angle>';inherits:false;initial-value:0deg}
+.hpend,.hdone,.hbad{position:relative}.hpend::after,.hdone::after{content:'';position:absolute;inset:0;border-radius:inherit;padding:3px;pointer-events:none;-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude}
+.hpend::after{background:conic-gradient(from var(--ra),transparent 0 40%,rgba(255,170,60,.45) 68%,#ffd9a0 90%,#fff 100%);animation:hring 1.4s linear infinite;animation-delay:var(--spin,0ms)}
+.hdone::after{background:var(--ok);animation:hfade 1.6s ease-out forwards;animation-delay:var(--fade,0ms)}
+.hdone::before{content:'✓';position:absolute;top:-7px;right:-5px;width:18px;height:18px;border-radius:50%;background:var(--ok);color:#000;font-size:11px;font-weight:700;display:grid;place-items:center;animation:hfade 1.6s ease-out forwards;animation-delay:var(--fade,0ms);z-index:2}
+.hbad{animation:hshake .45s ease-in-out 1;animation-delay:var(--fade,0ms)}.tdial.hpend::after,.tdial.hdone::after{inset:-4px;border-radius:50%}.tdial.hdone::before{top:8%;right:8%}
+@keyframes hring{to{--ra:360deg}}@keyframes hfade{0%,55%{opacity:1}100%{opacity:0}}@keyframes hshake{20%,60%{transform:translateX(-4px)}40%,80%{transform:translateX(4px)}}
+@media (prefers-reduced-motion:reduce){.hpend::after{animation:none;background:#e8590c}.hbad{animation:none}}
 .on-txt{color:var(--ok);font-weight:600}.off-txt{color:var(--mut)}.bad-txt{color:var(--bad);font-weight:600}
 </style></head><body><main>
 <header><h1>I/O extension</h1><div id="pills"></div></header>
@@ -147,9 +154,10 @@ table{border-collapse:collapse;width:100%;font-size:13px}td,th{text-align:left;p
  <div class="tdial" id="tr-dial"></div>
  <div class="trow"><button class="rb" aria-label="colder" onclick="tby(-1)">−</button><button class="rb pw" id="tr-pw" aria-label="heating" onclick="tset({heat:twant('heat',(S.truma||{}).heat?'on':'off')==='on'?'off':'on'})">⏻</button><button class="rb" aria-label="warmer" onclick="tby(1)">+</button></div>
  <div class="tstep" id="tr-step"></div>
+ <div class="row"><span class="mut">Heater</span><span class="seg" id="tr-hs"></span></div>
  <div class="row"><span class="mut">Hot water</span><span class="seg" id="tr-wat"></span></div>
  <div class="row"><span class="mut">Fan</span><span class="seg" id="tr-fan"></span></div>
- <div class="tpre" id="tr-pre"></div>
+ <button class="alloff" id="tr-off" onclick="tset({heat:'off',water:'off'})">⏻ All off</button>
  <div class="row"><button onclick="cmd('truma sim on')">Simulation on</button><button onclick="cmd('truma sim off')">Off</button></div></div>
  <div class="card"><h2>LIN bus</h2><div class="mut" id="lin-sum"></div>
  <div class="row"><button onclick="cmd('truma log on')">Log frames</button><button onclick="cmd('truma log off')">Stop log</button></div>
@@ -213,27 +221,31 @@ async function upload(){const f=$('fwfile').files[0];if(!f){alert('Choose the WE
  const fd=new FormData();fd.append('f',f,f.name);$('reply').textContent='Uploading…';$('replyc').style.display='block';
  $('reply').textContent=await pfetch('/update',{method:'POST',body:fd})}
 async function cmd(c,quiet){if(!c)return;try{const t=await pfetch('/api/cmd',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'c='+encodeURIComponent(c)});if(!quiet){$('reply').textContent=t;$('replyc').style.display='block';}refresh();return t;}catch(e){$('reply').textContent='No answer: '+e;$('replyc').style.display='block';}}
-// Same heater control as the mods page and the dashboard (labels and presets as in the Pi's truma_job.py; a test
+// Same heater control as the mods page and the dashboard (labels and set points as in the Pi's truma_job.py; a test
 // compares them). What was tapped shows at once until the heater reports it; taps within 0.6 s go out as one command.
+// The tapped control carries the progress: a ring runs around it, green with a tick when the heater has it, a shake when not.
 let TW={},TQ=null,TQt=0,TS=null,TD=null;
-const TPRE=[['Comfort 21°',{heat:'on',room:21,fan:'eco'}],['Night 17°',{heat:'on',room:17,fan:'eco'}],['Warm up 23°',{heat:'on',room:23,fan:'high'}],
- ['Frost 8°',{heat:'on',room:8,fan:'eco',water:'off'}],['Dishes',{water:'eco'}],['All off',{heat:'off',water:'off'}]];
+const THS=[8,17,21,23];
 const TWAT=[['off','Off'],['eco','Eco 40°'],['hot','Hot 60°'],['boost','Boost']],TFAN=[['eco','Eco'],['high','High']];
 // the van picker: wheelbase / track of the Jumper / Ducato / Boxer (X250 / X290) lengths, saved at once
 function vanPick(){const v=$('tl-veh').value;if(!v)return;const[w,t]=v.split('/');$('tl-wb').value=w;$('tl-tr').value=t;cmd('tilt wheelbase '+w+' '+t)}
 function tset(o){if(o.room!=null&&!(o.room>=5&&o.room<=30))return;TQ=Object.assign(TQ||{},o);
- for(const k in o)TW[k]={v:String(o[k]),until:Date.now()+120000};TS={t0:Date.now(),st:'wait'};if(S)render();clearTimeout(TQt);TQt=setTimeout(tsend,600)}
+ for(const k in o)TW[k]={v:String(o[k]),until:Date.now()+120000};TS={t0:Date.now(),st:'wait',v:Object.assign({},TS&&TS.st!=='done'&&TS.st!=='fail'?TS.v:{},o)};if(S)render();clearTimeout(TQt);TQt=setTimeout(tsend,600)}
 async function tsend(){const tr=S.truma||{},w=TQ||{},x=tr.tr||{};TQ=null;
  const c='truma set heat='+(w.heat||(tr.heat?'on':'off'))+' room='+(w.room!=null?w.room:Math.round(tr.set||20))+' fan='+(w.fan||(tr.fan==='high'?'high':'eco'))+(w.water?' water='+w.water:'');
- TS={t0:TS?TS.t0:Date.now(),st:'board',id:x.id||0,m:x.merged||0};render();
+ TS={t0:TS?TS.t0:Date.now(),v:TS?TS.v:w,st:'board',id:x.id||0,m:x.merged||0};render();
  const t=await cmd(c,1);if(!TS)return;
- if(!t||!/^ok/.test(t)){TS={t0:TS.t0,st:'fail',why:t||'no answer',end:Date.now()};TW={}}else if(TS.st==='board')TS.st='cp';render()}
+ if(!t||!/^ok/.test(t)){TS={t0:TS.t0,v:TS.v,st:'fail',why:t||'no answer',end:Date.now()};TW={}}else if(TS.st==='board')TS.st='cp';render()}
 function tby(d){const tr=S.truma||{};const v=+twant('room',tr.set==null?20:Math.round(tr.set))+d;tset({room:Math.max(5,Math.min(30,v)),heat:'on'})}
 function twant(k,cur){const w=TW[k];if(!w)return cur;if(w.v===String(cur)&&!TQ||Date.now()>w.until){delete TW[k];return cur}return w.v}
-function tseg(id,k,cur,opts){const v=twant(k,cur);$(id).innerHTML=opts.map(([x,n])=>`<button class="${v===x?'on':''}" onclick="tset({${k}:'${x}'})">${n}</button>`).join('')}
-// the step line: where the change is (board → CP plus asked → fetched → took it → heater shows it), from the board's trace
+function tseg(id,k,cur,opts,m){const v=twant(k,cur);$(id).innerHTML=opts.map(([x,n])=>`<button class="${v===x?'on':''}${m&&!m.all&&m.v[k]===x?' '+m.st:''}" onclick="tset({${k}:'${x}'})">${n}</button>`).join('')}
+// where the change is (board → CP plus asked → fetched → took it → heater shows it), from the board's trace: the ring
+// on what was tapped (hpend), then hdone or hbad for 1.6 s; the ring's clocks survive redraws
+function tmark(tr){const ln=tline(tr);if(!ln)return null;const v=TS.v||{},r=document.documentElement.style;
+ r.setProperty('--spin',-(Date.now()%1400)+'ms');r.setProperty('--fade',-(TS.end?Math.min(1600,Date.now()-TS.end):0)+'ms');
+ return{v,st:ln[0]==='ok'?'hdone':ln[0]==='bad'?'hbad':'hpend',all:v.heat==='off'&&v.water==='off',why:ln[0]==='bad'?ln[1]:''}}
 function tline(tr){if(!TS)return null;const s=Math.round((Date.now()-TS.t0)/1000),x=tr.tr,mine=x&&TS.id!=null&&(x.id>TS.id||x.id===TS.id&&x.merged>TS.m);
- if(TS.st==='done'||TS.st==='fail'){if(Date.now()-TS.end>6000){TS=null;return null}return TS.st==='done'?['ok','✓ The heater has it ('+TS.s+' s)',100]:['bad','Not changed: '+TS.why,100]}
+ if(TS.st==='done'||TS.st==='fail'){if(Date.now()-TS.end>(TS.st==='fail'?6000:1600)){TS=null;return null}return TS.st==='done'?['ok','✓ The heater has it ('+TS.s+' s)',100]:['bad','Not changed: '+TS.why,100]}
  const end=(st,why,sec)=>{TS=Object.assign(TS,{st,why,s:sec,end:Date.now()});if(st==='fail')TW={};return tline(tr)};
  if(TS.st==='wait')return['','Sending…',10];if(TS.st==='board')return['','Sent to the I/O extension…',30];
  if(mine){if(x.res==='refused')return end('fail','the CP plus refused it (code '+x.code+')');if(x.res==='none')return end('fail','the CP plus fetched it but never answered');
@@ -351,10 +363,11 @@ function render(){const s=S,io=s.io||{},pw=io.power||{},e=io.ebl||{},fr=io.fresh
  // truma
  $('tr-st').innerHTML=chip('LIN: '+(tr.lin||'–'),tr.lin==='ok'?'ok':'')+(tr.sim?chip('SIMULATION','warn'):'');
  const live=tr.lin==='ok',heat=twant('heat',tr.heat?'on':'off')==='on',rs=TD!=null?TD:+twant('room',tr.set==null?20:Math.round(tr.set));
- $('tr-dial').innerHTML=tdial(rs,tr.room,heat,live);$('tr-pw').className='rb pw'+(heat?' on':'');
- tseg('tr-wat','water',tr.water||'',TWAT);tseg('tr-fan','fan',tr.fan||'',TFAN);
- $('tr-pre').innerHTML=TPRE.map(([n],i)=>`<button onclick="tpre(${i})">${n}</button>`).join('');
- const ln=tline(tr);$('tr-step').className='tstep'+(ln?' '+ln[0]:'');$('tr-step').innerHTML=ln?esc(ln[1])+`<div class="bar"><i style="width:${ln[2]}%"></i></div>`:'';
+ const m=tmark(tr),mk=c=>c&&m&&!(m.st==='hbad'&&Date.now()-TS.end>1600)?' '+m.st:'',hs=!live?'':heat?String(rs):'off';
+ $('tr-dial').innerHTML=tdial(rs,tr.room,heat,live);$('tr-dial').className='tdial'+mk(m&&'room' in m.v);$('tr-pw').className='rb pw'+(heat?' on':'')+mk(m&&Object.keys(m.v).join()==='heat');
+ $('tr-hs').innerHTML=[['off','Off']].concat(THS.map(n=>[String(n),n+'°'])).map(([x,n])=>`<button class="${hs===x?'on':''}${mk(m&&!m.all&&(x==='off'?m.v.heat==='off':String(m.v.room)===x))}" onclick="tset(${x==='off'?"{heat:'off'}":"{heat:'on',room:"+x+"}"})">${n}</button>`).join('');
+ tseg('tr-wat','water',tr.water||'',TWAT,m&&mk(1)?m:null);tseg('tr-fan','fan',tr.fan||'',TFAN,m&&mk(1)?m:null);$('tr-off').className='alloff'+mk(m&&m.all);
+ $('tr-step').textContent=m&&m.why?m.why:'';
  $('tr-water').textContent=(tr.water||'–')+' · '+f(tr.wt,0,' °C');$('tr-op').textContent=(tr.op||'–')+(tr.burn?' · '+tr.burn:'');
  if(tr.err&&typeof tcode==='function'){const c=tcode(tr);$('tr-err').innerHTML=`<p class="bad-txt">${esc(c.title)}</p><p class="mut">${esc(c.help)}</p><p class="mut">${esc(c.ack)}</p>`}else $('tr-err').innerHTML='';
  $('tr-ans').innerHTML=[[1,'On'],[0,'Off']].map(([v,n])=>`<button class="${!!lin.answer===!!v?'on':''}" onclick="cmd('truma answer ${v?'on':'off'}',1)">${n}</button>`).join('');
@@ -373,7 +386,6 @@ function render(){const s=S,io=s.io||{},pw=io.power||{},e=io.ebl||{},fr=io.fresh
  const ph=io.phone||{};$('ph-st').textContent=ph.pairing?'Pairing mode: '+(ph.msg||''):ph.paired?'Paired: '+(ph.seen>=0?'seen '+ph.seen+' s ago, '+ph.rssi+' dBm':'not seen yet'):'Not paired.';}
 async function refresh(){try{const r=await fetch('/api/status');S=await r.json();render()}catch(e){}}
 function loop(){refresh().finally(()=>setTimeout(loop,TS?1000:2000))}
-function tpre(i){const p=TPRE[i][1],tr=S.truma||{};if(i===4&&twant('water',tr.water)==='eco'){tset({water:'off'});return}tset(Object.assign({},p))}
 // explanations: hidden behind a small i in front of them
 document.querySelectorAll('p.tip').forEach(p=>{p.hidden=true;const b=document.createElement('button');b.type='button';b.className='itip';b.textContent='i';
  b.setAttribute('aria-label','What is this?');b.onclick=()=>{p.hidden=!p.hidden};p.before(b)});

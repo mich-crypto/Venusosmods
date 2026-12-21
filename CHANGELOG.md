@@ -4,6 +4,18 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.36.30 – 2026-12-21
+- **No more "LIN dropped" while the heater is off.** In standby the CP plus talks only every ~15 s; the board
+  called the bus silent after 10 s, so the heater flickered to *No data* and Venus OS warned about the LIN link.
+  The Pi now rides through gaps up to 60 s (with any firmware), and I/O extension **5.21** waits 60 s too.
+- **One row each:** **Heater** Off · 8° · 17° · 21° · 23°, **Hot water** Off · Eco 40° · Hot 60° · Boost,
+  **Fan** Eco · High, and **All off**, on the dashboard, the mods page and the board's own page. The preset grid
+  is gone.
+- **No step text.** The button you tapped shows the progress: a ring runs around it while the heater takes the
+  change, it turns green with a ✓ when it has it, and it shakes when not (with one short message why).
+- With the heater off a change takes 15 to 30 s (the CP plus's standby rhythm); with it on, 2 to 5 s.
+- **E 517** on the CP plus is the gas supply (bottle, valve, regulator), not the LIN link.
+
 ## 2.36.29 – 2026-12-21
 - **One heater control on every screen.** The dashboard (and the Van Display app), the mods page's Heater tab and
   the I/O extension's own Truma tab have the same dial, buttons, presets and words. The set point is big in the

@@ -319,7 +319,8 @@ static String pollJson() {
   portENTER_CRITICAL(&linMux); p = L.poll; portEXIT_CRITICAL(&linMux);
   uint32_t ago = p.lastPoll ? millis() - p.lastPoll : 0;
   return "{\"avg\":" + String(p.pollAvg) + ",\"max\":" + String(p.pollMax) + ",\"ba\":" + String(p.baAvg) +
-         ",\"bamax\":" + String(p.baMax) + ",\"ago\":" + String(ago) + "}";
+         ",\"bamax\":" + String(p.baMax) + ",\"ago\":" + String(ago) +
+         ",\"gap\":" + String(truma.lastFrame ? (long)(millis() - truma.lastFrame) : -1L) + "}";
 }
 
 // the simulated heater: a change takes ~1 s, with made-up steps, so the tool shows something
@@ -336,11 +337,13 @@ static void simTrace(bool start) {
 }
 
 // ------------------------------------------------------------------ state, set, simulation
+// heater off: the CP plus talks in bursts ~15 s apart, so "silent" only after a minute without a frame
+#define TRUMA_SILENT_MS 60000
 static String trumaLinState() {
   if (truma.sim) return "ok";
   if (!USE_TRUMA) return "off";
   if (!truma.lastFrame) return L.headers ? "LIN headers seen, no answers yet" : "no LIN data yet (check the RJ12 cable)";
-  if (millis() - truma.lastFrame > 10000) return "LIN silent";
+  if (millis() - truma.lastFrame > TRUMA_SILENT_MS) return "LIN silent";
   if (!answerOn) return "ok (listening only: truma answer off)";
   if (!L.initDone) return L.registeredAt ? "ok, waiting for the heater's status" : "ok, not registered: run PR SET on the CP plus";
   return "ok";

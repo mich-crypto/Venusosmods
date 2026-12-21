@@ -131,7 +131,8 @@ class OnThePageServer(T.AppTestCase):
         self.step(1.0)
         self.assertEqual(sent, ['truma set heat=on room=23 fan=eco'])
         want = T.body_of(self.get('/api/dashboard'))['truma']['want']
-        self.assertEqual(want, T.body_of(self.get('/api/state'))['truma_want'])   # the dashboard and the mods page
+        other = T.body_of(self.get('/api/state'))['truma_want']                  # the dashboard and the mods page
+        self.assertEqual(dict(want, since=None, text=None), dict(other, since=None, text=None))
         self.assertEqual(want['values'], {'room': 23})
         self.step(0.5)
         self.assertEqual(self.app._tjob.stage, 'cp_plus')
@@ -175,19 +176,44 @@ class OnThePageServer(T.AppTestCase):
         self.assertEqual(self.app.truma_timing()[0]['result'], 'failed')
 
 
+class LinGaps(unittest.TestCase):
+    """Heater off: the CP plus talks every ~15 s; firmware 5.20 says "LIN silent" after 10 s. Not a loss."""
+
+    def test_a_short_gap_stays_live(self):
+        d, ok = tj.ride_gap({'lin': 'ok', 'room': 9.5}, 100.0, None)
+        self.assertEqual(ok, 100.0)
+        d, ok = tj.ride_gap({'lin': 'LIN silent', 'room': 9.5}, 115.0, ok)
+        self.assertEqual((d['lin'], d['lin_board'], ok), ('ok', 'LIN silent', 100.0))
+        d, ok = tj.ride_gap({'lin': 'LIN silent'}, 161.0, ok)
+        self.assertEqual(d['lin'], 'LIN silent')                    # a minute without the CP plus: lost
+
+    def test_other_states_and_no_history_pass_through(self):
+        self.assertEqual(tj.ride_gap({'lin': 'LIN silent'}, 5.0, None)[0]['lin'], 'LIN silent')
+        self.assertEqual(tj.ride_gap({'lin': 'no LIN data yet'}, 5.0, 4.0)[0]['lin'], 'no LIN data yet')
+
+    def test_the_water_driver_publishes_a_gap_as_live(self):
+        import esp32_hydro_tank as eh
+        drv = eh.Esp32HydroDriver.__new__(eh.Esp32HydroDriver)
+        drv.tank, drv.heater, drv._truma_last, drv._truma_ok_at = {}, None, (None, 0.0), None
+        drv.truma_log = type('L', (), {'write': lambda *a: None})()
+        drv.WIFI_RAW_EVERY_S = 60
+        drv._truma_seen({'lin': 'ok', 'room': 9.5})
+        drv._truma_seen({'lin': 'LIN silent', 'room': 9.5})
+        self.assertEqual(json.loads(drv.tank['/Hydro/Truma'])['lin'], 'ok')
+
+
 class SameOnTheBoardPage(unittest.TestCase):
-    def test_board_page_offers_the_same_presets_and_labels(self):
+    def test_board_page_offers_the_same_rows_and_labels(self):
         with open(os.path.join(HERE, '..', 'firmware', 'io_board', 'web_page.h'), encoding='utf-8') as f:
             page = f.read()
-        for p in tj.PRESETS:
-            self.assertTrue("'%s'" % p['label'] in page, 'board page lacks ' + p['label'])
+        self.assertIn('const THS=[%s];' % ','.join(str(n) for n in tj.HEAT_STEPS), page)
         for _, label in tj.WATER_LABELS + tj.FAN_LABELS:
             self.assertTrue("'%s'" % label in page, 'board page lacks ' + label)
-        with open(os.path.join(HERE, '..', 'data', 'shared_drivers', 'web', 'dashboard.html'), encoding='utf-8') as f:
-            self.assertFalse('Comfort 21°' in f.read())      # the dashboard takes them from the Pi
-        with open(os.path.join(HERE, '..', 'data', 'shared_drivers', 'web', 'index.html'), encoding='utf-8') as f:
-            self.assertFalse('Comfort 21°' in f.read())
-
+        for name in ('dashboard.html', 'index.html'):
+            with open(os.path.join(HERE, '..', 'data', 'shared_drivers', 'web', name), encoding='utf-8') as f:
+                text = f.read()
+            self.assertFalse('Comfort 21°' in text)     # the pages take the rows from the Pi
+            self.assertIn('heat_steps', text)
 
 if __name__ == '__main__':
     unittest.main()

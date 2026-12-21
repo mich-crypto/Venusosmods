@@ -26,6 +26,7 @@ import esp32_wifi_link as wifilink
 import rawlog
 from security import write_phone
 import truma_heater
+import truma_job
 from gi.repository import GLib
 from venus_service import monotonic_s, shared_pins
 from venus_service import (BleDriver, DigitalInputDevice, TankDevice, TemperatureDevice, interpolate, parse_table,
@@ -173,6 +174,7 @@ class Esp32HydroDriver(BleDriver):
         self.link_log = rawlog.RawLog('link')    # Debug -> Raw data -> Link: every exchange, step by step
         self.truma_log = rawlog.RawLog('truma')  # Heater -> Settings: what the heater reports over the LIN bus
         self._truma_last = (None, 0.0)
+        self._truma_ok_at = None                 # when the board last said lin "ok" (a short gap is not a loss)
         self._truma_follow_until = 0
         self._tx_at = 0
         self._live_n = 0
@@ -1050,6 +1052,7 @@ class Esp32HydroDriver(BleDriver):
     def _truma_seen(self, d):
         """A heater status from the board: to D-Bus, to the heater service, and into the LIN log
         (when it changes, else once a minute)."""
+        d, self._truma_ok_at = truma_job.ride_gap(d, monotonic_s(), self._truma_ok_at)
         # the log line: without the ages, which change at every read
         quiet = dict(d, ago=None, tr=dict(d['tr'], age=None) if isinstance(d.get('tr'), dict) else d.get('tr'),
                      poll=dict(d['poll'], ago=None) if isinstance(d.get('poll'), dict) else d.get('poll'))

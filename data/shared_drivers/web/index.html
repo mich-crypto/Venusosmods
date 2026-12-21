@@ -237,9 +237,24 @@ dialog pre { background:var(--code); border:1px solid var(--line-soft); border-r
 .live { display:inline-block; font-size:.6rem; letter-spacing:.16em; padding:1px 7px; border:1px solid var(--ok); color:var(--ok); border-radius:99px; }
 .live::before { content:""; display:inline-block; width:6px; height:6px; border-radius:50%; background:var(--ok); margin-right:5px; animation:pulse 1.6s infinite; }
 @keyframes pulse { 50% { opacity:.25; } }
-.heatstage { min-height:34px; margin:0 auto 10px; max-width:280px; text-align:center; font-size:.85rem; color:var(--muted); }
-.heatstage.confirmed { color:var(--ok); } .heatstage.confirmed .actbar > i { background:var(--ok); }
-.heatstage.failed { color:var(--bad); } .heatstage.failed .actbar > i { background:var(--bad); }
+/* heater: a change on its way rings the tapped control; green with a tick when the heater has it; a shake when not */
+.alloff { width:100%; margin-top:12px; }
+@property --ra { syntax:'<angle>'; inherits:false; initial-value:0deg; }
+.hpend, .hdone, .hbad { position:relative; }
+.hpend::after, .hdone::after { content:''; position:absolute; inset:0; border-radius:inherit; padding:3px; pointer-events:none;
+  -webkit-mask:linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite:xor; mask-composite:exclude; }
+.hpend::after { background:conic-gradient(from var(--ra), transparent 0 40%, rgba(240,150,46,.45) 68%, var(--heat) 100%);
+  animation:hring 1.4s linear infinite; animation-delay:var(--spin, 0ms); }
+.hdone::after { background:var(--ok); animation:hfade 1.6s ease-out forwards; animation-delay:var(--fade, 0ms); }
+.hdone::before { content:'✓'; position:absolute; top:-7px; right:-5px; width:18px; height:18px; border-radius:50%; background:var(--ok); color:#000;
+  font-size:11px; font-weight:700; display:grid; place-items:center; animation:hfade 1.6s ease-out forwards; animation-delay:var(--fade, 0ms); z-index:2; }
+.hbad { animation:hshake .45s ease-in-out 1; animation-delay:var(--fade, 0ms); }
+.hdial.hpend::after, .hdial.hdone::after { inset:-4px; border-radius:50%; }
+.hdial.hdone::before { top:8%; right:8%; }
+@keyframes hring { to { --ra:360deg; } }
+@keyframes hfade { 0%, 55% { opacity:1; } 100% { opacity:0; } }
+@keyframes hshake { 20%, 60% { transform:translateX(-4px); } 40%, 80% { transform:translateX(4px); } }
+@media (prefers-reduced-motion: reduce) { .hpend::after { animation:none; background:var(--heat); } .hbad { animation:none; } }
 .tbar { display:flex; height:10px; border-radius:5px; overflow:hidden; background:var(--line); min-width:80px; }
 .tbar i { display:block; height:100%; }
 .ttab { width:100%; border-collapse:collapse; font-size:.85rem; } .ttab td, .ttab th { padding:4px 6px; text-align:left; border-bottom:1px solid var(--line); }
@@ -268,7 +283,6 @@ dialog pre { background:var(--code); border:1px solid var(--line-soft); border-r
 .two .card { margin:0; }
 .pill-on { color:var(--ok); border-color:var(--ok); } .pill-off { color:var(--bad); border-color:var(--bad); }
 td code { overflow-wrap:anywhere; }
-.presets { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; margin-top:4px; } .presets .btn { padding:10px 4px; } .presets .btn[aria-pressed=true] { border-color:#e8590c; color:#e8590c; }
 table.clim tbody tr { cursor:pointer; } table.clim tbody tr:hover { background:var(--soft); } table.clim td.n, table.clim th:not(:first-child) { text-align:right; white-space:nowrap; } table.clim td { vertical-align:top; padding-top:9px; padding-bottom:9px; } table.clim td .muted { font-size:.8rem; }
 table.kv td:first-child { color:var(--muted); width:55%; } table.kv code { font-size:.76rem; }
 #main .rawbox { background:var(--code); border:1px solid var(--line-soft); border-radius:3px; padding:10px; font:.76rem/1.45 ui-monospace,Menlo,Consolas,monospace;
@@ -373,6 +387,7 @@ input.changed, select.changed, textarea.changed { border-color:var(--accent); bo
 .seg, .viewsw, .pills { border:0; background:var(--soft); border-radius:20px; padding:3px; gap:3px; overflow:visible; }
 .seg button, .segbtn, .pills button, .viewsw button { border:0 !important; border-radius:17px; background:none; color:var(--muted); }
 .seg button[aria-pressed=true], .segbtn.on, .pills button[aria-pressed=true], .viewsw button[aria-pressed=true] { background:var(--accent); color:#fff; font-weight:500; }
+.seg.hseg { display:flex; width:100%; flex-wrap:nowrap; margin:4px 0 0; } .seg.hseg button { flex:1; min-width:0; padding:9px 2px; }
 .hero { border:0; gap:10px; } .hero .metric { background:var(--soft); border:0 !important; border-radius:14px; }
 .tiles, .stats, .hzgrid { border:0; gap:8px; } .tile, .stat, .hz { border:0; background:var(--soft); border-radius:14px; }
 .card .tiles .tile, .card .stats .stat { background:var(--soft); }
@@ -382,7 +397,6 @@ dialog { background:var(--card); } dialog::backdrop { background:rgba(0,0,0,.72)
 .lockmenu { border:0; border-radius:16px; background:var(--soft); box-shadow:0 12px 30px rgba(0,0,0,.5); }
 .savebar { border-top:0; background:rgba(17,20,23,.94); }
 #toast { border-radius:20px; background:var(--soft); color:var(--ink); box-shadow:0 10px 30px rgba(0,0,0,.5); }
-.presets .btn[aria-pressed=true] { background:var(--heat); color:#000; }
 .cells i { background:var(--accent); border-radius:2px 2px 0 0; }
 td, th { border-bottom-color:var(--line-soft); }
 tbody tr:hover td { background:transparent; }
@@ -2210,8 +2224,7 @@ const gasHistoryCard = () => levelHistoryCard('Gas level over time', '/api/gas_h
 // on the water sensor (/Hydro/Truma); changes go to the I/O extension as "truma set ...".
 // The Pi runs each change (POST /api/truma) and reports how far it got (truma_want), the same on every screen.
 const HEAT_DONE = { confirmed: 1, failed: 1, replaced: 1 };
-const HEAT_PCT = { sending: 12, board: 30, cp_plus: 55, accepted: 85, confirmed: 100, failed: 100, replaced: 100 };
-const heatUi = () => (S.state && S.state.truma_ui) || { presets: [], water: [], fan: [], room_min: 5, room_max: 30 };
+const heatUi = () => (S.state && S.state.truma_ui) || { heat_steps: [], water: [], fan: [], room_min: 5, room_max: 30 };
 function heaterStatus() {
   const dev = S.state && deviceOf(S.state, 'water');
   const raw = dev && dev.values['/Hydro/Truma'];
@@ -2241,14 +2254,25 @@ async function heaterSend(values, label) {
   heaterRefresh();
   tickSoon(1500);
 }
-// under the dial: how far the change got, in words, with its bar; a failure is said once
-function heatStepLine() {
+// What the change on its way touches, and how far it is: the tapped control carries it (a ring running around it
+// while the heater takes it, green with a tick when it has it, a shake when not). No words; a failure is said once.
+function heatMark() {
   const w = S.state && S.state.truma_want;
-  if (w && w.stage === 'failed' && S.heatFailSeen !== w.id) { S.heatFailSeen = w.id; toast(w.text, true); }
-  if (w && !HEAT_DONE[w.stage]) tickSoon(1500);
-  return h('div', { class: 'heatstage' + (w ? ' ' + w.stage : '') }, w && w.text ? [h('span', {}, w.text),
-    h('div', { class: 'actbar' }, h('i', { style: 'width:' + (HEAT_PCT[w.stage] || 0) + '%' }))] : []);
+  if (S.heatLocal) return { v: S.heatLocal, st: 'hpend' };
+  if (!w) return null;
+  if (!HEAT_DONE[w.stage]) { tickSoon(1500); return { v: w.values, st: 'hpend' }; }
+  if (w.stage === 'replaced') return null;
+  if (w.stage === 'failed' && S.heatFailSeen !== w.id) { S.heatFailSeen = w.id; toast(w.text, true); }
+  if (!S.heatEnd || S.heatEnd.id !== w.id) { S.heatEnd = { id: w.id, at: Date.now() }; setTimeout(heaterRefresh, 1700); }
+  return Date.now() - S.heatEnd.at < 1600 ? { v: w.values, st: w.stage === 'confirmed' ? 'hdone' : 'hbad' } : null;
 }
+// the ring keeps turning across redraws (and the tick keeps fading): their clocks come from here
+function heatClock() {
+  const r = document.documentElement.style;
+  r.setProperty('--spin', -(Date.now() % 1400) + 'ms');
+  r.setProperty('--fade', -(S.heatEnd ? Math.min(1600, Date.now() - S.heatEnd.at) : 0) + 'ms');
+}
+const heatMarkOn = (m, k, val) => m && k in m.v && (val === undefined || m.v[k] === val) ? ' ' + m.st : '';
 // redraw the heater tab off-screen and swap it in, so it never goes blank; a newer redraw wins
 async function heaterRefresh() {
   if (S.tab !== 'heater' || onSettings() || $('#savebar:not([hidden])')) return;   // keep unsaved changes
@@ -2369,7 +2393,9 @@ async function tabHeater(main) {
   const cur = t && t.set != null ? Math.round(t.set) : 20;
   if (S.heatDrag == null) S.heatSet = cur;
   // the dial: only the knob drags (a finger elsewhere scrolls the page); sent once on release
-  const dial = h('div', { class: 'hdial', style: 'display:flex;justify-content:center;margin:4px 0 0' });
+  const m = heatMark();
+  heatClock();
+  const dial = h('div', { class: 'hdial' + heatMarkOn(m, 'room'), style: 'display:flex;justify-content:center;margin:4px auto 0;width:260px;max-width:100%;border-radius:50%' });
   const draw = () => { dial.innerHTML = dialSvg(t, S.heatSet, live); };
   draw();
   if (live && canEdit()) {
@@ -2399,19 +2425,17 @@ async function tabHeater(main) {
   const step = d => { const v = Math.max(DIAL.min, Math.min(DIAL.max, cur + d)); heaterSend({ room: v, heat: true }, 'Room ' + v + ' °C'); };
   const roundBtn = (label, aria, onclick) => h('button', { type: 'button', class: 'btn', 'aria-label': aria, disabled: dis, onclick,
     style: 'width:52px;height:52px;border-radius:50%;padding:0;font-size:1.5rem' }, label);
-  const power = h('button', { type: 'button', class: 'btn', title: 'Heating ' + (t && t.heat ? 'off' : 'on'), 'aria-label': 'Heating ' + (t && t.heat ? 'off' : 'on'), disabled: dis,
+  const off = !!(m && m.v.heat === false), allOff = off && m.v.water === 'off';
+  const power = h('button', { type: 'button', class: 'btn' + (allOff || !m || Object.keys(m.v).join() !== 'heat' ? '' : ' ' + m.st), title: 'Heating ' + (t && t.heat ? 'off' : 'on'), 'aria-label': 'Heating ' + (t && t.heat ? 'off' : 'on'), disabled: dis,
     style: 'width:64px;height:64px;border-radius:50%;padding:0;font-size:1.7rem;' + (t && t.heat ? 'background:#e8590c;border-color:#e8590c;color:#fff' : ''),
     onclick: () => heaterSend({ heat: !(t && t.heat) }, 'Heating ' + (t && t.heat ? 'off' : 'on')) }, '⏻');
-  const seg = (items, cur, key) => h('div', { class: 'seg', role: 'radiogroup', style: 'display:flex;margin:4px 0 0' }, items.map(([m, l]) =>
-    h('button', { type: 'button', role: 'radio', 'aria-checked': cur === m, class: 'segbtn' + (cur === m ? ' on' : ''), style: 'flex:1', disabled: dis,
-      onclick: () => heaterSend({ [key]: m }, l) }, l)));
-  const preset = p => {
-    if (p.key === 'dishes' && t && t.water === 'eco') return heaterSend({ water: S.preDishes && S.preDishes !== 'eco' ? S.preDishes : 'off' }, 'Hot water');
-    if (p.key === 'dishes') S.preDishes = (t && t.water) || 'off';
-    const v = {};
-    for (const k of ['heat', 'room', 'water', 'fan']) if (k in p) v[k] = p[k];
-    heaterSend(v, p.label);
-  };
+  // one row each: Heater (off or a temperature), Hot water, Fan; [value, label, values sent, ring]
+  const seg = (items, cur) => h('div', { class: 'seg hseg', role: 'radiogroup' }, items.map(([v, l, send, mk]) =>
+    h('button', { type: 'button', role: 'radio', 'aria-checked': String(cur) === String(v), class: 'segbtn' + (String(cur) === String(v) ? ' on' : '') + (mk || ''), disabled: dis,
+      onclick: () => heaterSend(send, l) }, l)));
+  const stepNow = !live ? '' : t.heat ? Math.round(t.set) : 'off';
+  const steps = [['off', 'Off', { heat: false }, off && !allOff ? ' ' + m.st : '']].concat((ui.heat_steps || []).map(n =>
+    [n, n + '°', { heat: true, room: n }, m && m.v.room === n ? ' ' + m.st : '']));
   const fan = (t && t.fan) || 'eco';
   const status = t ? [{ off: 'Off', on: 'On', starting: 'Starting', warning: 'Warning', error: 'Error' }[t.op] || t.op,
     t.burn ? ({ el: 'heating electrically', mix: 'gas and electric' }[t.burn] || 'gas burning') : '', t.v != null ? Number(t.v).toFixed(1) + ' V' : '',
@@ -2431,14 +2455,12 @@ async function tabHeater(main) {
     dial,
     h('div', { class: 'row', style: 'justify-content:center;align-items:center;gap:22px;margin:0 0 6px' },
       roundBtn('−', 'colder', () => step(-1)), power, roundBtn('+', 'warmer', () => step(1))),
-    heatStepLine(),
-    h('div', { class: 'muted' }, 'Hot water' + (t && t.wt != null ? ' · ' + f(t.wt) + ' °C' : '')),
-    seg(ui.water, t && t.water, 'water'),
-    h('div', { class: 'muted', style: 'margin-top:10px' }, 'Fan'), seg(ui.fan, fan, 'fan'),
-    h('div', { class: 'muted', style: 'margin-top:12px' }, 'Presets'),
-    h('div', { class: 'presets' }, ui.presets.map(p => h('button', { type: 'button', class: 'btn', disabled: dis,
-      'aria-pressed': p.key === 'dishes' ? !!(t && t.water === 'eco') : p.room != null && !!(t && t.heat) && t.set === p.room && (!p.fan || p.fan === fan),
-      onclick: () => preset(p) }, p.label))),
+    h('div', { class: 'muted' }, 'Heater'), seg(steps, stepNow),
+    h('div', { class: 'muted', style: 'margin-top:10px' }, 'Hot water' + (t && t.wt != null ? ' · ' + f(t.wt) + ' °C' : '')),
+    seg(ui.water.map(([v, l]) => [v, l, { water: v }, allOff ? '' : heatMarkOn(m, 'water', v)]), t && t.water),
+    h('div', { class: 'muted', style: 'margin-top:10px' }, 'Fan'),
+    seg(ui.fan.map(([v, l]) => [v, l, { fan: v }, heatMarkOn(m, 'fan', v)]), fan),
+    h('button', { type: 'button', class: 'btn alloff' + (allOff ? ' ' + m.st : ''), disabled: dis, onclick: () => heaterSend({ heat: false, water: 'off' }, 'All off') }, '⏻ All off'),
     status ? h('div', { class: 'muted', style: 'margin-top:10px;text-align:center' }, status) : null));
   if (!onSettings()) {
     const side = h('div', {}, await heaterPlanCard(t, live));
