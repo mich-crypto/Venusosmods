@@ -63,7 +63,7 @@ from web_core import (  # noqa: E402,F401  re-exported: other modules and the te
 
 log = logging.getLogger('web_ui')
 
-VERSION = '2.36.31'   # Venus OS mods version, shown at the top of the page
+VERSION = '2.36.32'   # Venus OS mods version, shown at the top of the page
 # digitalinput /State as Venus OS shows it; DI_ACTIVE: the states that mean "on" / "active"
 DI_STATES = {0: 'low', 1: 'high', 2: 'off', 3: 'on', 4: 'no', 5: 'yes', 6: 'open', 7: 'closed',
              8: 'ok', 9: 'alarm', 10: 'running', 11: 'stopped'}
@@ -2644,9 +2644,14 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
                              nodes, (self.ms_fw_info or {}).get('latest'))
         return jsonr({'ok': True, 'devices': rows})
 
+    @staticmethod
+    def update_check_stale(checked, now, on_page):
+        """Ask GitHub again? After 10 min while the Updates page asks, else after 6 h (60 GitHub calls an hour)."""
+        return now - (checked or 0) > (600 if on_page else 6 * 3600)
+
     def api_update_check(self, req):
         info = self.update_info or {}
-        stale = time.time() - info.get('checked', 0) > 6 * 3600
+        stale = self.update_check_stale(info.get('checked'), time.time(), req.query.get('page') == '1')
         if (req.query.get('refresh') == '1' or stale) and not info.get('checking'):
             self.update_info = info = dict(info, checking=True, error=None)   # an old error is not shown while checking again
 

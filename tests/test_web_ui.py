@@ -115,6 +115,16 @@ class HelperTests(unittest.TestCase):
         self.assertIs(web_ui.unwrap(d.Boolean(0)), False)
 
 
+class UpdateCheckStaleTests(unittest.TestCase):
+    def test_updates_page_asks_again_after_10_minutes_others_after_6_hours(self):
+        stale = web_ui.App.update_check_stale
+        self.assertTrue(stale(None, 1.7e9, False))
+        self.assertFalse(stale(1000.0, 1000.0 + 599, True))
+        self.assertTrue(stale(1000.0, 1000.0 + 601, True))
+        self.assertFalse(stale(1000.0, 1000.0 + 601, False))
+        self.assertTrue(stale(1000.0, 1000.0 + 6 * 3600 + 1, False))
+
+
 class HttpParserTests(unittest.TestCase):
     def client(self):
         a, b = socket.socketpair()

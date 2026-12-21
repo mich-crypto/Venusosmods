@@ -4724,7 +4724,7 @@ function updRow(o) {
 
 async function drawUpdates(list, refresh) {
   if (refresh) await Promise.all([api('/api/sender_fw?refresh=1'), api('/api/microsensor_fw?refresh=1')]);
-  const [m, f, ms] = await Promise.all([api('/api/update_check' + (refresh ? '?refresh=1' : '')), api('/api/sender_fw'), api('/api/microsensors')]);
+  const [m, f, ms] = await Promise.all([api('/api/update_check?page=1' + (refresh ? '&refresh=1' : '')), api('/api/sender_fw'), api('/api/microsensors')]);
   if (f.ok) S.senderFw = f.data;
   const rows = [], below = [];
   // the Venus OS mods (this page and the drivers)
