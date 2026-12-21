@@ -63,7 +63,7 @@ from web_core import (  # noqa: E402,F401  re-exported: other modules and the te
 
 log = logging.getLogger('web_ui')
 
-VERSION = '2.36.32'   # Venus OS mods version, shown at the top of the page
+VERSION = '2.36.33'   # Venus OS mods version, shown at the top of the page
 # digitalinput /State as Venus OS shows it; DI_ACTIVE: the states that mean "on" / "active"
 DI_STATES = {0: 'low', 1: 'high', 2: 'off', 3: 'on', 4: 'no', 5: 'yes', 6: 'open', 7: 'closed',
              8: 'ok', 9: 'alarm', 10: 'running', 11: 'stopped'}
@@ -3250,13 +3250,17 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
                       'fw_latest': info.get('latest'), 'fw_error': info.get('error'), 'fw_job': self.ms_fw_view()})
 
     def api_microsensor_history(self, req):
-        """The last 7 days in 15-min points: air [t, co2, temp, rh, n], presence [t, seen, intrusion, n]."""
+        """The last 7 days in 15-min points: air [t, co2, temp, rh, n], presence [t, seen, intrusion, n];
+        presence also 'events' [[t, 'seen' | 'empty' | 'intrusion'], ...], one per change."""
         nid = (req.query.get('id') or '').strip().lower()
         v = self.ms_configured().get(nid)
         if not v:
             return jsonr({'ok': False, 'error': 'unknown sensor'}, 404)
-        return jsonr({'ok': True, 'id': nid, 'type': v.get('type'), 'step': ms.HIST_STEP_S,
-                      'points': ms.read_json(ms.hist_path(self.state_dir, nid), []) or []})
+        r = {'ok': True, 'id': nid, 'type': v.get('type'), 'step': ms.HIST_STEP_S,
+             'points': ms.read_json(ms.hist_path(self.state_dir, nid), []) or []}
+        if v.get('type') == 'presence':
+            r['events'] = ms.read_json(ms.activity_path(self.state_dir, nid), []) or []
+        return jsonr(r)
 
     def api_microsensor_add(self, req):
         nid = (req.form.get('id') or '').strip().lower()

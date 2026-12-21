@@ -266,6 +266,36 @@ def hist_add(points, now, sample, kind):
     return points
 
 
+ACT_KEEP_S = 7 * 24 * 3600
+ACT_MAX = 1000                              # events kept at most (a busy week stays well below)
+
+
+def activity_path(state_dir, nid):
+    return os.path.join(state_dir, 'microsensor_%s_activity.json' % nid)
+
+
+def activity_add(events, state, now, sample):
+    """The presence log: [[t, 'seen' | 'empty' | 'intrusion'], ...], one event per change.
+    state = {'present': bool, 'intrusion': bool} from the poll before (changed in place);
+    sample = hist_sample() of a presence node. Returns True when an event was added."""
+    if sample is None:
+        return False
+    present, intrusion = bool(sample[0]), bool(sample[1])
+    t = int(now)
+    added = False
+    if present != state.get('present', False):
+        events.append([t, 'seen' if present else 'empty'])
+        added = True
+    if intrusion and not state.get('intrusion', False):
+        events.append([t, 'intrusion'])
+        added = True
+    state['present'], state['intrusion'] = present, intrusion
+    cut = now - ACT_KEEP_S
+    while events and (events[0][0] < cut or len(events) > ACT_MAX):
+        events.pop(0)
+    return added
+
+
 # ------------------------------------------------------------------ requests that keep the answer on errors
 
 def request_argv(url, method='GET', data=None, token=None, timeout=5):

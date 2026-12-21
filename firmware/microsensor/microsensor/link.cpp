@@ -31,7 +31,8 @@ void link_begin() {
   piIp = prefs.getString("pi", "");
   piPort = prefs.getInt("port", PI_PORT_DEFAULT);
   prefs.end();
-  udp.begin(HELLO_PORT);
+  // no udp.begin() here: lwIP only exists once net_begin() has started the Wi-Fi, and a socket opened
+  // before that takes a lock that isn't there yet (assert in xQueueSemaphoreTake, boot loop). See link_poll.
 }
 
 void link_seen(const String &ip) {
@@ -110,6 +111,8 @@ static void pushOne() {
 
 void link_poll() {
   if (!net_staUp()) return;
+  static bool udpOn = false;
+  if (!udpOn) udpOn = udp.begin(HELLO_PORT);
   uint32_t every = link_paired() ? HELLO_PAIRED_MS : HELLO_UNPAIRED_MS;
   if (!lastHello || millis() - lastHello >= every) { lastHello = millis(); hello(); }
   while (udp.parsePacket()) udp.clear();      // nothing to receive: keep the socket clean

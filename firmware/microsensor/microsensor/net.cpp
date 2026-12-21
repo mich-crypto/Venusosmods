@@ -108,8 +108,11 @@ static void backupCheck(uint32_t now, bool wantSta) {
 
 static void updateWifi() {
   static uint32_t last = 0;
+  static bool first = true;   // the first call (from net_begin, <1 s after boot) must run: it starts
+                              // Wi-Fi and so lwIP, which server.begin() right after needs (else: assert, boot loop)
   uint32_t now = millis();
-  if (now - last < 1000) return;
+  if (!first && now - last < 1000) return;
+  first = false;
   last = now;
   bool configured = ssid.length() > 0;
   bool up = configured && WiFi.status() == WL_CONNECTED;     // the van Wi-Fi or the backup
@@ -143,6 +146,7 @@ static void updateWifi() {
       dlog("joining Wi-Fi '%s'%s", s.c_str(), bk.onBackup ? " (backup)" : "");
       staLostSince = now ? now : 1;
     }
+    if (m != WIFI_OFF) WiFi.setTxPower(WIFI_TX_POWER);   // after softAP/begin: they set the power back to full
     apOn = wantAp; staOn = wantSta; staDirty = false;
   }
   if (!mdnsUp && (apOn || net_staUp()) && MDNS.begin(("microsensor-" + nodeId).c_str())) {

@@ -4,12 +4,19 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
-## 2.36.32 – 2026-12-21
+## 2.36.33 – 2026-12-21
 - **The dashboard no longer flashes when it opens** (Tailscale, mobile data): it shows the last values at once and
   the fresh ones a moment later, instead of "Waiting for the Pi…" first. A refresh with nothing new no longer
   redraws the page.
 - **I/O extension 5.22** checks GitHub for updates by itself when it is on a Wi-Fi with internet; a new version
   shows at the top of its own page with **Install**. System → Firmware is now the first card there.
+
+## 2.36.32 – 2026-12-21
+- **Micro sensor graphs on History.** An air sensor now shows CO₂ (with the 800 and 1200 ppm lines) and a second
+  graph of temperature and humidity; tap or hover for the values. Both follow the 24 hours / 7 days choice.
+- **Presence activity log.** Under the radar's strip, a list by day: when someone was there, from – to and for
+  how long, and each intrusion alarm in red. The Pi logs every change it sees (it polls every few seconds) and
+  keeps 7 days. The log starts with this update.
 
 ## 2.36.31 – 2026-12-21
 - **Settings → Updates checks for a new Venus OS mods version each time it opens** (when the last check is more

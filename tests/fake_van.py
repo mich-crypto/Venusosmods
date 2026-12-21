@@ -477,6 +477,18 @@ def demo_ms_history(kind, now, days=7):
     return out
 
 
+def demo_ms_activity(now, days=7):
+    """The radar's log like microsensor_link.activity_add, matching demo_ms_history: someone comes and goes in
+    the evening and the morning (a few minutes off the 15-min slots), and one intrusion alarm two nights ago."""
+    ev, st = [], {'present': False, 'intrusion': False}
+    end = int(now // 60 * 60)
+    for t in range(end - days * 86400, end + 1, 60):
+        hour = time.localtime(t).tm_hour
+        home = (hour >= 17 or hour < 9) and hour not in (1, 2, 3, 4, 5) and not (hour == 20 and time.localtime(t).tm_min < 25)
+        ms.activity_add(ev, st, t, [1.0 if home else 0.0, 1.0 if end - 2 * 86400 <= t < end - 2 * 86400 + 60 else 0.0])
+    return ev
+
+
 def demo_level_history(kind, level_now, now, window, step=600):
     """[[t, level, litres], ...] every `step` s over `window` s: a steady use with a refill (or an emptying) (pure)."""
     rate, lo, hi, cap = DEMO_LEVEL[kind]
@@ -525,4 +537,6 @@ def seed(app, now=None):
         status = dict(demo_ms_status(kind, now), net={'bk': BACKUP_SSID} if kind == 'air' else {})
         ms.write_json(ms.state_path(app.state_dir, nid), {'status': status, 'ok_time': now, 'address': ip})
         ms.write_json(ms.hist_path(app.state_dir, nid), demo_ms_history(kind, now))
+        if kind == 'presence':
+            ms.write_json(ms.activity_path(app.state_dir, nid), demo_ms_activity(now))
     return van

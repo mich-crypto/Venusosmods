@@ -127,6 +127,20 @@ class HelperTests(unittest.TestCase):
         ms.hist_add(pp, t + 5, ms.hist_sample({'radar': {'ok': True, 'present': False}, 'alarm': {'intrusion': True}}), 'presence')
         self.assertEqual(pp, [[t, 1.0, 1.0, 2]])                         # presence: anything in the 15 min
 
+    def test_activity_log(self):
+        ev, st = [], {'present': False, 'intrusion': False}
+        seen = lambda p, i=False: ms.hist_sample({'radar': {'ok': True, 'present': p}, 'alarm': {'intrusion': i}})
+        self.assertFalse(ms.activity_add(ev, st, 100, seen(False)))           # nobody, as before: nothing
+        self.assertTrue(ms.activity_add(ev, st, 110, seen(True)))
+        self.assertFalse(ms.activity_add(ev, st, 115, seen(True)))            # still there: no new event
+        self.assertFalse(ms.activity_add(ev, st, 118, None))                  # no reading: no change
+        self.assertTrue(ms.activity_add(ev, st, 120, seen(True, True)))
+        self.assertFalse(ms.activity_add(ev, st, 125, seen(True, True)))      # the same alarm: once
+        self.assertTrue(ms.activity_add(ev, st, 130, seen(False)))
+        self.assertEqual(ev, [[110, 'seen'], [120, 'intrusion'], [130, 'empty']])
+        ms.activity_add(ev, st, 130 + 8 * 86400, seen(True))
+        self.assertEqual(ev, [[130 + 8 * 86400, 'seen']])                     # older than 7 days: dropped
+
     def test_presence_trigger(self):
         self.assertIn('presence', security.TRIGGERS)
         self.assertIn('presence', security.REASON_TEXT)

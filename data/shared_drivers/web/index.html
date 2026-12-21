@@ -1519,8 +1519,8 @@ async function tabHistory(main) {
   cards.push(fresh, grey, gas);
   S.msHist = S.msHist || {};
   for (const n of ms.ok ? ms.data.nodes : []) {
-    if (!S.msHist[n.id]) { const x = await api('/api/microsensor_history?id=' + n.id); if (x.ok) S.msHist[n.id] = { at: Date.now(), points: x.data.points }; }
-    cards.push(h('div', { class: 'card' }, h('h3', {}, n.name + (n.type === 'air' ? ' · CO₂' : ' · presence')), msChart(n)));
+    if (!S.msHist[n.id]) { const x = await api('/api/microsensor_history?id=' + n.id); if (x.ok) S.msHist[n.id] = { at: Date.now(), points: x.data.points, events: x.data.events || [] }; }
+    cards.push(h('div', { class: 'card' }, h('h3', {}, n.name + (n.type === 'air' ? ' · air' : ' · presence')), msChart(n, win)));
   }
   const shown = cards.filter(Boolean);
   main.append(shown.length ? h('div', { class: 'hcols' }, shown) : h('div', { class: 'banner' }, 'No graphs yet: the page records the levels every 10 minutes.'));
@@ -3462,7 +3462,7 @@ function timeChart(o) {
     const grid = svg('g', { class: 'grid' });
     yt.ticks.forEach(v => { grid.append(svg('line', { x1: L, x2: width - R, y1: Y(v), y2: Y(v) })); root.append(svg('text', { x: L - 6, y: Y(v) + 4, 'text-anchor': 'end' }, v.toFixed(yt.dec))); });
     root.prepend(grid);
-    const nx = width < 420 ? 3 : 5;
+    const nx = o.nx ? (width < 420 ? Math.min(o.nx, 2) : o.nx) : (width < 420 ? 3 : 5);
     for (let k = 0; k <= nx; k++) {
       const tt = t0 + span * k / nx;
       root.append(svg('text', { x: X(tt), y: H - 6, 'text-anchor': k === 0 ? 'start' : (k === nx ? 'end' : 'middle') }, clock(tt, span < 600, span > 36 * 3600)));
@@ -5450,32 +5450,69 @@ function msHistory(n) {
   const c = S.msHist[n.id];
   if (!c || Date.now() - c.at > 300000) {
     S.msHist[n.id] = Object.assign(c || { points: [] }, { at: Date.now() });
-    api('/api/microsensor_history?id=' + n.id).then(r => { if (r.ok) S.msHist[n.id] = { at: Date.now(), points: r.data.points }; });
+    api('/api/microsensor_history?id=' + n.id).then(r => { if (r.ok) S.msHist[n.id] = { at: Date.now(), points: r.data.points, events: r.data.events || [] }; });
   }
-  return (S.msHist[n.id] || {}).points || [];
+  return S.msHist[n.id] || { points: [], events: [] };
 }
-function msChart(n) {
-  const pts = msHistory(n), W = 600, H = 120, now = Date.now() / 1000, t0 = now - 7 * 86400;
-  const x = t => ((t - t0) / (7 * 86400) * W).toFixed(1);
-  const kids = [];
-  for (let d = 1; d < 7; d++) kids.push(svg('line', { x1: d * W / 7, x2: d * W / 7, y1: 0, y2: H, stroke: 'var(--line)', 'stroke-width': 1 }));
+// History graphs of one micro sensor (the Pi keeps 7 days in 15-min points, presence also every change).
+// air: CO2, and temperature with humidity; presence: a strip of the 15-min slots and the activity log.
+function msChart(n, win) {
+  const hist = msHistory(n), now = Date.now() / 1000, span = Math.min(win || 7 * 86400, 7 * 86400), t0 = now - span;
+  const pts = (hist.points || []).filter(p => p[0] >= t0);
+  const label = span <= 86400 ? '24 hours' : '7 days' + ((win || 0) > 7 * 86400 ? ' (the sensor history keeps 7)' : '');
   if (n.type === 'air') {
-    const vals = pts.map(p => p[1]).filter(v => v != null), top = Math.max(1600, ...vals), y = v => (H - (v - 400) / (top - 400) * H).toFixed(1);
-    const conf = (n.status && n.status.air) || {};
-    for (const [lvl, col] of [[800, 'var(--warn)'], [1200, 'var(--bad)']]) kids.push(svg('line', { x1: 0, x2: W, y1: y(lvl), y2: y(lvl), stroke: col, 'stroke-dasharray': '4 4', 'stroke-width': 1 }));
-    let d = '', prev = null;
-    for (const p of pts) { if (p[1] == null) continue; d += (prev != null && p[0] - prev <= 1800 ? ' L' : ' M') + x(p[0]) + ' ' + y(p[1]); prev = p[0]; }
-    if (d) kids.push(svg('path', { d, fill: 'none', stroke: '#4d94ff', 'stroke-width': 2 }));
-    const max = vals.length ? Math.max(...vals) : null, avg = vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
-    return h('div', { style: 'margin-top:10px' }, h('div', { class: 'muted' }, '7 days' + (vals.length ? ' · avg ' + Math.round(avg) + ' · max ' + Math.round(max) : '')),
-      svg('svg', { viewBox: '0 0 ' + W + ' ' + H, preserveAspectRatio: 'none', style: 'width:100%;height:110px;display:block;border:1px solid var(--line);border-radius:6px' }, kids),
-      null);
+    // a gap over 30 min (sensor off) breaks the lines instead of joining across it
+    const t = [], co2 = [], temp = [], rh = [];
+    pts.forEach((p, i) => {
+      if (i && p[0] - pts[i - 1][0] > 1800) { t.push(pts[i - 1][0] + 900); co2.push(null); temp.push(null); rh.push(null); }
+      t.push(p[0]); co2.push(p[1]); temp.push(p[2] == null ? null : p[2]); rh.push(p[3] == null ? null : p[3]);
+    });
+    if (pts.length < 2) return h('div', { class: 'muted', style: 'margin-top:8px' }, 'No graph yet: the Pi records one point every 15 minutes.');
+    const vals = co2.filter(v => v != null), avg = vals.reduce((a, b) => a + b, 0) / vals.length;
+    return h('div', { style: 'margin-top:6px' },
+      h('div', { class: 'muted' }, label + ' · CO₂ avg ' + Math.round(avg) + ' · max ' + Math.round(Math.max(...vals)) + ' ppm'),
+      timeChart({ title: 'CO₂ (ppm)', t, dec: 0, height: 170, nx: 3, include: [400, 900], zero: false,
+        lines: [{ y: 800, label: '800', color: 'var(--warn)' }, { y: 1200, label: '1200', color: 'var(--bad)' }],
+        series: [{ id: 'co2', name: 'CO₂', color: '#4d94ff', vals: co2, w: 2 }] }),
+      timeChart({ title: 'Temperature · humidity', t, dec: 1, height: 170, nx: 3, zero: false,
+        series: [{ id: 'temp', name: 'Temperature °C', color: '#ff8a3d', vals: temp, w: 2 },
+                 { id: 'rh', name: 'Humidity %', color: '#2ec4b6', vals: rh, w: 2 }] }));
   }
-  const bw = Math.max(1, W / (7 * 96));
+  // presence: the slots (blue: someone there, red: intrusion) ...
+  const W = 600, H = 60, x = tt => ((tt - t0) / span * W).toFixed(1), kids = [];
+  const days = Math.round(span / 86400);
+  for (let d = 1; d < (days > 1 ? days : 4); d++) kids.push(svg('line', { x1: d * W / (days > 1 ? days : 4), x2: d * W / (days > 1 ? days : 4), y1: 0, y2: H, stroke: 'var(--line)', 'stroke-width': 1 }));
+  const bw = Math.max(1, W * 900 / span);
   for (const p of pts) if (p[1] || p[2]) kids.push(svg('rect', { x: x(p[0]), y: p[2] ? 0 : H * 0.35, width: bw.toFixed(2), height: p[2] ? H : H * 0.65, fill: p[2] ? 'var(--bad)' : '#4d94ff' }));
-  return h('div', { style: 'margin-top:10px' }, h('div', { class: 'muted' }, '7 days'),
+  // ... and the log: periods "someone there from – to", intrusions, newest first
+  const ev = (hist.events || []).filter(e => e[0] >= t0 - 86400), rows = [];
+  let start = null;
+  for (const [t, what] of ev) {
+    if (what === 'seen') start = t;
+    else if (what === 'empty' && start != null) { if (t >= t0) rows.push({ t: start, to: t }); start = null; }
+    else if (what === 'intrusion' && t >= t0) rows.push({ t, intrusion: true });
+  }
+  if (start != null) rows.push({ t: Math.max(start, t0), to: null });
+  rows.sort((a, b) => b.t - a.t);
+  const sameDay = (a, b) => new Date(a * 1000).toDateString() === new Date(b * 1000).toDateString();
+  const list = [];
+  let day = null;
+  for (const r of rows.slice(0, 60)) {
+    if (day == null || !sameDay(day, r.t)) {
+      day = r.t;
+      list.push(h('div', { class: 'muted', style: 'margin:8px 0 2px;font-size:.78rem' }, new Date(r.t * 1000).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })));
+    }
+    list.push(r.intrusion
+      ? h('div', { style: 'color:var(--bad)' }, clock(r.t) + '  intrusion alarm')
+      : h('div', {}, clock(r.t) + ' – ' + (r.to == null ? 'now' : clock(r.to, false, !sameDay(r.t, r.to))),
+          h('span', { class: 'muted' }, '  someone there · ' + fmtDuration((r.to == null ? now : r.to) - r.t))));
+  }
+  return h('div', { style: 'margin-top:10px' }, h('div', { class: 'muted' }, label),
     svg('svg', { viewBox: '0 0 ' + W + ' ' + H, preserveAspectRatio: 'none', style: 'width:100%;height:60px;display:block;border:1px solid var(--line);border-radius:6px' }, kids),
-    null);
+    h('h3', { style: 'margin:14px 0 2px' }, 'Activity'),
+    list.length ? h('div', { style: 'max-height:260px;overflow:auto;font-variant-numeric:tabular-nums' }, list)
+      : h('div', { class: 'muted' }, ev.length || pts.length ? 'Nobody seen in this time.' : 'Nothing logged yet: the Pi logs each time someone comes or goes.'),
+    rows.length > 60 ? h('div', { class: 'muted' }, 'the newest 60 shown') : null);
 }
 
 function msCard(n, d) {
