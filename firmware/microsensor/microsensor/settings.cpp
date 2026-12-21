@@ -25,6 +25,7 @@ static const Field FIELDS[] = {
   {"co2_bad", "Red from", "LED", 'i', &cfg.co2Bad, 400, 5000, 50, "ppm", AIR, false, false, ""},
   // air sensor
   {"t_offset", "Temperature offset", "Sensor", 'f', &cfg.tOffset, 0, 20, 0.1f, "\xC2\xB0""C", AIR, false, true, "Compare with a thermometer"},
+  {"scd_every", "Measure every", "Sensor", 'e', &cfg.scdEvery, 0, 0, 0, "30:30 s (less self-heating)|5:5 s", AIR, false, true, "5 s warms the sensor: raise the temperature offset"},
   {"asc", "Self-calibration", "Sensor", 'b', &cfg.asc, 0, 1, 1, "", AIR, false, true, "Lowest value of the week = outside air"},
   // presence: radar (range and sensitivity; the raw radar values under Advanced)
   {"range", "Range", "Radar", 'e', &cfg.range, 0, 0, 0, "2:1.5 m|3:2.25 m|4:3 m|5:3.75 m|6:4.5 m|8:6 m", PRES, true, false, ""},

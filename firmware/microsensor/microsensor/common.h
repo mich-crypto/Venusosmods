@@ -33,6 +33,7 @@ struct Settings {
   int co2Warn = 800, co2Bad = 1200;
   float tOffset = 4.0f;            // °C, the SCD40's self-heating plus the ESP's
   bool asc = true;                 // automatic self-calibration (needs fresh air once a week)
+  String scdEvery = "30";          // SCD40: "30" low-power periodic (little self-heating) | "5" periodic
   bool ledOn = true;
   // presence: radar
   String range = "6";              // farthest gate (0.75 m each), for moving and still targets

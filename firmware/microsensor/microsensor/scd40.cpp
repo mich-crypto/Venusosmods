@@ -48,7 +48,8 @@ static bool readWords(uint16_t *w, int n) {
 static void stop() { cmd(0x3F86); delay(500); measuring = false; }
 
 static void start() {
-  measuring = cmd(0x21AC);             // low-power periodic: a value every 30 s, little self-heating
+  // low-power periodic: a value every 30 s, little self-heating; periodic: every 5 s, warmer (higher offset)
+  measuring = cmd(cfg.scdEvery == "5" ? 0x21B1 : 0x21AC);
   startedAt = millis();
   if (!measuring) lastErr = "start measurement failed";
 }
@@ -59,7 +60,7 @@ void scd_applyConfig() {
   cmdArg(0x2416, cfg.asc ? 1 : 0); delay(2);                                      // self-calibration
   start();
   if (pressureHpa) cmdArg(0xE000, (uint16_t)pressureHpa);                   // pressure survives the restart only if sent again
-  dlog("SCD40: offset %.1f C, ASC %s, every 30 s", cfg.tOffset, cfg.asc ? "on" : "off");
+  dlog("SCD40: offset %.1f C, ASC %s, every %s s", cfg.tOffset, cfg.asc ? "on" : "off", cfg.scdEvery == "5" ? "5" : "30");
 }
 
 void scd_begin() {

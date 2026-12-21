@@ -47,7 +47,7 @@ One firmware (`firmware/microsensor/`) runs on both nodes. At boot it finds out 
 | CO₂ accuracy | ±(50 ppm + 5 % of the reading), 400–2000 ppm |
 | Temperature | −10 to 60 °C, ±0.8 °C (15–35 °C). Corrected by the temperature offset, because the module and the ESP warm the cube |
 | Humidity | 0–100 % RH, ±6 % RH |
-| Interval | 30 s (low-power periodic mode: less self-heating) |
+| Interval | 30 s (low-power periodic mode: less self-heating), or 5 s with the setting *Measure every* (1.0.15+; the sensor runs warmer, so raise the temperature offset) |
 | Current | about 3.2 mA average; peaks to about 200 mA |
 | Warm-up | first reading after about 5 s; forced recalibration needs 3 min of running |
 
@@ -88,6 +88,7 @@ Altitude needs no setting: Venus OS sends the GPS altitude and the node sets the
 | Orange from | 800 ppm | 400–5000, steps of 50 | |
 | Red from | 1200 ppm | 400–5000, steps of 50 | |
 | Temperature offset | 4.0 °C | 0–20 °C, 0.1 | subtracted inside the SCD40; compare with a thermometer |
+| Measure every | 30 s | 30 s or 5 s | 5 s: faster CO₂ values, more self-heating |
 | Self-calibration (ASC) | on | | takes the lowest value of each week as outside air. A parked, empty van fills with outside air through its vents, so no airing is needed. Switch off only if the van is lived in day and night without ventilation, then calibrate outside now and then |
 | **Calibrate in outside air** (button) | | | forced recalibration to 420 ppm; put the sensor outside for 3 min first |
 
