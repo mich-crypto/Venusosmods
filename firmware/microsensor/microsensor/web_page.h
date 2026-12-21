@@ -166,7 +166,7 @@ details summary{cursor:pointer;color:var(--mut);font-size:14px;padding:4px 0}
     <div class="msg" id="m-sys"></div>
   </div>
   <div class="card">
-    <div class="row" style="margin:0"><button onclick="cmd('reboot')">Restart</button>
+    <div class="row" style="margin:0"><button onclick="cmd('reboot')">Restart</button><button onclick="cmd('led test')">Test LED</button>
       <button class="bad" onclick="if(confirm('Wipe Wi-Fi, Venus OS link and settings?\n\nWithout this page: plug in 5× in a row, unplugging within 5 s.'))cmd('factory-reset')">Factory reset</button></div>
   </div>
   <details class="card"><summary>Details</summary>
@@ -197,7 +197,7 @@ async function post(url,body){
   return{ok:false,text:'Wrong password.'};
 }
 function msg(id,r){const m=$(id);if(!m)return;m.textContent=r.text;m.className='msg '+(r.ok?'ok':'err')}
-async function cmd(c){const r=await post('/api/cmd',{c});const id={arm:'m-arm',disarm:'m-arm',calibrate:'m-cal',frc:'m-air',led:'m-air'}[c.split(' ')[0]]||'m-sys';msg(id,r);poll()}
+async function cmd(c){const r=await post('/api/cmd',{c});const id=c==='led test'?'m-sys':{arm:'m-arm',disarm:'m-arm',calibrate:'m-cal',frc:'m-air',led:'m-air'}[c.split(' ')[0]]||'m-sys';msg(id,r);poll()}
 const rgb=l=>`rgb(${l.map(v=>Math.min(255,v*2.5|0)).join(',')})`;
 const ledDot=l=>l.some(v=>v>0)?`<span class="led" style="background:${rgb(l)}"></span>on`:'off';
 const pill=(dot,text)=>`<span class="pill">${dot!==null?`<span class="dot ${dot}"></span>`:''}${text}</span>`;

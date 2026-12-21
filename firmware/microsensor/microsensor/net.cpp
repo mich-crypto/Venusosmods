@@ -307,6 +307,9 @@ static void handleCmd() {
   } else if (word == "frc") {
     if (nodeType != NODE_AIR) { r = "only the air sensor"; code = 400; }
     else { r = scd_frc(rest.length() ? rest.toInt() : 420); if (r.length()) code = 400; else r = "Calibrated."; }
+  } else if (word == "led" && rest == "test") {
+    if (led_test()) r = "The LED should have shown red, green, blue.";
+    else { r = "No LED pin: no sensor was found at start, so the firmware doesn't know where the LED is."; code = 409; }
   } else if (word == "led") {
     cfg.ledOn = rest != "off"; settings_save(); r = cfg.ledOn ? "LED on" : "LED off";
   } else if (word == "fwget") {

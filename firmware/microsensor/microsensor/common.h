@@ -93,6 +93,7 @@ void led_begin(int pin);
 void led_poll();
 void led_flash(uint8_t r, uint8_t g, uint8_t b, uint8_t times, uint16_t ms);   // blocking
 Rgb led_now();
+bool led_test();                  // red, green, blue; false: no LED pin (no sensor found at start)
 
 // ------------------------------------------------------------------ net.cpp
 void net_begin();

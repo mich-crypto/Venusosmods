@@ -78,7 +78,7 @@ No PIN: the request is checked against the sensor's key. Wrong keys count toward
 ## 5. Commands and settings (Pi → sensor, `X-Token` once paired)
 
 - **Commands:** `POST /api/cmd` with `c=<command>`. The commands are `arm`, `disarm`, `reboot`,
-  `factory-reset`, `calibrate <s>`, `frc <ppm>`, `led on|off`, `fwget <url>`, `github-check`,
+  `factory-reset`, `calibrate <s>`, `frc <ppm>`, `led on|off`, `led test` (1.0.13+: red, green, blue), `fwget <url>`, `github-check`,
   `github-install`, `unpair` and (firmware 1.0.5+) `backup` with the form fields `ssid` and `pass`: the backup
   network (the phone hotspot), joined only while the van Wi-Fi is out of range; an empty `ssid` removes it. The
   status then has `net.bk` (its name) and `net.on_bk` (on it now); the Pi sends it when `net.bk` differs from

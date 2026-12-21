@@ -65,6 +65,7 @@ void setup() {
   dlog("microsensor " FW_VERSION ", id %s, start: %s, power-on count %u", nodeId.c_str(), resetReason(rr), n);
   nodeType = detectSensor();
   led_begin(nodeType == NODE_PRESENCE ? PRES_PIN_LED : nodeType == NODE_AIR ? AIR_PIN_LED : -1);
+  if (!doReset) led_test();                       // red, green, blue: the LED is wired right
   if (doReset) factoryReset();                    // 3 white flashes, wipes, restarts
   if (n >= 2) led_flash(255, 160, 0, n, 120);     // yellow: "power-on n of 5" (unplug again to go on)
 
