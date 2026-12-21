@@ -419,3 +419,12 @@ void net_poll() {
   if (apOn) dns.processNextRequest();
   server.handleClient();
 }
+
+// during an update: only the web server (no Wi-Fi changes), and never from inside a request
+void net_serveOnly() {
+  static bool inside = false;
+  if (inside) return;
+  inside = true;
+  server.handleClient();
+  inside = false;
+}

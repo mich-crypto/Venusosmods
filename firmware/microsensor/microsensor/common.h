@@ -121,6 +121,7 @@ String link_json();
 // ------------------------------------------------------------------ ota.cpp
 void ota_poll();
 bool ota_busy();
+void net_serveOnly();                           // the web server alone (during an update)
 String ota_fwget(const String &url);            // download from an http:// address (the Pi)
 String ota_github(bool install);                // check (or install) the latest GitHub release
 String ota_json();

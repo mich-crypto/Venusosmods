@@ -23,6 +23,7 @@ The contracts between them are in [protocols/](protocols/README.md).
 | Truma schedules (dashboard Heater page, run by the Pi) | 2.21.0 | 5.1 (`truma set`) | – | – |
 | System card, Devices dropdown | 2.21.0 | – | – | – |
 | Micro sensor updates from this repository | 2.21.0 | – | firmware 1.0.1 | – |
+| Micro sensor update followed to the end (log per sensor, retries, percentage) | 2.36.36 | – | 1.0.1 (percentage from 1.0.16) | – |
 | Settings page, Wi-Fi picker, factory phone | – | – | – | Next `display-v*` release |
 | Output names set on the Pi (`ebl_name`, `out1_name` …) | 2.30.6 | 5.0 (names stay on the Pi) | – | – |
 | Mods page reorganised (Systems / Devices, Battery charge control, JK BMS) | 2.31.0 | 5.0 | proto 1 | – |

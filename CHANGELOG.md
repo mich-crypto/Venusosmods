@@ -4,6 +4,33 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.36.37 – 2026-12-21
+- **The presence graph is redrawn:** a thin timeline with one rounded bar per time someone was there, a red mark per
+  intrusion, and the days under it at the real midnights. The activity log below has one line per stay: the times,
+  and how long on the right.
+
+## 2.36.36 – 2026-12-21
+- **Micro sensor updates are followed to the end.** Settings → Updates keeps its log up to date while the
+  sensors update. Each sensor gets its own lines: downloading, installing with the percentage, restarting, and then
+  "now on firmware 1.0.x" or the reason it failed. A sensor that does not answer the request is asked again, and a
+  stalled download is started again (up to 3 times). While a sensor updates, its card says so instead of showing
+  timeouts.
+- **Micro sensor 1.0.16:** answers the Pi while it downloads (so the percentage shows) and waits 30 s instead of
+  8 s before it calls a download stalled, for a weak van Wi-Fi.
+
+## 2.36.35 – 2026-12-21
+- **The mods page is arranged anew.**
+  - **Home in sections:** Energy (battery, solar, Orion and other chargers, outlook), Climate, Levels (fresh water,
+    grey water and gas, each its own tile), Switches & inputs, Alarm, Starlink and System.
+  - **Alarm has its own place in the menu.** Its settings (triggers, geofence radius, movement alarm) have one
+    **Save** at the bottom for everything.
+  - **Devices shows only whether each device answers** (with firmware), no readings: the readings are on Home. The
+    **Devices** chip at the top right lists them too, on hover with a mouse.
+  - **Gas and Fridge have a Settings page** (the gear at the top).
+  - **Automations in one column by topic:** Heater, Water, Climate, Messages (Telegram), Your rules.
+- **The page no longer blinks on a phone or iPad.** A refresh now changes only the tiles whose values changed, instead
+  of redrawing the whole page.
+
 ## 2.36.34 – 2026-12-21
 - **History updates by itself.** While the page is open, a presence sensor's activity log refreshes every 15 s
   and the air graphs every 5 minutes; before, they stayed as they were when the page opened.
