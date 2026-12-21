@@ -644,6 +644,7 @@ async function refresh() {
     S.version = r.data.version || S.version;
     if (S.dragging) return;                       // do not redraw under a finger on the dial
     S.data = r.data;
+    snapSave(r.data);
     wantOverlay(r.data);
     heatResult(r.data);
     driveCheck(r.data);
@@ -694,6 +695,29 @@ function renderSoon() {
   render();
 }
 
+// Opening the page (slow over Tailscale or mobile data): the last answer shows at once instead of "Waiting for the
+// Pi…", and the real one replaces it a moment later. Kept on this phone only, with the login it already keeps.
+const SNAP_KEY = 'venusDashSnap';
+function snapSave(d) {
+  if (!d || !d.authed || Date.now() - (S.snapAt || 0) < 30000) return;
+  S.snapAt = Date.now();
+  try { localStorage.setItem(SNAP_KEY, JSON.stringify(d)); } catch (e) { /* full or blocked: no snapshot */ }
+}
+function snapLoad() {
+  if (!S.auth) return null;
+  try { const d = JSON.parse(localStorage.getItem(SNAP_KEY) || 'null'); if (d && d.truma) delete d.truma.want; return d && d.authed ? d : null; } catch (e) { return null; }
+}
+// a redraw with the same content leaves the page alone (no repaint, nothing blinks); any touch or key resets it,
+// since a drag or a typed value changes the page without a redraw
+function quietHtml(el) {
+  const set = Object.getOwnPropertyDescriptor(Element.prototype, 'innerHTML').set, get = Object.getOwnPropertyDescriptor(Element.prototype, 'innerHTML').get;
+  let last = null;
+  Object.defineProperty(el, 'innerHTML', { configurable: true, get() { return get.call(this); }, set(v) { if (v !== last) { last = v; set.call(this, v); } } });
+  const reset = () => { last = null; };
+  ['pointerdown', 'keydown', 'input'].forEach(t => document.addEventListener(t, reset, true));
+}
+quietHtml($('page')); quietHtml($('side'));
+
 function render() {
   renderLater = false;
   const d = S.data;
@@ -702,7 +726,7 @@ function render() {
   if (false) $('rail').innerHTML = PAGES.map(([id, l, ic]) => '<button data-page="' + id + '" aria-selected="' + ((PARENT[S.page] || S.page) === id) + '">' + icon(ic) + l +
     (id === 'home' && d && alarms(d).some(a => a.lvl !== 'i') ? '<span class="badge"></span>' : '') + '</button>').join('') +
     '<span class="gap"></span><button data-act="goodnight">' + icon('moon') + 'Night</button>';
-  if (!d) { $('side').innerHTML = ''; $('page').innerHTML = '<div class="panel sub">' + (S.link ? 'Loading…' : 'Waiting for the Pi…') + '</div>'; return; }
+  if (!d) { $('side').innerHTML = ''; $('page').innerHTML = S.lastRefresh && Date.now() - S.lastRefresh > 2500 ? '<div class="panel sub">' + (S.link ? 'Loading…' : 'Waiting for the Pi…') + '</div>' : ''; if (!$('page').innerHTML) setTimeout(renderSoon, 2600); return; }
   if (driveShown()) return pDrive(d);
   ({ home: pHome, energy: pEnergy, bms: pBms, climate: pClimate, weather: pWeather, levels: pLevels, tilt: pTilt, heater: pHeater, fridge: pFridge, switches: pSwitches, venus: pVenus })[S.page](d);
 }
@@ -1759,6 +1783,8 @@ const dateTime = () => new Date().toLocaleDateString(undefined, { weekday: 'shor
 const clock = () => { const n = new Date(); return String(n.getHours()).padStart(2, '0') + ':' + String(n.getMinutes()).padStart(2, '0'); };
 
 // ------------------------------------------------------------------ start
+S.data = snapLoad();
+S.link = !!S.data;                 // until the first answer says otherwise: no "not connected" blink on opening
 render();
 refresh();
 // the regular refresh: every 3 s, every 10 s while the Pi pushes changes; every second while a change is on its way

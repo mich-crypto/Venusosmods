@@ -1,10 +1,14 @@
-# I/O board firmware 5.21
+# I/O board firmware 5.22
 
 Firmware for the **I/O extension**: the I/O board (`hardware/io-board`, ESP32-S3-WROOM-1-N8), **rev 0.5**. 5.8 follows rev 0.5: the RJ45 expansion
 port is gone, the USB-C charger's output voltage is read (GPIO3) and the charger safety rules of
 [BENCH-TEST.md](../../hardware/io-board/BENCH-TEST.md) are in `dev_usb.cpp`, and the battery reading
 takes a 2-point calibration.
 The only firmware in this repository; the ESP32 dev-board firmware (4.x) has been removed.
+
+5.22: updates straight from GitHub, easy to find. On a Wi-Fi with internet the board checks GitHub by itself (20 s
+after joining, then every 6 h); a newer version shows on every tab with an **Install** button. System → Firmware is
+now the first card and says what to do when the board has no internet. `/api/status` adds `fw_checked_s`.
 
 5.21: Truma in standby. With the heater off the CP plus talks only every ~15 s, so the board now says "LIN silent"
 after 60 s without a frame (was 10 s: the link seemed to drop every 15 s) and waits 30 s for the CP plus to take a

@@ -66,6 +66,7 @@ table{border-collapse:collapse;width:100%;font-size:13px}td,th{text-align:left;p
 <div class="card" id="nopin" style="display:none;border-color:var(--warn)"><b>No PIN set</b> <span class="mut">· System → PIN</span></div>
 <div class="card" id="rbk" style="display:none;border-color:var(--warn)"><b>Last update did not start</b> <span class="mut">· back on this firmware</span></div>
 <div class="card" id="trial" style="display:none;border-color:var(--bt)"><b>New firmware on trial</b></div>
+<div class="card row" id="fwban" style="display:none;border-color:var(--acc);align-items:center"><b id="fwban-t" style="flex:1"></b><button class="p" id="fwban-b" onclick="fwInstall()">Install</button></div>
 <dialog id="pind" style="border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--fg);max-width:320px">
  <h2>PIN</h2><p class="mut" id="pinmsg">This change needs the board's 6-digit PIN.</p>
  <div class="row"><input id="pinin" type="password" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6 digits" style="letter-spacing:.3em"></div>
@@ -164,7 +165,12 @@ table{border-collapse:collapse;width:100%;font-size:13px}td,th{text-align:left;p
  <table><thead><tr><th>ID</th><th>Data</th><th>Count</th><th>Age</th></tr></thead><tbody id="lin-t"></tbody></table></div></section>
 
 
-<section id="t-system"><div class="card"><h2>Wi-Fi</h2><div id="wf-st" class="mut"></div>
+<section id="t-system"><div class="card"><h2>Firmware</h2><div class="mut" id="fw"></div>
+ <p id="fwnew"></p>
+ <div class="row"><button id="fwchk" onclick="cmd('fwcheck',1)">Check GitHub for an update</button><button class="p" id="fwinst" style="display:none" onclick="fwInstall()">Install</button></div>
+ <div class="row"><input type="file" id="fwfile" accept=".bin"><button onclick="upload()">Upload a file</button></div>
+ <div class="row"><button onclick="if(confirm('Restart the board?'))cmd('reboot')">Restart</button></div></div>
+ <div class="card"><h2>Wi-Fi</h2><div id="wf-st" class="mut"></div>
  <div class="row"><span class="seg" id="wf-mode"></span></div>
  <div class="row"><input id="wf-s" placeholder="network name"></div>
  <div class="row"><input id="wf-p" type="password" placeholder="password"><label class="mut"><input type="checkbox" onchange="$('wf-p').type=this.checked?'text':'password'"> show</label><button onclick="wjoin()">Join</button></div>
@@ -173,10 +179,6 @@ table{border-collapse:collapse;width:100%;font-size:13px}td,th{text-align:left;p
  <div class="card"><h2>PIN</h2><div class="mut" id="pinst"></div>
  <div class="row"><input id="pinnew" type="password" inputmode="numeric" maxlength="6" placeholder="new PIN, 6 digits"><button onclick="pinSet()">Set PIN</button><button onclick="pinForget()">Forget on this device</button></div>
  <p class="mut tip">Forgotten: <code>pin clear</code> in the Serial Monitor over the USB cable.</p></div>
- <div class="card"><h2>Firmware</h2><div class="mut" id="fw"></div>
- <div class="row"><button onclick="cmd('fwcheck',1)">Check for update</button><button class="p" id="fwinst" style="display:none" onclick="if(confirm('Download the new firmware from GitHub and install it? The board restarts by itself.'))cmd('fwget latest')">Install</button><span id="fwnew" class="mut"></span></div>
- <div class="row"><input type="file" id="fwfile" accept=".bin"><button onclick="upload()">Upload a file</button></div>
- <div class="row"><button onclick="if(confirm('Restart the board?'))cmd('reboot')">Restart</button></div></div>
  <div class="card"><h2>Phone (alarm)</h2><div class="mut" id="ph-st"></div>
  <div class="row"><button onclick="if(confirm('Restart into pairing mode for 3 minutes? Then on the iPhone: Settings → Bluetooth, tap \'Van alarm\', Pair.'))cmd('phone pair')">Pair the iPhone</button><button onclick="if(confirm('Forget the paired iPhone?'))cmd('phone forget')">Forget</button></div>
  <p class="mut tip">For the alarm's Auto mode: the board recognises your iPhone over Bluetooth, also while it sleeps. Pairing restarts the board as "Van alarm" for 3 minutes; on the iPhone open Settings → Bluetooth and tap "Van alarm" under Other devices.</p></div>
@@ -265,9 +267,17 @@ $('tr-dial').addEventListener('pointerup',()=>{if(TD==null)return;const v=TD,tr=
 $('tr-dial').addEventListener('pointercancel',()=>{TD=null;render()});
 $('tr-dial').addEventListener('touchmove',ev=>{if(TD!=null)ev.preventDefault()},{passive:false});
 function vnewer(a,b){a=String(a).split('.').map(Number);b=String(b).split('.').map(Number);for(let i=0;i<Math.max(a.length,b.length);i++){const x=a[i]||0,y=b[i]||0;if(x!==y)return x>y}return false}
-function fwShow(s){const n=s.fw_latest&&vnewer(s.fw_latest,s.version);
- $('fwnew').textContent=s.fw_busy?'Downloading… the board restarts by itself (1–2 min).':s.fw_check==='checking'?'Asking GitHub…':s.fw_err?'Update failed: '+s.fw_err:s.fw_check?s.fw_check:s.fw_latest?(n?'Version '+s.fw_latest+' is available.':'Up to date.'):'';
- $('fwinst').style.display=n&&!s.fw_busy?'':'none'}
+// updates straight from GitHub: the board checks by itself on a Wi-Fi with internet (5.22); a new version shows on every tab
+function fwAgo(x){return x<0?'':x<90?'just now':x<5400?Math.round(x/60)+' min ago':Math.round(x/3600)+' h ago'}
+function fwShow(s){const n=s.fw_latest&&vnewer(s.fw_latest,s.version),net=!!s.sta_ip,busy=s.fw_busy;
+ $('fwnew').textContent=busy?'Downloading… the board restarts by itself (1–2 min).':s.fw_check==='checking'?'Asking GitHub…':s.fw_err?'Update failed: '+s.fw_err
+  :!net?'To update from GitHub, join a Wi-Fi with internet (Wi-Fi below). Or update from Venus OS mods: Settings → Updates.'
+  :s.fw_check?'Could not check: '+s.fw_check:s.fw_latest?(n?'Version '+s.fw_latest+' is available.':'Up to date'+(s.fw_checked_s>=0?' (checked '+fwAgo(s.fw_checked_s)+').':'.')):'Not checked yet.';
+ $('fwnew').className=s.fw_err||s.fw_check&&s.fw_check!=='checking'?'bad-txt':n?'':'mut';
+ $('fwchk').disabled=!net||busy||s.fw_check==='checking';$('fwinst').style.display=n&&!busy&&net?'':'none';
+ $('fwban').style.display=n&&net||busy?'flex':'none';$('fwban-t').textContent=busy?'Updating the firmware… the board restarts by itself.':'Firmware '+s.fw_latest+' available (this is '+s.version+')';
+ $('fwban-b').style.display=busy?'none':''}
+function fwInstall(){if(confirm('Download firmware '+((S&&S.fw_latest)||'')+' from GitHub and install it? The board restarts by itself (1–2 min). If anything fails it keeps this firmware.'))cmd('fwget latest',1)}
 const KIND={a:'analog in',i:'digital in',o:'output',b:'bus / other'};
 async function pins(){try{const r=await fetch('/api/pins');const d=await r.json();
  $('pins-hw').textContent=d.devkit?'ESP32-S3 dev board build: only these pins are used.':'I/O board rev 0.5 build (pins.h).';

@@ -4,6 +4,13 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.36.32 – 2026-12-21
+- **The dashboard no longer flashes when it opens** (Tailscale, mobile data): it shows the last values at once and
+  the fresh ones a moment later, instead of "Waiting for the Pi…" first. A refresh with nothing new no longer
+  redraws the page.
+- **I/O extension 5.22** checks GitHub for updates by itself when it is on a Wi-Fi with internet; a new version
+  shows at the top of its own page with **Install**. System → Firmware is now the first card there.
+
 ## 2.36.31 – 2026-12-21
 - **Settings → Updates checks for a new Venus OS mods version each time it opens** (when the last check is more
   than 10 minutes old). Before, it asked only every 6 hours, so a new version could hide until *Check for updates*.

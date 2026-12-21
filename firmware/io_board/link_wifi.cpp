@@ -28,6 +28,7 @@ static String fwError, fwUrl, fwSsid, fwPass;
 static bool fwPending = false, fwBusy = false;
 static String fwLatest, fwCheckErr;              // "fwcheck": the newest version on GitHub, or why it is unknown
 static bool fwCheckPending = false, fwChecking = false;
+static uint32_t fwCheckedAt = 0;               // millis() of the last check (0 = never): the board checks by itself
 static volatile bool webOtaActive = false;
 
 static String wifiMode = WIFI_MODE_DEFAULT;
@@ -186,6 +187,7 @@ static void handleStatus() {
   j += ",\"sta_err\":\"" + jsonEsc(staErr()) + "\",\"joining\":" + jb(joinAt && millis() - joinAt < 25000 && !staConnected());
   j += String(",\"bt\":") + jb(btEnabled) + ",\"ble_adv\":" + jb(ble_advertising()) + ",\"ble_conn\":" + String(ble_connections());
   j += ",\"fw_latest\":\"" + jsonEsc(fwLatest) + "\",\"fw_check\":\"" + (fwChecking || fwCheckPending ? String("checking") : jsonEsc(fwCheckErr)) + "\"";
+  j += ",\"fw_checked_s\":" + String(fwCheckedAt ? (long)((millis() - fwCheckedAt) / 1000) : -1L);
   j += ",\"fw_err\":\"" + jsonEsc(fwError) + "\",\"fw_busy\":" + jb(fwBusy || fwPending);
   j += ",\"ble_restarts\":" + String(ble_restarts()) + ",\"wifi_reason\":\"" + String(wifiReason) + "\",";
   fresh_statusJson(j);
@@ -381,6 +383,7 @@ static void fwCheck() {
     http.end();
   }
   fwChecking = false;
+  fwCheckedAt = millis() | 1;
   if (fwCheckErr.length()) dlog("update check failed: %s (free memory %u)", fwCheckErr.c_str(), (unsigned)ESP.getFreeHeap());
   else dlog("update check: newest firmware %s, this board %s", fwLatest.c_str(), FW_VERSION);
 }
@@ -550,8 +553,23 @@ void wifi_begin() {
   Serial.printf("Web page: http://%s or http://%s.local\n", WiFi.softAPIP().toString().c_str(), MDNS_NAME);
 }
 
+// on a Wi-Fi with internet the board asks GitHub by itself: 20 s after joining, then every 6 h (30 min after a
+// failed check). The heater is not disturbed: the LIN answers run in the UART callback.
+static void fwAutoCheck() {
+  static bool wasUp = false;
+  static uint32_t upAt = 0;
+  bool up = staConnected();
+  if (up && !wasUp) upAt = millis();
+  wasUp = up;
+  if (!up || fwBusy || fwPending || webOtaActive || fwChecking || fwCheckPending || ble_otaActive()) return;
+  if (millis() - upAt < 20000) return;
+  uint32_t every = fwCheckErr.length() ? 30UL * 60000 : 6UL * 3600000;
+  if (!fwCheckedAt || millis() - fwCheckedAt > every) fwCheckPending = true;
+}
+
 void wifi_poll() {
   if (fwPending) fwGet();
+  fwAutoCheck();
   if (fwCheckPending) fwCheck();
   updateWifi();
   if (apOn) dns.processNextRequest();
