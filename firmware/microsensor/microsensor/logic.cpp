@@ -130,3 +130,41 @@ int pressureHpaAt(int altitudeM) {
   if (p > 1200.0) p = 1200.0;
   return (int)(p + 0.5);
 }
+
+// ------------------------------------------------------------------ history
+void AirHistory::add(uint32_t nowS, int co2, float temp, float rh) {
+  if (co2 <= 0) return;
+  uint32_t slot = nowS / STEP * STEP;
+  if (n && at(n - 1).t == slot) {
+    AirPoint &q = p[(first + n - 1) % N];
+    uint32_t k = q.n;
+    q.co2 = (uint16_t)((q.co2 * k + co2 + (k + 1) / 2) / (k + 1));
+    q.temp10 = (int16_t)lroundf((q.temp10 * (float)k + temp * 10.0f) / (k + 1));
+    q.rh10 = (uint16_t)lroundf((q.rh10 * (float)k + rh * 10.0f) / (k + 1));
+    q.n = k < 65535 ? k + 1 : k;
+    return;
+  }
+  AirPoint q = {slot, (uint16_t)co2, (int16_t)lroundf(temp * 10.0f), (uint16_t)lroundf(rh * 10.0f), 1};
+  if (n < N) p[(first + n++) % N] = q;
+  else { p[first] = q; first = (first + 1) % N; }
+}
+
+const char *presKindName(PresKind k) { return k == PRES_SEEN ? "seen" : k == PRES_INTRUSION ? "intrusion" : "empty"; }
+
+void PresenceLog::push(uint32_t t, PresKind k) {
+  PresEvent v = {t, k};
+  if (n < N) e[(first + n++) % N] = v;
+  else { e[first] = v; first = (first + 1) % N; }
+}
+
+void PresenceLog::update(uint32_t nowS, bool present, bool intrusion) {
+  if (present) {
+    leaving = false;
+    if (!shown) { push(nowS, PRES_SEEN); shown = true; }
+  } else if (shown) {
+    if (!leaving) { leaving = true; leftAt = nowS; }
+    else if (nowS - leftAt >= HOLD_S) { push(leftAt, PRES_EMPTY); shown = false; leaving = false; }
+  }
+  if (intrusion && !intr) push(nowS, PRES_INTRUSION);
+  intr = intrusion;
+}
