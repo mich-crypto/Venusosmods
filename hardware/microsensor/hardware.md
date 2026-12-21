@@ -14,6 +14,12 @@
 | Printed case: base + top cap + LED bridge | both | see [enclosure.md](enclosure.md). |
 | VHB tape | both | the cases have flat bottoms; no screw ears. |
 
+## Schematic
+
+Both nodes: [`drawings/microsensor-schematic.png`](drawings/microsensor-schematic.png) (source: `drawings/microsensor-schematic.svg`, drawn by `cad/scripts/schematic.py`).
+
+![Microsensor schematic](drawings/microsensor-schematic.png)
+
 ## ESP32-C3 SuperMini pinout
 
 Two rows of 8 pins, 2.54 mm pitch, rows 15.24 mm apart. Counting from the USB-C end:
