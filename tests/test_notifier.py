@@ -87,8 +87,38 @@ class AlarmTests(unittest.TestCase):
         n.check(self.alarm(2))
         self.assertEqual(s.sent[-1], '🔴 JK BMS: Low voltage (alarm)')
         n.check(self.alarm(None))
-        self.assertIn('back to normal', s.sent[-1])
+        self.assertEqual(len(s.sent), 2)                       # not yet: it must stay away for a while
         self.assertEqual(n.view()['active_alarms'], [])
+        s.t += notifier.ALARM_QUIET_S
+        n.check(self.alarm(None))
+        self.assertIn('back to normal', s.sent[-1])
+        self.assertEqual(len(s.sent), 3)
+
+    def test_flapping_alarm_is_one_message_and_one_all_clear(self):
+        # the I/O board's "Van moving" went on and off every few minutes: one message, one all-clear
+        s = Sink()
+        last = {}
+
+        def send(key, text, cooldown):                         # like the Telegram queue: a cooldown per key
+            if cooldown and s.t - last.get(key, -1e9) < cooldown:
+                return False
+            last[key] = s.t
+            s.sent.append(text)
+            return True
+        n = notifier.Notifier({}, send, clock=s.clock)
+        for _ in range(4):
+            n.check(self.alarm(2))
+            n.check(self.alarm(2))
+            s.t += 60
+            n.check(self.alarm(None))
+            s.t += 120
+        self.assertEqual(s.sent, ['🔴 JK BMS: Low voltage (alarm)'])
+        s.t += notifier.ALARM_QUIET_S
+        n.check(self.alarm(None))
+        self.assertIn('back to normal', s.sent[-1])
+        n.check(self.alarm(2))                                  # again soon after (or after a restart): quiet
+        n.check(self.alarm(2))
+        self.assertEqual(len(s.sent), 2)
 
     def test_a_blip_is_never_reported(self):
         s = Sink()

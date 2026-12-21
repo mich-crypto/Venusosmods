@@ -4,6 +4,12 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.36.38 – 2026-12-21
+- **Fewer Telegram messages for alarms that come and go.** An alarm is sent once, and "back to normal" only after it
+  has stayed away for 10 minutes. The same alarm again within 30 minutes stays quiet, also after a restart.
+- **"Van moving" goes to Telegram only while the van alarm is armed.** The tilt sensor also feels people
+  moving inside the van.
+
 ## 2.36.37 – 2026-12-21
 - **The presence graph is redrawn:** a thin timeline with one rounded bar per time someone was there, a red mark per
   intrusion, and the days under it at the real midnights. The activity log below has one line per stay: the times,

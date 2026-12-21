@@ -31,6 +31,8 @@ FROST_REPEAT_S = 24 * 3600          # frost / cold messages: at most one a day (
 COLD_HOURS = 2                      # below freezing this long: a warning
 FREEZE_C = 0.0
 CONFIRM = 2                         # a reading must hold for this many looks (a few seconds each)
+ALARM_QUIET_S = 600                 # "back to normal" only after the alarm stayed away this long (no flapping)
+ALARM_REPEAT_S = 1800               # the same alarm again within this time stays quiet (also across restarts)
 
 # what the Orion XS reports in /State (the VE.Direct charger states): security.py's engine trigger uses them
 ORION_STATES = {0: 'off', 1: 'low power', 2: 'fault', 3: 'bulk', 4: 'absorption', 5: 'float', 6: 'storage',
@@ -189,17 +191,28 @@ class Notifier(object):
                 continue
             if value > 0:
                 active[(a.get('device') or 'Device', a.get('path') or '')] = value
+        now = self.clock()
         for key, value in active.items():
-            st = self.alarms.setdefault(key, {'sent': 0, 'seen': 0})
+            st = self.alarms.setdefault(key, {'sent': 0, 'seen': 0, 'told': False, 'gone': None})
             st['seen'] += 1
+            st['gone'] = None                                   # back before the quiet time: no messages
             if st['seen'] >= CONFIRM and value > st['sent']:
                 st['sent'] = value
                 text = '%s %s: %s' % ('🔴' if value >= 2 else '🟠', key[0], pretty(key[1]) + (' (alarm)' if value >= 2 else ' (warning)'))
-                self._say('alarm-%s-%s' % key, text)
+                if self._say('alarm-%s-%s-%d' % (key[0], key[1], value), text, cooldown=ALARM_REPEAT_S) is not False:
+                    st['told'] = True
         for key in list(self.alarms):
-            if key not in active:
-                st = self.alarms.pop(key)
-                if st['sent']:
+            if key in active:
+                continue
+            st = self.alarms[key]
+            if not st['sent']:
+                self.alarms.pop(key)
+                continue
+            if st['gone'] is None:
+                st['gone'] = now
+            if now - st['gone'] >= ALARM_QUIET_S:
+                self.alarms.pop(key)
+                if st['told']:
                     self._say('alarm-%s-%s-clear' % key, '✅ %s: %s is back to normal' % (key[0], pretty(key[1])))
 
     def _freeze(self, forecast):
@@ -237,4 +250,4 @@ class Notifier(object):
     def view(self):
         return {'battery_soc': self.last['battery'], 'gps': self.last['gps'], 'temp': self.last['temp'], 'temp_from': self.last['temp_from'], 'forecast': self.last['forecast'],
                 'warn_pct': self.warn_pct, 'alarm_pct': self.alarm_pct, 'on': dict(self.on),
-                'active_alarms': sorted('%s: %s' % (k[0], pretty(k[1])) for k, v in self.alarms.items() if v['sent'])}
+                'active_alarms': sorted('%s: %s' % (k[0], pretty(k[1])) for k, v in self.alarms.items() if v['sent'] and v.get('gone') is None)}

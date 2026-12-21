@@ -63,7 +63,7 @@ from web_core import (  # noqa: E402,F401  re-exported: other modules and the te
 
 log = logging.getLogger('web_ui')
 
-VERSION = '2.36.37'   # Venus OS mods version, shown at the top of the page
+VERSION = '2.36.38'   # Venus OS mods version, shown at the top of the page
 # digitalinput /State as Venus OS shows it; DI_ACTIVE: the states that mean "on" / "active"
 DI_STATES = {0: 'low', 1: 'high', 2: 'off', 3: 'on', 4: 'no', 5: 'yes', 6: 'open', 7: 'closed',
              8: 'ok', 9: 'alarm', 10: 'running', 11: 'stopped'}
@@ -2435,7 +2435,11 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
                 log.debug('notifications: %s: %s', name, e)
                 continue
             label = v.get('/CustomName') or v.get('/ProductName') or name.split('.')[-1]
-            if not name.endswith('.' + VAN_ALARM):             # the van's alarm has its own Telegram messages
+            # the van's alarm has its own Telegram messages; the I/O board's "Van moving" (tilt sensor) also
+            # feels people inside, so it only counts while the van alarm is armed
+            quiet = name.endswith('.' + VAN_ALARM) or (kind == 'digitalinput' and name.endswith('_move')
+                                                       and not self.security.armed())
+            if not quiet:
                 snap['alarms'].extend(self._alarm_rows(label, v))
             if kind == 'battery' and isinstance(v.get('/Soc'), (int, float)):
                 snap['batteries'].append({'name': label, 'soc': float(v['/Soc'])})

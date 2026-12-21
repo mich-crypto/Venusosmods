@@ -236,7 +236,7 @@ SCHEMA = {
             F('in2_name', 'text', 'Input 2 name', '', default='Input 2'),
             F('in3_mode', 'select', 'Input 3', '', options=INPUT_MODES, default='off'),
             F('in3_name', 'text', 'Input 3 name', '', default='Input 3'),
-            F('movement_alarm', 'bool', 'Movement alarm', 'Alarm in Venus OS while the tilt sensor feels the van move (Telegram sends it with "Any alarm").',
+            F('movement_alarm', 'bool', 'Movement alarm', 'Alarm in Venus OS while the tilt sensor feels the van move (Telegram sends it only while the van alarm is armed).',
               options=YES_NO, default='no'),
             F('dew_warning', 'bool', 'Condensation warning', 'Warning when the room temperature comes close to the dew point.',
               options=YES_NO, default='yes'),
