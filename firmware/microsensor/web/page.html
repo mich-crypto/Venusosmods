@@ -252,10 +252,13 @@ function render(){if(!S)return;$('name').innerHTML=esc(S.name)+` <span class="mu
   $('s-ip').textContent=n.up?n.ip:'–';$('s-pi').textContent=l.pi||'–';
   const o=S.ota;$('s-gh').textContent='GitHub: '+(o.err?o.err:o.latest?o.latest+(o.newer?' (new)':' (up to date)'):'not checked')+(o.rolled_back?' · last update did not start':'')+(o.trial?' · new firmware on trial':'');$('ghInstall').classList.toggle('hide',!o.newer);
   if(o.state.startsWith('install')||o.state==='downloading')$('m-sys').textContent='Update: '+o.state;}
-async function poll(){try{const r=await fetch('/api/status');S=await r.json();if(!C)loadCfg(true);render();if(!H&&(S.type==='air'||S.type==='presence'))loadHist()}catch(e){}}
+async function poll(){try{const r=await fetch('/api/status');S=await r.json();if(!C)loadCfg(true);render();if(!H&&(S.type==='air'||S.type==='presence'))loadHist();else histLive()}catch(e){}}
 // ---- history (GET /api/history: times in seconds since the sensor started; the phone's clock makes them clock times)
 let H=null,HW=86400;
-async function loadHist(){try{const h=await (await fetch('/api/history')).json();h.off=Date.now()/1000-h.up;H=h;drawHist()}catch(e){}}
+let hAt=0,hBusy=false;
+async function loadHist(){if(hBusy)return;hBusy=true;hAt=Date.now();try{const h=await (await fetch('/api/history')).json();h.off=Date.now()/1000-h.up;H=h;drawHist()}catch(e){}hBusy=false}
+// presence: the log every 5 s and the "now" durations at every status poll; air: a new point is due every 15 min
+function histLive(){if(!H||tab!=='Status')return;if(S.type==='presence'){if(Date.now()-hAt>5000)loadHist();else drawHist()}else if(Date.now()-hAt>60000)loadHist()}
 document.querySelectorAll('.hwin').forEach(g=>g.onclick=e=>{const w=+e.target.dataset.w;if(!w)return;HW=w;
   document.querySelectorAll('.hwin button').forEach(b=>b.classList.toggle('on',+b.dataset.w===w));drawHist()});
 addEventListener('resize',()=>drawHist());
@@ -305,7 +308,7 @@ function drawHist(){if(!H||!S)return;const now=Date.now()/1000,t0=now-HW,abs=t=>
       html+=r.alarm?`<div class="hev" style="color:var(--bad)">${hm(r.t)} &nbsp;intrusion alarm</div>`
         :`<div class="hev">${hm(r.t)} – ${r.to===null?'now':hm(r.to)} <span class="mut">&nbsp;someone there · ${dur((r.to===null?now:r.to)-r.t)}</span></div>`}
     $('h-log').innerHTML=html||'<div class="mut">Nobody seen in this time.</div>';}}
-setInterval(()=>{if(tab==='Status'&&H)loadHist()},60000);
+
 async function loadCfg(quiet){const r=await fetch('/api/config');C=await r.json();if(!quiet||tab==='Settings')renderCfg();render()}
 function renderCfg(){const groups={};C.fields.forEach(f=>(groups[f.g]=groups[f.g]||[]).push(f));
   const order=['Radar','Alarm','LED','Sensor','General'];

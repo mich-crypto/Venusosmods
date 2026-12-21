@@ -1518,10 +1518,29 @@ async function tabHistory(main) {
       series: [{ id: 'soc', name: 'SOC', color: 'var(--ok)', vals: soc }] })));
   cards.push(fresh, grey, gas);
   S.msHist = S.msHist || {};
+  const msBodies = [];
   for (const n of ms.ok ? ms.data.nodes : []) {
     if (!S.msHist[n.id]) { const x = await api('/api/microsensor_history?id=' + n.id); if (x.ok) S.msHist[n.id] = { at: Date.now(), points: x.data.points, events: x.data.events || [] }; }
-    cards.push(h('div', { class: 'card' }, h('h3', {}, n.name + (n.type === 'air' ? ' · air' : ' · presence')), msChart(n, win)));
+    const body = msChart(n, win);
+    msBodies.push({ n, body });
+    cards.push(h('div', { class: 'card' }, h('h3', {}, n.name + (n.type === 'air' ? ' · air' : ' · presence')), body));
   }
+  // live while the page is open: presence every 15 s (the activity log), air every 5 min (a point per 15 min)
+  clearInterval(S.msHistTimer);
+  let ticks = 0;
+  if (msBodies.length) S.msHistTimer = setInterval(async () => {
+    if (S.tab !== 'history') { clearInterval(S.msHistTimer); return; }
+    if (document.hidden || $('#dlg').open) return;
+    ticks++;
+    for (const m of msBodies) {
+      if (m.n.type === 'air' && ticks % 20) continue;
+      const x = await api('/api/microsensor_history?id=' + m.n.id);
+      if (!x.ok || S.tab !== 'history' || !m.body.isConnected) continue;
+      S.msHist[m.n.id] = { at: Date.now(), points: x.data.points, events: x.data.events || [] };
+      const nb = msChart(m.n, win);
+      m.body.replaceWith(nb); m.body = nb;
+    }
+  }, 15000);
   const shown = cards.filter(Boolean);
   main.append(shown.length ? h('div', { class: 'hcols' }, shown) : h('div', { class: 'banner' }, 'No graphs yet: the page records the levels every 10 minutes.'));
 }
