@@ -91,14 +91,14 @@ t(40,y1+8,"Node 2 · Air quality: ESP32-C3 + SCD40",19,"start","#2e7d32",700)
 ey2=y1+80
 U3=block(ex,ey2,ew,"U3 ESP32-C3 SuperMini","chip side up",
          left=[("USB-C 5V",""),None,None,None,None,None,None],
-         right=[("5V","5V"),("GND","G"),("3V3","3.3"),("IO4 (SCL)","4"),("IO3 (SDA)","3"),None,("IO1","1")])
+         right=[("5V","5V"),("GND","G"),("3V3","3.3"),("IO4 (SCL)","4"),("IO3 (SDA)","3"),None,("IO7","7")])
 supply(60,U3["USB-C 5V"][1]-35,U3["USB-C 5V"])
 S=block(rx,ey2+P,200,"U4 SCD40 module","CO₂ / temp / RH, I²C 0x62",left=[("GND",""),("VCC",""),("SCL",""),("SDA","")],fill="#e9f6ea")
 for a_,b_,lab in (("GND","GND","header pin"),("3V3","VCC","header pin · 3.3 V keeps I²C at 3.3 V"),("IO4 (SCL)","SCL","header pin"),("IO3 (SDA)","SDA","header pin")):
     p,q=U3[a_],S[b_]; line([p,q]); tag((p[0]+q[0])/2,p[1],lab)
 p=U3["5V"]; pwr(p[0]+30,p[1],"+5V"); line([p,(p[0]+30,p[1])]); t(p[0]+50,p[1]+5,"LED supply only",12,"start",DIM)
 L2=block(rx,ey2+6*P+70,200,"D4 WS2812B module","glued in the LED bridge",left=[("DIN",""),("VDD",""),("GND",""),("DOUT","")],fill="#f3ecfa")
-p=U3["IO1"]; q=L2["DIN"]; line([p,(900,p[1]),(900,q[1]),q]); tag(800,p[1],"wire")
+p=U3["IO7"]; q=L2["DIN"]; line([p,(900,p[1]),(900,q[1]),q]); tag(800,p[1],"wire")
 vy2=L2["VDD"][1]; pwr(860,vy2,"+5V"); diode_h(860,L2["VDD"][0],vy2,"D3");
 gnd(L2["GND"][0]-30,L2["GND"][1]); line([(L2["GND"][0]-30,L2["GND"][1]),L2["GND"]]); nc(*L2["DOUT"])
 t(1320,S["VCC"][1]+5,"Module has its own I²C pull-ups.",12,"start",DIM)

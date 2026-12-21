@@ -201,7 +201,37 @@ static void testPressure() {
   CHECK(pressureHpaAt(-500) == 1075);
 }
 
+static void testHistory() {
+  static AirHistory h;
+  h.add(1000, 800, 20.0f, 50.0f);
+  h.add(1010, 1000, 22.0f, 51.0f);
+  CHECK(h.size() == 1 && h.at(0).t == 900 && h.at(0).co2 == 900 && h.at(0).temp10 == 210 && h.at(0).rh10 == 505);
+  h.add(1020, 0, 99.0f, 99.0f);                                   // no reading: nothing
+  CHECK(h.at(0).n == 2);
+  h.add(1800, 500, 19.0f, 40.0f);
+  CHECK(h.size() == 2 && h.at(1).t == 1800);
+  for (uint32_t i = 0; i < (uint32_t)AirHistory::N; i++) h.add(2700 + i * 900, 600, 20.0f, 50.0f);
+  CHECK(h.size() == AirHistory::N && h.at(0).t == 2700);           // full: the oldest go
+
+  static PresenceLog l;
+  l.update(10, false, false);
+  CHECK(l.size() == 0);
+  l.update(20, true, false);
+  CHECK(l.size() == 1 && l.at(0).kind == PRES_SEEN && l.at(0).t == 20);
+  l.update(25, false, false); l.update(40, true, false); l.update(45, false, false);  // short gaps: still there
+  l.update(60, false, false);
+  CHECK(l.size() == 1);
+  l.update(75, false, false);                                     // 30 s empty: left at 45
+  CHECK(l.size() == 2 && l.at(1).kind == PRES_EMPTY && l.at(1).t == 45);
+  l.update(80, true, true); l.update(81, true, true);              // one event per alarm
+  CHECK(l.size() == 4 && l.at(3).kind == PRES_INTRUSION);
+  for (int i = 0; i < 2 * PresenceLog::N; i++) l.update(200 + i, false, i % 2);   // an alarm every 2nd s
+  CHECK(l.size() == PresenceLog::N);
+  CHECK(!strcmp(presKindName(PRES_SEEN), "seen"));
+}
+
 int main() {
+  testHistory();
   testCo2(); testLed(); testReset(); testAlarm(); testLdParser(); testVersion(); testNames(); testPressure();
   std::printf("%d checks, %d failed\n", checks, fails);
   return fails ? 1 : 0;

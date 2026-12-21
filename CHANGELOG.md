@@ -4,6 +4,12 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.36.34 – 2026-12-21
+- **History updates by itself.** While the page is open, a presence sensor's activity log refreshes every 15 s
+  and the air graphs every 5 minutes; before, they stayed as they were when the page opened.
+- Micro sensor firmware **1.0.12**: the sensor's own page refreshes its activity list every 5 s (it was once a
+  minute) and keeps "– now" and the minutes running.
+
 ## 2.36.33 – 2026-12-21
 - **The dashboard no longer flashes when it opens** (Tailscale, mobile data): it shows the last values at once and
   the fresh ones a moment later, instead of "Waiting for the Pi…" first. A refresh with nothing new no longer

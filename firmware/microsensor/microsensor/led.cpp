@@ -1,4 +1,4 @@
-// The WS2812B under the translucent cap: GPIO7 on the presence node, GPIO1 on the air node.
+// The WS2812B under the translucent cap: GPIO7 on both nodes (the air node had GPIO1 before 1.0.14).
 // What it shows comes from ledColor() in logic.cpp.
 #include "common.h"
 
@@ -22,6 +22,15 @@ void led_flash(uint8_t r, uint8_t g, uint8_t b, uint8_t times, uint16_t ms) {
     write({r, g, b}); delay(ms);
     write({0, 0, 0}); delay(ms);
   }
+}
+
+// Red, green, blue, 250 ms each: shows the LED is soldered right (at start and with "led test").
+bool led_test() {
+  if (ledPin < 0) return false;
+  write({0, 0, 0}); delay(50);
+  write({120, 0, 0}); delay(250); write({0, 120, 0}); delay(250); write({0, 0, 120}); delay(250);
+  write({0, 0, 0});
+  return true;
 }
 
 Rgb led_now() { return shown; }

@@ -78,7 +78,7 @@ No PIN: the request is checked against the sensor's key. Wrong keys count toward
 ## 5. Commands and settings (Pi → sensor, `X-Token` once paired)
 
 - **Commands:** `POST /api/cmd` with `c=<command>`. The commands are `arm`, `disarm`, `reboot`,
-  `factory-reset`, `calibrate <s>`, `frc <ppm>`, `led on|off`, `fwget <url>`, `github-check`,
+  `factory-reset`, `calibrate <s>`, `frc <ppm>`, `led on|off`, `led test` (1.0.13+: red, green, blue), `fwget <url>`, `github-check`,
   `github-install`, `unpair` and (firmware 1.0.5+) `backup` with the form fields `ssid` and `pass`: the backup
   network (the phone hotspot), joined only while the van Wi-Fi is out of range; an empty `ssid` removes it. The
   status then has `net.bk` (its name) and `net.on_bk` (on it now); the Pi sends it when `net.bk` differs from
@@ -87,6 +87,11 @@ No PIN: the request is checked against the sensor's key. Wrong keys count toward
   options in `o` are written `key:Label|…`. The mods page builds its settings dialog from it, leaving out the
   `Wi-Fi` group and folding `Advanced`. A new setting therefore needs no change on the Pi.
 - **Also:** `GET /api/wifiscan`, `POST /api/wifi`, `POST /api/wifi/forget`, `GET /api/log`.
+- **History for the sensor's own page (firmware 1.0.10+):** `GET /api/history`, open like `/api/status`. Times are
+  seconds since the sensor started (`up` is now on that clock); it is kept in RAM, so it starts again after a
+  restart. Air: `{"up":s,"step":900,"air":[[t,co2,temp,rh],…]}`, one 15-min average per point, 7 days.
+  Presence: `{"up":s,"events":[[t,"seen"|"empty"|"intrusion"],…]}`, the last 120 changes; `empty` comes after
+  30 s without anyone and carries the time they left. The Pi does not read it: it keeps its own 7 days.
 
 ## 6. Firmware
 

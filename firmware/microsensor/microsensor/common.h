@@ -33,6 +33,7 @@ struct Settings {
   int co2Warn = 800, co2Bad = 1200;
   float tOffset = 4.0f;            // °C, the SCD40's self-heating plus the ESP's
   bool asc = true;                 // automatic self-calibration (needs fresh air once a week)
+  String scdEvery = "30";          // SCD40: "30" low-power periodic (little self-heating) | "5" periodic
   bool ledOn = true;
   // presence: radar
   String range = "6";              // farthest gate (0.75 m each), for moving and still targets
@@ -82,11 +83,18 @@ String scd_json();
 Co2Level scd_level();
 int scd_co2();
 
+// ------------------------------------------------------------------ history.cpp (the page's graphs)
+uint32_t uptimeS();
+void hist_air(int co2, float temp, float rh);   // each SCD40 reading
+void hist_poll();                               // presence: once a second
+void hist_stream(void (*out)(const String &));  // GET /api/history, in pieces
+
 // ------------------------------------------------------------------ led.cpp
 void led_begin(int pin);
 void led_poll();
 void led_flash(uint8_t r, uint8_t g, uint8_t b, uint8_t times, uint16_t ms);   // blocking
 Rgb led_now();
+bool led_test();                  // red, green, blue; false: no LED pin (no sensor found at start)
 
 // ------------------------------------------------------------------ net.cpp
 void net_begin();

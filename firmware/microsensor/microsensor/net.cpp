@@ -307,6 +307,9 @@ static void handleCmd() {
   } else if (word == "frc") {
     if (nodeType != NODE_AIR) { r = "only the air sensor"; code = 400; }
     else { r = scd_frc(rest.length() ? rest.toInt() : 420); if (r.length()) code = 400; else r = "Calibrated."; }
+  } else if (word == "led" && rest == "test") {
+    if (led_test()) r = "The LED should have shown red, green, blue.";
+    else { r = "No LED pin: no sensor was found at start, so the firmware doesn't know where the LED is."; code = 409; }
   } else if (word == "led") {
     cfg.ledOn = rest != "off"; settings_save(); r = cfg.ledOn ? "LED on" : "LED off";
   } else if (word == "fwget") {
@@ -378,6 +381,13 @@ void net_begin() {
   server.on("/api/cmd", HTTP_POST, handleCmd);
   server.on("/api/pair", HTTP_POST, handlePair);
   server.on("/api/log", HTTP_GET, []() { server.send(200, "text/plain; charset=utf-8", dlogText()); });
+  server.on("/api/history", HTTP_GET, []() {
+    server.setContentLength(CONTENT_LENGTH_UNKNOWN);
+    server.sendHeader("Cache-Control", "no-store");
+    server.send(200, "application/json", "");
+    hist_stream([](const String &s) { server.sendContent(s); });
+    server.sendContent("");
+  });
   server.on("/update", HTTP_POST, handleUpdateDone, handleUpload);
   server.onNotFound([]() {             // phones' "internet check": answer with the page's address
     String self = net_staUp() && server.hostHeader() == WiFi.localIP().toString() ? WiFi.localIP().toString() : WiFi.softAPIP().toString();

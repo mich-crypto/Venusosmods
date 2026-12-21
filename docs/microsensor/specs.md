@@ -42,12 +42,12 @@ One firmware (`firmware/microsensor/`) runs on both nodes. At boot it finds out 
 | | |
 |---|---|
 | Sensor | Sensirion SCD40 (photoacoustic NDIR CO₂), TENSTAR module, I²C address 0x62 |
-| Pins | SDA GPIO3, SCL GPIO4, sensor on 3V3; WS2812B LED DIN on GPIO1 |
+| Pins | SDA GPIO3, SCL GPIO4, sensor on 3V3; WS2812B LED DIN on GPIO7 (firmware 1.0.14+; GPIO1 before) |
 | CO₂ range | 400–2000 ppm specified; reads up to 40 000 ppm |
 | CO₂ accuracy | ±(50 ppm + 5 % of the reading), 400–2000 ppm |
 | Temperature | −10 to 60 °C, ±0.8 °C (15–35 °C). Corrected by the temperature offset, because the module and the ESP warm the cube |
 | Humidity | 0–100 % RH, ±6 % RH |
-| Interval | 30 s (low-power periodic mode: less self-heating) |
+| Interval | 30 s (low-power periodic mode: less self-heating), or 5 s with the setting *Measure every* (1.0.15+; the sensor runs warmer, so raise the temperature offset) |
 | Current | about 3.2 mA average; peaks to about 200 mA |
 | Warm-up | first reading after about 5 s; forced recalibration needs 3 min of running |
 
@@ -74,6 +74,10 @@ One firmware (`firmware/microsensor/`) runs on both nodes. At boot it finds out 
 Levels change with 50 ppm hysteresis, so the colour does not flicker at a threshold.
 The page and Venus Mods can switch the LED off (e.g. at night); the values keep coming.
 
+The page's Status tab has graphs too: for the air node CO₂, temperature and humidity (24 h or 7 days, one
+point per 15 min), for the presence node an activity list (from – to, intrusion alarms). The sensor keeps them in
+RAM since its last start; the full week is in Venus Mods under History.
+
 ### Settings
 
 Altitude needs no setting: Venus OS sends the GPS altitude and the node sets the SCD40's pressure compensation from it.
@@ -84,6 +88,7 @@ Altitude needs no setting: Venus OS sends the GPS altitude and the node sets the
 | Orange from | 800 ppm | 400–5000, steps of 50 | |
 | Red from | 1200 ppm | 400–5000, steps of 50 | |
 | Temperature offset | 4.0 °C | 0–20 °C, 0.1 | subtracted inside the SCD40; compare with a thermometer |
+| Measure every | 30 s | 30 s or 5 s | 5 s: faster CO₂ values, more self-heating |
 | Self-calibration (ASC) | on | | takes the lowest value of each week as outside air. A parked, empty van fills with outside air through its vents, so no airing is needed. Switch off only if the van is lived in day and night without ventilation, then calibrate outside now and then |
 | **Calibrate in outside air** (button) | | | forced recalibration to 420 ppm; put the sensor outside for 3 min first |
 
