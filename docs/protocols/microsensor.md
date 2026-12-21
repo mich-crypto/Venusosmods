@@ -100,7 +100,11 @@ No PIN: the request is checked against the sensor's key. Wrong keys count toward
   - The image must be an ESP32-C3 app image (checked by `microsensor_link.check_image`).
 - **Update:**
   - The Pi serves the image once at `http://<pi>:8088/fw/<random>.bin`.
-  - It then sends `fwget <url>`.
+  - It then sends `fwget <url>` (again after a timeout, up to 3 times) and reads `/api/status` every 3 s until
+    `fw` changes: `ota.state` is `downloading`, `installing <n> %` or `failed` (with `ota.err`); a `failed`
+    download is asked again, up to 3 times.
+  - **Firmware 1.0.16+** keeps answering `/api/status` while it downloads, so the Pi shows the percentage, and
+    waits 30 s (was 8 s) before it calls a download stalled. Older firmware is silent until it restarts.
 - **Rollback (firmware 1.0.3+):** a new image runs on trial for a minute; if it crashes or hangs before that, the
   bootloader starts the previous firmware again. The status reports it in `ota.rolled_back` and `ota.trial`
   (added fields; the Pi does not need them).

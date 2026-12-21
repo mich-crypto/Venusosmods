@@ -317,6 +317,52 @@ class RouteTests(AppTestCase):
         self.assertEqual(self.call('GET', '/fw/wrong.bin').status, 404)
 
 
+class UpdateFollowTests(unittest.TestCase):
+    """Following a micro sensor firmware update: what the log says and when it ends."""
+
+    def st(self, fw, state='idle', err=''):
+        return {'fw': fw, 'ota': {'state': state, 'err': err}}
+
+    def test_progress_restart_and_new_version(self):
+        tr = ms.update_track('1.0.15', 0)
+        self.assertEqual(ms.update_step(tr, 200, self.st('1.0.15', 'downloading'), 3), (['downloading'], None))
+        self.assertEqual(ms.update_step(tr, 200, self.st('1.0.15', 'installing 40 %'), 6), (['installing 40 %'], None))
+        self.assertEqual(ms.update_step(tr, 200, self.st('1.0.15', 'installing 40 %'), 9), ([], None))
+        self.assertEqual(ms.update_step(tr, 0, None, 12), (['restarting ...'], None))
+        self.assertEqual(ms.update_step(tr, 0, None, 15), ([], None))     # said once
+        self.assertEqual(ms.update_step(tr, 200, self.st('1.0.16'), 30), (['now on firmware 1.0.16'], 'done'))
+
+    def test_a_stalled_download_is_asked_again_then_given_up(self):
+        tr = ms.update_track('1.0.15', 0)
+        for n in range(ms.UPDATE_TRIES - 1):
+            ms.update_step(tr, 200, self.st('1.0.15', 'downloading'), 3)
+            lines, out = ms.update_step(tr, 200, self.st('1.0.15', 'failed', 'the download stalled'), 6)
+            self.assertEqual(out, 'retry')
+        ms.update_step(tr, 200, self.st('1.0.15', 'downloading'), 9)
+        lines, out = ms.update_step(tr, 200, self.st('1.0.15', 'failed', 'the download stalled'), 12)
+        self.assertEqual((lines, out), (['failed: the download stalled'], 'failed'))
+
+    def test_back_on_the_old_version(self):
+        tr = ms.update_track('1.0.15', 0)
+        ms.update_step(tr, 200, self.st('1.0.15', 'installing 90 %'), 3)
+        ms.update_step(tr, 0, None, 6)
+        lines, out = ms.update_step(tr, 200, self.st('1.0.15'), 40)
+        self.assertEqual(out, 'failed')
+        self.assertIn('still on firmware 1.0.15', lines[0])
+
+    def test_timeouts_before_it_starts_are_not_a_restart(self):
+        tr = ms.update_track('1.0.15', 0)
+        self.assertEqual(ms.update_step(tr, 0, None, 3), ([], None))
+
+    def test_silent_too_long_and_no_result(self):
+        tr = ms.update_track('1.0.15', 0)
+        ms.update_step(tr, 200, self.st('1.0.15', 'installing 10 %'), 3)
+        ms.update_step(tr, 0, None, 6)
+        self.assertEqual(ms.update_step(tr, 0, None, 3 + ms.UPDATE_SILENT_S + 1)[1], 'failed')
+        tr = ms.update_track('1.0.15', 0)
+        self.assertEqual(ms.update_step(tr, 0, None, ms.UPDATE_GIVE_UP_S + 1)[1], 'failed')
+
+
 if __name__ == '__main__':
     unittest.main()
 

@@ -132,6 +132,54 @@ def newer(latest, current):
     return bool(latest) and version_tuple(latest) > version_tuple(current)
 
 
+# ------------------------------------------------------------------ following a firmware update
+
+UPDATE_GIVE_UP_S = 300          # no result after 5 minutes: failed
+UPDATE_SILENT_S = 150           # no answer for 2.5 minutes after it was installing: failed
+UPDATE_TRIES = 3                # fwget sent at most 3 times (a stalled download is asked again)
+
+
+def update_track(from_fw, now):
+    """The state of one sensor's update, for update_step."""
+    return {'from': from_fw, 'last': None, 'started': now, 'heard': now, 'tries': 1, 'quiet_said': False, 'result': None}
+
+
+def update_step(tr, code, status, now):
+    """One status poll of a sensor that is updating: (lines for the log, outcome).
+    outcome: None = keep following, 'done', 'retry' (send fwget again), 'failed'.
+    The sensor answers while it downloads (firmware 1.0.16+) and not while it restarts."""
+    lines = []
+    if code == 200 and isinstance(status, dict):
+        tr['heard'] = now
+        fw = status.get('fw')
+        ota = status.get('ota') or {}
+        st = ota.get('state') or 'idle'
+        if fw and tr['from'] and fw != tr['from']:
+            return ['now on firmware %s' % fw], 'done'
+        if st != tr['last']:
+            was, tr['last'] = tr['last'], st
+            if st.startswith('installing') or st == 'downloading':
+                lines.append(st)
+            elif st == 'failed':
+                err = ota.get('err') or 'unknown error'
+                if tr['tries'] < UPDATE_TRIES:
+                    tr['tries'] += 1
+                    tr['last'] = None
+                    return ['failed (%s), trying again' % err], 'retry'
+                return ['failed: %s' % err], 'failed'
+            elif st == 'idle' and was is not None and tr['quiet_said']:
+                return ['restarted, but still on firmware %s (the new one did not start)' % fw], 'failed'
+    else:
+        if not tr['quiet_said'] and tr['last'] is not None and tr['last'] != 'idle':
+            tr['quiet_said'] = True
+            lines.append('restarting ...')
+        if tr['quiet_said'] and now - tr['heard'] > UPDATE_SILENT_S:
+            return ['no answer for %d minutes after the restart' % (UPDATE_SILENT_S // 60)], 'failed'
+    if now - tr['started'] > UPDATE_GIVE_UP_S:
+        return lines + ['no result after %d minutes' % (UPDATE_GIVE_UP_S // 60)], 'failed'
+    return lines, None
+
+
 # ------------------------------------------------------------------ what goes to D-Bus
 
 STATE_OFF, STATE_ON = 2, 3                 # digitalinput /State "Off" / "On"

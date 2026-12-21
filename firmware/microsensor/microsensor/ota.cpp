@@ -10,6 +10,8 @@
 
 static String fwUrl, ghLatest, lastError, state = "idle";
 static bool fwPending = false, ghCheckPending = false, ghInstallPending = false, busy = false;
+// 30 s without data before the download counts as stalled (the core's default is 8 s: too short on a weak van Wi-Fi)
+static HTTPUpdate updater(30000);
 static uint32_t ghChecked = 0;
 
 bool ota_busy() { return busy; }
@@ -33,15 +35,16 @@ static void onProgress(int done, int total) {
   int pct = total > 0 ? done * 100 / total : 0;
   if (pct / 10 != lastPct / 10) { lastPct = pct; state = "installing " + String(pct) + " %"; }
   led_poll();
+  net_serveOnly();      // keep answering the Pi (status with the percentage) while the file comes in
 }
 
 static String errText() {
-  switch (httpUpdate.getLastError()) {
+  switch (updater.getLastError()) {
     case UPDATE_ERROR_SPACE: case UPDATE_ERROR_SIZE: return "file too big for the update slot";
     case UPDATE_ERROR_MAGIC_BYTE: return "not a firmware file";
     case UPDATE_ERROR_MD5: return "file damaged (checksum)";
     case UPDATE_ERROR_STREAM: return "the download stalled (weak Wi-Fi?)";
-    default: return httpUpdate.getLastErrorString();
+    default: return updater.getLastErrorString();
   }
 }
 
@@ -49,10 +52,10 @@ static void install(NetworkClient &client, const String &url) {
   busy = true;
   state = "downloading";
   dlog("update from %s", url.c_str());
-  httpUpdate.rebootOnUpdate(true);
-  httpUpdate.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
-  httpUpdate.onProgress(onProgress);
-  t_httpUpdate_return r = httpUpdate.update(client, url);
+  updater.rebootOnUpdate(true);
+  updater.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
+  updater.onProgress(onProgress);
+  t_httpUpdate_return r = updater.update(client, url);
   lastError = r == HTTP_UPDATE_NO_UPDATES ? "no file" : errText();
   dlog("update failed: %s", lastError.c_str());
   state = "failed";

@@ -4,6 +4,15 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.36.36 – 2026-12-21
+- **Micro sensor updates are followed to the end.** Settings → Updates keeps its log up to date while the
+  sensors update. Each sensor gets its own lines: downloading, installing with the percentage, restarting, and then
+  "now on firmware 1.0.x" or the reason it failed. A sensor that does not answer the request is asked again, and a
+  stalled download is started again (up to 3 times). While a sensor updates, its card says so instead of showing
+  timeouts.
+- **Micro sensor 1.0.16:** answers the Pi while it downloads (so the percentage shows) and waits 30 s instead of
+  8 s before it calls a download stalled, for a weak van Wi-Fi.
+
 ## 2.36.35 – 2026-12-21
 - **The mods page is arranged anew.**
   - **Home in sections:** Energy (battery, solar, Orion and other chargers, outlook), Climate, Levels (fresh water,

@@ -63,7 +63,7 @@ from web_core import (  # noqa: E402,F401  re-exported: other modules and the te
 
 log = logging.getLogger('web_ui')
 
-VERSION = '2.36.35'   # Venus OS mods version, shown at the top of the page
+VERSION = '2.36.36'   # Venus OS mods version, shown at the top of the page
 # digitalinput /State as Venus OS shows it; DI_ACTIVE: the states that mean "on" / "active"
 DI_STATES = {0: 'low', 1: 'high', 2: 'off', 3: 'on', 4: 'no', 5: 'yes', 6: 'open', 7: 'closed',
              8: 'ok', 9: 'alarm', 10: 'running', 11: 'stopped'}
@@ -3239,7 +3239,8 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
             age = int(time.time() - st['ok_time']) if st.get('ok_time') else None
             nodes.append({'id': nid, 'section': v['section'], 'type': v.get('type'), 'name': v.get('custom_name') or nid,
                           'address': self.ms_address(nid, v), 'status': status, 'summary': ms.node_summary(status),
-                          'age': age, 'online': age is not None and age < 30, 'error': st.get('error') or '',
+                          'age': age, 'online': age is not None and age < 30, 'updating': self.ms_updating(nid),
+                          'error': '' if self.ms_updating(nid) else st.get('error') or '',
                           'fw': status.get('fw'), 'co2_notify': v.get('co2_notify') or 'warning',
                           'update': bool(status.get('fw') and ms.newer((self.ms_fw_info or {}).get('latest'), status.get('fw'))),
                           'intrusion_alarm': v.get('intrusion_alarm') or 'no'})
@@ -3449,7 +3450,10 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
 
     def ms_fw_view(self):
         j = self.ms_fw
-        return None if not j else {'state': j['state'], 'log': j['log'][-12:], 'targets': j['targets']}
+        if not j:
+            return None
+        running = j['state'] in ('downloading', 'offered') and time.time() - j['started'] < 600
+        return {'state': j['state'], 'running': running, 'log': j['log'][-14:], 'targets': j['targets']}
 
     def api_microsensor_update(self, req):
         nid = (req.form.get('id') or 'all').strip().lower()
@@ -3483,21 +3487,93 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
             job['data'], job['state'], job['offered'] = data, 'offered', time.time()
             url = 'http://%s:%d/fw/%s.bin' % (ip, self.http_port, job['token'])
             say('Got %d kB. Asking %d sensor(s) to download it ...' % (len(data) // 1024, len(targets)))
+            job['url'], job['follow'] = url, {}
             for t in targets:
-                v = conf[t]
-
-                def answered(j, t=t, name=v.get('custom_name') or t):
-                    say('%s: %s' % (name, j['text'] if j['ok'] else 'did not take it: ' + j['text']))
-                self.ms_job(t, 'POST', '/api/cmd', ms.form({'c': 'fwget ' + url}), token=v.get('token'), then=answered,
-                            label='update')
+                self._ms_fw_send(job, t, conf[t], 1)
         starlink_hub.run_async(['sh', '-c', script, 'fetch', ms.FW_IMAGE_URL, path], downloaded, timeout=150, with_errors=True)
         return jsonr({'ok': True, 'message': 'Update started for %d sensor(s).' % len(targets)})
+
+    MS_FW_SEND_TRIES = 3
+    MS_FW_POLL_S = 3
+
+    def _ms_fw_name(self, t, v):
+        return v.get('custom_name') or t
+
+    def _ms_fw_send(self, job, t, v, attempt):
+        """Ask one sensor to download the file; a timeout (weak Wi-Fi, a busy sensor) is asked again."""
+        name = self._ms_fw_name(t, v)
+        say = lambda text: job['log'].append('%s  %s: %s' % (time.strftime('%H:%M:%S'), name, text))
+        job['offered'] = time.time()                   # the file stays offered while sensors still need it
+
+        def answered(j):
+            if self.ms_fw is not job:
+                return
+            if j['ok']:
+                say('downloading ...')
+                st = (ms.read_json(ms.state_path(self.state_dir, t), {}) or {}).get('status') or {}
+                tr = job['follow'].get(t)
+                if tr is None:
+                    tr = job['follow'][t] = ms.update_track(st.get('fw'), time.time())
+                GLib.timeout_add_seconds(self.MS_FW_POLL_S, self._ms_fw_poll, job, t, v)
+            elif attempt < self.MS_FW_SEND_TRIES and not j.get('code'):
+                say('no answer (%s), asking again' % j['text'])
+                GLib.timeout_add_seconds(3, lambda: (self._ms_fw_send(job, t, v, attempt + 1), False)[1])
+            else:
+                say('did not take it: ' + j['text'])
+                job['follow'].setdefault(t, {})['result'] = 'failed'
+                self._ms_fw_finish(job)
+        self.ms_job(t, 'POST', '/api/cmd', ms.form({'c': 'fwget ' + job['url']}), token=v.get('token'), then=answered,
+                    label='update')
+
+    def _ms_fw_poll(self, job, t, v):
+        """Follow one sensor until it runs the new firmware (or gives up)."""
+        if self.ms_fw is not job:
+            return False
+        addr = self.ms_address(t)
+        name = self._ms_fw_name(t, v)
+        tr = job['follow'][t]
+
+        def answer(rc, out):
+            if self.ms_fw is not job:
+                return
+            code, text = ms.parse_answer(rc, out)
+            try:
+                status = json.loads(text) if code == 200 else None
+            except ValueError:
+                status = None
+            lines, outcome = ms.update_step(tr, code if status is not None else 0, status, time.time())
+            for line in lines:
+                job['log'].append('%s  %s: %s' % (time.strftime('%H:%M:%S'), name, line))
+            if outcome == 'retry':
+                GLib.timeout_add_seconds(3, lambda: (self._ms_fw_send(job, t, v, 1), False)[1])
+            elif outcome in ('done', 'failed'):
+                tr['result'] = outcome
+                self._ms_fw_finish(job)
+            else:
+                GLib.timeout_add_seconds(self.MS_FW_POLL_S, self._ms_fw_poll, job, t, v)
+        if not addr:
+            answer(None, b'')
+            return False
+        starlink_hub.run_async(ms.request_argv('http://%s/api/status' % addr, token=v.get('token'), timeout=4), answer, timeout=6)
+        return False
+
+    def _ms_fw_finish(self, job):
+        res = [(job['follow'].get(t) or {}).get('result') for t in job['targets']]
+        if all(res):
+            job['state'] = 'done' if all(r == 'done' for r in res) else 'failed'
+            job['data'] = None                     # the file is no longer offered
+            job['log'].append('%s  %s' % (time.strftime('%H:%M:%S'), 'All done.' if job['state'] == 'done' else 'Finished, not all sensors were updated.'))
+
+    def ms_updating(self, nid):
+        """True while this sensor is being updated (its card then says so instead of showing timeouts)."""
+        j = self.ms_fw
+        return bool(j and j['state'] in ('downloading', 'offered') and nid in j['targets']
+                    and not (j.get('follow', {}).get(nid) or {}).get('result') and time.time() - j['started'] < 600)
 
     def serve_microsensor_fw(self, path):
         j = self.ms_fw
         if not (j and j.get('data') and path == '/fw/%s.bin' % j['token'] and time.time() - j.get('offered', 0) < 600):
             return None
-        j['log'].append('%s  a sensor is downloading the firmware' % time.strftime('%H:%M:%S'))
         return Response(200, j['data'], 'application/octet-stream')
 
     def api_state(self, req):

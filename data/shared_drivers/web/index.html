@@ -4816,7 +4816,8 @@ async function drawUpdates(list, refresh) {
     ...rows, ...below,
     canEdit() ? null : h('div', { class: 'muted', style: 'margin-top:6px' }, ['Unlock the page to update. ', h('a', { href: '#', onclick: ev => { ev.preventDefault(); unlock(); } }, 'Unlock')])].filter(Boolean));
   if (d.running && !S.updWatching) watchUpdate();             // running (another tab, a reload): follow it
-  if (checking) setTimeout(() => { if (S.tab === 'update' && $('#updlist') === list) drawUpdates(list, false); }, 2000);
+  const msRunning = !!(ms.ok && ms.data.fw_job && ms.data.fw_job.running);       // a sensor update: its log follows
+  if (checking || msRunning) setTimeout(() => { if (S.tab === 'update' && $('#updlist') === list) drawUpdates(list, false); }, 2000);
 }
 
 // the I/O extension's row: over Wi-Fi when the Pi talks to it over Wi-Fi, or when it knows a network; else Bluetooth
@@ -5590,7 +5591,8 @@ function msCard(n, d) {
     h('div', { class: 'muted', style: 'margin-bottom:6px' }, (n.type === 'air' ? 'CO₂' : 'Radar') + (n.fw ? ' · firmware ' + n.fw : '') + (seen ? ' · ' + seen : '')),
     body,
     msChart(n),
-    n.error ? h('div', { class: 'banner warn', style: 'margin:8px 0 0' }, n.error) : null,
+    n.updating ? h('div', { class: 'banner', style: 'margin:8px 0 0' }, 'Updating the firmware ', h('a', { href: '#', onclick: ev => { ev.preventDefault(); goUpdate('msfwcard'); } }, 'log ›'))
+      : n.error ? h('div', { class: 'banner warn', style: 'margin:8px 0 0' }, n.error) : null,
     h('div', { class: 'row', style: 'margin-top:10px' },
       n.update ? h('button', { type: 'button', class: 'btn small', onclick: () => goUpdate('msfwcard') }, 'New firmware ' + d.fw_latest + ' ›') : null,
       h('button', { type: 'button', class: 'btn small', disabled: busy, onclick: () => msSettings(n) }, 'Settings'),
