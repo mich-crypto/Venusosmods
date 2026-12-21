@@ -4,6 +4,23 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.36.29 – 2026-12-21
+- **One heater control on every screen.** The dashboard (and the Van Display app), the mods page's Heater tab and
+  the I/O extension's own Truma tab have the same dial, buttons, presets and words. The set point is big in the
+  middle of the dial with the room under it. Only the knob turns it (a finger elsewhere scrolls), and the change
+  goes out when you let go. Under the dial: **[−] [⏻] [+]**.
+- **The heater's lag is shown, not hidden.** The CP plus decides when it fetches a change (seconds to about a
+  minute). The Pi now runs each change (taps within 0.6 s go out as one) and every screen shows the same step line
+  with a bar: *Sent to the I/O extension… → Waiting for the CP plus · 12 s → CP plus took it → ✓ The heater has
+  it*. No more "No answer" / "did not confirm" on single slow reads. A change fails only when the board or the
+  CP plus says no, or after 2 minutes, and then says which step.
+- **Response times** (Heater → Settings): the last 50 changes with a bar per step, the usual and slowest time
+  per step, how often the CP plus polls, and failures by step. *Measure now* re-sends the current settings and
+  times them.
+- **I/O extension 5.20**: the CP plus steps in the trace; the board asks the CP plus on every poll (was once a
+  second); a newer change replaces one not yet fetched; a change the CP plus never acknowledged blocked every
+  later change, now it is offered once more and then dropped.
+
 ## 2.36.28 – 2026-12-20
 - **Demo mode is gone** from the mods page, the dashboard and the Van Display app: every page shows only the real
   van. Settings → *Page and demo* is now *Login and dashboard*. The made-up van lives on only in the tests

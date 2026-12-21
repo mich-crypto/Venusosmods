@@ -191,6 +191,64 @@ int main() {
   while (truma_lin_event(L, e)) { acked |= e.type == EV_ACK_OK; refused |= e.type == EV_ACK_FAIL; }
   CHECK(refused && !acked);
 
+  // ---- the response-time trace, asking at every poll, a later change joining a waiting one
+  Bytes ack = hex("BB.00.1F.00.1E.00.00.22.FF.FF.FF.54.01.02.0D.01.00.00.00");
+  ack[16] = truma_checksum(ack.data() + 10, (int)ack.size() - 10);
+  while (truma_lin_event(L, e)) {}
+  uint32_t id = truma_lin_queue(L, 0x32, upd, nowMs);
+  CHECK(id == L.trace.id && L.trace.result == TR_WAIT && truma_lin_busy(L));
+  CHECK(header(0x18)[0] == 0xFF);
+  CHECK(L.trace.step[TR_ASKED] > 0);
+  CHECK(header(0x18)[0] == 0xFF);                           // again at the very next poll (was: once a second)
+  uint8_t upd2[12];
+  memcpy(upd2, upd, 12);
+  uint16_t room22 = truma_temp_code(22);
+  upd2[0] = room22 & 0xFF; upd2[1] = room22 >> 8;
+  CHECK(truma_lin_queue(L, 0x32, upd2, nowMs) == id);       // not fetched yet: replaces the waiting buffer
+  CHECK(L.trace.merged == 1);
+  tick(500);
+  masterMessage(hex("BA.00.1F.00.1E.00.00.22.FF.FF.FF"));
+  u = slaveMessage();
+  CHECK(u.size() == 29 && memcmp(u.data() + 17, upd2, 12) == 0);   // the newest one goes
+  CHECK(L.trace.step[TR_FETCHED] >= L.trace.step[TR_ASKED]);
+  CHECK(header(0x18)[0] == 0xFE);
+  masterMessage(ack);
+  slaveMessage();
+  CHECK(L.trace.result == TR_OK && L.trace.step[TR_ACCEPTED] && !L.trace.step[TR_CONFIRMED]);
+  // the heater's status shows 22 C, mode eco, water eco: confirmed
+  Bytes st = hex(recorded[0]);
+  st[17] = room22 & 0xFF; st[18] = room22 >> 8; st[19] = 0x01; st[20] = 0;
+  st[23] = water & 0xFF; st[24] = water >> 8;
+  st[16] = 0; st[16] = truma_checksum(st.data() + 10, (int)st.size() - 10);
+  masterMessage(st);
+  slaveMessage();
+  CHECK(L.trace.step[TR_CONFIRMED] > 0);
+  CHECK(L.poll.pollAvg > 0 && L.poll.baAvg > 0);
+
+  // ---- the CP plus fetches but never answers: offered once more after 10 s, then dropped (no hang)
+  id = truma_lin_queue(L, 0x32, upd, nowMs);
+  CHECK(id == L.trace.id);
+  header(0x18);
+  masterMessage(hex("BA.00.1F.00.1E.00.00.22.FF.FF.FF"));
+  slaveMessage();
+  CHECK(L.updSent && !L.heaterPending);
+  truma_lin_tick(L, nowMs + 5000);
+  CHECK(L.updSent);                                         // still waiting
+  truma_lin_tick(L, nowMs + TRUMA_ACK_TIMEOUT_MS + 1);
+  CHECK(!L.updSent && L.heaterPending);                     // offered again
+  CHECK(header(0x18)[0] == 0xFF);
+  masterMessage(hex("BA.00.1F.00.1E.00.00.22.FF.FF.FF"));
+  CHECK(slaveMessage().size() == 29);
+  CHECK(L.trace.offers == 2);
+  tick(TRUMA_ACK_TIMEOUT_MS + 1);
+  truma_lin_tick(L, nowMs);
+  CHECK(!truma_lin_busy(L) && L.trace.result == TR_NO_ANSWER);
+  bool none = false;
+  while (truma_lin_event(L, e)) none |= e.type == EV_ACK_NONE;
+  CHECK(none);
+  CHECK(truma_lin_queue(L, 0x32, upd, nowMs) == id + 1);    // the next change goes through again
+  CHECK(header(0x18)[0] == 0xFF);
+
   // ---- panel frames, bad checksums, listening only
   masterFrame(0x22, hex("80 F0 11 04 00 00 00 00"));
   CHECK(L.panel.have22 && L.panel.volts10 == 0x80);

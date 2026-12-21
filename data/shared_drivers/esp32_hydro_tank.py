@@ -1050,7 +1050,10 @@ class Esp32HydroDriver(BleDriver):
     def _truma_seen(self, d):
         """A heater status from the board: to D-Bus, to the heater service, and into the LIN log
         (when it changes, else once a minute)."""
-        text = json.dumps(d, sort_keys=True)
+        # the log line: without the ages, which change at every read
+        quiet = dict(d, ago=None, tr=dict(d['tr'], age=None) if isinstance(d.get('tr'), dict) else d.get('tr'),
+                     poll=dict(d['poll'], ago=None) if isinstance(d.get('poll'), dict) else d.get('poll'))
+        text = json.dumps(quiet, sort_keys=True)
         self.tank['/Hydro/Truma'] = json.dumps(d)
         if self.heater:
             self.heater.apply(d)

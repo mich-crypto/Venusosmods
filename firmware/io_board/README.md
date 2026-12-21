@@ -1,10 +1,15 @@
-# I/O board firmware 5.19
+# I/O board firmware 5.20
 
 Firmware for the **I/O extension**: the I/O board (`hardware/io-board`, ESP32-S3-WROOM-1-N8), **rev 0.5**. 5.8 follows rev 0.5: the RJ45 expansion
 port is gone, the USB-C charger's output voltage is read (GPIO3) and the charger safety rules of
 [BENCH-TEST.md](../../hardware/io-board/BENCH-TEST.md) are in `dev_usb.cpp`, and the battery reading
 takes a 2-point calibration.
 The only firmware in this repository; the ESP32 dev-board firmware (4.x) has been removed.
+
+5.20: Truma response times. Each heater change is traced (CP plus asked, fetched, took it, heater shows it) in the
+`truma` answer (`tr`, `poll`) and `truma trace`. The board asks the CP plus on every poll, a newer change replaces
+one not yet fetched, and a change the CP plus never acknowledges no longer blocks the next ones. The board's
+Truma tab has the same dial, buttons and presets as the mods page and the dashboard.
 
 5.19: the board tells the Pi at once (one UDP packet, `vom-io io` / `vom-io water`) when an output, input, EBL state
 or the heater changes, so Venus OS shows it within about half a second. Two-way outputs (wall switch) show the asked

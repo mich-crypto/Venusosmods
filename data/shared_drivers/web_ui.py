@@ -54,6 +54,7 @@ import routes_maint  # noqa: E402
 import routes_usage  # noqa: E402
 import routes_rules  # noqa: E402
 import routes_truma  # noqa: E402
+import truma_job  # noqa: E402
 import routes_wifi  # noqa: E402
 import backup_wifi  # noqa: E402
 from web_core import (  # noqa: E402,F401  re-exported: other modules and the tests use web_ui.<name>
@@ -62,7 +63,7 @@ from web_core import (  # noqa: E402,F401  re-exported: other modules and the te
 
 log = logging.getLogger('web_ui')
 
-VERSION = '2.36.28'   # Venus OS mods version, shown at the top of the page
+VERSION = '2.36.29'   # Venus OS mods version, shown at the top of the page
 # digitalinput /State as Venus OS shows it; DI_ACTIVE: the states that mean "on" / "active"
 DI_STATES = {0: 'low', 1: 'high', 2: 'off', 3: 'on', 4: 'no', 5: 'yes', 6: 'open', 7: 'closed',
              8: 'ok', 9: 'alarm', 10: 'running', 11: 'stopped'}
@@ -392,7 +393,7 @@ def dashboard_data(services, relays=None):
                 continue
             if isinstance(d, dict):
                 truma = {k: d.get(k) for k in ('lin', 'room', 'set', 'heat', 'water', 'wt', 'fan', 'err', 'ecls',
-                                                'sim', 'pend', 'energy', 'burn', 'sch')}
+                                                'sim', 'pend', 'energy', 'burn', 'sch', 'op', 'v', 'ago')}
                 truma['live'] = d.get('lin') == 'ok'
                 break
     if inside is None and truma and truma['live'] and _num(truma.get('room')) is not None:
@@ -1665,6 +1666,9 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
         out = dashboard_data(self.dashboard_services(), self.relay_settings())
         if out.get('truma') is not None and not (out['truma'].get('sch') or {}).get('active'):
             out['truma']['sch'] = self.truma_sched_view()      # schedules run on the Pi (routes_truma)
+        if out.get('truma') is not None:
+            out['truma']['want'] = self.truma_want()            # a change on its way, the same on every page
+            out['truma']['ui'] = truma_job.UI                   # presets and labels, the same on every page
         try:
             sl = starlink_view(self.starlink.summary(), netmon.availability(self.starlink.store, 86400))
         except Exception:                                   # noqa: BLE001 - the tile is a nicety
@@ -3501,7 +3505,7 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
             'power': self.pi_power(),
             'microsensors_new': self.ms_new(),
             'device_list': self.device_list(),
-            'dashboard_style': self.dashboard_style(),
+            'dashboard_style': self.dashboard_style(), 'truma_want': self.truma_want(), 'truma_ui': truma_job.UI,
             'addresses': self.pi_addresses() if self.authed(req) else None,
             'backup': self.backup_report(),
         })

@@ -34,6 +34,8 @@ def make_app():
     app = tc.app
     fake_van.seed(app)
     app.poll_dumps()
+    # the CP plus takes a change after a few seconds (on a van: up to about a minute), so the pages show the steps
+    app._bus.van.cp_delay = float(os.environ.get('CP_DELAY', '4'))
     # the Pi's addresses as `ip -o -4 addr show` would give them: the van network and Tailscale
     app._addresses = (time.time() + 10 ** 9, web_ui.parse_addresses(FAKE_IP, 8088, '192.168.1.10'))
     return app, tc.PASSWORD
@@ -48,6 +50,9 @@ def main():
             n = int(self.headers.get('content-length') or 0)
             body = self.rfile.read(n) if n else b''
             headers = {k.lower(): v for k, v in self.headers.items()}
+            if getattr(app, '_tjob', None) is not None:
+                app.poll_dumps()                     # the Pi's GLib poll and timer: no loop here, so on each request
+                app.truma_job_tick()
             r = app.handle(web_ui.Request(method, path, web_ui.parse_form(query), headers, body, ('127.0.0.1', 1)))
             self.send_response(r.status)
             self.send_header('Content-Type', r.ctype)

@@ -64,6 +64,12 @@ class DemoVan(object):
         self.room = 19.4
         self.outside = 6.0
         self.heat = {'heat': 1, 'set': 21, 'fan': 'eco', 'water': 'off'}
+        # the CP plus: takes a change this many seconds after the board has it (a real one: seconds to a minute)
+        self.cp_delay = 0.0
+        self.cp_refuse = False                       # the CP plus refuses changes (code 2)
+        self.clock = time.time
+        self._tr = None                              # the board's trace of the last change (firmware 5.20)
+        self._tr_want = {}
         self.grey_thr = 400
         self.wifi_backup = None       # the backup Wi-Fi network the board reports (None: firmware too old)
         self.engine = False           # the engine runs: the Orion XS charges
@@ -119,13 +125,39 @@ class DemoVan(object):
     def cell(self, i):
         return round(self.volts() / CELLS + (0.004, -0.003, 0.002, -0.001)[i % 4], 3)
 
+    def _cp_plus(self):
+        """The CP plus fetches and takes the waiting change once its time has come."""
+        t = self._tr
+        if not t or t['res'] != 'wait':
+            return
+        d = self.clock() - t['t0']
+        if d < self.cp_delay:
+            if d >= self.cp_delay / 3:
+                t['st'][0] = t['st'][0] or int(d * 1000) or 1
+            return
+        ms = int(self.cp_delay * 1000)
+        t['st'][:3] = [max(1, ms // 3), max(2, ms * 2 // 3), max(3, ms)]
+        t['offers'] = 1
+        if self.cp_refuse:
+            t.update(res='refused', code=2)
+            return
+        t['res'] = 'ok'
+        for k, v in self._tr_want.items():
+            self.heat[k] = v
+        t['st'][3] = ms + 400
+
     def truma(self):
+        self._cp_plus()
+        t = self._tr
+        tr = None if t is None else dict({k: t[k] for k in ('id', 'res', 'code', 'offers', 'merged')},
+                                         age=int((self.clock() - t['t0']) * 1000), st=list(t['st']))
         h = self.heat
         burn = bool(h['heat']) and self.room < h['set'] - 0.2
         return {'lin': 'ok', 'room': round(self.room, 1), 'set': h['set'], 'heat': h['heat'], 'water': h['water'],
                 'wt': 52.0 if h['water'] != 'off' else 18.0, 'fan': h['fan'], 'err': 0, 'ecls': '', 'sim': 0,
-                'pend': 0, 'energy': 'gas', 'burn': int(burn), 'op': 'on' if h['heat'] else 'off', 'v': self.volts(),
-                'ago': 3}
+                'pend': int(bool(t and t['res'] == 'wait')), 'energy': 'gas', 'burn': 'gas' if burn else '',
+                'op': 'on' if h['heat'] else 'off', 'v': self.volts(), 'ago': 3, 'tr': tr,
+                'poll': {'avg': 950, 'max': 1900, 'ba': 4800, 'bamax': 9000, 'ago': 300}}
 
     # ------------------------------------------------------------ Venus OS services
     def services(self, now=None):
@@ -256,15 +288,24 @@ class DemoVan(object):
     def command(self, c):
         """A command to the I/O extension (sender_cmd): the answer it would give."""
         if c.startswith('truma set'):
+            self._cp_plus()
+            t = self._tr
+            if t and t['res'] == 'wait' and not t['st'][1]:          # not fetched yet: the new one replaces it
+                t['merged'] += 1
+            else:
+                self._tr = t = {'id': (t['id'] if t else 0) + 1, 't0': self.clock(), 'st': [0, 0, 0, 0], 'res': 'wait',
+                                'code': 0, 'offers': 0, 'merged': 0}
+                self._tr_want = {}
             for part in c.split()[2:]:
                 k, _, val = part.partition('=')
                 if k == 'heat':
-                    self.heat['heat'] = int(val == 'on')
+                    self._tr_want['heat'] = int(val == 'on')
                 elif k == 'room' and val.isdigit():
-                    self.heat['set'] = int(val)
+                    self._tr_want['set'] = int(val)
                 elif k in ('fan', 'water'):
-                    self.heat[k] = val
-            return 'ok truma'
+                    self._tr_want[k] = val
+            self._cp_plus()
+            return 'ok truma ' + ' '.join(c.split()[2:])
         if c == 'truma':
             return json.dumps(self.truma())
         if c.startswith('grey threshold '):

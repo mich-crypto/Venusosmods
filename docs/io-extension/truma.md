@@ -53,7 +53,8 @@ VBAT → 12 V, no 1 kΩ master pull-up (see [wiring.md](wiring.md#testing-on-a-d
 | Command | Answer |
 |---|---|
 | `truma` | `truma {"en":0/1,"lin":"…","ago":s,"room":°C,"set":°C,"heat":0/1,"water":"off/eco/hot/boost","wt":°C,"err":code,"pend":0/1}` |
-| `truma set heat=on room=21 water=eco` | any of the three; `ok truma …`. Kept until the LIN part sends it. |
+| `truma set heat=on room=21 fan=eco water=eco` | any of them; `ok truma …`. Kept until the LIN part sends it; a newer change replaces one the CP plus has not fetched yet. |
+| `truma trace` | `trace {"poll":{…},"last":[…]}`: the last 10 changes, step by step (5.20) |
 
 `lin` says how far it is: `off` (module not built in), `no LIN data yet …`, `LIN silent`, `ok`.
 
@@ -116,6 +117,28 @@ Rules of the CP plus: heating on/off, room temperature and fan are taken togethe
 pages and the switch pane always send all three); energy and power together; a change is
 taken over when the CP plus next asks (up to about a minute). All of this works now in the
 simulation; the LIN part will map it onto the frames.
+
+## Why a change takes a while, and how to see where
+
+The CP plus is the LIN master: it decides when it fetches a change. The board asks it to on every poll (5.20),
+but the CP plus may still take seconds to about a minute. Each change goes through these steps:
+
+Pi sent it → I/O extension has it → CP plus asked (board answered "update ready") → CP plus fetched it →
+CP plus took it (or refused it, with a code) → heater shows it (its next status has the new values).
+
+* **One job on the Pi** (`truma_job.py`, `POST /api/truma`): the dashboard, the mods page and schedules send
+  their changes there. Taps within 0.6 s go out as one `truma set …`. The Pi follows the change through the
+  board's answers and publishes how far it got (`truma.want` in `/api/dashboard`, `truma_want` in
+  `/api/state`), so every screen shows the same step line. A change fails only when the board or the CP plus
+  says no, or after 2 minutes, with the step in words.
+* **The board's trace** (5.20): the `truma` answer has `tr` (the last change: `id`, `age` ms, `st` = ms to
+  asked / fetched / accepted / confirmed, `res` wait / ok / refused / none, `code`, `offers`, `merged`) and
+  `poll` (average and slowest ms between the CP plus's polls and fetches). `truma trace` lists the last 10.
+  When the CP plus fetches a change but never answers, the board offers it once more after 10 s, then drops it
+  (before 5.20 every later change waited behind it).
+* **Response times** (mods page → Heater → Settings): the last 50 changes with a bar per step, the usual and
+  slowest time per step, the CP plus's poll interval and the failures by step. *Measure now* re-sends the
+  current settings and times them.
 
 ## Codes
 

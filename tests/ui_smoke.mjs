@@ -211,7 +211,8 @@ try {
     usb: { on: false }, tilt: { ok: true, pitch: 1.2, roll: -0.6, moving: false, raise: 91, wheels: [0, 28, 72, 91] },
     climate: { ok: true, c: 14, rh: 85, dew: 12.5, off: 0, name: 'Living area' }, truma: {}, lin: {}, fw_ota: { rolled_back: false, trial: false } };
   const ioStatus = { version: '5.10', ap_on: true, pi_ago_s: 5, sta_ip: '192.168.1.40', sta_ssid: 'Van', io,
-    grey: { rods: 4, mask: 3, wet: 2, mv: [900, 850, 120, 100], pins: [4, 5, 6, 7], thr: 500 }, truma: {}, tanks: [{ n: 1, name: 'Fresh 100', cap: 100 }], tank: 1, zero_mm: 2 };
+    grey: { rods: 4, mask: 3, wet: 2, mv: [900, 850, 120, 100], pins: [4, 5, 6, 7], thr: 500 },
+    truma: { lin: 'ok', heat: 1, set: 21, room: 19.5, water: 'off', wt: 18, fan: 'eco', op: 'on', tr: { id: 3, age: 9000, st: [900, 2100, 2300, 4100], res: 'ok', code: 0, offers: 1, merged: 0 } }, tanks: [{ n: 1, name: 'Fresh 100', cap: 100 }], tank: 1, zero_mm: 2 };
   const msStatus = { id: 'd4e5f6', type: 'presence', name: 'Van presence', fw: '1.0.3', up: 7300, detect: 'LD2410', led_on: true,
     net: { up: true, ssid: 'Van', rssi: -55, ap: false, ap_name: 'microsensor-d4e5f6', known: ['Van'], ip: '192.168.1.51' }, link: { paired: true, pi: '192.168.1.10' },
     ota: { state: 'idle', latest: '1.0.3', newer: false, rolled_back: false, trial: false },
@@ -288,23 +289,26 @@ try {
     }
     const heaterHead = await page.evaluate(() => { S.page = 'heater'; render(); return document.querySelector('.ph .r').textContent; });
     check(heaterHead === '', 'dashboard: the heater page shows the room temperature once (in the dial)');
-    // the dial: a finger in its middle (scrolling past it) changes nothing; on the ring it turns it, and
-    // the change shows at once with a progress bar
+    // the dial: only the knob turns it (a finger in the middle or elsewhere on the ring scrolls past and changes
+    // nothing); the change shows at once with the step line from the Pi's job
     {
       const sent = [];
       await page.exposeFunction('noteSend', c => sent.push(c));
-      await page.evaluate(() => { const old = window.api; window.api = (p, form, a) => { if (form && form.c) noteSend(form.c); return old(p, form, a); }; });
+      await page.evaluate(() => { const old = window.api; window.api = (p, form, a) => { if (p === '/api/truma' && form) noteSend(JSON.stringify(form)); return old(p, form, a); }; });
       const box = await page.locator('#dial').boundingBox();
       const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
       const before = await page.evaluate(() => $('dial-set').textContent);
       await page.mouse.move(cx, cy); await page.mouse.down(); await page.mouse.move(cx, cy - 60); await page.mouse.up();
+      const ring = box.width / 2 * (230 / 2 - 11) / (230 / 2);       // on the ring, at the bottom left: far from the knob
+      await page.mouse.move(cx - ring * 0.7, cy + ring * 0.7); await page.mouse.down(); await page.mouse.up();
       await page.waitForTimeout(200);
-      check(await page.evaluate(() => $('dial-set').textContent) === before && sent.length === 0, 'dashboard: a touch in the middle of the dial does not change it');
-      const ring = box.width / 2 - 11;                               // on the ring, at the right (3 o'clock: 26 °C)
-      await page.mouse.move(cx + ring, cy); await page.mouse.down(); await page.mouse.up();
-      await page.waitForTimeout(300);
-      check(sent.some(c => /room=2[567]/.test(c)), 'dashboard: a touch on the ring sets the room temperature: ' + sent.join(' | '));
-      check(await page.locator('#dial .actbar').count() === 1 || await page.evaluate(() => !!(S.data.truma && !S.trumaWant)), 'dashboard: a change shows a progress bar until the heater has it');
+      check(await page.evaluate(() => $('dial-set').textContent) === before && sent.length === 0, 'dashboard: a touch off the knob does not change the dial');
+      const k = await page.locator('#dial-knob').boundingBox();
+      await page.mouse.move(k.x + k.width / 2, k.y + k.height / 2); await page.mouse.down();
+      await page.mouse.move(cx + ring, cy, { steps: 5 }); await page.mouse.up();   // to 3 o'clock: about 26 °C
+      await page.waitForTimeout(400);
+      check(sent.length === 1 && /"room":2[567]/.test(sent[0]), 'dashboard: dragging the knob sends the set point once: ' + sent.join(' | '));
+      check(await page.locator('.hstep .actbar').count() === 1, 'dashboard: a change shows the step line until the heater has it');
     }
     check(errors.length === 0, 'dashboard at 390: no errors: ' + errors.join(' | '));
     await ctx.close();

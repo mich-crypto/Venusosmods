@@ -159,11 +159,18 @@ static void clearWanted() {
 static void prepareUpdates() {
   if (!truma.wantPending) return;
   TrumaHeaterRaw h; TrumaTimerRaw t;
+  uint8_t waitH[12], waitT[17];
   portENTER_CRITICAL(&linMux);
   h = L.heater; t = L.timer;
-  bool busy = L.heaterPending || L.timerPending || L.updSent;
+  bool inFlight = L.updSent, hWait = L.heaterPending, tWait = L.timerPending;
+  memcpy(waitH, L.heaterUpd, 12); memcpy(waitT, L.timerUpd, 17);
   portEXIT_CRITICAL(&linMux);
-  if (busy || !h.have) return;                       // wait for the status / the last update's answer
+  if (inFlight || !h.have) return;                   // wait for the status / the CP plus's answer to the last one
+  // a change still waiting to be fetched: build on it (the new one replaces it), not on the heater's status
+  if (hWait) { h.roomSet = waitH[0] | (waitH[1] << 8); h.mode = waitH[2] | (waitH[3] << 8); h.elA = waitH[4] | (waitH[5] << 8);
+               h.waterSet = waitH[6] | (waitH[7] << 8); h.mixA = waitH[10]; }
+  if (tWait && t.have) { t.room = waitT[0] | (waitT[1] << 8); t.mode = waitT[2] | (waitT[3] << 8); t.water = waitT[6] | (waitT[7] << 8);
+                         t.active = waitT[12]; t.startMin = waitT[13]; t.startHour = waitT[14]; t.stopMin = waitT[15]; t.stopHour = waitT[16]; }
   bool heaterChange = truma.wantHeat >= 0 || !isnan(truma.wantRoom) || truma.wantWater.length() || truma.wantFan.length() ||
                       truma.wantEnergy.length() || truma.wantPower >= 0;
   bool timerChange = truma.wantTimer >= 0 || truma.wantTStart.length() || truma.wantTStop.length() || !isnan(truma.wantTRoom) || truma.wantTWater.length();
@@ -205,11 +212,13 @@ static void prepareUpdates() {
     tu[10] = t.mixA ? t.mixA : 1; tu[11] = tu[10];
     tu[12] = active; tu[13] = sm; tu[14] = sh; tu[15] = em; tu[16] = eh;   // 17 bytes: 7 fields, active, start, stop
   }
+  uint32_t id = 0;
   portENTER_CRITICAL(&linMux);
-  if (heaterChange) { memcpy(L.heaterUpd, hu, 12); L.heaterPending = true; L.updAskAt = 0xFFFFFFFF; }
-  if (timerChange) { memcpy(L.timerUpd, tu, 17); L.timerPending = true; L.updAskAt = 0xFFFFFFFF; }
+  if (heaterChange) id = truma_lin_queue(L, 0x32, hu, millis());
+  if (timerChange) id = truma_lin_queue(L, 0x3C, tu, millis());
   portEXIT_CRITICAL(&linMux);
-  dlog("Truma: update ready (%s%s), waiting for the CP plus to fetch it", heaterChange ? "heater" : "", timerChange ? (heaterChange ? " + timer" : "timer") : "");
+  dlog("Truma: change %lu ready (%s%s)%s, waiting for the CP plus to fetch it", (unsigned long)id, heaterChange ? "heater" : "",
+       timerChange ? (heaterChange ? " + timer" : "timer") : "", hWait || tWait ? ", replaces the waiting one" : "");
   clearWanted();
 }
 
@@ -229,6 +238,9 @@ static void drainEvents() {
       case EV_ACK_OK: dlog("Truma: the CP plus took the update"); break;
       case EV_ACK_FAIL: dlog("Truma: the CP plus REFUSED the update (code %u)", e.a); break;
       case EV_DEVICE: dlog("Truma: device %u of %u on the bus, type %02X", e.a + 1, e.b, e.c); break;
+      case EV_REOFFER: dlog("Truma: no answer from the CP plus for 10 s: offering the change again"); break;
+      case EV_ACK_NONE: dlog("Truma: the CP plus never answered the change: dropped (try again)"); break;
+      case EV_CONFIRMED: dlog("Truma: the heater's status shows the change"); break;
       default: break;
     }
   }
@@ -270,6 +282,59 @@ static String linJson() {
 }
 String truma_linJson() { return linJson(); }
 
+// ------------------------------------------------------------------ response times (the pages' tool)
+static TrumaTrace trHist[10];               // finished changes, newest first
+static const char *trResult(uint8_t r) { return r == TR_OK ? "ok" : r == TR_REFUSED ? "refused" : r == TR_NO_ANSWER ? "none" : "wait"; }
+
+static String traceJson(const TrumaTrace &t) {
+  if (!t.id) return "null";
+  String j = "{\"id\":" + String(t.id) + ",\"age\":" + String(millis() - t.startMs) + ",\"st\":[";
+  for (uint8_t k = 0; k < TR_STEPS; k++) j += (k ? "," : "") + String(t.step[k]);
+  return j + "],\"res\":\"" + trResult(t.result) + "\",\"code\":" + String(t.code) + ",\"offers\":" + String(t.offers) +
+         ",\"merged\":" + String(t.merged) + "}";
+}
+
+static TrumaTrace traceNow() {
+  TrumaTrace t;
+  portENTER_CRITICAL(&linMux); t = L.trace; portEXIT_CRITICAL(&linMux);
+  return t;
+}
+
+// keep the last finished ones: when a new change starts, the one before goes into the list
+static void traceKeep() {
+  static uint32_t seen = 0;
+  TrumaTrace t = traceNow();
+  if (!t.id || t.id == seen) return;
+  seen = t.id;
+  memmove(trHist + 1, trHist, sizeof trHist - sizeof trHist[0]);
+  trHist[0] = t;
+}
+static void traceRefresh() {                 // the newest entry follows the running change
+  TrumaTrace t = traceNow();
+  if (t.id && trHist[0].id == t.id) trHist[0] = t;
+}
+
+static String pollJson() {
+  TrumaPollStats p;
+  portENTER_CRITICAL(&linMux); p = L.poll; portEXIT_CRITICAL(&linMux);
+  uint32_t ago = p.lastPoll ? millis() - p.lastPoll : 0;
+  return "{\"avg\":" + String(p.pollAvg) + ",\"max\":" + String(p.pollMax) + ",\"ba\":" + String(p.baAvg) +
+         ",\"bamax\":" + String(p.baMax) + ",\"ago\":" + String(ago) + "}";
+}
+
+// the simulated heater: a change takes ~1 s, with made-up steps, so the tool shows something
+static void simTrace(bool start) {
+  portENTER_CRITICAL(&linMux);
+  TrumaTrace &t = L.trace;
+  if (start) { uint32_t id = t.id + 1; memset(&t, 0, sizeof t); t.id = id; t.startMs = millis(); t.result = TR_WAIT; }
+  else if (t.id && t.result == TR_WAIT) {
+    uint32_t d = millis() - t.startMs;
+    t.step[TR_ASKED] = d / 4 + 1; t.step[TR_FETCHED] = d / 2 + 1; t.step[TR_ACCEPTED] = d * 3 / 4 + 1; t.step[TR_CONFIRMED] = d;
+    t.offers = 1; t.result = TR_OK;
+  }
+  portEXIT_CRITICAL(&linMux);
+}
+
 // ------------------------------------------------------------------ state, set, simulation
 static String trumaLinState() {
   if (truma.sim) return "ok";
@@ -297,7 +362,8 @@ String trumaJson() {
   portENTER_CRITICAL(&linMux);
   pending = L.heaterPending || L.timerPending || L.updSent;
   portEXIT_CRITICAL(&linMux);
-  j += ",\"pend\":" + String(truma.wantPending || pending ? 1 : 0) + "}";
+  j += ",\"pend\":" + String(truma.wantPending || pending ? 1 : 0);
+  j += ",\"tr\":" + traceJson(traceNow()) + ",\"poll\":" + pollJson() + "}";
   return j;
 }
 
@@ -330,6 +396,7 @@ static String trumaSet(String args) {
   }
   if (!okText.length()) return "truma set heat=on|off room=5..30 fan=eco|high water=off|eco|hot|boost energy=gas|electricity|mix power=0|900|1800 timer=on|off tstart=HH:MM tstop=HH:MM troom=5..30 twater=off|eco|hot|boost";
   truma.wantPending = true;
+  if (truma.sim) simTrace(true);
 #if USE_TRUMA
   if (!truma.sim) prepareUpdates();                  // ready for the CP plus's next poll, not in up to 0.5 s
 #endif
@@ -356,6 +423,7 @@ static void trumaSimStep() {
     if (!isnan(truma.wantTRoom)) truma.timerRoom = truma.wantTRoom;
     if (truma.wantTWater.length()) truma.timerWater = truma.wantTWater;
     clearWanted();
+    simTrace(false);
     if (truma.errClass == 'E' && truma.error) truma.heating = false;
   }
   if (truma.heating && truma.roomC < truma.roomSet) truma.roomC = min(truma.roomSet, truma.roomC + 0.05f * dt);
@@ -419,9 +487,14 @@ void truma_begin() {
 }
 
 void truma_poll() {
+  traceKeep();
+  traceRefresh();
   if (truma.sim) { trumaSimStep(); return; }
 #if USE_TRUMA
   static uint32_t last = 0;
+  portENTER_CRITICAL(&linMux);
+  truma_lin_tick(L, millis());
+  portEXIT_CRITICAL(&linMux);
   drainEvents();
   if (millis() - last < 500) return;
   last = millis();
@@ -431,7 +504,8 @@ void truma_poll() {
   // what the pages show (on/off, set point, water, fan, state, error, a change on its way): the Pi hears at once
   const TrumaHeaterRaw &h = L.heater;
   const uint32_t parts[] = {h.roomSet, h.mode, h.waterSet, h.op, h.errLo, h.errHi, h.elA,
-                            L.heaterPending, L.timerPending, L.timer.active};
+                            L.heaterPending, L.timerPending, L.timer.active, L.updSent, L.trace.id, L.trace.result,
+                            L.trace.step[TR_ASKED] != 0, L.trace.step[TR_FETCHED] != 0, L.trace.step[TR_CONFIRMED] != 0};
   uint32_t sig = 2166136261u;
   for (uint32_t v : parts) sig = (sig ^ v) * 16777619u;
   static uint32_t lastSig = 0;
@@ -449,6 +523,7 @@ const char *truma_help() {
     "            energy=gas|electricity|mix power=0|900|1800 (Combi E), timer=on|off tstart=HH:MM\n"
     "            tstop=HH:MM troom=5..30 twater=off|eco|hot|boost\n"
     "  truma lin           LIN frames seen on the bus (by frame ID)\n"
+    "  truma trace         the last changes step by step (ms) and how often the CP plus asks\n"
     "  truma log on | off  write each new or changed LIN frame to the debug log\n"
     "  truma answer on | off   answer like an iNet box (off: only listen)\n"
     "  truma sim on|off    simulated heater;  truma sim err W42|E112|0\n"
@@ -459,6 +534,12 @@ bool truma_cmd(const String &cmd, String &rest) {
   if (cmd != "truma") return false;
   if (rest.startsWith("set")) { trumaSimSince = millis(); out->print(trumaSet(rest.substring(3))); }
   else if (rest.startsWith("sim")) out->print(trumaSim(rest.substring(3)));
+  else if (rest == "trace") {
+    String j = "trace {\"poll\":" + pollJson() + ",\"last\":[";
+    bool first = true;
+    for (const TrumaTrace &t : trHist) { if (!t.id) continue; j += (first ? "" : ",") + traceJson(t); first = false; }
+    out->print(j + "]}");
+  }
   else if (rest == "lin") {
     out->printf("LIN: %lu bytes, %lu breaks, %lu headers, %lu frames, %lu bad checksums, %lu answers sent; %s, %s, node %02X\n",
                 (unsigned long)L.bytes, (unsigned long)L.breaks, (unsigned long)L.headers, (unsigned long)L.good,

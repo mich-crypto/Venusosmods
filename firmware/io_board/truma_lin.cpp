@@ -44,6 +44,52 @@ bool truma_lin_event(TrumaLin &L, LinEvent &e) {
   return true;
 }
 
+// the trace of the change on its way: step k reached now (the first time only)
+static void traceStep(TrumaLin &L, uint8_t k, uint32_t nowMs) {
+  TrumaTrace &t = L.trace;
+  if (!t.id || t.step[k]) return;
+  uint32_t d = nowMs - t.startMs;
+  t.step[k] = d ? d : 1;
+}
+
+// a running average (7/8 old) and a maximum that fades slowly, of the time between two requests
+static void interval(uint32_t &last, uint32_t &avg, uint32_t &mx, uint32_t nowMs) {
+  if (last && nowMs > last) {
+    uint32_t d = nowMs - last;
+    avg = avg ? (avg * 7 + d) / 8 : d;
+    mx = d > mx ? d : mx - mx / 16;
+  }
+  last = nowMs ? nowMs : 1;
+}
+
+uint32_t truma_lin_queue(TrumaLin &L, uint8_t type, const uint8_t *buf, uint32_t nowMs) {
+  bool waiting = L.heaterPending || L.timerPending;
+  if (type == 0x32) { memcpy(L.heaterUpd, buf, 12); L.heaterPending = true; }
+  else { memcpy(L.timerUpd, buf, 17); L.timerPending = true; }
+  L.updAskAt = 0xFFFFFFFF;
+  TrumaTrace &t = L.trace;
+  if (waiting && t.id && t.result == TR_WAIT && !t.step[TR_FETCHED]) { t.merged++; return t.id; }   // joins the waiting one
+  uint32_t id = t.id + 1;
+  memset(&t, 0, sizeof t);
+  t.id = id; t.startMs = nowMs ? nowMs : 1; t.result = TR_WAIT;
+  return id;
+}
+
+bool truma_lin_busy(const TrumaLin &L) { return L.heaterPending || L.timerPending || L.updSent; }
+
+void truma_lin_tick(TrumaLin &L, uint32_t nowMs) {
+  if (!L.updSent || nowMs - L.updSentAt < TRUMA_ACK_TIMEOUT_MS) return;
+  L.updSent = false;
+  if (L.trace.offers < 2) {                                               // offer it once more
+    if (L.updType == 0x32) L.heaterPending = true; else L.timerPending = true;
+    L.updAskAt = 0xFFFFFFFF;
+    ev(L, EV_REOFFER, L.updType);
+  } else {                                                                // the CP plus never answered: give up
+    if (L.trace.result == TR_WAIT) L.trace.result = TR_NO_ANSWER;
+    ev(L, EV_ACK_NONE, L.updType);
+  }
+}
+
 static void txPush(TrumaLin &L, const uint8_t *f) {
   if (L.txCount >= 12) return;
   memcpy(L.txq[(L.txHead + L.txCount) % 12], f, 8);
@@ -99,12 +145,18 @@ static void applyTaken(TrumaLin &L) {
   }
 }
 
-static void handleBuffer(TrumaLin &L, const uint8_t *m, uint16_t len) {
+static void handleBuffer(TrumaLin &L, const uint8_t *m, uint16_t len, uint32_t nowMs) {
   if (len < 11 || m[1] != 0x00 || m[2] != 0x1F || m[3] != 0x00) return;     // not a Truma / Alde buffer
   if (m[0] == 0xBA) {                                                     // "give me your buffer"
-    if (!L.initDone) { sendBuffer(L, m + 1, 0x0A, nullptr, 0); ev(L, EV_INIT_ASKED); }
-    else if (L.heaterPending) { sendBuffer(L, m + 1, 0x32, L.heaterUpd, 12); L.heaterPending = false; L.updSent = true; L.updType = 0x32; ev(L, EV_UPD_SENT, 0x32); }
-    else if (L.timerPending) { sendBuffer(L, m + 1, 0x3C, L.timerUpd, 17); L.timerPending = false; L.updSent = true; L.updType = 0x3C; ev(L, EV_UPD_SENT, 0x3C); }
+    interval(L.poll.lastBa, L.poll.baAvg, L.poll.baMax, nowMs);
+    if (!L.initDone) { sendBuffer(L, m + 1, 0x0A, nullptr, 0); ev(L, EV_INIT_ASKED); return; }
+    if (L.updSent) return;                                                // one at a time: the last is not answered yet
+    if (L.heaterPending) { sendBuffer(L, m + 1, 0x32, L.heaterUpd, 12); L.heaterPending = false; L.updType = 0x32; }
+    else if (L.timerPending) { sendBuffer(L, m + 1, 0x3C, L.timerUpd, 17); L.timerPending = false; L.updType = 0x3C; }
+    else return;
+    L.updSent = true; L.updSentAt = nowMs; L.trace.offers++;
+    traceStep(L, TR_FETCHED, nowMs);
+    ev(L, EV_UPD_SENT, L.updType);
     return;
   }
   if (m[0] != 0xBB || len < 17 || m[11] != 'T' || m[12] != 0x01) return;
@@ -120,12 +172,22 @@ static void handleBuffer(TrumaLin &L, const uint8_t *m, uint16_t len) {
     h.op = p[16]; h.errLo = p[17]; h.errHi = p[18]; h.have = true;
     if (!L.initDone) { L.initDone = true; ev(L, EV_INIT_DONE); }
     ev(L, EV_HEATER);
+    // the heater's own status shows the accepted change: confirmed
+    const uint8_t *u = L.heaterUpd;
+    if (L.trace.step[TR_ACCEPTED] && !L.trace.step[TR_CONFIRMED] && L.updType == 0x32 &&
+        h.roomSet == le16(u) && h.mode == le16(u + 2) && h.waterSet == le16(u + 6)) {
+      traceStep(L, TR_CONFIRMED, nowMs); ev(L, EV_CONFIRMED);
+    }
   } else if (type == 0x3D && plen >= 24) {                                // timer
     TrumaTimerRaw &t = L.timer;
     t.room = le16(p); t.mode = le16(p + 2); t.elA = le16(p + 4); t.water = le16(p + 6); t.elB = le16(p + 8);
     t.mixA = p[10]; t.mixB = p[11]; t.active = p[19]; t.startMin = p[20]; t.startHour = p[21]; t.stopMin = p[22]; t.stopHour = p[23];
     t.have = true;
     ev(L, EV_TIMER);
+    if (L.trace.step[TR_ACCEPTED] && !L.trace.step[TR_CONFIRMED] && L.updType == 0x3C &&
+        t.active == L.timerUpd[12] && t.startHour == L.timerUpd[14] && t.startMin == L.timerUpd[13]) {
+      traceStep(L, TR_CONFIRMED, nowMs); ev(L, EV_CONFIRMED);
+    }
   } else if (type == 0x15 && plen >= 2) {                                 // clock
     L.clockH = p[0]; L.clockM = p[1];
   } else if (type == 0x0B && plen >= 12) {                                // one frame per device on the bus
@@ -135,7 +197,13 @@ static void handleBuffer(TrumaLin &L, const uint8_t *m, uint16_t len) {
     if (L.updSent) {
       L.updSent = false;
       ev(L, p[0] == 0 ? EV_ACK_OK : EV_ACK_FAIL, p[0]);
-      if (p[0] == 0) applyTaken(L);                                       // show it now, not at the next status
+      if (p[0] == 0) {
+        traceStep(L, TR_ACCEPTED, nowMs);
+        if (L.trace.result == TR_WAIT) L.trace.result = TR_OK;
+        applyTaken(L);                                                    // show it now, not at the next status
+      } else if (L.trace.result == TR_WAIT) {
+        L.trace.result = TR_REFUSED; L.trace.code = p[0];
+      }
     }
   }
 }
@@ -178,7 +246,7 @@ static void handleDiag(TrumaLin &L, const uint8_t *d, uint32_t nowMs) {
     if ((pci & 0x0F) != (L.mpduNext & 0x0F)) { L.mpduWant = 0; return; }
     L.mpduNext++;
     for (uint8_t i = 2; i < 8 && L.mpduLen < L.mpduWant; i++) L.mpdu[L.mpduLen++] = d[i];
-    if (L.mpduLen >= L.mpduWant) { handleBuffer(L, L.mpdu, L.mpduLen); L.mpduWant = 0; }
+    if (L.mpduLen >= L.mpduWant) { handleBuffer(L, L.mpdu, L.mpduLen, nowMs); L.mpduWant = 0; }
   }
 }
 
@@ -186,7 +254,10 @@ static bool answer(TrumaLin &L, uint8_t pid, uint8_t *f, uint32_t nowMs) {
   if (pid == TRUMA_PID_ALIVE) {
     bool ask = L.txCount > 0;
     if (!L.initDone && (L.initAskAt == 0xFFFFFFFF || nowMs - L.initAskAt > 5000)) { L.initAskAt = nowMs; ask = true; }
-    if (L.initDone && (L.heaterPending || L.timerPending) && (L.updAskAt == 0xFFFFFFFF || nowMs - L.updAskAt > 1000)) { L.updAskAt = nowMs; ask = true; }
+    if (L.initDone && (L.heaterPending || L.timerPending) && !L.updSent) {    // at every poll until it is fetched
+      L.updAskAt = nowMs; ask = true;
+      traceStep(L, TR_ASKED, nowMs);
+    }
     memset(f, 0xFF, 8);
     f[0] = ask ? 0xFF : 0xFE;
     f[8] = truma_checksum(f, 8, L.curRaw);                                // enhanced checksum
@@ -228,7 +299,11 @@ bool truma_lin_byte(TrumaLin &L, uint8_t b, uint32_t nowMs, uint32_t nowUs, uint
     case ST_PID:
       L.curRaw = b; L.curPid = b & 0x3F; L.pidOk = truma_pid(L.curPid) == b; L.dataN = 0;
       L.st = ST_DATA;
-      if (L.pidOk) { L.headers++; if (L.answerOn) return answer(L, L.curPid, ans, nowMs); }
+      if (L.pidOk) {
+        L.headers++;
+        if (L.curPid == TRUMA_PID_ALIVE) interval(L.poll.lastPoll, L.poll.pollAvg, L.poll.pollMax, nowMs);
+        if (L.answerOn) return answer(L, L.curPid, ans, nowMs);
+      }
       break;
     case ST_DATA:
       L.data[L.dataN++] = b;

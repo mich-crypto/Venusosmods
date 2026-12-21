@@ -23,8 +23,20 @@ struct TrumaTimerRaw {
 };
 struct TrumaPanelRaw { bool have20, have22; uint8_t vent, volts10, display; };
 
-enum : uint8_t { EV_REGISTERED = 1, EV_NAD, EV_INIT_ASKED, EV_INIT_DONE, EV_UPD_SENT, EV_ACK_OK, EV_ACK_FAIL, EV_DEVICE, EV_HEATER, EV_TIMER };
+enum : uint8_t { EV_REGISTERED = 1, EV_NAD, EV_INIT_ASKED, EV_INIT_DONE, EV_UPD_SENT, EV_ACK_OK, EV_ACK_FAIL, EV_DEVICE, EV_HEATER, EV_TIMER,
+                 EV_ACK_NONE, EV_REOFFER, EV_CONFIRMED };
 struct LinEvent { uint8_t type, a, b, c; };
+
+// One change on its way to the heater, step by step (ms since it was queued; 0 = not yet).
+// The response-time tool on the pages shows these.
+enum : uint8_t { TR_ASKED, TR_FETCHED, TR_ACCEPTED, TR_CONFIRMED, TR_STEPS };
+enum : uint8_t { TR_WAIT, TR_OK, TR_REFUSED, TR_NO_ANSWER };
+struct TrumaTrace {
+  uint32_t id, startMs, step[TR_STEPS];
+  uint8_t result, code, offers, merged;   // merged: later changes that joined it before the CP plus fetched it
+};
+// How often the CP plus asks: the time between 0x18 polls and between "give me your buffer" requests.
+struct TrumaPollStats { uint32_t lastPoll, pollAvg, pollMax, lastBa, baAvg, baMax; };
 
 struct TrumaLin {
   bool answerOn;
@@ -45,6 +57,9 @@ struct TrumaLin {
   uint8_t heaterUpd[12], timerUpd[17];
   bool heaterPending, timerPending, updSent;
   uint8_t updType;                      // the buffer type sent: 0x32 heater, 0x3C timer
+  uint32_t updSentAt;                   // when the CP plus fetched it (no answer for 10 s: offered again once)
+  TrumaTrace trace;                     // the last change (id 0: none yet)
+  TrumaPollStats poll;
   // transport frames waiting for ID 0x3D
   uint8_t txq[12][8];
   uint8_t txHead, txCount;
@@ -67,6 +82,14 @@ bool truma_lin_byte(TrumaLin &L, uint8_t b, uint32_t nowMs, uint32_t nowUs, uint
 // the UART saw a break
 void truma_lin_break(TrumaLin &L, uint32_t nowMs);
 bool truma_lin_event(TrumaLin &L, LinEvent &e);
+// queue a heater (0x32, 12 bytes) or timer (0x3C, 17 bytes) update for the CP plus to fetch; a change that is
+// still waiting is replaced (the trace keeps its start). Returns the trace id.
+uint32_t truma_lin_queue(TrumaLin &L, uint8_t type, const uint8_t *buf, uint32_t nowMs);
+// true while an update waits or is on its way (queued, or fetched and not yet answered)
+bool truma_lin_busy(const TrumaLin &L);
+// from loop(): an update the CP plus fetched but never answered is offered once more after 10 s, then dropped
+void truma_lin_tick(TrumaLin &L, uint32_t nowMs);
+#define TRUMA_ACK_TIMEOUT_MS 10000
 
 uint8_t truma_pid(uint8_t id);                         // ID with its two parity bits
 uint8_t truma_checksum(const uint8_t *d, int n, uint16_t start = 0);   // classic (start 0) or enhanced (start = PID)

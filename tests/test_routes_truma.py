@@ -51,6 +51,9 @@ class Ticks(unittest.TestCase):
         self.app.state_dir = tempfile.mkdtemp()
         self.sent = []
         self.app.send_sender_command = lambda c: (self.sent.append(c), (True, None, 200))[1]
+        self.app.sender_section = lambda: {}
+        self.app.dbus_dump = lambda name: {'/Hydro/Truma': '{"lin": "ok", "set": 19, "heat": 0, "fan": "eco"}'}
+        self.app.notify_change = lambda name: None
 
     def test_start_and_end(self):
         with open(self.app.truma_sched_file(), 'w') as f:
@@ -60,11 +63,11 @@ class Ticks(unittest.TestCase):
         self.app.truma_sched_active = lambda now=None: real(monday)
         self.app.truma_sched_tick()
         self.app.truma_sched_tick()                                          # once per start, not every tick
-        self.assertEqual(self.sent, ['truma set heat=on room=21'])
+        self.assertEqual(self.sent, ['truma set heat=on room=21 fan=eco'])   # through the heater job: heat, room, fan together
         self.assertEqual(self.app.truma_sched_view(), {'active': 1, 'until': '08:30', 'set': 21})
         self.app.truma_sched_active = lambda now=None: real(monday + 2 * 3600)
         self.app.truma_sched_tick()
-        self.assertEqual(self.sent[-1], 'truma set heat=off')
+        self.assertEqual(self.sent[-1], 'truma set heat=off room=19 fan=eco')
         self.app.truma_sched_tick()
         self.assertEqual(len(self.sent), 2)
         self.assertEqual(self.app.truma_sched_view(), {'active': 0})

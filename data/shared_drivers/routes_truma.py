@@ -4,6 +4,10 @@ time zone (the Truma CP plus clock the I/O board sees has no weekday). At the st
 sends "truma set heat=on room=<set>" to the I/O board, at its end "truma set heat=off" - only for a
 schedule it started itself, so switching the heater off by hand in between is respected.
 
+Heater taps from the pages: POST /api/truma. One TrumaJob (truma_job.py) collects them, sends one command and
+follows it until the heater shows it; every page draws `truma.want` from it. Each finished change goes into the
+response-time log (state/truma_timing.json, GET /api/truma_timing).
+
 A mixin of web_ui.App (self.state_dir, self.send_sender_command). ROUTES maps "METHOD /path" to a method.
 The pure helpers are module functions, tested in tests/test_routes_truma.py.
 """
@@ -13,12 +17,19 @@ import os
 import re
 import time
 
+from gi.repository import GLib
+
+import truma_job as tj
 from web_core import jsonr
 
 ROUTES = {
     'GET /api/truma_schedules': 'api_truma_schedules',
     'POST /api/truma_schedules': 'api_truma_schedules_save',
+    'POST /api/truma': 'api_truma',
+    'GET /api/truma_timing': 'api_truma_timing',
 }
+TIMING_KEEP = 50
+JOB_TICK_MS = 250
 
 MAX_SCHEDULES = 8
 TICK_S = 30
@@ -105,16 +116,142 @@ class TrumaRoutes(object):
             s = self.truma_sched_active()
             key, running = schedule_key(s), getattr(self, '_sch_running', None)
             if key and key != running:
-                ok, _, _ = self.send_sender_command('truma set heat=on room=%d' % s['room'])
-                if ok:
+                if self.truma_change({'heat': True, 'room': s['room']}, send_now=True).stage != 'failed':
                     self._sch_running = key
             elif not key and running:
-                ok, _, _ = self.send_sender_command('truma set heat=off')
-                if ok:
+                if self.truma_change({'heat': False}, send_now=True).stage != 'failed':
                     self._sch_running = None
         except Exception:                                   # noqa: BLE001 - the timer must keep running
             pass
         return True
+
+    # ------------------------------------------------------------ the heater job (truma_job.py)
+    _tjob = None
+    _tjob_timer = None
+
+    def truma_service(self):
+        sec = self.sender_section() or {}
+        return 'com.victronenergy.tank.%s' % (sec.get('service') or 'esp32_hydro')
+
+    def truma_status(self):
+        """The heater's last status as the I/O extension reported it (the board's truma answer), or {}."""
+        try:
+            raw = self.dbus_dump(self.truma_service()).get('/Hydro/Truma')
+            d = json.loads(raw) if raw else {}
+        except Exception:                                   # noqa: BLE001 - no driver, no heater: nothing
+            return {}
+        return d if isinstance(d, dict) else {}
+
+    def truma_change(self, values, send_now=False, now=None):
+        """A change from a page, a schedule or the response-time test. Returns the job."""
+        now = time.monotonic() if now is None else now
+        job = self._tjob
+        if job is None or job.cmd is not None:            # none yet, or the last one is already sent: a new one
+            if job is not None and not job.finished():
+                job.replaced(now)
+                self.truma_log_job(job)
+            job = self._tjob = tj.TrumaJob(now, self.truma_status())
+            job.wall0 = time.time()
+        job.add(values, now)
+        if send_now:
+            job.last_tap = now - job.COLLECT_S - 1          # (exactly COLLECT_S can round to just under it)
+        self.truma_job_tick(now)
+        if self._tjob_timer is None and not job.finished():
+            self._tjob_timer = GLib.timeout_add(JOB_TICK_MS, self._truma_job_timer)
+        self.notify_change(self.truma_service())
+        return job
+
+    def _truma_job_timer(self):
+        self.truma_job_tick()
+        if self._tjob is None:
+            self._tjob_timer = None
+            return False
+        return True
+
+    def truma_job_tick(self, now=None):
+        """Send when the taps are collected, then follow the change through the board's answers."""
+        job = self._tjob
+        if job is None:
+            return
+        now = time.monotonic() if now is None else now
+        stage = job.stage
+        if job.due(now):
+            ok, error, _ = self.send_sender_command(job.command())
+            job.sent(now, ok, error)
+        elif not job.finished():
+            try:
+                v = self.dbus_dump(self.truma_service())
+            except Exception:                               # noqa: BLE001
+                v = {}
+            job.board_answer(v.get('/Hydro/CommandResult') or '', now)
+            try:
+                d = json.loads(v.get('/Hydro/Truma') or '{}')
+            except ValueError:
+                d = {}
+            job.heater(d, now)
+            job.tick(now)
+        if job.finished() and not getattr(job, 'logged', False):
+            self.truma_log_job(job)
+        if job.gone(now):
+            self._tjob = None
+        if job.stage != stage or self._tjob is None:
+            self.notify_change(self.truma_service())
+
+    def truma_want(self, now=None):
+        """For the pages: the change on its way (or just finished), or None."""
+        job = self._tjob
+        return job.view(time.monotonic() if now is None else now) if job else None
+
+    # ------------------------------------------------------------ response-time log
+    def truma_timing_file(self):
+        return os.path.join(self.state_dir, 'truma_timing.json')
+
+    def truma_timing(self):
+        try:
+            with open(self.truma_timing_file()) as f:
+                rows = json.load(f)
+            return rows if isinstance(rows, list) else []
+        except (OSError, ValueError):
+            return []
+
+    def truma_log_job(self, job):
+        job.logged = True
+        if not job.cmd:
+            return                                          # replaced before it was sent: nothing to time
+        rows = ([job.record(getattr(job, 'wall0', time.time()))] + self.truma_timing())[:TIMING_KEEP]
+        try:
+            os.makedirs(self.state_dir, exist_ok=True)
+            tmp = self.truma_timing_file() + '.tmp'
+            with open(tmp, 'w') as f:
+                json.dump(rows, f)
+            os.replace(tmp, self.truma_timing_file())
+        except OSError:
+            pass
+
+    def api_truma(self, req):
+        if (req.form.get('test') or '') == '1':             # the response-time test: send what the heater has now
+            d = self.truma_status()
+            if d.get('lin') != 'ok':
+                return jsonr({'ok': False, 'error': 'no heater data: ' + str(d.get('lin') or 'nothing from the I/O extension')}, 409)
+            s = d.get('set')
+            values = {'heat': bool(d.get('heat')), 'fan': d.get('fan') if d.get('fan') in tj.FAN else 'eco',
+                      'room': int(round(s)) if isinstance(s, (int, float)) and tj.ROOM_MIN <= s <= tj.ROOM_MAX else 20}
+            job = self.truma_change(values, send_now=True)
+        else:
+            try:
+                values = tj.clean(req.form)
+            except ValueError as e:
+                return jsonr({'ok': False, 'error': str(e)}, 400)
+            job = self.truma_change(values)
+        if job.stage == 'failed':
+            return jsonr({'ok': False, 'error': job.why, 'want': self.truma_want()}, 502)
+        return jsonr({'ok': True, 'want': self.truma_want()})
+
+    def api_truma_timing(self, req):
+        rows = self.truma_timing()
+        return jsonr({'ok': True, 'rows': rows, 'summary': tj.summary([r for r in rows if r.get('result') == 'ok']),
+                      'poll': (self.truma_status().get('poll') or None), 'names': tj.STEP_NAMES, 'steps': tj.STEPS,
+                      'want': self.truma_want()})
 
     def api_truma_schedules(self, req):
         return jsonr({'ok': True, 'schedules': self.truma_schedules(), 'active': self.truma_sched_view()})

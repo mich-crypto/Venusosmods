@@ -47,6 +47,10 @@ dialog{border:0!important;border-radius:18px!important;padding:20px}dialog::back
 .rod span{flex:none;width:70px;padding:3px 0;text-align:center;border-radius:999px;background:var(--soft);font-size:13px}.rod span.wet{background:var(--grey);color:#fff}.rod span+span{background:none}
 .van{display:grid;grid-template-columns:1fr 1fr;gap:6px;max-width:240px;margin:8px auto}.van div{background:var(--soft);border-radius:12px;padding:6px;text-align:center}
 table{border-collapse:collapse;width:100%;font-size:13px}td,th{text-align:left;padding:5px 6px;border-bottom:1px solid var(--line)}th{color:var(--mut);font-weight:500}td.mono{font-family:ui-monospace,monospace}
+.tdial{width:220px;max-width:100%;margin:6px auto 0}.tdial svg{width:100%;display:block}.trow{display:flex;gap:18px;justify-content:center;align-items:center;margin:4px 0 8px}
+.rb{width:52px;height:52px;border-radius:50%;padding:0;font-size:24px}.rb.pw{width:62px;height:62px}.rb.pw.on{background:#e8590c;color:#fff}
+.tstep{min-height:34px;text-align:center;font-size:14px;color:var(--mut)}.tstep.ok{color:var(--ok)}.tstep.bad{color:var(--bad)}.tstep .bar{height:5px;max-width:260px;margin:5px auto 0}.tstep .bar i{background:#e8590c}.tstep.ok .bar i{background:var(--ok)}.tstep.bad .bar i{background:var(--bad)}
+.tpre{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:10px 0}.tpre button{padding:10px 4px}
 .on-txt{color:var(--ok);font-weight:600}.off-txt{color:var(--mut)}.bad-txt{color:var(--bad);font-weight:600}
 </style></head><body><main>
 <header><h1>I/O extension</h1><div id="pills"></div></header>
@@ -138,14 +142,14 @@ table{border-collapse:collapse;width:100%;font-size:13px}td,th{text-align:left;p
  <div id="tr-st"></div>
  <div class="row"><span class="mut">Control the heater (answer as iNet box)</span><span class="seg" id="tr-ans"></span></div>
  <p class="mut" id="tr-ansh"></p>
- <div class="grid" style="margin-top:8px"><div><span class="mut">Room</span><b id="tr-room">–</b></div><div><span class="mut">Set point</span><b id="tr-set">–</b></div>
- <div><span class="mut">Water</span><b id="tr-water">–</b></div><div><span class="mut">Status</span><b id="tr-op">–</b></div></div>
- <div id="tr-err"></div></div>
- <div class="card"><h2>Settings</h2>
- <div class="row"><span class="seg" id="tr-heat"></span>
- <input id="tr-r" type="number" min="5" max="30" placeholder="room °C" style="max-width:110px"><button onclick="tset('room='+$('tr-r').value)">Set</button></div>
+ <div class="grid" style="margin-top:8px"><div><span class="mut">Water</span><b id="tr-water">–</b></div><div><span class="mut">Status</span><b id="tr-op">–</b></div></div>
+ <div id="tr-err"></div>
+ <div class="tdial" id="tr-dial"></div>
+ <div class="trow"><button class="rb" aria-label="colder" onclick="tby(-1)">−</button><button class="rb pw" id="tr-pw" aria-label="heating" onclick="tset({heat:twant('heat',(S.truma||{}).heat?'on':'off')==='on'?'off':'on'})">⏻</button><button class="rb" aria-label="warmer" onclick="tby(1)">+</button></div>
+ <div class="tstep" id="tr-step"></div>
  <div class="row"><span class="mut">Hot water</span><span class="seg" id="tr-wat"></span></div>
- <p class="mut" id="tr-pend"></p>
+ <div class="row"><span class="mut">Fan</span><span class="seg" id="tr-fan"></span></div>
+ <div class="tpre" id="tr-pre"></div>
  <div class="row"><button onclick="cmd('truma sim on')">Simulation on</button><button onclick="cmd('truma sim off')">Off</button></div></div>
  <div class="card"><h2>LIN bus</h2><div class="mut" id="lin-sum"></div>
  <div class="row"><button onclick="cmd('truma log on')">Log frames</button><button onclick="cmd('truma log off')">Stop log</button></div>
@@ -209,15 +213,45 @@ async function upload(){const f=$('fwfile').files[0];if(!f){alert('Choose the WE
  const fd=new FormData();fd.append('f',f,f.name);$('reply').textContent='Uploading…';$('replyc').style.display='block';
  $('reply').textContent=await pfetch('/update',{method:'POST',body:fd})}
 async function cmd(c,quiet){if(!c)return;try{const t=await pfetch('/api/cmd',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'c='+encodeURIComponent(c)});if(!quiet){$('reply').textContent=t;$('replyc').style.display='block';}refresh();return t;}catch(e){$('reply').textContent='No answer: '+e;$('replyc').style.display='block';}}
-// what was tapped shows at once (pulsing) until the heater reports it, at most a minute
-let TW={};
+// Same heater control as the mods page and the dashboard (labels and presets as in the Pi's truma_job.py; a test
+// compares them). What was tapped shows at once until the heater reports it; taps within 0.6 s go out as one command.
+let TW={},TQ=null,TQt=0,TS=null,TD=null;
+const TPRE=[['Comfort 21°',{heat:'on',room:21,fan:'eco'}],['Night 17°',{heat:'on',room:17,fan:'eco'}],['Warm up 23°',{heat:'on',room:23,fan:'high'}],
+ ['Frost 8°',{heat:'on',room:8,fan:'eco',water:'off'}],['Dishes',{water:'eco'}],['All off',{heat:'off',water:'off'}]];
+const TWAT=[['off','Off'],['eco','Eco 40°'],['hot','Hot 60°'],['boost','Boost']],TFAN=[['eco','Eco'],['high','High']];
 // the van picker: wheelbase / track of the Jumper / Ducato / Boxer (X250 / X290) lengths, saved at once
 function vanPick(){const v=$('tl-veh').value;if(!v)return;const[w,t]=v.split('/');$('tl-wb').value=w;$('tl-tr').value=t;cmd('tilt wheelbase '+w+' '+t)}
-function tset(kv){const i=kv.indexOf('='),k=kv.slice(0,i),v=kv.slice(i+1);if(k==='room'&&!(v>=5&&v<=30))return;
- TW[k]={v,until:Date.now()+60000};if(S)render();
- cmd('truma set '+kv).then(t=>{if(!t||!/^ok/.test(t)){delete TW[k];if(S)render()}})}
-function twant(k,cur){const w=TW[k];if(!w)return cur;if(String(w.v)===String(cur)||Date.now()>w.until){delete TW[k];return cur}return w.v}
-function tseg(id,k,cur,opts){const v=twant(k,cur);$(id).innerHTML=opts.map(([x,n])=>`<button class="${v===x?'on':''}${TW[k]&&TW[k].v===x?' wait':''}" onclick="tset('${k}=${x}')">${n}</button>`).join('')}
+function tset(o){if(o.room!=null&&!(o.room>=5&&o.room<=30))return;TQ=Object.assign(TQ||{},o);
+ for(const k in o)TW[k]={v:String(o[k]),until:Date.now()+120000};TS={t0:Date.now(),st:'wait'};if(S)render();clearTimeout(TQt);TQt=setTimeout(tsend,600)}
+async function tsend(){const tr=S.truma||{},w=TQ||{},x=tr.tr||{};TQ=null;
+ const c='truma set heat='+(w.heat||(tr.heat?'on':'off'))+' room='+(w.room!=null?w.room:Math.round(tr.set||20))+' fan='+(w.fan||(tr.fan==='high'?'high':'eco'))+(w.water?' water='+w.water:'');
+ TS={t0:TS?TS.t0:Date.now(),st:'board',id:x.id||0,m:x.merged||0};render();
+ const t=await cmd(c,1);if(!TS)return;
+ if(!t||!/^ok/.test(t)){TS={t0:TS.t0,st:'fail',why:t||'no answer',end:Date.now()};TW={}}else if(TS.st==='board')TS.st='cp';render()}
+function tby(d){const tr=S.truma||{};const v=+twant('room',tr.set==null?20:Math.round(tr.set))+d;tset({room:Math.max(5,Math.min(30,v)),heat:'on'})}
+function twant(k,cur){const w=TW[k];if(!w)return cur;if(w.v===String(cur)&&!TQ||Date.now()>w.until){delete TW[k];return cur}return w.v}
+function tseg(id,k,cur,opts){const v=twant(k,cur);$(id).innerHTML=opts.map(([x,n])=>`<button class="${v===x?'on':''}" onclick="tset({${k}:'${x}'})">${n}</button>`).join('')}
+// the step line: where the change is (board → CP plus asked → fetched → took it → heater shows it), from the board's trace
+function tline(tr){if(!TS)return null;const s=Math.round((Date.now()-TS.t0)/1000),x=tr.tr,mine=x&&TS.id!=null&&(x.id>TS.id||x.id===TS.id&&x.merged>TS.m);
+ if(TS.st==='done'||TS.st==='fail'){if(Date.now()-TS.end>6000){TS=null;return null}return TS.st==='done'?['ok','✓ The heater has it ('+TS.s+' s)',100]:['bad','Not changed: '+TS.why,100]}
+ const end=(st,why,sec)=>{TS=Object.assign(TS,{st,why,s:sec,end:Date.now()});if(st==='fail')TW={};return tline(tr)};
+ if(TS.st==='wait')return['','Sending…',10];if(TS.st==='board')return['','Sent to the I/O extension…',30];
+ if(mine){if(x.res==='refused')return end('fail','the CP plus refused it (code '+x.code+')');if(x.res==='none')return end('fail','the CP plus fetched it but never answered');
+  if(x.st[3])return end('done','',((Date.now()-TS.t0)/1000).toFixed(1));if(x.st[2])return['','CP plus took it · waiting for the heater · '+s+' s',85];if(x.st[1])return['','CP plus is taking it · '+s+' s',70]}
+ if(s>120)return end('fail','the CP plus never fetched it');return['','Waiting for the CP plus · '+s+' s',55]}
+function tdial(set,room,on,live){const c=100,r=82,a=-135+270*(Math.max(5,Math.min(30,set))-5)/25,P=x=>[c+r*Math.sin(x*Math.PI/180),c-r*Math.cos(x*Math.PI/180)],
+ arc=(x,y)=>{const[p,q]=P(x),[u,v]=P(y);return`M${p.toFixed(1)} ${q.toFixed(1)}A${r} ${r} 0 ${y-x>180?1:0} 1 ${u.toFixed(1)} ${v.toFixed(1)}`},[kx,ky]=P(a),col=!live?'#555':on?'#e8590c':'#888';
+ return`<svg viewBox="0 0 200 200"><path d="${arc(-135,135)}" stroke="#2a2a2a" stroke-width="12" fill="none" stroke-linecap="round"/><path d="${arc(-135,Math.max(-134.9,a))}" stroke="${col}" stroke-width="12" fill="none" stroke-linecap="round"/>`+
+ `<circle cx="${kx.toFixed(1)}" cy="${ky.toFixed(1)}" r="12" fill="#fff" style="cursor:grab"/><text x="100" y="104" text-anchor="middle" font-size="48" font-weight="300" fill="currentColor">${set}<tspan font-size="16" fill="#888"> °C</tspan></text>`+
+ `<text x="100" y="128" text-anchor="middle" font-size="13" fill="#888">Room ${f(room,1,' °C')}</text><text x="100" y="150" text-anchor="middle" font-size="11" letter-spacing="1.5" fill="${col}">${!live?'NO DATA':on?'HEATING':'OFF'}</text></svg>`}
+// only the knob drags; a finger elsewhere scrolls. Sent on release.
+function tpt(ev){const r=$('tr-dial').getBoundingClientRect();return[(ev.clientX-r.left)/r.width*200-100,(ev.clientY-r.top)/r.height*200-100]}
+$('tr-dial').addEventListener('pointerdown',ev=>{const tr=S&&S.truma;if(!tr||tr.lin!=='ok')return;const set=+twant('room',tr.set==null?20:Math.round(tr.set)),a=(-135+270*(set-5)/25)*Math.PI/180,[x,y]=tpt(ev);
+ if(Math.hypot(x-82*Math.sin(a),y+82*Math.cos(a))>30)return;TD=set;$('tr-dial').setPointerCapture(ev.pointerId);ev.preventDefault()});
+$('tr-dial').addEventListener('pointermove',ev=>{if(TD==null)return;const[x,y]=tpt(ev),a=Math.max(-135,Math.min(135,Math.atan2(x,-y)*180/Math.PI)),v=Math.round(5+25*(a+135)/270);if(v!==TD){TD=v;render()}});
+$('tr-dial').addEventListener('pointerup',()=>{if(TD==null)return;const v=TD,tr=S.truma||{};TD=null;if(v!==+twant('room',Math.round(tr.set||20)))tset({room:v,heat:'on'});else render()});
+$('tr-dial').addEventListener('pointercancel',()=>{TD=null;render()});
+$('tr-dial').addEventListener('touchmove',ev=>{if(TD!=null)ev.preventDefault()},{passive:false});
 function vnewer(a,b){a=String(a).split('.').map(Number);b=String(b).split('.').map(Number);for(let i=0;i<Math.max(a.length,b.length);i++){const x=a[i]||0,y=b[i]||0;if(x!==y)return x>y}return false}
 function fwShow(s){const n=s.fw_latest&&vnewer(s.fw_latest,s.version);
  $('fwnew').textContent=s.fw_busy?'Downloading… the board restarts by itself (1–2 min).':s.fw_check==='checking'?'Asking GitHub…':s.fw_err?'Update failed: '+s.fw_err:s.fw_check?s.fw_check:s.fw_latest?(n?'Version '+s.fw_latest+' is available.':'Up to date.'):'';
@@ -316,14 +350,15 @@ function render(){const s=S,io=s.io||{},pw=io.power||{},e=io.ebl||{},fr=io.fresh
  $('cl-flags').innerHTML=(cl.ok?'':chip('SHT40 not found','bad'))+(cl.ok&&cl.c-cl.dew<3?chip('condensation risk','warn'):'')+chip('offset '+f(cl.off,1,' °C'));
  // truma
  $('tr-st').innerHTML=chip('LIN: '+(tr.lin||'–'),tr.lin==='ok'?'ok':'')+(tr.sim?chip('SIMULATION','warn'):'');
- tseg('tr-heat','heat',tr.heat?'on':'off',[['on','Heating on'],['off','Off']]);
- tseg('tr-wat','water',tr.water||'',[['off','Off'],['eco','Eco'],['hot','Hot'],['boost','Boost']]);
- const rs=twant('room',tr.set==null?'':Math.round(tr.set));
- $('tr-room').textContent=f(tr.room,1,' °C');$('tr-set').textContent=(twant('heat',tr.heat?'on':'off')==='on'?'':'off · ')+f(rs===''?null:+rs,0,' °C')+(TW.room?' …':'');$('tr-water').textContent=(tr.water||'–')+' · '+f(tr.wt,0,' °C');$('tr-op').textContent=tr.op||'–';
+ const live=tr.lin==='ok',heat=twant('heat',tr.heat?'on':'off')==='on',rs=TD!=null?TD:+twant('room',tr.set==null?20:Math.round(tr.set));
+ $('tr-dial').innerHTML=tdial(rs,tr.room,heat,live);$('tr-pw').className='rb pw'+(heat?' on':'');
+ tseg('tr-wat','water',tr.water||'',TWAT);tseg('tr-fan','fan',tr.fan||'',TFAN);
+ $('tr-pre').innerHTML=TPRE.map(([n],i)=>`<button onclick="tpre(${i})">${n}</button>`).join('');
+ const ln=tline(tr);$('tr-step').className='tstep'+(ln?' '+ln[0]:'');$('tr-step').innerHTML=ln?esc(ln[1])+`<div class="bar"><i style="width:${ln[2]}%"></i></div>`:'';
+ $('tr-water').textContent=(tr.water||'–')+' · '+f(tr.wt,0,' °C');$('tr-op').textContent=(tr.op||'–')+(tr.burn?' · '+tr.burn:'');
  if(tr.err&&typeof tcode==='function'){const c=tcode(tr);$('tr-err').innerHTML=`<p class="bad-txt">${esc(c.title)}</p><p class="mut">${esc(c.help)}</p><p class="mut">${esc(c.ack)}</p>`}else $('tr-err').innerHTML='';
  $('tr-ans').innerHTML=[[1,'On'],[0,'Off']].map(([v,n])=>`<button class="${!!lin.answer===!!v?'on':''}" onclick="cmd('truma answer ${v?'on':'off'}',1)">${n}</button>`).join('');
  $('tr-ansh').textContent=!lin.answer?'Off: the board only listens, the heater can\'t be switched from here.':lin.registered?'The CP plus knows the board ('+(lin.answers||0)+' answers).':(lin.headers?'Now on the CP plus: Settings → PR SET → Init.':'No LIN data yet: check the RJ12 cable (CP plus → J8).');
- $('tr-pend').textContent=Object.keys(TW).length||tr.pend?'Sending to the CP plus…':'';
  $('lin-sum').textContent=`${lin.bytes||0} bytes, ${lin.headers||0} headers, ${lin.frames||0} answered frames, ${lin.bad||0} bad checksums${lin.log?' · logging':''}`;
  $('lin-t').innerHTML=(lin.ids||[]).map(x=>`<tr><td class="mono">${x.id.toString(16).toUpperCase().padStart(2,'0')}</td><td class="mono">${x.d.replace(/(..)/g,'$1 ')}</td><td>${x.n}</td><td>${x.ago} s</td></tr>`).join('');
  // system
@@ -337,7 +372,8 @@ function render(){const s=S,io=s.io||{},pw=io.power||{},e=io.ebl||{},fr=io.fresh
  $('fw').textContent='Firmware '+s.version+' · device '+s.device_id+' · up '+Math.floor(s.uptime_s/3600)+' h '+Math.floor(s.uptime_s/60)%60+' min · MAC '+(s.mac||'–');
  const ph=io.phone||{};$('ph-st').textContent=ph.pairing?'Pairing mode: '+(ph.msg||''):ph.paired?'Paired: '+(ph.seen>=0?'seen '+ph.seen+' s ago, '+ph.rssi+' dBm':'not seen yet'):'Not paired.';}
 async function refresh(){try{const r=await fetch('/api/status');S=await r.json();render()}catch(e){}}
-function loop(){refresh().finally(()=>setTimeout(loop,2000))}
+function loop(){refresh().finally(()=>setTimeout(loop,TS?1000:2000))}
+function tpre(i){const p=TPRE[i][1],tr=S.truma||{};if(i===4&&twant('water',tr.water)==='eco'){tset({water:'off'});return}tset(Object.assign({},p))}
 // explanations: hidden behind a small i in front of them
 document.querySelectorAll('p.tip').forEach(p=>{p.hidden=true;const b=document.createElement('button');b.type='button';b.className='itip';b.textContent='i';
  b.setAttribute('aria-label','What is this?');b.onclick=()=>{p.hidden=!p.hidden};p.before(b)});
