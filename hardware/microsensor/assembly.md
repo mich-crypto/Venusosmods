@@ -13,6 +13,8 @@ Hold the ESP **chip side up, USB-C pointing left**.
 
 ## 1. Presence node: ESP32-C3 + LD2410C
 
+![Presence node pinout](drawings/presence-pinout.png)
+
 The radar's header sits on **ESP row A pins 3–7**, clear of the USB end:
 
 | ESP row A | Radar pin | How |
@@ -72,10 +74,15 @@ Firmware: SDA GPIO3, SCL GPIO4. The SCD40 sits next to the warm ESP, so set "Tem
 
 ## Check when the parts arrive
 
-These dimensions were taken from listings and photos, not measured:
+Checked from photos of the delivered parts (21 Dec 2026):
 
-- **SuperMini:** pin order and the 15.24 mm row spacing; nothing mounted underneath where the rails touch.
-- **LD2410C:** header row about 1.5 mm from the board edge.
+- **SuperMini:** pin order matches the table in [hardware.md](hardware.md). The underside has no parts, so it sits flat on the rails.
+- **LD2410C:** the header is on a long edge, about 1.4 mm from it, in the order that fits ESP holes 3–7 with both boards face up. Pinout picture: [`drawings/presence-pinout.png`](drawings/presence-pinout.png).
+
+Still to measure with calipers:
+
+- **SuperMini:** the 15.24 mm row spacing.
+- **LD2410C:** from the pin centres to the far edge of the radar. Under about 15.3 mm fits the case; about 14.5 mm is expected.
 - **SCD40:** which edge the header goes on (10.5 or 13.4 mm side); header row about 1.3 mm from the edge.
 - **WS2812B board:** about 13 × 9 × 1.6 mm, LED centred.
 - **Rail slot:** 1.0 mm wide. If the tails are loose or tight, change it in `cad/scripts/cube.py` and regenerate.

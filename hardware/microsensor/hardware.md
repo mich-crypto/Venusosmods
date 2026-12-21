@@ -5,7 +5,7 @@
 | Part | Used in | Notes |
 |---|---|---|
 | ESP32-C3 SuperMini, 22.5 × 18 mm | both | bought as a 5-pack "not welded" (headers loose), AliExpress HNX DIY store. Native USB-C, 3.3 V logic, one 5V pin, one GND pin. |
-| HLK-LD2410C 24 GHz radar, 22 × 16 mm | presence | 2 bought, AliExpress SZHJW store. 5-pin 2.54 mm header pre-soldered; the pins come out of the **back** (the antenna side only shows solder joints). Pins, left to right with the antenna up: `TX RX OUT GND VCC`. Needs 5 V; the UART is 3.3 V logic at 256000 baud. |
+| HLK-LD2410C 24 GHz radar, 22 × 16 mm | presence | 2 bought, AliExpress SZHJW store. 5-pin 2.54 mm header pre-soldered; the pins come out of the **back** (the antenna side only shows solder joints). The header runs along one **long (22 mm) edge**, about 1.4 mm in. With the antenna side facing you and the header on the left, the pins read `VCC GND OUT RX TX` from top to bottom. Lay the ESP beside it chip side up, USB-C at the top, and VCC lines up with the ESP's 3V3 hole and TX with IO1 (see [the pinout picture](drawings/presence-pinout.png)). Needs 5 V; the UART is 3.3 V logic at 256000 baud. |
 | Sensirion SCD40 module (TENSTAR), purple, 13.4 × 10.5 mm | air quality | AliExpress TENSTAR 02 store. 4-pin header supplied loose. Pins: `GND VCC SCL SDA`. Board accepts 2.4–5.5 V; run it on 3V3 so the I²C pull-ups stay at 3.3 V. |
 | WS2812B 5050 RGB module (purple, 4 round pads) | both | AliExpress SZHJW store, 20 pcs. About 13 × 9 mm assumed; measure yours. Pads: 5V, GND, DIN, DOUT. |
 | 1N4148 diode | both | in series with the LED's 5 V: drops it to about 4.3 V, so the ESP's 3.3 V data signal is a reliable "high" for the WS2812B. |
