@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1420" viewBox="0 0 1600 1420" font-family="Helvetica,Arial,sans-serif">
 <rect width="1600" height="1420" fill="#ffffff"/>
 <text x="40" y="48" font-size="28" text-anchor="start" fill="#1d2733" font-weight="700" >Microsensor nodes: schematic</text>
-<text x="40" y="74" font-size="14" text-anchor="start" fill="#6b7785" font-weight="400" >One sensor per ESP32-C3 SuperMini. Pins as in firmware/microsensor/microsensor/config.h. ESP pin numbers are row A positions, counted from the USB-C end.</text>
+<text x="40" y="74" font-size="14" text-anchor="start" fill="#6b7785" font-weight="400" >One sensor per ESP32-C3 SuperMini. Pins as in firmware/microsensor/microsensor/config.h. Small grey labels at the ESP pins: the hole names printed on the board.</text>
 <rect x="20" y="100" width="1560" height="625" rx="10" fill="none" stroke="#d5dbe3"/>
 <text x="40" y="128" font-size="19" text-anchor="start" fill="#1f5fbf" font-weight="700" >Node 1 · Presence: ESP32-C3 + LD2410C radar</text>
 <rect x="470" y="200" width="230" height="360" rx="6" fill="#eef3f9" stroke="#1d2733" stroke-width="2"/>
@@ -11,28 +11,28 @@
 <text x="478" y="245" font-size="14" text-anchor="start" fill="#1d2733" font-weight="400" >USB-C 5V</text>
 <polyline points="700,240 726,240" fill="none" stroke="#1d2733" stroke-width="2.2" />
 <text x="692" y="245" font-size="14" text-anchor="end" fill="#1d2733" font-weight="400" >5V</text>
-<text x="706" y="234" font-size="11" text-anchor="start" fill="#6b7785" font-weight="400" >1</text>
+<text x="706" y="234" font-size="11" text-anchor="start" fill="#6b7785" font-weight="400" >5V</text>
 <polyline points="700,280 726,280" fill="none" stroke="#1d2733" stroke-width="2.2" />
 <text x="692" y="285" font-size="14" text-anchor="end" fill="#1d2733" font-weight="400" >GND</text>
-<text x="706" y="274" font-size="11" text-anchor="start" fill="#6b7785" font-weight="400" >2</text>
+<text x="706" y="274" font-size="11" text-anchor="start" fill="#6b7785" font-weight="400" >G</text>
 <polyline points="700,320 726,320" fill="none" stroke="#1d2733" stroke-width="2.2" />
 <text x="692" y="325" font-size="14" text-anchor="end" fill="#1d2733" font-weight="400" >IO3</text>
-<text x="706" y="314" font-size="11" text-anchor="start" fill="#6b7785" font-weight="400" >5</text>
+<text x="706" y="314" font-size="11" text-anchor="start" fill="#6b7785" font-weight="400" >3</text>
 <polyline points="700,360 726,360" fill="none" stroke="#1d2733" stroke-width="2.2" />
 <text x="692" y="365" font-size="14" text-anchor="end" fill="#1d2733" font-weight="400" >IO2 (TX)</text>
-<text x="706" y="354" font-size="11" text-anchor="start" fill="#6b7785" font-weight="400" >6</text>
+<text x="706" y="354" font-size="11" text-anchor="start" fill="#6b7785" font-weight="400" >2</text>
 <polyline points="700,400 726,400" fill="none" stroke="#1d2733" stroke-width="2.2" />
 <text x="692" y="405" font-size="14" text-anchor="end" fill="#1d2733" font-weight="400" >IO1 (RX)</text>
-<text x="706" y="394" font-size="11" text-anchor="start" fill="#6b7785" font-weight="400" >7</text>
+<text x="706" y="394" font-size="11" text-anchor="start" fill="#6b7785" font-weight="400" >1</text>
 <polyline points="700,440 726,440" fill="none" stroke="#1d2733" stroke-width="2.2" />
 <text x="692" y="445" font-size="14" text-anchor="end" fill="#1d2733" font-weight="400" >3V3</text>
-<text x="706" y="434" font-size="11" text-anchor="start" fill="#6b7785" font-weight="400" >3</text>
+<text x="706" y="434" font-size="11" text-anchor="start" fill="#6b7785" font-weight="400" >3.3</text>
 <polyline points="700,480 726,480" fill="none" stroke="#1d2733" stroke-width="2.2" />
 <text x="692" y="485" font-size="14" text-anchor="end" fill="#1d2733" font-weight="400" >IO4</text>
 <text x="706" y="474" font-size="11" text-anchor="start" fill="#6b7785" font-weight="400" >4</text>
 <polyline points="700,520 726,520" fill="none" stroke="#1d2733" stroke-width="2.2" />
 <text x="692" y="525" font-size="14" text-anchor="end" fill="#1d2733" font-weight="400" >IO7</text>
-<text x="706" y="514" font-size="11" text-anchor="start" fill="#6b7785" font-weight="400" >row B 3</text>
+<text x="706" y="514" font-size="11" text-anchor="start" fill="#6b7785" font-weight="400" >7</text>
 <rect x="60" y="205" width="150" height="70" rx="6" fill="#fff6e5" stroke="#1d2733" stroke-width="2"/>
 <text x="135" y="233" font-size="15" text-anchor="middle" fill="#1d2733" font-weight="700" >12 V → 5 V</text>
 <text x="135" y="253" font-size="12" text-anchor="middle" fill="#6b7785" font-weight="400" >USB-C buck, ≥ 1 A</text>
@@ -114,22 +114,22 @@
 <text x="478" y="900" font-size="14" text-anchor="start" fill="#1d2733" font-weight="400" >USB-C 5V</text>
 <polyline points="700,895 726,895" fill="none" stroke="#1d2733" stroke-width="2.2" />
 <text x="692" y="900" font-size="14" text-anchor="end" fill="#1d2733" font-weight="400" >5V</text>
-<text x="706" y="889" font-size="11" text-anchor="start" fill="#6b7785" font-weight="400" >1</text>
+<text x="706" y="889" font-size="11" text-anchor="start" fill="#6b7785" font-weight="400" >5V</text>
 <polyline points="700,935 726,935" fill="none" stroke="#1d2733" stroke-width="2.2" />
 <text x="692" y="940" font-size="14" text-anchor="end" fill="#1d2733" font-weight="400" >GND</text>
-<text x="706" y="929" font-size="11" text-anchor="start" fill="#6b7785" font-weight="400" >2</text>
+<text x="706" y="929" font-size="11" text-anchor="start" fill="#6b7785" font-weight="400" >G</text>
 <polyline points="700,975 726,975" fill="none" stroke="#1d2733" stroke-width="2.2" />
 <text x="692" y="980" font-size="14" text-anchor="end" fill="#1d2733" font-weight="400" >3V3</text>
-<text x="706" y="969" font-size="11" text-anchor="start" fill="#6b7785" font-weight="400" >3</text>
+<text x="706" y="969" font-size="11" text-anchor="start" fill="#6b7785" font-weight="400" >3.3</text>
 <polyline points="700,1015 726,1015" fill="none" stroke="#1d2733" stroke-width="2.2" />
 <text x="692" y="1020" font-size="14" text-anchor="end" fill="#1d2733" font-weight="400" >IO4 (SCL)</text>
 <text x="706" y="1009" font-size="11" text-anchor="start" fill="#6b7785" font-weight="400" >4</text>
 <polyline points="700,1055 726,1055" fill="none" stroke="#1d2733" stroke-width="2.2" />
 <text x="692" y="1060" font-size="14" text-anchor="end" fill="#1d2733" font-weight="400" >IO3 (SDA)</text>
-<text x="706" y="1049" font-size="11" text-anchor="start" fill="#6b7785" font-weight="400" >5</text>
+<text x="706" y="1049" font-size="11" text-anchor="start" fill="#6b7785" font-weight="400" >3</text>
 <polyline points="700,1135 726,1135" fill="none" stroke="#1d2733" stroke-width="2.2" />
 <text x="692" y="1140" font-size="14" text-anchor="end" fill="#1d2733" font-weight="400" >IO1</text>
-<text x="706" y="1129" font-size="11" text-anchor="start" fill="#6b7785" font-weight="400" >7</text>
+<text x="706" y="1129" font-size="11" text-anchor="start" fill="#6b7785" font-weight="400" >1</text>
 <rect x="60" y="860" width="150" height="70" rx="6" fill="#fff6e5" stroke="#1d2733" stroke-width="2"/>
 <text x="135" y="888" font-size="15" text-anchor="middle" fill="#1d2733" font-weight="700" >12 V → 5 V</text>
 <text x="135" y="908" font-size="12" text-anchor="middle" fill="#6b7785" font-weight="400" >USB-C buck, ≥ 1 A</text>

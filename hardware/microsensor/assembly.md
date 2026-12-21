@@ -15,52 +15,52 @@ Hold the ESP **chip side up, USB-C pointing left**.
 
 ![Presence node pinout](drawings/presence-pinout.png)
 
-The radar's header sits on **ESP row A pins 3–7**, clear of the USB end:
+The holes are named here as they're **printed on the SuperMini**. Row A, from the USB-C end: `5V G 3.3 4 3 2 1 0`. The radar's header sits on holes **3.3 to 1**, clear of the USB end:
 
-| ESP row A | Radar pin | How |
+| ESP hole (printed) | Radar pin | How |
 |---|---|---|
-| 1 · 5V | VCC | short wire from the radar's top-side VCC solder joint |
-| 2 · GND | GND | short wire from the radar's top-side GND solder joint |
-| 3 · 3V3 | (VCC pin) | **clipped flush with the plastic**, so the hole stays empty |
-| 4 · IO4 | (GND pin) | **clipped flush with the plastic**, so the hole stays empty |
-| 5 · IO3 | OUT | soldered through: optional instant-presence input |
-| 6 · IO2 | RX | soldered through: ESP UART TX |
-| 7 · IO1 | TX | soldered through: ESP UART RX |
+| 5V | VCC | short wire from the radar's top-side VCC solder joint |
+| G | GND | short wire from the radar's top-side GND solder joint |
+| 3.3 | (VCC pin) | **clipped flush with the plastic**, so the hole stays empty |
+| 4 | (GND pin) | **clipped flush with the plastic**, so the hole stays empty |
+| 3 | OUT | soldered through: optional instant-presence input (GPIO3) |
+| 2 | RX | soldered through: ESP UART TX (GPIO2) |
+| 1 | TX | soldered through: ESP UART RX (GPIO1) |
 
 Steps:
 
-1. **Clip VCC and GND** flush with the header's plastic strip. If they're longer, they can touch the 3V3 and IO4 holes.
-2. **Seat the radar:** push OUT, RX and TX through ESP holes 5, 6 and 7 until the plastic sits flat on the ESP. Solder underneath.
-3. **Wire power:** solder short wires from the radar's VCC and GND joints (antenna side) to the ESP's 5V and GND holes.
+1. **Clip VCC and GND** flush with the header's plastic strip. If they're longer, they can touch the 3.3 and 4 holes.
+2. **Seat the radar:** push OUT, RX and TX through the ESP holes printed **3, 2 and 1** until the plastic sits flat on the ESP. Solder underneath.
+3. **Wire power:** solder short wires from the radar's VCC and GND joints (antenna side) to the ESP's **5V** and **G** holes.
 4. **Trim** the pin tails under the ESP to about 2 mm. They press into the slotted rail in the case.
 5. **LED:**
    - 5V: through a **1N4148** to the 5V hole/wire.
    - GND: to GND.
-   - DIN: to **IO7** (row B, pin 3).
+   - DIN: to the hole printed **7** (the other row, third from the USB end).
    - DOUT: leave empty.
 
 Firmware: radar TX → GPIO1 (ESP RX), radar RX ← GPIO2 (ESP TX); the OUT pin is on GPIO3.
 
 ## 2. Air-quality node: ESP32-C3 + SCD40
 
-The SCD40's 4 pins line up exactly with **ESP row A pins 2–5**:
+The SCD40's 4 pins line up exactly with the ESP holes printed **G, 3.3, 4 and 3**:
 
-| ESP row A | SCD40 |
+| ESP hole (printed) | SCD40 |
 |---|---|
-| 1 · 5V | free: used for the LED's 5 V |
-| 2 · GND | GND |
-| 3 · 3V3 | VCC |
-| 4 · IO4 | SCL |
-| 5 · IO3 | SDA |
+| 5V | free: used for the LED's 5 V |
+| G | GND |
+| 3.3 | VCC |
+| 4 | SCL (GPIO4) |
+| 3 | SDA (GPIO3) |
 
 Steps:
 
 1. **Fit the header to the SCD40:** put the loose header through the SCD40 from below, with the **plastic underneath and the long pins pointing down**. Solder on top.
-2. **Seat it on the ESP:** push the long pins through ESP holes 2–5 until the plastic sits flat on the ESP. Solder underneath, then trim the tails to about 2 mm.
+2. **Seat it on the ESP:** push the long pins through the ESP holes printed G, 3.3, 4 and 3 until the plastic sits flat on the ESP. Solder underneath, then trim the tails to about 2 mm.
 3. **LED:**
-   - 5V: through a **1N4148** from the pin-1 (5V) hole.
-   - GND: to the pin-2 tail.
-   - DIN: to **IO1**.
+   - 5V: through a **1N4148** from the **5V** hole.
+   - GND: to the **G** tail.
+   - DIN: to the hole printed **1**.
    - DOUT: leave empty.
    - Glue the LED board into the pocket on the white LED bridge, LED facing up.
 

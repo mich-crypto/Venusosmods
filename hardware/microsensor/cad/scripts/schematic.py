@@ -1,4 +1,3 @@
-# Draws drawings/microsensor-schematic.svg. Usage: python cad/scripts/schematic.py drawings/microsensor-schematic.svg
 import sys
 o=[]; a=o.append
 INK="#1d2733"; DIM="#6b7785"; RED="#c62828"; BLU="#1f5fbf"
@@ -43,7 +42,7 @@ W,H=1600,1420
 a(f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" font-family="Helvetica,Arial,sans-serif">')
 a(f'<rect width="{W}" height="{H}" fill="#ffffff"/>')
 t(40,48,"Microsensor nodes: schematic",28,"start",INK,700)
-t(40,74,"One sensor per ESP32-C3 SuperMini. Pins as in firmware/microsensor/microsensor/config.h. ESP pin numbers are row A positions, counted from the USB-C end.",14,"start",DIM)
+t(40,74,"One sensor per ESP32-C3 SuperMini. Pins as in firmware/microsensor/microsensor/config.h. Small grey labels at the ESP pins: the hole names printed on the board.",14,"start",DIM)
 
 def supply(x,y,esp_usb):
     a(f'<rect x="{x}" y="{y}" width="150" height="70" rx="6" fill="#fff6e5" stroke="{INK}" stroke-width="2"/>')
@@ -59,7 +58,7 @@ t(40,y0+8,"Node 1 · Presence: ESP32-C3 + LD2410C radar",19,"start",BLU,700)
 ex,ey,ew=470,y0+80,230
 U1=block(ex,ey,ew,"U1 ESP32-C3 SuperMini","chip side up",
          left=[("USB-C 5V",""),None,None,None,None,None,None,None],
-         right=[("5V","1"),("GND","2"),("IO3","5"),("IO2 (TX)","6"),("IO1 (RX)","7"),("3V3","3"),("IO4","4"),("IO7","row B 3")])
+         right=[("5V","5V"),("GND","G"),("IO3","3"),("IO2 (TX)","2"),("IO1 (RX)","1"),("3V3","3.3"),("IO4","4"),("IO7","7")])
 supply(60,U1["USB-C 5V"][1]-35,U1["USB-C 5V"])
 rx=1080
 R=block(rx,ey,200,"U2 HLK-LD2410C","24 GHz radar, antenna up",left=[("VCC",""),("GND",""),("OUT",""),("RX",""),("TX","")],fill="#e8f0fd")
@@ -92,7 +91,7 @@ t(40,y1+8,"Node 2 · Air quality: ESP32-C3 + SCD40",19,"start","#2e7d32",700)
 ey2=y1+80
 U3=block(ex,ey2,ew,"U3 ESP32-C3 SuperMini","chip side up",
          left=[("USB-C 5V",""),None,None,None,None,None,None],
-         right=[("5V","1"),("GND","2"),("3V3","3"),("IO4 (SCL)","4"),("IO3 (SDA)","5"),None,("IO1","7")])
+         right=[("5V","5V"),("GND","G"),("3V3","3.3"),("IO4 (SCL)","4"),("IO3 (SDA)","3"),None,("IO1","1")])
 supply(60,U3["USB-C 5V"][1]-35,U3["USB-C 5V"])
 S=block(rx,ey2+P,200,"U4 SCD40 module","CO₂ / temp / RH, I²C 0x62",left=[("GND",""),("VCC",""),("SCL",""),("SDA","")],fill="#e9f6ea")
 for a_,b_,lab in (("GND","GND","header pin"),("3V3","VCC","header pin · 3.3 V keeps I²C at 3.3 V"),("IO4 (SCL)","SCL","header pin"),("IO3 (SDA)","SDA","header pin")):
