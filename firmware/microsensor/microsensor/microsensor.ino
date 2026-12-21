@@ -88,7 +88,7 @@ void loop() {
   } else {
     buttonDown = 0;
   }
-  if (nodeType == NODE_PRESENCE) { radar_poll(); alarm_poll(); }
+  if (nodeType == NODE_PRESENCE) { radar_poll(); alarm_poll(); hist_poll(); }
   if (nodeType == NODE_AIR) scd_poll();
   net_poll();
   link_poll();

@@ -87,6 +87,7 @@ void scd_poll() {
   rh = 100.0f * w[2] / 65535.0f;
   lastRead = now;
   lastErr = "";
+  hist_air((int)co2, temp, rh);
   Co2Level l = co2Level((int)co2, cfg.co2Warn, cfg.co2Bad, level);
   if (l != level) {
     if (level != CO2_NONE) link_event("co2", co2LevelName(l));

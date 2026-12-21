@@ -82,6 +82,12 @@ String scd_json();
 Co2Level scd_level();
 int scd_co2();
 
+// ------------------------------------------------------------------ history.cpp (the page's graphs)
+uint32_t uptimeS();
+void hist_air(int co2, float temp, float rh);   // each SCD40 reading
+void hist_poll();                               // presence: once a second
+void hist_stream(void (*out)(const String &));  // GET /api/history, in pieces
+
 // ------------------------------------------------------------------ led.cpp
 void led_begin(int pin);
 void led_poll();

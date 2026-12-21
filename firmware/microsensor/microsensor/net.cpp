@@ -378,6 +378,13 @@ void net_begin() {
   server.on("/api/cmd", HTTP_POST, handleCmd);
   server.on("/api/pair", HTTP_POST, handlePair);
   server.on("/api/log", HTTP_GET, []() { server.send(200, "text/plain; charset=utf-8", dlogText()); });
+  server.on("/api/history", HTTP_GET, []() {
+    server.setContentLength(CONTENT_LENGTH_UNKNOWN);
+    server.sendHeader("Cache-Control", "no-store");
+    server.send(200, "application/json", "");
+    hist_stream([](const String &s) { server.sendContent(s); });
+    server.sendContent("");
+  });
   server.on("/update", HTTP_POST, handleUpdateDone, handleUpload);
   server.onNotFound([]() {             // phones' "internet check": answer with the page's address
     String self = net_staUp() && server.hostHeader() == WiFi.localIP().toString() ? WiFi.localIP().toString() : WiFi.softAPIP().toString();

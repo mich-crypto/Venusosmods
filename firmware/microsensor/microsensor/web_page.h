@@ -9,7 +9,7 @@ static const char PAGE[] PROGMEM = R"rawliteral(<!DOCTYPE html>
 <title>Micro sensor</title>
 <style>
 /* same look as the Pi's dashboard and mods page (and the I/O extension) */
-:root{color-scheme:dark;--bg:#000;--fg:#e9edf1;--mut:#8b949e;--line:#2a3036;--card:#111417;--soft:#1b1f24;--acc:#387dc5;--accfg:#fff;--bad:#f35c58;--ok:#72b84c;--warn:#f0962e;--bt:#5b9be0;--still:#9b85ff;--zone:#ffffff12}
+:root{color-scheme:dark;--teal:#2ec4b6;--bg:#000;--fg:#e9edf1;--mut:#8b949e;--line:#2a3036;--card:#111417;--soft:#1b1f24;--acc:#387dc5;--accfg:#fff;--bad:#f35c58;--ok:#72b84c;--warn:#f0962e;--bt:#5b9be0;--still:#9b85ff;--zone:#ffffff12}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.45 Roboto,Inter,-apple-system,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
 main{max-width:680px;margin:0 auto;padding:max(14px,env(safe-area-inset-top)) 16px 48px}h1{font-size:24px;font-weight:400;margin:0;letter-spacing:.01em}
 h2{font-size:12px;font-weight:600;margin:0 0 10px;text-transform:uppercase;letter-spacing:.12em;color:var(--mut)}
@@ -57,6 +57,9 @@ dialog{border:0!important;border-radius:18px!important;padding:20px}dialog::back
 details summary{cursor:pointer;color:var(--mut);font-size:14px;padding:4px 0}
 .net{display:flex;justify-content:space-between;padding:12px 0;border-top:1px solid var(--line);cursor:pointer}.net:first-child{border-top:0}
 .hide{display:none!important}
+.hc{display:block;width:100%;height:120px;touch-action:pan-y}.hl{font-size:13px;color:var(--mut);margin:10px 0 2px;min-height:19px}
+.hl b{font-weight:500;color:var(--fg)}.hday{color:var(--mut);font-size:12px;margin:10px 0 2px}.hev{font-variant-numeric:tabular-nums;font-size:15px}
+.hhead{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px}.hhead h2{margin:0}.seg.hwin button{padding:4px 11px;font-size:13px}
 </style></head><body><main>
 <header><h1 id="name">Micro sensor</h1><div id="pills"></div></header>
 <nav id="tabs"></nav>
@@ -79,6 +82,12 @@ details summary{cursor:pointer;color:var(--mut);font-size:14px;padding:4px 0}
     <div class="row" style="margin-top:12px"><button id="ledToggle" onclick="cmd(S.led_on?'led off':'led on')">LED off</button>
       <button onclick="if(confirm('Sensor outside for 3 min?'))cmd('frc 420')">Calibrate outside</button></div>
     <div class="msg" id="m-air"></div>
+    <div class="card" style="margin-top:12px">
+      <div class="hhead"><h2>History</h2><div class="seg hwin"><button data-w="86400" class="on">24 h</button><button data-w="604800">7 days</button></div></div>
+      <div class="hl" id="hl-co2">CO₂ ppm</div><svg class="hc" id="h-co2"></svg>
+      <div class="hl" id="hl-th"><span style="color:var(--warn)">Temperature °C</span> · <span style="color:var(--teal)">Humidity %</span></div><svg class="hc" id="h-th"></svg>
+      <div class="mut h-since" style="margin-top:6px"></div>
+    </div>
   </div>
 
   <div id="st-pres" class="hide">
@@ -93,6 +102,12 @@ details summary{cursor:pointer;color:var(--mut);font-size:14px;padding:4px 0}
     </div>
     <div class="row"><button id="calBtn" onclick="if(confirm('Leave the van and close the door. 60 s.'))cmd('calibrate 60')">Calibrate empty van</button></div>
     <div class="msg" id="m-cal"></div>
+    <div class="card">
+      <div class="hhead"><h2>Activity</h2><div class="seg hwin"><button data-w="86400" class="on">24 h</button><button data-w="604800">7 days</button></div></div>
+      <svg class="hc" id="h-pres" style="height:44px"></svg>
+      <div id="h-log" style="max-height:300px;overflow:auto"></div>
+      <div class="mut h-since" style="margin-top:6px"></div>
+    </div>
     <details class="card"><summary>Radar energy</summary>
       <div class="bars" id="bars"></div><div class="ticks" id="gticks"></div>
     </details>
@@ -241,7 +256,60 @@ function render(){if(!S)return;$('name').textContent=S.name;pills();
   $('s-ip').textContent=n.up?n.ip:'–';$('s-pi').textContent=l.pi||'–';
   const o=S.ota;$('s-gh').textContent='GitHub: '+(o.err?o.err:o.latest?o.latest+(o.newer?' (new)':' (up to date)'):'not checked')+(o.rolled_back?' · last update did not start':'')+(o.trial?' · new firmware on trial':'');$('ghInstall').classList.toggle('hide',!o.newer);
   if(o.state.startsWith('install')||o.state==='downloading')$('m-sys').textContent='Update: '+o.state;}
-async function poll(){try{const r=await fetch('/api/status');S=await r.json();if(!C)loadCfg(true);render()}catch(e){}}
+async function poll(){try{const r=await fetch('/api/status');S=await r.json();if(!C)loadCfg(true);render();if(!H&&(S.type==='air'||S.type==='presence'))loadHist()}catch(e){}}
+// ---- history (GET /api/history: times in seconds since the sensor started; the phone's clock makes them clock times)
+let H=null,HW=86400;
+async function loadHist(){try{const h=await (await fetch('/api/history')).json();h.off=Date.now()/1000-h.up;H=h;drawHist()}catch(e){}}
+document.querySelectorAll('.hwin').forEach(g=>g.onclick=e=>{const w=+e.target.dataset.w;if(!w)return;HW=w;
+  document.querySelectorAll('.hwin button').forEach(b=>b.classList.toggle('on',+b.dataset.w===w));drawHist()});
+addEventListener('resize',()=>drawHist());
+const hm=t=>{const d=new Date(t*1000),p=n=>String(n).padStart(2,'0');return p(d.getHours())+':'+p(d.getMinutes())};
+const dm=t=>new Date(t*1000).toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short'});
+const dur=s=>{s=Math.max(0,Math.round(s/60));return s<60?s+' min':Math.floor(s/60)+' h '+(s%60)+' min'};
+function nice(lo,hi){const raw=(hi-lo)/3,m=Math.pow(10,Math.floor(Math.log10(raw))),st=[1,2,2.5,5,10].map(x=>x*m).find(x=>x>=raw);
+  const out=[];for(let v=Math.ceil(lo/st)*st;v<=hi+1e-9;v+=st)out.push(+v.toFixed(6));return out}
+// series: [{pts:[[t,v]],col,dec,unit,right,inc}]; lines: [{y,col}] on the first series' scale
+function chart(el,lab,labText,t0,t1,series,lines){
+  const W=el.clientWidth;if(!W)return;const HH=120,two=series.length>1,L=36,R=two?36:10,T=8,B=18;
+  el.setAttribute('viewBox',`0 0 ${W} ${HH}`);
+  const X=t=>L+(t-t0)/(t1-t0)*(W-L-R);let s='';
+  for(const sr of series){let lo=Infinity,hi=-Infinity;for(const p of sr.pts){lo=Math.min(lo,p[1]);hi=Math.max(hi,p[1])}
+    for(const v of sr.inc||[]){lo=Math.min(lo,v);hi=Math.max(hi,v)}if(!isFinite(lo)){lo=0;hi=1}
+    const pad=(hi-lo)*.12||1;sr.lo=lo-pad;sr.hi=hi+pad;sr.Y=v=>T+(1-(v-sr.lo)/(sr.hi-sr.lo))*(HH-T-B)}
+  series.forEach((sr,k)=>nice(sr.lo,sr.hi).forEach(v=>{if(!k)s+=`<line x1="${L}" x2="${W-R}" y1="${sr.Y(v)}" y2="${sr.Y(v)}" stroke="var(--line)"/>`;
+    s+=`<text x="${sr.right?W-R+4:L-4}" y="${sr.Y(v)+3.5}" font-size="10" fill="${two?sr.col:'var(--mut)'}" text-anchor="${sr.right?'start':'end'}">${v}</text>`}));
+  for(const ln of lines||[])if(ln.y>series[0].lo&&ln.y<series[0].hi)s+=`<line x1="${L}" x2="${W-R}" y1="${series[0].Y(ln.y)}" y2="${series[0].Y(ln.y)}" stroke="${ln.col}" stroke-dasharray="4 4"/>`;
+  for(const sr of series){let d='',prev=null;for(const p of sr.pts){d+=(prev!==null&&p[0]-prev<=1800?'L':'M')+X(p[0]).toFixed(1)+' '+sr.Y(p[1]).toFixed(1);prev=p[0]}
+    s+=`<path d="${d}" fill="none" stroke="${sr.col}" stroke-width="2" stroke-linejoin="round"/>`}
+  const long=t1-t0>86400*1.5;[t0,(t0+t1)/2,t1].forEach((t,i)=>s+=`<text x="${X(t)}" y="${HH-4}" font-size="10" fill="var(--mut)" text-anchor="${['start','middle','end'][i]}">${long?dm(t):hm(t)}</text>`);
+  s+=`<line id="${el.id}-x" y1="${T}" y2="${HH-B}" stroke="var(--mut)" visibility="hidden"/>`;
+  if(!series[0].pts.length)s+=`<text x="${W/2}" y="${HH/2}" font-size="12" fill="var(--mut)" text-anchor="middle">No points yet: one every 15 min</text>`;
+  el.innerHTML=s;
+  el.onpointermove=e=>{const r=el.getBoundingClientRect(),t=t0+(e.clientX-r.left-L)/(W-L-R)*(t1-t0),pts=series[0].pts;if(!pts.length)return;
+    let b=0;pts.forEach((p,i)=>{if(Math.abs(p[0]-t)<Math.abs(pts[b][0]-t))b=i});const x=$(el.id+'-x');x.setAttribute('x1',X(pts[b][0]));x.setAttribute('x2',X(pts[b][0]));x.setAttribute('visibility','visible');
+    lab.innerHTML=`<b>${long?dm(pts[b][0])+' ':''}${hm(pts[b][0])}</b> · `+series.map(sr=>{const p=sr.pts.find(q=>q[0]===pts[b][0]);return `<span style="color:${sr.col}">${p?p[1].toFixed(sr.dec):'–'} ${sr.unit}</span>`}).join(' · ')};
+  el.onpointerleave=()=>{$(el.id+'-x').setAttribute('visibility','hidden');lab.innerHTML=labText};}
+function drawHist(){if(!H||!S)return;const now=Date.now()/1000,t0=now-HW,abs=t=>t+H.off;
+  const since=H.up<HW?'Since the sensor started '+dur(H.up)+' ago (the history starts again after a restart; Venus OS keeps 7 days).':'';
+  document.querySelectorAll('.h-since').forEach(e=>e.textContent=since);
+  if(S.type==='air'&&H.air){const p=H.air.map(q=>[abs(q[0]),q[1],q[2],q[3]]).filter(q=>q[0]>=t0);
+    const w=cfgV('co2_warn')||800,b=cfgV('co2_bad')||1200;
+    chart($('h-co2'),$('hl-co2'),'CO₂ ppm',t0,now,[{pts:p.map(q=>[q[0],q[1]]),col:'var(--bt)',dec:0,unit:'ppm',inc:[400,900]}],[{y:w,col:'var(--warn)'},{y:b,col:'var(--bad)'}]);
+    chart($('h-th'),$('hl-th'),'<span style="color:var(--warn)">Temperature °C</span> · <span style="color:var(--teal)">Humidity %</span>',t0,now,
+      [{pts:p.map(q=>[q[0],q[2]]),col:'var(--warn)',dec:1,unit:'°C'},{pts:p.map(q=>[q[0],q[3]]),col:'var(--teal)',dec:0,unit:'%',right:true}]);}
+  if(S.type==='presence'&&H.events){const rows=[];let st=null;
+    for(const [t,k] of H.events){const a=abs(t);if(k==='seen')st=a;else if(k==='empty'&&st!==null){rows.push({t:st,to:a});st=null}else if(k==='intrusion')rows.push({t:a,alarm:1})}
+    if(st!==null)rows.push({t:st,to:null});
+    const el=$('h-pres'),W=el.clientWidth;if(W){const X=t=>Math.max(0,(t-t0)/HW*W);let s=`<rect x="0" y="0" width="${W}" height="44" rx="6" fill="var(--soft)"/>`;
+      for(const r of rows){if(r.alarm){if(r.t>=t0)s+=`<rect x="${X(r.t)-1}" y="0" width="3" height="44" fill="var(--bad)"/>`;continue}
+        const e=r.to===null?now:r.to;if(e<t0)continue;s+=`<rect x="${X(r.t)}" y="8" width="${Math.max(2,X(e)-X(r.t))}" height="28" rx="2" fill="var(--bt)"/>`}
+      el.setAttribute('viewBox',`0 0 ${W} 44`);el.innerHTML=s}
+    const list=rows.filter(r=>(r.to===null?now:r.to||r.t)>=t0).sort((a,b)=>b.t-a.t);let html='',day='';
+    for(const r of list){const d=dm(r.t);if(d!==day){day=d;html+=`<div class="hday">${d}</div>`}
+      html+=r.alarm?`<div class="hev" style="color:var(--bad)">${hm(r.t)} &nbsp;intrusion alarm</div>`
+        :`<div class="hev">${hm(r.t)} – ${r.to===null?'now':hm(r.to)} <span class="mut">&nbsp;someone there · ${dur((r.to===null?now:r.to)-r.t)}</span></div>`}
+    $('h-log').innerHTML=html||'<div class="mut">Nobody seen in this time.</div>';}}
+setInterval(()=>{if(tab==='Status'&&H)loadHist()},60000);
 async function loadCfg(quiet){const r=await fetch('/api/config');C=await r.json();if(!quiet||tab==='Settings')renderCfg();render()}
 function renderCfg(){const groups={};C.fields.forEach(f=>(groups[f.g]=groups[f.g]||[]).push(f));
   const order=['Radar','Alarm','LED','Sensor','General'];

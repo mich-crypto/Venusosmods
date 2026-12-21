@@ -74,6 +74,10 @@ One firmware (`firmware/microsensor/`) runs on both nodes. At boot it finds out 
 Levels change with 50 ppm hysteresis, so the colour does not flicker at a threshold.
 The page and Venus Mods can switch the LED off (e.g. at night); the values keep coming.
 
+The page's Status tab has graphs too: for the air node CO₂, temperature and humidity (24 h or 7 days, one
+point per 15 min), for the presence node an activity list (from – to, intrusion alarms). The sensor keeps them in
+RAM since its last start; the full week is in Venus Mods under History.
+
 ### Settings
 
 Altitude needs no setting: Venus OS sends the GPS altitude and the node sets the SCD40's pressure compensation from it.

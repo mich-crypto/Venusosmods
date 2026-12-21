@@ -75,3 +75,39 @@ int versionCmp(const char *a, const char *b);
 // Standard-atmosphere air pressure in hPa at an altitude in metres (for the SCD40's pressure
 // compensation), clamped to the sensor's 700-1200 hPa.
 int pressureHpaAt(int altitudeM);
+
+// ------------------------------------------------------------------ history for the sensor's own page
+// Kept in RAM (gone after a restart; the Pi keeps its own). Times are seconds since boot: the sensor has no
+// clock, the page turns them into clock times with the phone's.
+struct AirPoint { uint32_t t; uint16_t co2; int16_t temp10; uint16_t rh10; uint16_t n; };   // t: slot start
+class AirHistory {
+ public:
+  static const int N = 672;                 // 7 days
+  static const uint32_t STEP = 900;         // one point per 15 min: the average of the readings in it
+  void add(uint32_t nowS, int co2, float temp, float rh);
+  int size() const { return n; }
+  const AirPoint &at(int i) const { return p[(first + i) % N]; }   // 0 = oldest
+ private:
+  AirPoint p[N];
+  int first = 0, n = 0;
+};
+
+// Presence: one event per change. "seen" at once; "empty" only after HOLD_S without anyone (dated when they
+// left), so a short radar gap isn't a coming and going. Each new intrusion alarm is an event too.
+enum PresKind : uint8_t { PRES_EMPTY = 0, PRES_SEEN = 1, PRES_INTRUSION = 2 };
+struct PresEvent { uint32_t t; PresKind kind; };
+const char *presKindName(PresKind k);       // "empty" | "seen" | "intrusion"
+class PresenceLog {
+ public:
+  static const int N = 120;
+  static const uint32_t HOLD_S = 30;
+  void update(uint32_t nowS, bool present, bool intrusion);
+  int size() const { return n; }
+  const PresEvent &at(int i) const { return e[(first + i) % N]; }  // 0 = oldest
+ private:
+  void push(uint32_t t, PresKind k);
+  PresEvent e[N];
+  int first = 0, n = 0;
+  bool shown = false, intr = false, leaving = false;
+  uint32_t leftAt = 0;
+};
