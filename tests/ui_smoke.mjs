@@ -210,7 +210,7 @@ try {
     in: [{ n: 1, name: 'Gas alarm', v: true, active: true, when: 'high' }, { n: 2, name: 'Door', v: false, active: false, when: 'high' }],
     usb: { on: false }, tilt: { ok: true, pitch: 1.2, roll: -0.6, moving: false, raise: 91, wheels: [0, 28, 72, 91] },
     climate: { ok: true, c: 14, rh: 85, dew: 12.5, off: 0, name: 'Living area' }, truma: {}, lin: {}, fw_ota: { rolled_back: false, trial: false } };
-  const ioStatus = { version: '5.10', ap_on: true, pi_ago_s: 5, sta_ip: '192.168.1.40', sta_ssid: 'Van', io,
+  const ioStatus = { version: '5.10', fw_latest: '5.22', fw_check: '', fw_checked_s: 300, ap_on: true, pi_ago_s: 5, sta_ip: '192.168.1.40', sta_ssid: 'Van', io,
     grey: { rods: 4, mask: 3, wet: 2, mv: [900, 850, 120, 100], pins: [4, 5, 6, 7], thr: 500 },
     truma: { lin: 'ok', heat: 1, set: 21, room: 19.5, water: 'off', wt: 18, fan: 'eco', op: 'on', tr: { id: 3, age: 9000, st: [900, 2100, 2300, 4100], res: 'ok', code: 0, offers: 1, merged: 0 } }, tanks: [{ n: 1, name: 'Fresh 100', cap: 100 }], tank: 1, zero_mm: 2 };
   const msStatus = { id: 'd4e5f6', type: 'presence', name: 'Van presence', fw: '1.0.3', up: 7300, detect: 'LD2410', led_on: true,
@@ -246,6 +246,11 @@ try {
         if (n > WORD_BUDGET) wordy.push(`${t}: ${n} words (${hits.join(' | ')})`);
       }
       check(fits, `${name} firmware page at ${w}: every tab fits the width`);
+      if (name === 'io') {
+        // a newer firmware on GitHub shows on every tab with one Install button, and in System → Firmware (first card)
+        check(await page.locator('#fwban').isVisible() && /5\.22 available/.test(await page.locator('#fwban').innerText()), 'io firmware page: a newer version shows a banner with Install');
+        check(await page.evaluate(() => document.querySelector('#t-system .card h2').textContent) === 'Firmware', 'io firmware page: Firmware is the first card under System');
+      }
       check(wordy.length === 0, `${name} firmware page at ${w}: at most ${WORD_BUDGET} words of explanation per tab` + (wordy.length ? ': ' + wordy.join('; ') : ''));
       await shot(page, `${w}-fw-${name}`);
       check(page.errors.length === 0, `${name} firmware page at ${w}: no errors: ` + page.errors.join(' | '));
@@ -313,6 +318,10 @@ try {
       check(await page.locator('[data-act=hstep][data-v="21"].hpend').count() === 1, 'dashboard: a tapped heater step carries the ring');
       check(!/Sending|Waiting for|CP plus/.test(await page.locator('#page').innerText()), 'dashboard: no step text while the heater takes a change');
     }
+    // a refresh with the same content leaves the page alone (nothing blinks); the next open shows the last answer at once
+    check(await page.evaluate(() => { S.page = 'home'; render(); document.getElementById('page').firstElementChild.dataset.keep = '1'; render();
+      return !!document.querySelector('#page [data-keep]'); }), 'dashboard: a refresh with nothing new does not redraw the page');
+    check(await page.evaluate(() => !!localStorage.getItem('venusDashSnap')), 'dashboard: the last answer is kept for the next open');
     check(errors.length === 0, 'dashboard at 390: no errors: ' + errors.join(' | '));
     await ctx.close();
   }

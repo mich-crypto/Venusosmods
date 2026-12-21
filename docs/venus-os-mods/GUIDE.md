@@ -408,6 +408,10 @@ say where each one goes:
 | `FLASH-AT-0x0_io_board_full.bin` | USB, browser flasher, address **0x0** (bootloader + partition table + app) |
 | `WEBPAGE-UPDATE-ONLY_io_board.bin` | the I/O extension's own page → *System → Firmware* (app only) |
 
+No file needed for updates: when the I/O extension is on a Wi-Fi with internet, it checks GitHub by itself
+(5.22) and its own page shows **Firmware 5.x available → Install** at the top of every tab (or *System → Firmware →
+Check GitHub for an update*). Without internet, update it from Venus OS mods → Settings → Updates.
+
 On a computer with **Chrome or Edge** (not an iPad/iPhone):
 
 1. Open https://espressif.github.io/esptool-js/, plug in the board's programming USB-C, click

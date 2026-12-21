@@ -1,4 +1,4 @@
-# Ready-made firmware: I/O extension 5.21
+# Ready-made firmware: I/O extension 5.22
 
 Built from `firmware/io_board`, esp32 core 3.3.13, board *ESP32S3 Dev Module*, USB CDC On Boot
 enabled, PSRAM disabled. Device id 1, own Wi-Fi `IOextension-1` / password `watertank`.
@@ -15,6 +15,7 @@ right update file by itself (the board reports which hardware it is; firmware 4.
 * First flash in the browser: https://espressif.github.io/esptool-js/ (Chrome/Edge on a computer).
 * Board's own page: join `IOextension-1` (or `Watertank-1` while it still runs 4.x), open
   http://192.168.4.1, *Firmware update* (System → Firmware in 5.0), upload the `WEBPAGE-UPDATE-ONLY_…` file.
+* 5.22: the board checks GitHub for updates by itself when it is on a Wi-Fi with internet; a new version shows at the top of its page with an Install button.
 * 5.21: the heater no longer seems to drop off the LIN bus while it is off (the CP plus talks only every ~15 s then); the Truma tab has one row each for Heater, Hot water and Fan, and the tapped button shows the progress with a ring.
 * 5.20: the heater: each change is timed step by step (mods page → Heater → Settings → Response times); a change the CP plus never answers no longer blocks the next ones; the Truma tab has the same dial as Venus OS.
 * 5.19: switches and the heater answer faster: the board tells Venus OS at once when an output, input or the heater changes. A light with a wall switch no longer turns back on when "off" is tapped twice.
