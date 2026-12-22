@@ -4,6 +4,12 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.36.45 – 2026-12-22
+- **Settings → Connectivity** (replaces Backup Wi-Fi): the Pi's network, the Wi-Fi networks in range with signal
+  bars, Join (with a password) and Forget, the Venus OS access point as an on/off switch, the phone hotspot and the
+  devices on Wi-Fi in one page. Forgetting the Pi's only way in is refused. New routes `GET`/`POST /api/network`.
+- **Backup and iPhone app** are now rows in the Settings list, under Debug, each with a page of its own.
+
 ## 2.36.44 – 2026-12-22
 - **Battery setup checks its numbers:** when the capacity differs from what the BMS reports, step 1 says so with a
   button to use the BMS's value; when the charge current is more than 1 × the capacity, step 2 warns.

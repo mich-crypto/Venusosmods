@@ -532,6 +532,13 @@ def seed(app, now=None):
             f.write('\n[microsensor_%s]\ntype = %s\nname = %s\ncustom_name = %s\nhost = %s\n' % (nid, kind, name, name, ip))
     app.CONNMAN_DIRS = (os.path.join(app.state_dir, 'connman'),)
     os.makedirs(app.CONNMAN_DIRS[0], exist_ok=True)
+    # Settings -> Connectivity: what connman and Venus OS would say
+    app.wifi_services = lambda: [
+        {'name': 'Starlink', 'id': 'wifi_a', 'path': '/net/connman/service/wifi_a', 'state': 'online', 'strength': 72, 'saved': True, 'security': ['psk']},
+        {'name': BACKUP_SSID, 'id': 'wifi_b', 'path': '/net/connman/service/wifi_b', 'state': 'idle', 'strength': 55, 'saved': False, 'security': ['psk']},
+        {'name': 'Campsite guest', 'id': 'wifi_c', 'path': '/net/connman/service/wifi_c', 'state': 'idle', 'strength': 30, 'saved': False, 'security': []}]
+    app.net_ap = lambda: 1
+    app.net_cable = lambda: False
     van.wifi_backup = BACKUP_SSID
     for nid, kind, name, ip in DEMO_MS:
         status = dict(demo_ms_status(kind, now), net={'bk': BACKUP_SSID} if kind == 'air' else {})

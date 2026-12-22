@@ -155,16 +155,22 @@ try {
     await shot(page, `${w}-05-history`);
 
     await section(page, 'Settings');
-    await card(page, 'Backup').waitFor();
-    check(true, `${w}: Settings has the backup card`);
+    await page.locator('.lrow', { hasText: 'Connectivity' }).first().waitFor();
+    check(await page.locator('.lrow', { hasText: 'Backup' }).count() >= 1 && await page.locator('.lrow', { hasText: 'iPhone app' }).count() === 1,
+      `${w}: Settings lists Connectivity, Backup and iPhone app`);
     check((await card(page, 'System health').count()) === 1, `${w}: Settings has the system health card`);
     check(await noHScroll(page), `${w}: Settings fits the width`);
+    await shot(page, `${w}-06-settings`);
+    await page.goto(base + '/#backup');
+    await card(page, 'Backup').waitFor();
+    check(true, `${w}: the Backup page has the backup card`);
+    await page.goto(base + '/#iphone');
     const iphone = page.locator('#iphone');
+    await iphone.waitFor();
     check(await iphone.getByRole('link', { name: 'Open via Tailscale' }).getAttribute('href') === 'http://100.79.242.32:8088/'
       && await iphone.getByRole('link', { name: 'Open in the van' }).getAttribute('href') === 'http://192.168.1.10:8088/',
       `${w}: the iPhone card opens the page via Tailscale and in the van`);
     check(await page.locator('#connchip').textContent() === 'Van Wi-Fi', `${w}: the header says the page is on the van network`);
-    await shot(page, `${w}-06-settings`);
 
     // a few pages behind the sections
     for (const [hash, text] of [['update', 'Venus OS mods'], ['heater', 'Heater'], ['battery/settings', 'recommended LiFePO4'], ['water', 'Fresh water'], ['pi', 'Raspberry Pi']]) {
@@ -184,13 +190,16 @@ try {
     await page.locator('dialog#ask').getByRole('button', { name: 'Cancel' }).click();
     check(await page.locator('dialog#ask[open]').count() === 0 && await page.locator('#prog-mods').count() === 0,
       `${w}: Cancel closes the question and starts nothing`);
-    await page.goto(base + '/#backupwifi');
+    await page.goto(base + '/#connect');
     await page.getByText('Hotspot password').first().waitFor();
     await page.locator('#bkdevices .lrow').nth(3).waitFor();
     check((await page.locator('#bkdevices .lrow').count()) >= 4 && (await page.locator('#bkdevices').getByText('Update firmware').count()) === 1,
       `${w}: Backup Wi-Fi lists the devices with their status`);
-    check(await noHScroll(page), `${w}: Backup Wi-Fi fits the width`);
-    await shot(page, `${w}-07b-backupwifi`);
+    check(await page.locator('.netrow').count() === 3 && await page.locator('.netrow.cur', { hasText: 'Starlink' }).count() === 1,
+      `${w}: Connectivity lists the Wi-Fi networks with the Pi's own`);
+    check(await page.locator('.card', { hasText: 'Venus OS access point' }).locator('.sw.on').count() === 1, `${w}: Connectivity shows the access point switch`);
+    check(await noHScroll(page), `${w}: Connectivity fits the width`);
+    await shot(page, `${w}-07b-connect`);
     check(page.errors.length === 0, `${w}: no errors on the unlocked pages: ` + page.errors.join(' | '));
     await page.context().close();
   }

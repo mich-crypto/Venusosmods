@@ -218,6 +218,9 @@ details.group > .body { padding:0 16px 8px; }
 .banner.warn { border-left-color:var(--warn); } .banner.ok { border-left-color:var(--ok); } .banner.bad { border-left-color:var(--bad); }
 #toast { position:fixed; left:50%; bottom:80px; transform:translateX(-50%); z-index:20; max-width:90vw; background:var(--ink); color:#000;
   padding:10px 16px; border-radius:3px; opacity:0; pointer-events:none; transition:opacity .2s; font-size:.92rem; }
+.wbars { display:inline-flex; align-items:flex-end; gap:2px; height:14px; margin:0 6px; flex:none; }
+.wbars i { width:4px; border-radius:1px; background:var(--soft); } .wbars i.on { background:var(--ink); }
+.netrow { gap:8px; } .netrow.cur b { color:var(--accent); }
 .swline { display:flex; align-items:center; justify-content:space-between; gap:12px; }
 .ioframe { display:block; width:100%; min-height:420px; border:0; border-radius:12px; background:#000; margin-top:10px; }
 #toast.show { opacity:1; pointer-events:auto; } #toast.bad { background:var(--bad); color:#fff; }
@@ -534,7 +537,8 @@ const TABS = [['home', 'Home', 'home', false], ['geofence', 'Alarm', 'geofence',
   ['bms', 'JK BMS', 'devices', false],
   // Settings: the Pi and this page itself; every firmware update
   ['update', 'Updates', 'system', false], ['settings', 'Login and dashboard', 'system', false],
-  ['backupwifi', 'Backup Wi-Fi', 'system', false], ['pi', 'Raspberry Pi', 'system', false], ['debug', 'Debug', 'system', false]];
+  ['connect', 'Connectivity', 'system', false], ['pi', 'Raspberry Pi', 'system', false], ['debug', 'Debug', 'system', false],
+  ['backup', 'Backup', 'system', false], ['iphone', 'iPhone app', 'system', false]];
 const SECTIONS = ['home', 'geofence', 'auto', 'history', 'devices', 'system'];
 // line icons (24 × 24, drawn with the text colour)
 const ICONS = {
@@ -555,6 +559,7 @@ const ICONS = {
   lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
   power: '<path d="M12 3v9M6.3 7a8 8 0 1 0 11.4 0"/>',
   chip: '<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>',
+  backup: '<path d="M4 8h16v12H4zM4 8l2-4h12l2 4M12 11v6M9 14l3 3 3-3"/>',
   wifi: '<path d="M2 9a15 15 0 0 1 20 0M5 13a10 10 0 0 1 14 0M8.5 16.5a5 5 0 0 1 7 0"/><circle cx="12" cy="20" r="1"/>',
   air: '<path d="M3 8h12a3 3 0 1 0-3-3M3 12h16a3 3 0 1 1-3 3M3 16h8"/>',
   phone: '<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/>',
@@ -953,7 +958,7 @@ function writeHash() {
 }
 function readHash() {
   const [tab, view] = location.hash.replace(/^#/, '').split('/');
-  const id = { overview: 'devices', ioboard: 'ioext' }[tab] || tab;          // links from before the new layout
+  const id = { overview: 'devices', ioboard: 'ioext', backupwifi: 'connect' }[tab] || tab;          // links from before the new layout
   if (TABS.some(t => t[0] === id)) { S.tab = id; S.view = view === 'settings' ? 'settings' : 'info'; }
 }
 
@@ -992,7 +997,7 @@ function renderLockInto(box) {
   const viaTs = /\.ts\.net$/.test(host) || (oct.length === 4 && oct[0] === 100 && oct[1] >= 64 && oct[1] <= 127);
   box.append(h('span', { class: 'chip', id: 'connchip', title: host }, viaTs ? 'Tailscale' : 'Van Wi-Fi'));
   if (st.backup && st.backup.on) box.append(h('button', { type: 'button', class: 'chip chipbtn warn', id: 'hotspotchip',
-    onclick: () => selectTab('backupwifi') }, 'Hotspot'));
+    onclick: () => selectTab('connect') }, 'Hotspot'));
   if (st.login === false) {                          // [web] login = no (the default): nothing to unlock, nothing shown
   } else if (!st.password_set) {
     box.append(h('button', { type: 'button', class: 'btn primary small', onclick: setupPin }, 'Choose a PIN'));
@@ -1077,7 +1082,8 @@ async function renderTab() {
               gas: el => tabDevice('mopeka', el, onSettings() ? 'device' : 'level'), gasdev: el => tabDevice('mopeka', el, 'device'), ioext: tabIoExt,
               water: el => tabDevice('esp32', el, 'fresh'), grey: el => tabDevice('esp32', el, 'grey'), climate: tabClimate,
               heater: tabHeater, io: tabIo, sensors: tabSensors, battery: tabBattery, bms: tabBms, venus: tabVenus, pi: async el => { el.append(await systemCard(S.state)); },
-              starlink: tabStarlink, geofence: tabGeofence, settings: tabSettings, notify: tabNotify, backupwifi: tabBackupWifi, debug: tabDebug, update: tabUpdate }[S.tab];
+              starlink: tabStarlink, geofence: tabGeofence, settings: tabSettings, notify: tabNotify, connect: tabConnect, debug: tabDebug,
+              backup: m => m.append(backupCard()), iphone: m => m.append(iphoneCard()), update: tabUpdate }[S.tab];
   // a tab that waits for the Pi (battery history, logs) says so instead of staying blank
   // Each draw gets its own box: a tab that is still waiting for the Pi when you switch away then fills its old,
   // detached box, and nothing of it lands on the tab you are on now.
@@ -1737,12 +1743,12 @@ async function tabSystem(main) {
     h('div', { class: 'card' },
       item('update', 'Updates', 'Mods ' + (st.version || ''), 'update', upd ? h('span', { class: 'chip warn' }, 'update') : null),
       item('lock', 'Login and dashboard', 'Login: ' + login + ' · dashboard look · setup guide', 'settings'),
-      item('wifi', 'Backup Wi-Fi', st.backup && st.backup.set ? (st.backup.on ? 'On the phone hotspot' : 'Phone hotspot ready') : 'Off', 'backupwifi',
+      item('wifi', 'Connectivity', 'Wi-Fi, access point, phone hotspot' + (st.backup && st.backup.on ? ' · on the hotspot' : ''), 'connect',
         st.backup && st.backup.on ? h('span', { class: 'chip warn' }, 'hotspot') : null),
       item('chip', 'Raspberry Pi', 'Temperature, memory, storage, reboot', 'pi'),
-      item('bug', 'Debug', 'Logs and raw data of the devices', 'debug')),
-    backupCard(),
-    iphoneCard()));
+      item('bug', 'Debug', 'Logs and raw data of the devices', 'debug'),
+      item('backup', 'Backup', 'Download or restore all settings', 'backup'),
+      item('phone', 'iPhone app', 'Put this page on the home screen', 'iphone'))));
 }
 // every setting in one file: download, and put back (a new SD card, a Venus OS reinstall)
 function backupCard() {
@@ -5459,9 +5465,69 @@ async function tabNotify(main) {
 // The dashboard phone's hotspot: everything joins it by itself while the van Wi-Fi is gone.
 const BK_STATUS = { ready: ['✓ Ready', ''], on: ['On the hotspot', 'warn'], old: ['Update firmware', 'warn'], wait: ['Sending…', ''], off: ['–', ''] };
 
-async function tabBackupWifi(main) {
-  const [r, b] = await Promise.all([api('/api/driver_config'), api('/api/backup_wifi')]);
-  if (S.tab !== 'backupwifi') return;
+// Settings -> Connectivity: the Pi's Wi-Fi, the Venus OS access point, the phone hotspot, the devices' Wi-Fi
+const wifiBars = st => h('span', { class: 'wbars', title: st + ' %' }, [20, 45, 70].map((lim, i) =>
+  h('i', { class: st >= lim ? 'on' : '', style: 'height:' + (5 + i * 4) + 'px' })));
+async function netDo(form, after) {
+  const r = await api('/api/network', form);
+  toast(r.ok ? r.data.message : (r.data.error || 'Failed'), !r.ok);
+  if (r.ok && after) setTimeout(after, 1500);
+  return r.ok;
+}
+function netJoin(n) {
+  const w = wizOpen('Join “' + n.name + '”');
+  const pw = h('input', { type: 'password', autocomplete: 'off', placeholder: 'Wi-Fi password', style: 'width:100%' });
+  const go = () => { w.close(); netDo({ do: 'join', ssid: n.name, password: pw.value }, renderTab); };
+  pw.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
+  w.show(n.secure ? pw : h('div', { class: 'muted' }, 'An open network: no password.'),
+    h('div', { class: 'muted', style: 'margin-top:10px' }, 'The Pi moves to this network. Venus OS mods then has a new address: open it again on that network if this page stops answering.'),
+    nav(plain('Cancel', w.close), primary('Join', go)));
+  if (n.secure) setTimeout(() => pw.focus(), 50);
+}
+async function tabConnect(main) {
+  const [nr, r, b] = await Promise.all([api('/api/network'), api('/api/driver_config'), api('/api/backup_wifi')]);
+  if (S.tab !== 'connect') return;
+  const n = nr.ok ? nr.data : {}, ro = !canEdit();
+  // 1. this Pi
+  const now = n.pi ? 'Wi-Fi “' + n.pi.name + '”' + (n.cable ? ' and a cable' : '') : n.cable ? 'Network cable' : 'No network';
+  main.append(h('div', { class: 'card' }, h('h3', {}, 'Raspberry Pi'),
+    h('div', { class: 'lrow', style: 'cursor:default' }, h('span', { class: 'lic' }, ico(n.pi || !n.cable ? 'wifi' : 'chip')),
+      h('span', { class: 'lt' }, h('b', {}, now), h('small', {}, location.hostname)), n.pi ? wifiBars(n.pi.strength) : null)));
+  // 2. Wi-Fi networks
+  if (n.available) {
+    const list = h('div', {});
+    (n.networks || []).forEach(x => {
+      const cur = n.pi && n.pi.name === x.name;
+      list.append(h('div', { class: 'lrow netrow' + (cur ? ' cur' : ''), style: 'cursor:default' },
+        h('span', { class: 'lt' }, h('b', {}, x.name), h('small', {}, cur ? 'Connected' : x.name === n.backup ? 'Phone hotspot (backup)' : x.saved ? 'Saved' : x.secure ? 'Password' : 'Open')),
+        wifiBars(x.strength),
+        cur || x.saved ? h('button', { type: 'button', class: 'btn small', disabled: ro,
+          onclick: () => confirmThen('Forget “' + x.name + '” on the Pi?', () => netDo({ do: 'forget', ssid: x.name }, renderTab)) }, 'Forget') : null,
+        cur ? null : h('button', { type: 'button', class: 'btn small primary', disabled: ro, onclick: () => netJoin(x) }, 'Join')));
+    });
+    main.append(h('div', { class: 'card' }, h('div', { class: 'row', style: 'align-items:center' }, h('h3', { style: 'margin:0;flex:1' }, 'Wi-Fi networks'),
+      h('button', { type: 'button', class: 'btn small', disabled: ro, onclick: () => netDo({ do: 'scan' }, renderTab) }, 'Search again')),
+      (n.networks || []).length ? list : h('div', { class: 'muted' }, 'No networks in range.')));
+  } else {
+    main.append(h('div', { class: 'card' }, h('h3', {}, 'Wi-Fi networks'), h('div', { class: 'muted' }, 'This Pi has no Wi-Fi (or Venus OS does not show it).')));
+  }
+  // 3. the Venus OS access point
+  if (n.ap != null) {
+    main.append(h('div', { class: 'card' }, h('h3', {}, 'Access point'),
+      h('div', { class: 'swline' }, h('span', { class: 'lt' }, h('b', {}, 'Venus OS access point'),
+        h('small', { class: 'muted', style: 'display:block' }, 'A Wi-Fi of the Pi itself (venus-…), to reach it when no other network works.')),
+        swBtn(n.ap === 1, ro, v => {
+          if (v) return netDo({ do: 'ap', on: 1 });
+          ask('Switch the access point off? Keep another way in (Wi-Fi or a cable), or the Pi can only be reached on its screen.')
+            .then(ok => ok ? netDo({ do: 'ap', on: 0 }) : renderTab());
+        }))));
+  }
+  tabBackupWifi(main, r, b);
+}
+
+async function tabBackupWifi(main, r, b) {
+  if (!r) [r, b] = await Promise.all([api('/api/driver_config'), api('/api/backup_wifi')]);
+  if (S.tab !== 'connect') return;
   if (!r.ok) { main.append(h('div', { class: 'banner bad' }, r.data.error || 'Could not read config.ini')); return; }
   const section = r.data.sections.find(s => s.kind === 'backup_wifi') || r.data.optional.find(s => s.kind === 'backup_wifi');
   const form = { section, fields: {} };
@@ -5471,8 +5537,8 @@ async function tabBackupWifi(main) {
   const row = k => { const f = byKey[k]; return f.type === 'bool' ? toggleRow(form, f, section) : fieldRow(form, f, section); };
   const d = b.ok ? b.data : {};
   if (d.on) main.append(h('div', { class: 'banner warn' }, 'On the phone hotspot' + (d.van_seen ? ' · van Wi-Fi back' : '')));
-  main.append(h('div', { class: 'card' }, h('h3', {}, 'Phone hotspot'), row('ssid'), row('password'), row('auto')));
-  main.append(h('div', { class: 'card', id: 'bkdevices' }, h('h3', {}, 'Devices'),
+  main.append(h('div', { class: 'card' }, h('h3', {}, 'Phone hotspot (backup Wi-Fi)'), row('ssid'), row('password'), row('auto')));
+  main.append(h('div', { class: 'card', id: 'bkdevices' }, h('h3', {}, 'Devices on Wi-Fi'),
     d.van ? h('div', { class: 'lrow', style: 'cursor:default' }, h('span', { class: 'lic' }, ico('wifi')),
       h('span', { class: 'lt' }, h('b', {}, 'Van Wi-Fi'), h('small', {}, d.van))) : null,
     (d.devices || []).map(x => {

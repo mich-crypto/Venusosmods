@@ -2689,3 +2689,61 @@ class BackupWifiTests(AppTestCase):
         r = self.post('/api/driver_config', {'section': 'backup_wifi', 'f.ssid': 'Phone', 'f.password': 'longenough'})
         self.assertEqual(r.status, 200)
         self.assertIn('[backup_wifi]', self.config_text())
+
+
+class ConnectivityTests(AppTestCase):
+    """Settings -> Connectivity (routes_wifi.py): the Pi's Wi-Fi, the Venus OS access point."""
+
+    def setUp(self):
+        super(ConnectivityTests, self).setUp()
+        self.cm = os.path.join(self.tmp, 'connman')
+        os.makedirs(self.cm)
+        self.app.CONNMAN_DIRS = (self.cm,)
+        self.nets = [{'name': 'Starlink', 'id': 'wifi_a', 'path': '/s/wifi_a', 'state': 'online', 'strength': 70, 'saved': True, 'security': ['psk']},
+                     {'name': 'Camp', 'id': 'wifi_b', 'path': '/s/wifi_b', 'state': 'idle', 'strength': 30, 'saved': False, 'security': []}]
+        self.app.wifi_services = lambda: self.nets
+        self.app.net_cable = lambda: False
+        self.ap = [1]
+        self.app.net_ap = lambda: self.ap[0]
+        self.calls = []
+        self.app._connman = lambda path, iface, method: self.calls.append((path, method))
+        self.app.backup_scan = lambda: self.calls.append(('scan',))
+        self.app.backup_connect = lambda name: self.calls.append(('connect', name))
+
+    def test_lists_networks_without_passwords(self):
+        d = body_of(self.get('/api/network'))
+        self.assertEqual(d['pi'], {'name': 'Starlink', 'strength': 70})
+        self.assertEqual([(n['name'], n['secure'], n['saved']) for n in d['networks']], [('Starlink', True, True), ('Camp', False, False)])
+        self.assertEqual(d['ap'], 1)
+
+    def test_join_writes_connmans_file(self):
+        r = self.post('/api/network', {'do': 'join', 'ssid': 'Camp', 'password': 'secret-pw'})
+        self.assertEqual(r.status, 200, r.body)
+        with open(os.path.join(self.cm, 'vanmods-join.config')) as f:
+            text = f.read()
+        self.assertIn('Name = Camp', text)
+        self.assertIn('Passphrase = secret-pw', text)
+        self.assertIn(('connect', 'Camp'), self.calls)
+        self.assertNotIn('secret-pw', r.body.decode())
+        self.assertEqual(self.post('/api/network', {'do': 'join', 'ssid': 'Camp', 'password': 'short'}).status, 400)
+
+    def test_forget_keeps_one_way_in(self):
+        self.ap[0] = 0
+        self.assertEqual(self.post('/api/network', {'do': 'forget', 'ssid': 'Starlink'}).status, 409)
+        self.ap[0] = 1
+        self.assertEqual(self.post('/api/network', {'do': 'forget', 'ssid': 'Starlink'}).status, 200)
+        self.assertIn(('/s/wifi_a', 'Remove'), self.calls)
+
+    def test_access_point_switch(self):
+        sent = []
+
+        class Bus(object):
+            def call_blocking(inner, name, path, iface, method, sig, args, timeout=None):
+                sent.append((name, path, int(args[0])))
+                return 0
+        self.app._bus = Bus()
+        self.assertEqual(self.post('/api/network', {'do': 'ap', 'on': '0'}).status, 200)
+        self.assertEqual(sent, [('com.victronenergy.settings', '/Settings/Services/AccessPoint', 0)])
+
+    def test_needs_the_pin(self):
+        self.assertEqual(self.post('/api/network', {'do': 'scan'}, auth=False).status, 401)

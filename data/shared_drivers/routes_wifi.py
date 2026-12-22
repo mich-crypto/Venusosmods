@@ -17,13 +17,17 @@ import dbus
 import backup_wifi as bw
 import config_tools as ct
 import microsensor_link as ms
-from web_core import jsonr
+from web_core import BUS_ITEM, jsonr
 
 log = logging.getLogger('web_ui')
 
 ROUTES = {
     'GET /api/backup_wifi': 'api_backup_wifi',
+    'GET /api/network': 'api_network',
+    'POST /api/network': 'api_network_set',
 }
+
+AP_PATH = '/Settings/Services/AccessPoint'      # Venus OS: the Pi's own access point (venus-XXXX)
 
 
 class WifiRoutes(object):
@@ -188,3 +192,107 @@ class WifiRoutes(object):
         rep = bw.report(state, now)
         return jsonr({'ok': True, 'ssid': ssid, 'auto': auto, 'van': self._bk_van, 'on': rep['on'],
                       'van_seen': rep['van_seen'], 'devices': rows})
+
+    # ------------------------------------------------------------- Settings -> Connectivity
+    def net_cable(self):
+        """True when the Pi has a working network cable."""
+        try:
+            mgr = self.bus.get_object('net.connman', '/', introspect=False)
+            services = mgr.GetServices(dbus_interface='net.connman.Manager', timeout=4)
+        except (dbus.exceptions.DBusException, AttributeError):
+            return False
+        return any(str(p.get('Type', '')) == 'ethernet' and str(p.get('State', '')) in ('ready', 'online')
+                   for _path, p in services)
+
+    def net_ap(self):
+        """The Venus OS access point: 1 on, 0 off, None (not known on this Venus OS)."""
+        try:
+            v = self.bus.call_blocking('com.victronenergy.settings', AP_PATH, BUS_ITEM, 'GetValue', '', [], timeout=2)
+        except (dbus.exceptions.DBusException, AttributeError):
+            return None
+        try:
+            return 1 if int(v) else 0
+        except (TypeError, ValueError):
+            return None
+
+    def api_network(self, req):
+        nets = self.wifi_services()
+        ssid, _pw, auto = self.backup_conf()
+        out = {'ok': True, 'available': nets is not None, 'cable': self.net_cable(), 'ap': self.net_ap(),
+               'backup': ssid, 'pi': None, 'networks': []}
+        for n in nets or []:
+            row = {'name': n['name'], 'strength': n['strength'], 'state': n['state'], 'saved': bool(n.get('saved')),
+                   'secure': bool(n['security']) and n['security'] != ['none']}
+            if n['state'] in ('ready', 'online', 'association', 'configuration'):
+                row['saved'] = True
+                if out['pi'] is None and n['state'] in ('ready', 'online'):
+                    out['pi'] = {'name': n['name'], 'strength': n['strength']}
+            out['networks'].append(row)
+        return jsonr(out)
+
+    def api_network_set(self, req):
+        f = req.form
+        what = f.get('do', '')
+        if what == 'scan':
+            self.backup_scan()
+            return jsonr({'ok': True, 'message': 'Looking for networks'})
+        if what == 'ap':
+            on = 1 if f.get('on') in ('1', 'yes', 'on') else 0
+            try:
+                self.bus.call_blocking('com.victronenergy.settings', AP_PATH, BUS_ITEM, 'SetValue', 'v',
+                                       [dbus.Int32(on, variant_level=1)], timeout=4)
+            except dbus.exceptions.DBusException as e:
+                return jsonr({'ok': False, 'error': 'Venus OS did not take it: %s' % e}, 502)
+            return jsonr({'ok': True, 'message': 'Access point ' + ('on' if on else 'off')})
+        ssid = (f.get('ssid') or '').strip('\r\n')
+        if what == 'join':
+            pw = f.get('password') or ''
+            err = bw.join_error(ssid, pw)
+            if err:
+                return jsonr({'ok': False, 'error': err}, 400)
+            self.net_join_file(bw.join_config(ssid, pw))
+            self.backup_scan()
+            self.backup_connect(ssid)                     # connman also joins it by itself once it has seen it
+            log.info('Connectivity: the Pi joins %s', ssid)
+            return jsonr({'ok': True, 'message': 'Joining “%s”. If this page stops answering, open it on that network.' % ssid})
+        if what == 'forget':
+            n = next((x for x in self.wifi_services() or [] if x['name'] == ssid), None)
+            if n is None:
+                return jsonr({'ok': False, 'error': 'no such network'}, 404)
+            if n['state'] in ('ready', 'online') and not self.net_cable():
+                others = [x for x in self.wifi_services() or [] if x['name'] != ssid and x.get('saved')]
+                if not others and self.net_ap() != 1:
+                    return jsonr({'ok': False, 'error': 'This is the Pi\'s only way in: switch the access point on '
+                                  'or plug in a cable first.'}, 409)
+            self._connman(n['path'], 'net.connman.Service', 'Remove')
+            if ssid == self.net_join_name():
+                self.net_join_file(None)
+            return jsonr({'ok': True, 'message': 'Forgot “%s”' % ssid})
+        return jsonr({'ok': False, 'error': 'unknown action'}, 400)
+
+    def net_join_name(self):
+        base = next((d for d in self.CONNMAN_DIRS if os.path.isdir(d)), None)
+        text = self.read_text(os.path.join(base, bw.JOIN_NAME)) if base else None
+        for line in (text or '').splitlines():
+            if line.startswith('Name = ') and 'Venus OS mods' not in line:
+                return line[7:]
+        return None
+
+    def net_join_file(self, text):
+        """connman's provisioning file for the network joined by hand (one at a time), or remove it."""
+        base = next((d for d in self.CONNMAN_DIRS if os.path.isdir(d)), None)
+        if base is None:
+            return
+        path = os.path.join(base, bw.JOIN_NAME)
+        try:
+            if text is None:
+                if os.path.exists(path):
+                    os.remove(path)
+                return
+            tmp = path + '.tmp'
+            with open(tmp, 'w') as fh:
+                fh.write(text)
+            os.chmod(tmp, 0o600)
+            os.replace(tmp, path)
+        except OSError as e:
+            log.warning('connman Wi-Fi file: %s', e)

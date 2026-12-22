@@ -64,7 +64,7 @@ from web_core import (  # noqa: E402,F401  re-exported: other modules and the te
 
 log = logging.getLogger('web_ui')
 
-VERSION = '2.36.44'   # Venus OS mods version, shown at the top of the page
+VERSION = '2.36.45'   # Venus OS mods version, shown at the top of the page
 # digitalinput /State as Venus OS shows it; DI_ACTIVE: the states that mean "on" / "active"
 DI_STATES = {0: 'low', 1: 'high', 2: 'off', 3: 'on', 4: 'no', 5: 'yes', 6: 'open', 7: 'closed',
              8: 'ok', 9: 'alarm', 10: 'running', 11: 'stopped'}
@@ -3031,7 +3031,8 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
                 continue                             # hidden networks, and the same network twice
             seen.add(name)
             out.append({'name': name, 'id': str(path).rsplit('/', 1)[-1], 'state': str(props.get('State', '')),
-                        'strength': int(props.get('Strength', 0) or 0),
+                        'strength': int(props.get('Strength', 0) or 0), 'path': str(path),
+                        'saved': bool(props.get('Favorite', False)),
                         'security': [str(x) for x in props.get('Security', [])]})
         return sorted(out, key=lambda n: -n['strength'])
 
