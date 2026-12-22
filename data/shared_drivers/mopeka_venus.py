@@ -16,6 +16,7 @@ neighbours at a campsite are ignored.
 
 import collections
 import logging
+import time
 
 from gi.repository import GLib
 
@@ -50,6 +51,8 @@ class MopekaStandardDriver(BleDriver):
             else:
                 log.info('No MAC configured: press the sync button on the Mopeka to pair')
         self._announced = set()
+        self._heard_at = None                   # time.monotonic() of the last reading from our sensor
+        self._burst_at = time.monotonic()       # when the running scan burst began
         self.raw = rawlog.RawLog('gas')
         self.propane_ratio = config.getfloat('propane_ratio', 1.0)
         self.empty_mm = config.getfloat('empty_mm', 38.0)
@@ -100,14 +103,32 @@ class MopekaStandardDriver(BleDriver):
             GLib.timeout_add_seconds(self.scan_every, self._scan_burst)
 
     def _scan_burst(self):
-        self.scanner.idle(False)
-        GLib.timeout_add_seconds(self.scan_window, self._scan_rest)
+        if self.scanner.is_idle:                  # still scanning from a burst that heard nothing: just carry on
+            self._burst_at = time.monotonic()
+            self.scanner.idle(False)
+            GLib.timeout_add_seconds(self.scan_window, self._scan_rest)
         return True
 
+    def heard_in_burst(self):
+        return self._heard_at is not None and self._heard_at >= self._burst_at
+
     def _scan_rest(self):
-        if self.mac:                            # not paired yet: keep listening for the sync button
+        if not self.mac:                        # not paired yet: keep listening for the sync button
+            return False
+        if self.heard_in_burst():
             self.scanner.idle(True)
+        else:
+            # nothing from the sensor in this burst (the radio busy, the sensor slow): keep scanning until it is
+            # heard, then rest. Before 2.36.41 the scan rested anyway, and the bottle showed "not connected".
+            log.info('Mopeka not heard in this scan burst: scanning on until it is')
+            GLib.timeout_add_seconds(15, self._rest_when_heard)
         return False
+
+    def _rest_when_heard(self):
+        if self.heard_in_burst():
+            self.scanner.idle(True)
+            return False
+        return True
 
     def distance_to_level(self, distance_mm):
         if self.level_table:
@@ -135,6 +156,7 @@ class MopekaStandardDriver(BleDriver):
             self._pair(mac)
         elif mac != self.mac:
             return
+        self._heard_at = time.monotonic()
         log.debug('%s rssi=%s %r', mac, rssi, r)
         raw_hex = rawlog.hexs(payload)
 

@@ -4,6 +4,16 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.36.41 – 2026-12-22
+- **The gas bottle no longer drops to "not connected".** The Pi listens for the Mopeka in short bursts. A burst that
+  did not hear it used to stop anyway, and after 15 minutes the bottle showed "not connected". Now the Pi keeps
+  listening until it hears the sensor.
+- **Devices shows the Mopeka once:** one "Mopeka" row with what it measures under it (Gas bottle · Outdoor), not
+  two devices.
+- **No more "The Pi gets too little voltage" warnings** on the System tile or in Telegram.
+- **The PIN is asked once per device.** Unlocking keeps this phone or tablet unlocked for every page and every
+  change, until you lock it again.
+
 ## 2.36.40 – 2026-12-22
 - **"Van moving" only works while the van alarm is armed.** When the alarm is not armed, the tilt sensor no longer
   raises an alarm in Venus OS (on the screen and in VRM), so people moving inside the van do not set it off.

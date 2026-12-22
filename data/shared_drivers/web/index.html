@@ -704,7 +704,7 @@ function unlock() {
   const isPin = !S.state || S.state.pin_login !== false;
   const pw = h('input', { type: 'password', autocomplete: 'current-password', placeholder: isPin ? 'PIN (6 digits)' : 'Password',
     inputmode: isPin ? 'numeric' : 'text', style: 'width:100%' + (isPin ? ';letter-spacing:.3em' : '') });
-  const remember = h('input', { type: 'checkbox' });
+  const remember = h('input', { type: 'checkbox', checked: true });   // once per device: every page and change after it
   const err = h('div', { class: 'banner bad', hidden: true });
   const go = async () => {
     err.hidden = true;
@@ -729,7 +729,7 @@ function unlock() {
   w.show(h('div', { class: 'muted' }, isPin ? 'The PIN is in config.ini on the Pi, section [web] (the installer printed it). The same PIN locks the I/O extension.'
                                               : 'The password is in config.ini on the Pi, section [web] (the installer printed it).'),
     h('div', { style: 'margin:12px 0' }, pw),
-    h('label', { class: 'row', style: 'gap:8px;align-items:center' }, remember, 'Remember on this device'),
+    h('label', { class: 'row', style: 'gap:8px;align-items:center' }, remember, 'Stay unlocked on this device'),
     err, nav(primary('Unlock', go)));
   setTimeout(() => pw.focus(), 50);
 }
@@ -747,7 +747,7 @@ function changePin() {
     if (a.value !== b.value) { err.textContent = 'The two PINs differ.'; err.hidden = false; b.select(); return; }
     const r = await api('/api/driver_config', { section: 'web', 'f.pin': a.value });
     if (!r.ok) { err.textContent = r.data.error || 'Not saved'; err.hidden = false; return; }
-    setAuth(basicAuth(a.value), !!(function () { try { return localStorage.getItem(AUTH_KEY); } catch (e) { return null; } })());
+    setAuth(basicAuth(a.value), true);
     w.show(h('div', {}, 'PIN saved. The page restarts.'),
       nav(primary('OK', () => location.reload())));
   };

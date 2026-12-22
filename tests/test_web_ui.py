@@ -2289,7 +2289,10 @@ class DashboardDataTests(unittest.TestCase):
     def test_device_list(self):
         sv = [('com.victronenergy.switch.io_board', {'/Mgmt/ProcessName': 'io_board.py', '/Connected': 1, '/IoBoard/Firmware': '5.8'}),
               ('com.victronenergy.tank.esp32', {'/Mgmt/ProcessName': 'esp32_hydro_tank.py', '/Connected': 0}),
-              ('com.victronenergy.tank.mopeka', {'/Mgmt/ProcessName': 'mopeka_venus.py', '/Connected': 1, '/CustomName': 'Gas bottle'}),
+              ('com.victronenergy.temperature.mopeka_temp', {'/Mgmt/ProcessName': 'mopeka_venus.py', '/Connected': 0,
+                                                             '/CustomName': 'Outdoor', '/Mgmt/Connection': 'Bluetooth LE FC:45'}),
+              ('com.victronenergy.tank.mopeka', {'/Mgmt/ProcessName': 'mopeka_venus.py', '/Connected': 1, '/CustomName': 'Gas bottle',
+                                                 '/Mgmt/Connection': 'Bluetooth LE FC:45'}),
               ('com.victronenergy.temperature.fridge_a', {'/Mgmt/ProcessName': 'fridge_venus.py', '/Connected': 0}),
               ('com.victronenergy.temperature.fridge_b', {'/Mgmt/ProcessName': 'fridge_venus.py', '/Connected': 1}),
               ('com.victronenergy.battery.ttyUSB0', {'/Mgmt/ProcessName': 'dbus-serialbattery.py', '/Connected': 1, '/ProductName': 'JK BMS'}),
@@ -2298,7 +2301,9 @@ class DashboardDataTests(unittest.TestCase):
         nodes = [{'id': 'a1b2c3', 'name': 'Van air', 'online': True, 'age': 4, 'fw': '1.0.1'}]
         d = web_ui.device_list(sv, nodes, 40)
         # io_board.py and esp32_hydro_tank.py read the same board: one I/O extension
-        self.assertEqual([e['name'] for e in d], ['I/O extension', 'Android display', 'Van air', 'Fridge', 'Gas bottle', 'JK BMS'])
+        # the gas sensor's temperature is part of the gas bottle, not a device of its own
+        self.assertEqual([e['name'] for e in d], ['I/O extension', 'Android display', 'Van air', 'Fridge', 'Mopeka', 'JK BMS'])
+        self.assertEqual((d[4]['ok'], d[4]['note']), (True, 'Gas bottle · Outdoor'))
         self.assertEqual(d[0]['kind'], 'ioext')
         self.assertEqual((d[0]['ok'], d[0]['note']), (True, 'firmware 5.8'))   # one of its drivers answers
         self.assertTrue(d[3]['ok'])                                             # one fridge zone answers

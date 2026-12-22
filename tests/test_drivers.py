@@ -237,6 +237,24 @@ class FridgeProtocolTests(unittest.TestCase):
 
 
 class DriverTests(unittest.TestCase):
+    def test_mopeka_scan_rests_only_after_the_sensor_was_heard(self):
+        # scanning in bursts: a burst that hears nothing must not rest, or the bottle shows "not connected"
+        class Scanner(object):
+            is_idle = False
+            def idle(self, on):
+                self.is_idle = on
+        d = MopekaStandardDriver('s', section('mac = aa:bb:cc:dd:ee:ff\n'))
+        d.scanner = Scanner()
+        d._scan_rest()
+        self.assertFalse(d.scanner.is_idle)                    # nothing heard yet: scanning on
+        d.handle_advertisement('AA:BB:CC:DD:EE:FF', {0x000D: mopeka_packet(MopekaParserTests.PAIRS)}, -70)
+        self.assertFalse(d._rest_when_heard())                 # heard: rests now, the check stops
+        self.assertTrue(d.scanner.is_idle)
+        d._scan_burst()                                         # the next burst scans again
+        self.assertFalse(d.scanner.is_idle)
+        d._scan_rest()
+        self.assertFalse(d.scanner.is_idle)                    # not heard in this burst
+
     def test_mopeka_driver_publishes(self):
         d = MopekaStandardDriver('s', section(
             'mac = aa:bb:cc:dd:ee:ff\ncapacity_l = 27\nempty_mm = 38\nfull_mm = 254\n'))

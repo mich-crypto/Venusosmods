@@ -63,7 +63,7 @@ from web_core import (  # noqa: E402,F401  re-exported: other modules and the te
 
 log = logging.getLogger('web_ui')
 
-VERSION = '2.36.40'   # Venus OS mods version, shown at the top of the page
+VERSION = '2.36.41'   # Venus OS mods version, shown at the top of the page
 # digitalinput /State as Venus OS shows it; DI_ACTIVE: the states that mean "on" / "active"
 DI_STATES = {0: 'low', 1: 'high', 2: 'off', 3: 'on', 4: 'no', 5: 'yes', 6: 'open', 7: 'closed',
              8: 'ok', 9: 'alarm', 10: 'running', 11: 'stopped'}
@@ -446,8 +446,9 @@ def device_list(services, ms_nodes=(), phone_age=None):
         proc = v.get('/Mgmt/ProcessName') or ''
         hit = next((d for d in DEVICE_PROCESSES if d[0] == proc), None)
         if hit:
-            key = hit[2] if hit[2] != 'gas' else name             # one of each board, one fridge; each gas bottle
-            label = hit[1] if hit[2] != 'gas' else (v.get('/CustomName') or 'Gas')
+            # one of each board, one fridge; each gas sensor once (its level and its temperature are two services)
+            key = hit[2] if hit[2] != 'gas' else 'gas:' + str(v.get('/Mgmt/Connection') or name)
+            label = hit[1] if hit[2] != 'gas' else 'Mopeka'
             note = v.get('/IoBoard/Firmware') and 'firmware %s' % v.get('/IoBoard/Firmware')
         elif name.startswith('com.victronenergy.battery.') and 'serialbattery' in proc:
             key, label, note = name, v.get('/CustomName') or v.get('/ProductName') or 'BMS', None
@@ -458,8 +459,17 @@ def device_list(services, ms_nodes=(), phone_age=None):
             e = seen[key] = {'name': label, 'kind': key if key in ('io', 'ioext', 'fridge') else ('gas' if hit else 'bms'),
                              'ok': False, 'ago': None, 'note': None}
             out.append(e)
+        if hit and hit[2] == 'gas':                             # under the row: what it measures, by its names
+            part = v.get('/CustomName') or ('Gas' if '.tank.' in name else 'Temperature')
+            e.setdefault('parts', [])
+            if part not in e['parts']:
+                (e['parts'].insert(0, part) if '.tank.' in name else e['parts'].append(part))
+            note = ' · '.join(e['parts'])
+            e['note'] = None
         e['ok'] = e['ok'] or v.get('/Connected') == 1
         e['note'] = e['note'] or note
+    for e in out:
+        e.pop('parts', None)
     if phone_age is not None:
         out.append({'name': 'Android display', 'kind': 'phone', 'ok': phone_age < 300, 'ago': int(phone_age), 'note': None})
     for n in ms_nodes:

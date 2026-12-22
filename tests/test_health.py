@@ -30,8 +30,9 @@ class Checks(unittest.TestCase):
             power={'now': False, 'since_boot': True}, restarts={'fridge': 4, 'gas': 1}, ms_rssi={'Van air': -85, 'Cab': -60})
         keys = [x['key'] for x in p]
         self.assertEqual(p[0]['level'], 'bad')                          # the worst first
-        for k in ('dev:gas:Gas bottle', 'svc:fridge', 'rst:fridge', 'disk', 'mem', 'temp', 'volt', 'rssi:Van air'):
+        for k in ('dev:gas:Gas bottle', 'svc:fridge', 'rst:fridge', 'disk', 'mem', 'temp', 'rssi:Van air'):
             self.assertIn(k, keys)
+        self.assertNotIn('volt', keys)                                  # the Pi's low voltage is not reported
         self.assertNotIn('svc:web_ui', keys)                            # this page answers, so it runs
         self.assertNotIn('rst:gas', keys)
         self.assertIn('15 min', next(x for x in p if x['key'].startswith('dev:'))['text'])

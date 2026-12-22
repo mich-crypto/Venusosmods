@@ -216,6 +216,10 @@ class BlueZScanner(object):
         elif not (self._paused or self._ext_paused):
             self._ensure_discovery(force=True)
 
+    @property
+    def is_idle(self):
+        return self._idle
+
     def heard_any_within(self, seconds):
         """True when some device (not only ours) was heard lately: the scan itself works."""
         return self.last_any is not None and time.monotonic() - self.last_any < seconds
