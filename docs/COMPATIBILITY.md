@@ -39,6 +39,7 @@ The contracts between them are in [protocols/](protocols/README.md).
 | The I/O extension updates itself from GitHub (its own page: System → Firmware) | – | 5.16 (`fwcheck`, `fwget latest`) | – | – |
 | The I/O extension checks GitHub by itself and shows a new version on every tab | – | 5.22 (`fw_checked_s`) | – | – |
 | The I/O extension keeps the EBL's 12 V system on (after a start and when it went off) | – | 5.23 (`ebl keep`, `io.ebl.keep`) | – | – |
+| The I/O extension's own page inside Venus OS mods (Devices → I/O extension → Settings, relayed by the Pi) | 2.36.43 | any (upload hidden from 5.24) | – | – |
 | Why the I/O extension could not join a Wi-Fi (Devices → I/O extension) | 2.36.7 | 5.13 (`sta_err` in `/api/info` and `/api/status`) | – | – |
 | Truma: no false "LIN silent" while the heater is off; Heater / Hot water / Fan rows, ring on the tapped button | 2.36.30 (rides through gaps up to 60 s with any firmware) | 5.21 (60 s silence rule, 30 s acknowledgement wait, `poll.gap`) | – | – |
 | Truma: one heater control on every screen, step line, Response times | 2.36.29 | 5.20 for the CP plus steps (`tr`, `poll`); older firmware: Pi and board steps only | – | – |

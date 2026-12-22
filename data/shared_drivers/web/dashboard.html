@@ -248,11 +248,12 @@ button:disabled { opacity:.35; cursor:default; }
 .tog .t { flex:1; min-width:0; }
 .tog .t b { display:block; font-weight:500; font-size:.92rem; }
 .tog .t span { font-size:.74rem; color:var(--ink-3); }
-.sw { width:46px; height:28px; border-radius:14px; background:var(--panel-2); position:relative; flex:none; transition:background .2s; }
-.sw::after { content:""; position:absolute; top:3px; left:3px; width:22px; height:22px; border-radius:50%; background:var(--ink-3); transition:left .2s, background .2s; }
-.tog.on .sw { background:var(--green); } .tog.on .sw::after { left:21px; background:#fff; }
-.tog.on svg.i { color:var(--green); }
-.tog.auto .sw { background:var(--blue); } .tog.auto .sw::after { left:21px; background:#fff; }
+/* the one on/off switch: the same on Venus OS mods and on the I/O extension's and micro sensors' own pages */
+.sw { width:46px; height:28px; border-radius:14px; background:#2b2f34; position:relative; flex:none; transition:background .2s; }
+.sw::after { content:""; position:absolute; top:3px; left:3px; width:22px; height:22px; border-radius:50%; background:#8d8f92; transition:left .2s, background .2s; }
+.tog.on .sw { background:var(--blue); } .tog.on .sw::after { left:21px; background:#fff; }
+.tog.on svg.i { color:var(--blue); }
+.tog.auto .sw { background:#2b2f34; box-shadow:inset 0 0 0 2px var(--blue); } .tog.auto .sw::after { left:21px; background:var(--blue); }
 .step { display:flex; align-items:center; gap:8px; }
 .step button { width:44px; height:44px; border-radius:50%; background:var(--panel-2); font-size:1.4rem; }
 .step .v { flex:1; text-align:center; font-size:1.4rem; }

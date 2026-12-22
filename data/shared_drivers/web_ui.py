@@ -54,16 +54,17 @@ import routes_maint  # noqa: E402
 import routes_usage  # noqa: E402
 import routes_rules  # noqa: E402
 import routes_truma  # noqa: E402
+import routes_ioext  # noqa: E402
 import truma_job  # noqa: E402
 import routes_wifi  # noqa: E402
 import backup_wifi  # noqa: E402
 from web_core import (  # noqa: E402,F401  re-exported: other modules and the tests use web_ui.<name>
     TAI64_OFFSET, json_str, to_json, _B64, b64decode, urldecode, parse_form, tai64n_to_epoch, decode_log, SVSTAT_RE, parse_svstat, Response, jsonr, Request, STATUS, build_response, BUS_ITEM,
-    gzip_bytes, accepts_gzip, maybe_gzip)
+    gzip_bytes, accepts_gzip, maybe_gzip, Later)
 
 log = logging.getLogger('web_ui')
 
-VERSION = '2.36.42'   # Venus OS mods version, shown at the top of the page
+VERSION = '2.36.43'   # Venus OS mods version, shown at the top of the page
 # digitalinput /State as Venus OS shows it; DI_ACTIVE: the states that mean "on" / "active"
 DI_STATES = {0: 'low', 1: 'high', 2: 'off', 3: 'on', 4: 'no', 5: 'yes', 6: 'open', 7: 'closed',
              8: 'ok', 9: 'alarm', 10: 'running', 11: 'stopped'}
@@ -600,7 +601,7 @@ def firmware_list(services, mods, io_latest, ms_nodes, ms_latest):
 
 
 class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.TrumaRoutes, routes_maint.MaintRoutes, routes_usage.UsageRoutes,
-          routes_rules.RulesRoutes):
+          routes_rules.RulesRoutes, routes_ioext.IoextRoutes):
     def __init__(self, opts):
         self.driver_config = opts['driver_config']
         self.init_dir = opts['init_dir']
@@ -798,6 +799,8 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
             return self.api_microsensor_event(req, ip)  # a micro sensor: its own key, no PIN
         if req.method == 'POST' and req.path == '/api/pin_setup':
             return self.api_pin_setup(req)             # the first PIN: only while none is set
+        if req.path == '/ioext' or req.path.startswith('/ioext/'):
+            return self.ioext_proxy(req, ip)           # the I/O extension's own page, relayed (its own PIN check)
         if req.method not in ('GET', 'POST'):
             return jsonr({'ok': False, 'error': 'method not allowed'}, 405)
         if not req.path.startswith('/api/'):
@@ -3999,6 +4002,12 @@ class Client(object):
         answer = self.app.handle(request)
         if isinstance(answer, Stream):
             self.start_stream()
+            return False
+        if isinstance(answer, Later):
+            def done(resp, request=request):
+                if not self.closed:
+                    self.respond(maybe_gzip(request, resp))
+            answer.start(done)
             return False
         answer = maybe_gzip(request, answer)
         ms = (time.time() - t0) * 1000

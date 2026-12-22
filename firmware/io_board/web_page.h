@@ -36,7 +36,11 @@ button.p{background:var(--acc);color:#fff}button.bad{color:var(--bad);border-col
 .seg button.on{background:var(--acc);color:#fff}.seg button.wait{animation:pl 1s ease-in-out infinite}@keyframes pl{50%{opacity:.5}}button:active{filter:brightness(1.35);transform:scale(.96)}
 .item{display:flex;align-items:center;gap:8px;padding:11px 0;border-top:1px solid var(--line);flex-wrap:wrap}.item:first-child,h2+.item{border-top:0}
 .item .nm{flex:1;min-width:120px}
-input[type=checkbox]{width:22px;height:22px;accent-color:var(--acc)}
+input[type=checkbox]{appearance:none;-webkit-appearance:none;position:relative;width:46px;height:28px;flex:none;margin:0;padding:0;border:0;border-radius:14px;background:#2b2f34;cursor:pointer;transition:background .2s}input[type=checkbox]::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#8d8f92;transition:left .2s,background .2s}input[type=checkbox]:checked{background:var(--acc)}input[type=checkbox]:checked::after{left:21px;background:#fff}
+.sw{position:relative;width:46px;height:28px;flex:none;padding:0;border:0;border-radius:14px;background:#2b2f34;transition:background .2s}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#8d8f92;transition:left .2s,background .2s}
+.sw.on{background:var(--acc)}.sw.on::after{left:21px;background:#fff}.sw.wait{animation:pl 1s ease-in-out infinite}.sw:active{transform:none}
+.swr{display:flex;align-items:center;justify-content:space-between;gap:12px}html.in-mods #fwup{display:none}
 pre{white-space:pre-wrap;word-break:break-word;font-size:12px;background:#0a0c0e;border:1px solid var(--line);border-radius:12px;padding:10px;max-height:320px;overflow:auto;margin:6px 0}
 dialog{border:0!important;border-radius:18px!important;padding:20px}dialog::backdrop{background:#000a;backdrop-filter:blur(4px)}
 .chip{display:inline-block;background:var(--soft);border:1px solid transparent;border-radius:999px;padding:2px 10px;font-size:13px;margin:4px 4px 0 0}
@@ -84,8 +88,8 @@ table{border-collapse:collapse;width:100%;font-size:13px}td,th{text-align:left;p
 
 <section id="t-ebl"><div class="card"><h2>12 V system (EBL 119)</h2>
  <div class="big" id="ebl-on">–</div><div id="ebl-st"></div>
- <div class="row"><button class="p" onclick="cmd('ebl on')">12 V on</button><button onclick="cmd('ebl off')">12 V off</button></div>
- <div class="row"><span>Keep 12 V on</span><span class="seg"><button id="ebl-k1" onclick="cmd('ebl keep on',1)">On</button><button id="ebl-k0" onclick="cmd('ebl keep off',1)">Off</button></span></div>
+ <div class="row swr"><span>12 V system</span><button class="sw" id="ebl-sw" role="switch" aria-label="12 V system" onclick="swCmd(this,'ebl on','ebl off')"></button></div>
+ <div class="row swr"><span>Keep 12 V on</span><button class="sw" id="ebl-k" role="switch" aria-label="Keep 12 V on" onclick="swCmd(this,'ebl keep on','ebl keep off')"></button></div>
  <p class="mut tip">Keep 12 V on: switched on after a start and again when it goes off, not with a low battery. "12 V off" pauses it until "12 V on".</p>
  <p class="mut tip">Sends a short pulse on the green (on) or yellow (off) wire, like the LT 100's buttons; the white wire confirms. The button on the front plate toggles the same way (wait about 15 s between presses), also when the board's software is off.</p></div></section>
 
@@ -124,7 +128,8 @@ table{border-collapse:collapse;width:100%;font-size:13px}td,th{text-align:left;p
 
 <section id="t-usb"><div class="card"><h2>USB-C charging socket</h2>
  <div class="big" id="usb-on">–</div><div id="usb-st"></div>
- <div class="row"><button class="p" onclick="cmd('usb on')">On</button><button onclick="cmd('usb off')">Off</button><button onclick="cmd('usb reset')">Clear fault</button></div>
+ <div class="row swr"><span>USB-C socket</span><button class="sw" id="usb-sw" role="switch" aria-label="USB-C socket" onclick="swCmd(this,'usb on','usb off')"></button></div>
+ <div class="row"><button onclick="cmd('usb reset')">Clear fault</button></div>
  <div class="row"><input id="usb-low" type="number" step="0.1" placeholder="switch off below, V"><button onclick="cmd('usb low '+$('usb-low').value)">Set</button></div>
  <p class="mut tip">The tablet socket J2 in the front plate: IP6520 USB PD charger (up to 20 W) fed from 12 V AUX. The setting is kept over a restart. The charger switches itself off when the board is too warm, when the battery is below the set voltage, or when the battery reading drops as it starts (a loose ground on J5: clear the fault after fixing it).</p></div></section>
 
@@ -150,7 +155,7 @@ table{border-collapse:collapse;width:100%;font-size:13px}td,th{text-align:left;p
 
 <section id="t-truma"><div class="card"><h2>Truma heater</h2>
  <div id="tr-st"></div>
- <div class="row"><span class="mut">Control the heater (answer as iNet box)</span><span class="seg" id="tr-ans"></span></div>
+ <div class="row swr"><span class="mut">Control the heater (answer as iNet box)</span><button class="sw" id="tr-ans" role="switch" aria-label="Control the heater" onclick="swCmd(this,'truma answer on','truma answer off')"></button></div>
  <p class="mut" id="tr-ansh"></p>
  <div class="grid" style="margin-top:8px"><div><span class="mut">Water</span><b id="tr-water">–</b></div><div><span class="mut">Status</span><b id="tr-op">–</b></div></div>
  <div id="tr-err"></div>
@@ -161,16 +166,16 @@ table{border-collapse:collapse;width:100%;font-size:13px}td,th{text-align:left;p
  <div class="row"><span class="mut">Hot water</span><span class="seg" id="tr-wat"></span></div>
  <div class="row"><span class="mut">Fan</span><span class="seg" id="tr-fan"></span></div>
  <button class="alloff" id="tr-off" onclick="tset({heat:'off',water:'off'})">⏻ All off</button>
- <div class="row"><button onclick="cmd('truma sim on')">Simulation on</button><button onclick="cmd('truma sim off')">Off</button></div></div>
+ <div class="row swr"><span class="mut">Simulation</span><button class="sw" id="tr-sim" role="switch" aria-label="Simulation" onclick="swCmd(this,'truma sim on','truma sim off')"></button></div></div>
  <div class="card"><h2>LIN bus</h2><div class="mut" id="lin-sum"></div>
- <div class="row"><button onclick="cmd('truma log on')">Log frames</button><button onclick="cmd('truma log off')">Stop log</button></div>
+ <div class="row swr"><span class="mut">Log frames</span><button class="sw" id="lin-log" role="switch" aria-label="Log frames" onclick="swCmd(this,'truma log on','truma log off')"></button></div>
  <table><thead><tr><th>ID</th><th>Data</th><th>Count</th><th>Age</th></tr></thead><tbody id="lin-t"></tbody></table></div></section>
 
 
 <section id="t-system"><div class="card"><h2>Firmware</h2><div class="mut" id="fw"></div>
  <p id="fwnew"></p>
  <div class="row"><button id="fwchk" onclick="cmd('fwcheck',1)">Check GitHub for an update</button><button class="p" id="fwinst" style="display:none" onclick="fwInstall()">Install</button></div>
- <div class="row"><input type="file" id="fwfile" accept=".bin"><button onclick="upload()">Upload a file</button></div>
+ <div class="row" id="fwup"><input type="file" id="fwfile" accept=".bin"><button onclick="upload()">Upload a file</button></div>
  <div class="row"><button onclick="if(confirm('Restart the board?'))cmd('reboot')">Restart</button></div></div>
  <div class="card"><h2>Wi-Fi</h2><div id="wf-st" class="mut"></div>
  <div class="row"><span class="seg" id="wf-mode"></span></div>
@@ -224,6 +229,9 @@ function pinForget(){pinPut('');alert('This device forgot the PIN.')}
 async function upload(){const f=$('fwfile').files[0];if(!f){alert('Choose the WEBPAGE-UPDATE-ONLY_… file first.');return}
  const fd=new FormData();fd.append('f',f,f.name);$('reply').textContent='Uploading…';$('replyc').style.display='block';
  $('reply').textContent=await pfetch('/update',{method:'POST',body:fd})}
+// the one on/off switch (the same on Venus OS mods and the dashboard): flips at once, waits for the board
+function setSw(id,on,wait){const b=$(id);if(!b)return;b.classList.toggle('on',!!on);b.classList.toggle('wait',!!wait);b.setAttribute('aria-checked',!!on)}
+function swCmd(b,onCmd,offCmd){const on=!b.classList.contains('on');b.classList.toggle('on',on);b.classList.add('wait');b.setAttribute('aria-checked',on);cmd(on?onCmd:offCmd,1)}
 async function cmd(c,quiet){if(!c)return;try{const t=await pfetch('/api/cmd',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'c='+encodeURIComponent(c)});if(!quiet){$('reply').textContent=t;$('replyc').style.display='block';}refresh();return t;}catch(e){$('reply').textContent='No answer: '+e;$('replyc').style.display='block';}}
 // Same heater control as the mods page and the dashboard (labels and set points as in the Pi's truma_job.py; a test
 // compares them). What was tapped shows at once until the heater reports it; taps within 0.6 s go out as one command.
@@ -349,7 +357,7 @@ function render(){const s=S,io=s.io||{},pw=io.power||{},e=io.ebl||{},fr=io.fresh
  // ebl
  $('ebl-on').innerHTML=e.on?'<span class="on-txt">12 V on</span>':'<span class="off-txt">12 V off</span>';
  $('ebl-st').innerHTML=chip(e.mains?'mains present':'no mains',e.mains?'ok':'')+(e.busy?chip('switching…','warn'):'')+(e.result?chip('last: '+e.result,/stayed/.test(e.result)?'bad':''):'')+(e.keep_paused?chip('keep on paused','warn'):'');
- if(e.keep!==undefined){$('ebl-k1').className=e.keep?'on':'';$('ebl-k0').className=e.keep?'':'on';}
+ setSw('ebl-sw',e.on,e.busy);if(e.keep!==undefined)setSw('ebl-k',e.keep);
  // fresh
  $('fr-pct').textContent=f(fr.pct,0,' %');$('fr-bar').style.width=Math.max(0,Math.min(100,fr.pct||0))+'%';$('fr-l').textContent=f(fr.l,1)+' / '+f(fr.cap,0)+' L';
  $('fr-mm').textContent=f(fr.mm,0,' mm');$('fr-sig').textContent=f(fr.v,3,' V');const w=io.water||{};$('fr-tn').textContent=w.name||'Water temperature';$('fr-t').textContent=f(w.c,1,' °C');
@@ -362,9 +370,9 @@ function render(){const s=S,io=s.io||{},pw=io.power||{},e=io.ebl||{},fr=io.fresh
  const lv=['¼','½','¾','full'];$('gr-rods').innerHTML=(g.mv||[]).map((m,i)=>`<div class="rod"><span class="${g.mask>>i&1?'wet':''}">${g.rods===4?lv[i]:'rod '+(i+1)}</span><span class="mut" style="border:0;width:auto">${m} mV · GPIO${g.pins[i]}</span></div>`).join('');
  if(document.activeElement!==$('gr-thr'))$('gr-thr').placeholder='threshold mV (now '+g.thr+')';
  // outputs, inputs
- $('outs').innerHTML=outs.map(o=>`<div class="item"><div class="nm"><b>${esc(o.name)}</b><div class="mut">${o.mode==='twoway'?'two-way':'direct'} · relay ${o.relay?'on':'off'} · current ${o.load?'yes':'no'}</div></div>${onoff(o.on,'ON','off')}<span class="seg"><button class="${o.on?'on':''}" onclick="cmd('out ${o.n} on',1)">On</button><button class="${o.on?'':'on'}" onclick="cmd('out ${o.n} off',1)">Off</button></span></div>`).join('');
+ $('outs').innerHTML=outs.map(o=>`<div class="item"><div class="nm"><b>${esc(o.name)}</b><div class="mut">${o.mode==='twoway'?'two-way':'direct'} · relay ${o.relay?'on':'off'} · current ${o.load?'yes':'no'}</div></div><button class="sw${o.on?' on':''}" role="switch" aria-checked="${!!o.on}" aria-label="${esc(o.name)}" onclick="swCmd(this,'out ${o.n} on','out ${o.n} off')"></button></div>`).join('');
  $('ins').innerHTML=ins.map(i=>`<div class="item"><div class="nm"><b>${esc(i.name)}</b><div class="mut">voltage ${i.v?'on':'off'} · active ${i.when==='low'?'without':'with'} voltage</div></div>${i.active?'<span class="bad-txt">ACTIVE</span>':'<span class="off-txt">inactive</span>'}</div>`).join('');
- {const u=io.usb||{};$('usb-on').innerHTML=onoff(u.on);$('usb-st').innerHTML=(u.state==='charging'?chip('charging '+f(u.v,1,' V'),'ok'):u.state==='idle'?chip('on, nothing charging'):u.state==='blocked'?chip('off: '+(u.block||'blocked'),'warn'):'')+chip('off below '+f(u.low_v,1,' V')+' battery');}
+ {const u=io.usb||{};$('usb-on').innerHTML=onoff(u.on);setSw('usb-sw',u.on);$('usb-st').innerHTML=(u.state==='charging'?chip('charging '+f(u.v,1,' V'),'ok'):u.state==='idle'?chip('on, nothing charging'):u.state==='blocked'?chip('off: '+(u.block||'blocked'),'warn'):'')+chip('off below '+f(u.low_v,1,' V')+' battery');}
  // tilt
  $('tl-p').textContent=f(tl.pitch,1,'°');$('tl-r').textContent=f(tl.roll,1,'°');$('tl-flags').innerHTML=(tl.ok?'':chip('LIS3DH not found','bad'))+(tl.moving?chip('moving','warn'):'');
  (tl.wheels||[]).forEach((v,i)=>$('w'+i).textContent=['front left','front right','rear left','rear right'][i]+': '+f(v,0));
@@ -374,7 +382,7 @@ function render(){const s=S,io=s.io||{},pw=io.power||{},e=io.ebl||{},fr=io.fresh
  $('cl-name').textContent=cl.name||'Climate';$('cl-t').textContent=f(cl.c,1,' °C');$('cl-rh').textContent=f(cl.rh,0,' %');$('cl-dew').textContent=f(cl.dew,1,' °C');
  $('cl-flags').innerHTML=(cl.ok?'':chip('SHT40 not found','bad'))+(cl.ok&&cl.c-cl.dew<3?chip('condensation risk','warn'):'')+chip('offset '+f(cl.off,1,' °C'));
  // truma
- $('tr-st').innerHTML=chip('LIN: '+(tr.lin||'–'),tr.lin==='ok'?'ok':'')+(tr.sim?chip('SIMULATION','warn'):'');
+ $('tr-st').innerHTML=chip('LIN: '+(tr.lin||'–'),tr.lin==='ok'?'ok':'')+(tr.sim?chip('SIMULATION','warn'):'');setSw('tr-sim',tr.sim);setSw('lin-log',lin.log);
  const live=tr.lin==='ok',heat=twant('heat',tr.heat?'on':'off')==='on',rs=TD!=null?TD:+twant('room',tr.set==null?20:Math.round(tr.set));
  const m=tmark(tr),mk=c=>c&&m&&!(m.st==='hbad'&&Date.now()-TS.end>1600)?' '+m.st:'',hs=!live?'':heat?String(rs):'off';
  $('tr-dial').innerHTML=tdial(rs,tr.room,heat,live);$('tr-dial').className='tdial'+mk(m&&'room' in m.v);$('tr-pw').className='rb pw'+(heat?' on':'')+mk(m&&Object.keys(m.v).join()==='heat');
@@ -383,7 +391,7 @@ function render(){const s=S,io=s.io||{},pw=io.power||{},e=io.ebl||{},fr=io.fresh
  $('tr-step').textContent=m&&m.why?m.why:'';
  $('tr-water').textContent=(tr.water||'–')+' · '+f(tr.wt,0,' °C');$('tr-op').textContent=(tr.op||'–')+(tr.burn?' · '+tr.burn:'');
  if(tr.err&&typeof tcode==='function'){const c=tcode(tr);$('tr-err').innerHTML=`<p class="bad-txt">${esc(c.title)}</p><p class="mut">${esc(c.help)}</p><p class="mut">${esc(c.ack)}</p>`}else $('tr-err').innerHTML='';
- $('tr-ans').innerHTML=[[1,'On'],[0,'Off']].map(([v,n])=>`<button class="${!!lin.answer===!!v?'on':''}" onclick="cmd('truma answer ${v?'on':'off'}',1)">${n}</button>`).join('');
+ setSw('tr-ans',lin.answer);
  $('tr-ansh').textContent=!lin.answer?'Off: the board only listens, the heater can\'t be switched from here.':lin.registered?'The CP plus knows the board ('+(lin.answers||0)+' answers).':(lin.headers?'Now on the CP plus: Settings → PR SET → Init.':'No LIN data yet: check the RJ12 cable (CP plus → J8).');
  $('lin-sum').textContent=`${lin.bytes||0} bytes, ${lin.headers||0} headers, ${lin.frames||0} answered frames, ${lin.bad||0} bad checksums${lin.log?' · logging':''}`;
  $('lin-t').innerHTML=(lin.ids||[]).map(x=>`<tr><td class="mono">${x.id.toString(16).toUpperCase().padStart(2,'0')}</td><td class="mono">${x.d.replace(/(..)/g,'$1 ')}</td><td>${x.n}</td><td>${x.ago} s</td></tr>`).join('');

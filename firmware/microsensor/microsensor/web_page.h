@@ -34,7 +34,7 @@ button.p{background:var(--acc);color:#fff}button.bad{color:var(--bad);border-col
 .seg button.on{background:var(--acc);color:#fff}
 .item{display:flex;align-items:center;gap:8px;padding:11px 0;border-top:1px solid var(--line);flex-wrap:wrap}.item:first-child,h2+.item{border-top:0}
 .item .nm{flex:1;min-width:120px}
-input[type=checkbox]{width:22px;height:22px;accent-color:var(--acc)}
+input[type=checkbox]{appearance:none;-webkit-appearance:none;position:relative;width:46px;height:28px;flex:none;margin:0;padding:0;border:0;border-radius:14px;background:#2b2f34;cursor:pointer;transition:background .2s}input[type=checkbox]::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#8d8f92;transition:left .2s,background .2s}input[type=checkbox]:checked{background:var(--acc)}input[type=checkbox]:checked::after{left:21px;background:#fff}
 pre{white-space:pre-wrap;word-break:break-word;font-size:12px;background:#0a0c0e;border:1px solid var(--line);border-radius:12px;padding:10px;max-height:320px;overflow:auto;margin:6px 0}
 dialog{border:0!important;border-radius:18px!important;padding:20px}dialog::backdrop{background:#000a;backdrop-filter:blur(4px)}
 .seg.wide{display:flex;width:100%;flex-wrap:nowrap}.seg.wide button{flex:1;padding:7px 0;font-size:14px;white-space:nowrap}

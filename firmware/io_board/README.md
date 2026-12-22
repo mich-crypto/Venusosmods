@@ -1,10 +1,14 @@
-# I/O board firmware 5.23
+# I/O board firmware 5.24
 
 Firmware for the **I/O extension**: the I/O board (`hardware/io-board`, ESP32-S3-WROOM-1-N8), **rev 0.5**. 5.8 follows rev 0.5: the RJ45 expansion
 port is gone, the USB-C charger's output voltage is read (GPIO3) and the charger safety rules of
 [BENCH-TEST.md](../../hardware/io-board/BENCH-TEST.md) are in `dev_usb.cpp`, and the battery reading
 takes a 2-point calibration.
 The only firmware in this repository; the ESP32 dev-board firmware (4.x) has been removed.
+
+5.24: one on/off switch, the same as on Venus OS mods and the dashboard, for the 12 V system, keep 12 V on, the
+outputs, the USB-C socket and the Truma test switches (instead of On / Off buttons). Inside Venus OS mods (the Pi
+relays the page) the file upload is hidden.
 
 5.23: keep 12 V on (on by default). After a start the board switches the EBL's 12 V system on, and switches it on
 again 15 s after it went off (front button, panel, power cut). Not below 12.0 V battery; "ebl off" pauses it until

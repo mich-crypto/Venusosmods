@@ -218,6 +218,8 @@ details.group > .body { padding:0 16px 8px; }
 .banner.warn { border-left-color:var(--warn); } .banner.ok { border-left-color:var(--ok); } .banner.bad { border-left-color:var(--bad); }
 #toast { position:fixed; left:50%; bottom:80px; transform:translateX(-50%); z-index:20; max-width:90vw; background:var(--ink); color:#000;
   padding:10px 16px; border-radius:3px; opacity:0; pointer-events:none; transition:opacity .2s; font-size:.92rem; }
+.swline { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.ioframe { display:block; width:100%; min-height:420px; border:0; border-radius:12px; background:#000; margin-top:10px; }
 #toast.show { opacity:1; pointer-events:auto; } #toast.bad { background:var(--bad); color:#fff; }
 #toast { display:flex; align-items:center; gap:10px; cursor:pointer; }
 #toast .ti { flex:none; display:grid; place-items:center; width:22px; height:22px; border-radius:50%; background:var(--ok); color:#000; font-size:.8rem; font-weight:700; }
@@ -399,9 +401,13 @@ h2 { color:var(--faint); font-weight:500; letter-spacing:.14em; }
 input[type=text], input[type=number], input[type=password], input[type=search], select, textarea { border-radius:12px; background:var(--code); border-color:var(--line); }
 input:focus, select:focus, textarea:focus { border-color:var(--accent); }
 input.changed, select.changed, textarea.changed { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent); }
-.switch input { width:44px; height:26px; background:var(--soft); border:0; }
-.switch input::after { top:4px; left:4px; background:var(--faint); }
-.switch input:checked { background:var(--accent); } .switch input:checked::after { left:22px; background:#fff; }
+/* the one on/off switch (the same on the dashboard and on the I/O extension's and micro sensors' own pages) */
+.switch input { width:46px; height:28px; background:#2b2f34; border:0; transition:background .2s; }
+.switch input::after { top:3px; left:3px; width:22px; height:22px; background:#8d8f92; transition:left .2s, background .2s; }
+.switch input:checked { background:var(--accent); } .switch input:checked::after { left:21px; background:#fff; }
+.sw { position:relative; width:46px; height:28px; flex:none; padding:0; border:0; border-radius:14px; background:#2b2f34; cursor:pointer; transition:background .2s; }
+.sw::after { content:""; position:absolute; top:3px; left:3px; width:22px; height:22px; border-radius:50%; background:#8d8f92; transition:left .2s, background .2s; }
+.sw.on { background:var(--accent); } .sw.on::after { left:21px; background:#fff; } .sw:disabled { opacity:.4; cursor:default; }
 .seg, .viewsw, .pills { border:0; background:var(--soft); border-radius:20px; padding:3px; gap:3px; overflow:visible; }
 .seg button, .segbtn, .pills button, .viewsw button { border:0 !important; border-radius:17px; background:none; color:var(--muted); }
 .seg button[aria-pressed=true], .segbtn.on, .pills button[aria-pressed=true], .viewsw button[aria-pressed=true] { background:var(--accent); color:#fff; font-weight:500; }
@@ -451,8 +457,8 @@ button.htile { cursor:pointer; } button.htile:hover { background:#161a1e; }
 .hkv { display:flex; justify-content:space-between; font-size:.85rem; color:var(--faint); padding:3px 0; } .hkv b { color:var(--ink); font-weight:400; }
 .hsw { display:flex; align-items:center; gap:10px; min-height:40px; width:100%; color:var(--muted); background:none; border:0; font:inherit; cursor:pointer; text-align:left; padding:0; }
 .hsw span { flex:1; } .hsw:disabled { cursor:default; opacity:.6; }
-.hsw em { width:42px; height:24px; border-radius:12px; background:var(--soft); position:relative; flex:none; transition:background .2s; }
-.hsw em::after { content:""; position:absolute; left:3px; top:3px; width:18px; height:18px; border-radius:50%; background:var(--faint); transition:left .2s, background .2s; }
+.hsw em { width:46px; height:28px; border-radius:14px; background:#2b2f34; position:relative; flex:none; transition:background .2s; }
+.hsw em::after { content:""; position:absolute; left:3px; top:3px; width:22px; height:22px; border-radius:50%; background:#8d8f92; transition:left .2s, background .2s; }
 .hsw.on { color:var(--ink); } .hsw.on em { background:var(--accent); } .hsw.on em::after { left:21px; background:#fff; }
 .hpm { display:flex; gap:10px; margin-top:10px; }
 .hpm button { width:46px; height:46px; border-radius:50%; background:var(--soft); border:0; color:var(--ink); font-size:1.4rem; cursor:pointer; }
@@ -1158,9 +1164,7 @@ async function tabIo(main) {
     const r = await send();
     if (!r.ok) { wantFailed(key); toast(r.data.error || 'Not switched', true); draw(); } else { wantSent(key); setTimeout(draw, 300); }
   };
-  const seg = (on, ok, set) => h('div', { class: 'seg', role: 'group' },
-    h('button', { type: 'button', 'aria-pressed': on === 0, disabled: !canEdit() || !ok, onclick: () => set(0) }, 'Off'),
-    h('button', { type: 'button', 'aria-pressed': on === 1, disabled: !canEdit() || !ok, onclick: () => set(1) }, 'On'));
+  const seg = (on, ok, set) => swBtn(on === 1, !canEdit() || !ok, set);
   const row = (name, from, right) => h('div', { class: 'ovr' }, h('span', {}, h('span', {}, name), h('small', { class: 'muted', style: 'display:block;font-size:.76rem' }, from)), right);
   const head = title => h('div', { class: 'ovh', style: 'cursor:default' }, h('span', { class: 'ovt' }, title));
   async function draw() {
@@ -1197,6 +1201,22 @@ async function tabIoExt(main) {
   const forms = S.forms;
   await tabIoBoard(main);
   S.forms = Object.assign(forms, S.forms);
+  if (onSettings()) main.append(ioextFrame());
+}
+// The I/O extension's own page, relayed by the Pi (/ioext/, routes_ioext.py): also over Tailscale. It gets this
+// page's PIN (the board has the same one), so it does not ask again.
+function ioextFrame() {
+  try {
+    const a = S.auth ? atob(S.auth.replace(/^Basic /, '')) : '';
+    if (a) sessionStorage.setItem('pin', a.slice(a.indexOf(':') + 1));
+  } catch (e) { /* the board page asks for it */ }
+  const f = h('iframe', { src: '/ioext/', class: 'ioframe', title: 'I/O extension page', loading: 'lazy' });
+  const fit = () => { try { const d = f.contentDocument; if (d && d.body) f.style.height = Math.max(420, d.documentElement.scrollHeight) + 'px'; } catch (e) { /* not loaded */ } };
+  f.onload = () => {
+    fit(); clearInterval(S.ioFrameT);
+    S.ioFrameT = setInterval(() => { if (!document.body.contains(f)) clearInterval(S.ioFrameT); else fit(); }, 1000);
+  };
+  return h('div', { class: 'card' }, h('h3', {}, 'On the I/O extension'), f);
 }
 async function tabIoBoard(main) {
   S.forms = {};
@@ -2194,9 +2214,7 @@ function fridgeControls() {
   };
   let timer = null;
   const schedule = () => { clearTimeout(timer); timer = setTimeout(draw, 1000); };
-  const toggle = (label, output, on) => h('div', {}, h('div', { class: 'name' }, label),
-    h('div', { class: 'seg', role: 'group' }, h('button', { type: 'button', 'aria-pressed': on === 0, disabled: !canEdit(), onclick: () => send(output, 0) }, 'Off'),
-      h('button', { type: 'button', 'aria-pressed': on === 1, disabled: !canEdit(), onclick: () => send(output, 1) }, 'On')));
+  const toggle = (label, output, on) => h('div', { class: 'swline' }, h('div', { class: 'name' }, label), swBtn(on === 1, !canEdit(), v => send(output, v)));
   const zone = z => {
     const val = h('span', { class: 'val' }, z.target == null ? '–' : z.target.toFixed(0) + '°');
     const slider = h('input', { type: 'range', min: z.min, max: z.max, step: z.step || 1, value: z.target == null ? z.min : z.target, disabled: !canEdit() });
@@ -2709,6 +2727,12 @@ function infoTip(text) {
   const t = h('div', { class: 'help', hidden: true }, text);
   return [h('button', { type: 'button', class: 'itip', 'aria-label': 'What is this?', 'aria-expanded': 'false',
     onclick: ev => { ev.preventDefault(); ev.stopPropagation(); t.hidden = !t.hidden; ev.currentTarget.setAttribute('aria-expanded', String(!t.hidden)); } }, 'i'), t];
+}
+// the one on/off switch for a thing that switches at once: set(1) / set(0)
+function swBtn(on, disabled, set) {
+  const b = h('button', { type: 'button', class: 'sw' + (on ? ' on' : ''), role: 'switch', 'aria-checked': on ? 'true' : 'false', disabled,
+    onclick: () => { const v = b.classList.contains('on') ? 0 : 1; b.classList.toggle('on', !!v); b.setAttribute('aria-checked', v ? 'true' : 'false'); set(v); } });
+  return b;
 }
 const switchField = (box, label, help) => { const [ib, ht] = infoTip(help); return h('div', { class: 'field' }, h('div', { class: 'swrow' }, h('label', { class: 'switch' }, box, h('span', {}, label)), ib), ht); };
 // a yes/no setting as a switch; the hidden select keeps the save bar working

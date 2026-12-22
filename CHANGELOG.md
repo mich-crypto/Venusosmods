@@ -4,6 +4,14 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.36.43 – 2026-12-22
+- **The I/O extension's own page inside Venus OS mods:** Devices → I/O extension → Settings shows the board's
+  page, relayed by the Pi, so it also works over Tailscale and from the display. It uses the PIN you unlocked
+  with. Firmware files are not uploaded through it: use Settings → Updates.
+- **One on/off switch everywhere:** the same blue switch on the mods page, the dashboard (the Android display) and
+  the pages of the I/O extension (5.24) and the micro sensors (1.0.20). Output and fridge switches replace the old
+  On / Off buttons; the dashboard's switches are blue instead of green.
+
 ## 2.36.42 – 2026-12-22
 - **The Mopeka log says why the sensor is not heard.** Every 5 minutes while it is silent: either the Pi's Bluetooth scan
   hears nothing at all, or other devices are heard and the sensor itself is silent, with its coin cell voltage

@@ -150,6 +150,14 @@ class Response(object):
         self.headers = headers or {}
 
 
+class Later(object):
+    """An answer that comes later (a relayed request): start(done) begins the work, done(Response) answers.
+    The connection waits (at most its 20 s timeout); the main loop does not."""
+
+    def __init__(self, start):
+        self.start = start
+
+
 def jsonr(obj, status=200, headers=None):
     return Response(status, to_json(obj), 'application/json; charset=utf-8', headers)
 
