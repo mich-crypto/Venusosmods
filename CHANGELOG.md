@@ -4,6 +4,12 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## Van Display 1.4.5 – 2026-12-22
+- **Wi-Fi joins like the other devices** (on the dedicated phone): *Saved* networks with Connect and Forget,
+  *Nearby* with a "saved" tag (tap a saved one: no password again), a *Show password* tick, and a line that says
+  what happens: connecting…, connected, or **wrong password** (a wrong new password is forgotten and the phone goes
+  back to the network it was on). A normal phone still opens Android's own Wi-Fi panel.
+
 ## 2.37.4 – 2026-12-22
 - **Joining a Wi-Fi works the same everywhere** (I/O extension page, micro sensor page, Venus OS mods for the
   I/O extension and for the Pi itself): the saved networks, the networks nearby, tap one; a saved network connects
