@@ -101,10 +101,15 @@ class IoBoardTests(Folder):
         self.assertEqual(s['/SwitchableOutput/out1/Settings/CustomName'], 'Light')        # named on the board
         self.assertEqual(s['/SwitchableOutput/out2/Settings/CustomName'], 'Output 2')
         self.assertEqual(d.inputs[1][2]['/CustomName'], 'Door')
-        # a rename in Venus OS stays until the board's name changes again
+        # a rename in the Venus OS GUI goes to the board and stays
         s['/SwitchableOutput/out1/Settings/CustomName'] = 'Awning'
-        d.apply(IO)
+        with mock.patch.object(d, 'request') as req:
+            d.apply(IO)
+        req.assert_called_once_with('out 1 name Awning')
         self.assertEqual(s['/SwitchableOutput/out1/Settings/CustomName'], 'Awning')
+        io = copy.deepcopy(IO)
+        io['out'][0]['name'] = 'Awning'                                   # the board took it
+        d.apply(io)
         io = copy.deepcopy(IO)
         io['out'][0]['name'] = 'Awning light'
         d.apply(io)
@@ -112,8 +117,23 @@ class IoBoardTests(Folder):
 
     def test_the_board_default_name_keeps_the_config_name(self):
         d = IoBoardDriver('io_board', section('out2_name = Water pump\n'))
-        d.apply(IO)
+        with mock.patch.object(d, 'request') as req:
+            d.apply(IO)
+        req.assert_called_once_with('out 2 name Water pump')             # and the board gets it
         self.assertEqual(d.switch.service['/SwitchableOutput/out2/Settings/CustomName'], 'Water pump')
+
+    def test_a_name_set_in_venus_os_mods_goes_to_the_board(self):
+        d = IoBoardDriver('io_board', section())
+        d.apply(IO)
+        d2 = IoBoardDriver('io_board', section('out1_name = Awning\n'))   # saved in the mods page: the driver restarts
+        with mock.patch.object(d2, 'request') as req:
+            d2.apply(IO)
+        req.assert_called_once_with('out 1 name Awning')
+        self.assertEqual(d2.switch.service['/SwitchableOutput/out1/Settings/CustomName'], 'Awning')
+        io = copy.deepcopy(IO)
+        io['out'][0]['name'] = 'Porch'                                     # later renamed on the board: that wins
+        d2.apply(io)
+        self.assertEqual(d2.switch.service['/SwitchableOutput/out1/Settings/CustomName'], 'Porch')
 
 
 if __name__ == '__main__':

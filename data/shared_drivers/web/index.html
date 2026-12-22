@@ -1134,9 +1134,9 @@ function ioBoardControls() {
     const io = d.io || {}, cl = d.climate || {};
     card.querySelector('h3').replaceChildren('Switches, climate, tilt', ' ', h('span', { class: 'chip ' + (d.connected === 1 ? 'ok' : 'bad') }, d.connected === 1 ? 'connected' : 'not connected'));
     body.append(h('div', { class: 'hero', style: 'grid-template-columns:repeat(3,1fr);margin:8px 0 0' },
-      metric('Battery', fix(io.BatteryVoltage, 2), 'V', io.BatteryLow ? 'LOW' : '12 V system'),
-      metric(cl.name || 'Living area', fix(cl.c, 1), '°C', cl.rh == null ? '' : fix(cl.rh, 0, ' %') + ' · dew point ' + fix(cl.dew, 1, ' °C')),
-      metric('Tilt', fix(io.Pitch, 1) + ' / ' + fix(io.Roll, 1), '°', io.Moving ? 'moving' : (io.RaiseMm == null ? '' : 'raise up to ' + fix(io.RaiseMm, 0, ' mm')))));
+      metric('Battery', fix(io.BatteryVoltage, 2), 'V', '12 V system'),
+      (d.unused || []).includes('climate') ? null : metric(cl.name || 'Living area', fix(cl.c, 1), '°C', cl.rh == null ? '' : fix(cl.rh, 0, ' %') + ' · dew point ' + fix(cl.dew, 1, ' °C')),
+      (d.unused || []).includes('tilt') ? null : metric('Tilt', fix(io.Pitch, 1) + ' / ' + fix(io.Roll, 1), '°', io.Moving ? 'moving' : (io.RaiseMm == null ? '' : 'raise up to ' + fix(io.RaiseMm, 0, ' mm')))));
     body.append(h('div', { class: 'muted', style: 'margin-top:8px' }, ['Firmware ' + (io.Firmware || '–'),
       io.UsbCharger ? 'USB charger ' + io.UsbCharger : '', io.LastResult ? 'last: ' + io.LastResult : ''].filter(Boolean).join(' · ')));
   }
@@ -1158,8 +1158,17 @@ async function tabIo(main) {
     S.forms[section.section] = form;
     const byKey = {};
     section.fields.forEach(f => { byKey[f.key] = f; });
+    // the names are kept the same on the board and in Venus OS (io_board.py): show the ones in use now;
+    // a part set to "not used" on the board has no settings here
+    const live = await api('/api/ioboard'), b = live.ok && live.data.available ? live.data : null;
+    const unused = new Set(b ? b.unused || [] : []);
+    if (b) {
+      section.values = Object.assign({}, section.values);
+      for (const o of b.outputs) if (/^out[12]$/.test(o.output) && o.name) section.values[o.output + '_name'] = o.name;
+      for (const i of b.inputs) if (i.key && i.name) section.values[i.key + '_name'] = i.name;
+    }
     for (const [title, keys] of IOB_NAMES) main.append(h('div', { class: 'card' }, h('h3', {}, 'I/O extension · ' + title.toLowerCase()),
-      ...keys.map(k => byKey[k]).filter(Boolean).map(f => f.type === 'bool' ? toggleRow(form, f, section) : fieldRow(form, f, section))));
+      ...keys.filter(k => !unused.has(k.split('_')[0])).map(k => byKey[k]).filter(Boolean).map(f => f.type === 'bool' ? toggleRow(form, f, section) : fieldRow(form, f, section))));
     return;
   }
   const outCard = h('div', { class: 'card ovg' }), inCard = h('div', { class: 'card ovg' }), note = h('div', { class: 'muted', style: 'min-height:1.4em' });
@@ -2336,7 +2345,13 @@ function heaterStatus() {
   return t;
 }
 // a change goes to the Pi at once; the Pi collects taps for a moment and sends one command
-async function heaterSend(values, label) {
+// tap: the control that was tapped ('dial', 'pw', 'all', 'step:<off|n>', 'water:<v>', 'fan:<v>'): only the last
+// tapped control carries the ring, even when several taps go out as one command
+const heatKey = v => v.heat === false && v.water === 'off' ? 'all' : 'room' in v ? 'dial' : v.water ? 'water:' + v.water
+  : v.fan ? 'fan:' + v.fan : 'pw';
+async function heaterSend(values, label, tap) {
+  S.heatTap = { id: null, key: tap || heatKey(values) };
+  const mine = S.heatTap;
   S.heatLocal = Object.assign({}, S.heatLocal || {}, values);
   heaterRefresh();
   const form = {};
@@ -2345,6 +2360,7 @@ async function heaterSend(values, label) {
   S.heatLocal = null;
   if (!x.ok) toast((label ? label + ': ' : '') + (x.data.error || 'not sent'), true);
   if (S.state && x.data.want) S.state.truma_want = x.data.want;
+  if (x.data.want && S.heatTap === mine) mine.id = x.data.want.id;
   heaterRefresh();
   tickSoon(1500);
 }
@@ -2352,13 +2368,14 @@ async function heaterSend(values, label) {
 // while the heater takes it, green with a tick when it has it, a shake when not). No words; a failure is said once.
 function heatMark() {
   const w = S.state && S.state.truma_want;
-  if (S.heatLocal) return { v: S.heatLocal, st: 'hpend' };
+  const src = () => S.heatTap && (S.heatTap.id === null || S.heatTap.id === w.id) ? S.heatTap.key : heatKey(w.values || {});
+  if (S.heatLocal) return { v: S.heatLocal, st: 'hpend', src: S.heatTap ? S.heatTap.key : heatKey(S.heatLocal) };
   if (!w) return null;
-  if (!HEAT_DONE[w.stage]) { tickSoon(1500); return { v: w.values, st: 'hpend' }; }
+  if (!HEAT_DONE[w.stage]) { tickSoon(1500); return { v: w.values, st: 'hpend', src: src() }; }
   if (w.stage === 'replaced') return null;
   if (w.stage === 'failed' && S.heatFailSeen !== w.id) { S.heatFailSeen = w.id; toast(w.text, true); }
   if (!S.heatEnd || S.heatEnd.id !== w.id) { S.heatEnd = { id: w.id, at: Date.now() }; setTimeout(heaterRefresh, 1700); }
-  return Date.now() - S.heatEnd.at < 1600 ? { v: w.values, st: w.stage === 'confirmed' ? 'hdone' : 'hbad' } : null;
+  return Date.now() - S.heatEnd.at < 1600 ? { v: w.values, src: src(), st: w.stage === 'confirmed' ? 'hdone' : 'hbad' } : null;
 }
 // the ring keeps turning across redraws (and the tick keeps fading): their clocks come from here
 function heatClock() {
@@ -2366,7 +2383,7 @@ function heatClock() {
   r.setProperty('--spin', -(Date.now() % 1400) + 'ms');
   r.setProperty('--fade', -(S.heatEnd ? Math.min(1600, Date.now() - S.heatEnd.at) : 0) + 'ms');
 }
-const heatMarkOn = (m, k, val) => m && k in m.v && (val === undefined || m.v[k] === val) ? ' ' + m.st : '';
+const heatMarkOn = (m, key) => m && m.src === key ? ' ' + m.st : '';
 // redraw the heater tab off-screen and swap it in, so it never goes blank; a newer redraw wins
 async function heaterRefresh() {
   if (S.tab !== 'heater' || onSettings() || $('#savebar:not([hidden])')) return;   // keep unsaved changes
@@ -2489,7 +2506,7 @@ async function tabHeater(main) {
   // the dial: only the knob drags (a finger elsewhere scrolls the page); sent once on release
   const m = heatMark();
   heatClock();
-  const dial = h('div', { class: 'hdial' + heatMarkOn(m, 'room'), style: 'display:flex;justify-content:center;margin:4px auto 0;width:260px;max-width:100%;border-radius:50%' });
+  const dial = h('div', { class: 'hdial' + heatMarkOn(m, 'dial'), style: 'display:flex;justify-content:center;margin:4px auto 0;width:260px;max-width:100%;border-radius:50%' });
   const draw = () => { dial.innerHTML = dialSvg(t, S.heatSet, live); };
   draw();
   if (live && canEdit()) {
@@ -2511,25 +2528,24 @@ async function tabHeater(main) {
     const end = ev => {
       if (ev.pointerId !== S.heatDrag) return;
       S.heatDrag = null; S.heatTimer = null;
-      if (S.heatSet !== cur) heaterSend({ room: S.heatSet, heat: true }, 'Room ' + S.heatSet + ' °C');
+      if (S.heatSet !== cur) heaterSend({ room: S.heatSet, heat: true }, 'Room ' + S.heatSet + ' °C', 'dial');
     };
     dial.addEventListener('pointerup', end); dial.addEventListener('pointercancel', end);
     dial.addEventListener('touchmove', ev => { if (S.heatDrag != null) ev.preventDefault(); }, { passive: false });
   }
-  const step = d => { const v = Math.max(DIAL.min, Math.min(DIAL.max, cur + d)); heaterSend({ room: v, heat: true }, 'Room ' + v + ' °C'); };
+  const step = d => { const v = Math.max(DIAL.min, Math.min(DIAL.max, cur + d)); heaterSend({ room: v, heat: true }, 'Room ' + v + ' °C', 'dial'); };
   const roundBtn = (label, aria, onclick) => h('button', { type: 'button', class: 'btn', 'aria-label': aria, disabled: dis, onclick,
     style: 'width:52px;height:52px;border-radius:50%;padding:0;font-size:1.5rem' }, label);
-  const off = !!(m && m.v.heat === false), allOff = off && m.v.water === 'off';
-  const power = h('button', { type: 'button', class: 'btn' + (allOff || !m || Object.keys(m.v).join() !== 'heat' ? '' : ' ' + m.st), title: 'Heating ' + (t && t.heat ? 'off' : 'on'), 'aria-label': 'Heating ' + (t && t.heat ? 'off' : 'on'), disabled: dis,
+  const power = h('button', { type: 'button', class: 'btn' + heatMarkOn(m, 'pw'), title: 'Heating ' + (t && t.heat ? 'off' : 'on'), 'aria-label': 'Heating ' + (t && t.heat ? 'off' : 'on'), disabled: dis,
     style: 'width:64px;height:64px;border-radius:50%;padding:0;font-size:1.7rem;' + (t && t.heat ? 'background:#e8590c;border-color:#e8590c;color:#fff' : ''),
-    onclick: () => heaterSend({ heat: !(t && t.heat) }, 'Heating ' + (t && t.heat ? 'off' : 'on')) }, '⏻');
-  // one row each: Heater (off or a temperature), Hot water, Fan; [value, label, values sent, ring]
-  const seg = (items, cur) => h('div', { class: 'seg hseg', role: 'radiogroup' }, items.map(([v, l, send, mk]) =>
-    h('button', { type: 'button', role: 'radio', 'aria-checked': String(cur) === String(v), class: 'segbtn' + (String(cur) === String(v) ? ' on' : '') + (mk || ''), disabled: dis,
-      onclick: () => heaterSend(send, l) }, l)));
+    onclick: () => heaterSend({ heat: !(t && t.heat) }, 'Heating ' + (t && t.heat ? 'off' : 'on'), 'pw') }, '⏻');
+  // one row each: Heater (off or a temperature), Hot water, Fan; [value, label, values sent, tap key]
+  const seg = (items, cur) => h('div', { class: 'seg hseg', role: 'radiogroup' }, items.map(([v, l, send, key]) =>
+    h('button', { type: 'button', role: 'radio', 'aria-checked': String(cur) === String(v), class: 'segbtn' + (String(cur) === String(v) ? ' on' : '') + heatMarkOn(m, key), disabled: dis,
+      onclick: () => heaterSend(send, l, key) }, l)));
   const stepNow = !live ? '' : t.heat ? Math.round(t.set) : 'off';
-  const steps = [['off', 'Off', { heat: false }, off && !allOff ? ' ' + m.st : '']].concat((ui.heat_steps || []).map(n =>
-    [n, n + '°', { heat: true, room: n }, m && m.v.room === n ? ' ' + m.st : '']));
+  const steps = [['off', 'Off', { heat: false }, 'step:off']].concat((ui.heat_steps || []).map(n =>
+    [n, n + '°', { heat: true, room: n }, 'step:' + n]));
   const fan = (t && t.fan) || 'eco';
   const status = t ? [{ off: 'Off', on: 'On', starting: 'Starting', warning: 'Warning', error: 'Error' }[t.op] || t.op,
     t.burn ? ({ el: 'heating electrically', mix: 'gas and electric' }[t.burn] || 'gas burning') : '', t.v != null ? Number(t.v).toFixed(1) + ' V' : '',
@@ -2551,10 +2567,10 @@ async function tabHeater(main) {
       roundBtn('−', 'colder', () => step(-1)), power, roundBtn('+', 'warmer', () => step(1))),
     h('div', { class: 'muted' }, 'Heater'), seg(steps, stepNow),
     h('div', { class: 'muted', style: 'margin-top:10px' }, 'Hot water' + (t && t.wt != null ? ' · ' + f(t.wt) + ' °C' : '')),
-    seg(ui.water.map(([v, l]) => [v, l, { water: v }, allOff ? '' : heatMarkOn(m, 'water', v)]), t && t.water),
+    seg(ui.water.map(([v, l]) => [v, l, { water: v }, 'water:' + v]), t && t.water),
     h('div', { class: 'muted', style: 'margin-top:10px' }, 'Fan'),
-    seg(ui.fan.map(([v, l]) => [v, l, { fan: v }, heatMarkOn(m, 'fan', v)]), fan),
-    h('button', { type: 'button', class: 'btn alloff' + (allOff ? ' ' + m.st : ''), disabled: dis, onclick: () => heaterSend({ heat: false, water: 'off' }, 'All off') }, '⏻ All off'),
+    seg(ui.fan.map(([v, l]) => [v, l, { fan: v }, 'fan:' + v]), fan),
+    h('button', { type: 'button', class: 'btn alloff' + heatMarkOn(m, 'all'), disabled: dis, onclick: () => heaterSend({ heat: false, water: 'off' }, 'All off', 'all') }, '⏻ All off'),
     status ? h('div', { class: 'muted', style: 'margin-top:10px;text-align:center' }, status) : null));
   if (!onSettings()) {
     const side = h('div', {}, await heaterPlanCard(t, live));
@@ -4592,6 +4608,8 @@ function drawSensorWifi(box) {
   const off = !canEdit() || !!sw.busy || !dev;
   const setMode = m => {
     if (m === 'van' && !ssid) { sw.want = { mode: 'van', t: Date.now(), local: true }; redrawSensorWifi(); return; }
+    if (m === 'ap' && cur !== 'ap' && !confirm('AP only: the I/O extension leaves the van Wi-Fi. Venus OS mods, the dashboard and Venus OS lose it ' +
+      '(tanks, switches, heater) until you join its own Wi-Fi “IOextension-1” and switch it back. Continue?')) return;
     sw.want = { mode: m, t: Date.now() };
     sensorCmd('wifi mode ' + m, 'Switching the I/O extension…');
   };

@@ -224,7 +224,7 @@ SCHEMA = {
             F('out2_name', 'text', 'Output 2 name', '', default='Output 2'),
             F('usb_name', 'text', 'USB socket name', '', default='USB socket'),
             F('in1_mode', 'select', 'Input 1', 'What an active input does in Venus OS.', options=INPUT_MODES, default='alarm'),
-            F('in1_name', 'text', 'Input 1 name', '', default='Gas alarm'),
+            F('in1_name', 'text', 'Input 1 name', '', default='Input 1'),
             F('in2_mode', 'select', 'Input 2', '', options=INPUT_MODES, default='off'),
             F('in2_name', 'text', 'Input 2 name', '', default='Input 2'),
             F('in3_mode', 'select', 'Input 3', '', options=INPUT_MODES, default='off'),

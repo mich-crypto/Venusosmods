@@ -15,7 +15,7 @@ void inputs_begin() {
   prefs.begin("in", true);
   for (uint8_t i = 0; i < 3; i++) {
     activeLow[i] = prefs.getBool(("l" + String(i)).c_str(), false);
-    names[i] = prefs.getString(("n" + String(i)).c_str(), i == 0 ? "Gas alarm" : "Input " + String(i + 1));
+    names[i] = prefs.getString(("n" + String(i)).c_str(), "Input " + String(i + 1));
   }
   prefs.end();
   for (uint8_t i = 0; i < 3; i++) {

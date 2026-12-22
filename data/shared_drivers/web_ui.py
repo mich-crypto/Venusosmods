@@ -64,7 +64,7 @@ from web_core import (  # noqa: E402,F401  re-exported: other modules and the te
 
 log = logging.getLogger('web_ui')
 
-VERSION = '2.37.2'   # Venus OS mods version, shown at the top of the page
+VERSION = '2.37.3'   # Venus OS mods version, shown at the top of the page
 # digitalinput /State as Venus OS shows it; DI_ACTIVE: the states that mean "on" / "active"
 DI_STATES = {0: 'low', 1: 'high', 2: 'off', 3: 'on', 4: 'no', 5: 'yes', 6: 'open', 7: 'closed',
              8: 'ok', 9: 'alarm', 10: 'running', 11: 'stopped'}
@@ -236,7 +236,7 @@ def dashboard_data(services, relays=None):
                             'active': bool((a or 0) > 0.2 or (w or 0) > 2)})
     # the I/O board sees the EBL's mains: its built-in charger has no current reading
     io = next((v for name, v in by_kind.get('switch', []) if v.get('/Mgmt/ProcessName') == 'io_board.py'), {})
-    if io.get('/IoBoard/Mains') and not any(s['kind'] == 'shore' for s in sources):
+    if io.get('/IoBoard/Mains') and 'ebl' not in json.loads(io.get('/IoBoard/Unused') or '[]') and not any(s['kind'] == 'shore' for s in sources):
         sources.append({'kind': 'shore', 'name': 'Shore power (EBL)', 'a': None, 'w': None, 'state': 'Mains on',
                         'pv_w': None, 'today_kwh': None, 'active': True})
     order = {'solar': 0, 'alternator': 1, 'shore': 2}
@@ -281,10 +281,14 @@ def dashboard_data(services, relays=None):
         break
 
     # I/O board outputs and the fridge (their own switch services)
+    try:                                   # parts set to "not used" on the board: never shown (also before a restart)
+        io_unused = set(json.loads(io.get('/IoBoard/Unused') or '[]'))
+    except (TypeError, ValueError):
+        io_unused = set()
     switches = []
     for ch in ('ebl', 'out1', 'out2', 'usb'):
         base = '/SwitchableOutput/%s/' % ch
-        if base + 'Name' in io:
+        if base + 'Name' in io and ch not in io_unused:
             switches.append({'output': ch, 'name': io.get(base + 'Settings/CustomName') or io.get(base + 'Name'),
                              'state': io.get(base + 'State'), 'available': io.get(base + 'Status') != 0x20,
                              'load': io.get('/IoBoard/Out%sLoad' % ch[-1]) if ch in ('out1', 'out2') else None})
@@ -326,6 +330,8 @@ def dashboard_data(services, relays=None):
     for name, v in by_kind.get('digitalinput', []):
         if v.get('/Mgmt/ProcessName') == 'esp32_hydro_tank.py' or name.endswith('.' + VAN_ALARM):
             continue
+        if v.get('/Mgmt/ProcessName') == 'io_board.py' and name.rsplit('_', 1)[-1] in io_unused:
+            continue
         state = v.get('/State')
         if not isinstance(state, int) or isinstance(state, bool):
             continue
@@ -337,7 +343,7 @@ def dashboard_data(services, relays=None):
 
     # van level from the I/O board's tilt sensor
     van_level = None
-    if _num(io.get('/IoBoard/Pitch')) is not None and _num(io.get('/IoBoard/Roll')) is not None:
+    if 'tilt' not in io_unused and _num(io.get('/IoBoard/Pitch')) is not None and _num(io.get('/IoBoard/Roll')) is not None:
         van_level = {'pitch': _num(io.get('/IoBoard/Pitch')), 'roll': _num(io.get('/IoBoard/Roll')),
                  'raise_mm': _num(io.get('/IoBoard/RaiseMm')), 'moving': bool(io.get('/IoBoard/Moving'))}
 
@@ -2362,14 +2368,19 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
                 climate = {'name': values.get('/CustomName'), 'c': values.get('/Temperature'),
                            'rh': values.get('/Humidity'), 'dew': values.get('/DewPoint'), 'connected': values.get('/Connected')}
             else:
-                inputs.append({'service': svc, 'name': values.get('/CustomName') or values.get('/ProductName'),
+                inputs.append({'service': svc, 'key': svc.rsplit('_', 1)[-1] if re.search(r'_in[123]$', svc) else None,
+                               'name': values.get('/CustomName') or values.get('/ProductName'),
                                'alarm': values.get('/Alarm'), 'state': values.get('/State')})
         io = dict((k.split('/')[-1], v.get(k)) for k in v if k.startswith('/IoBoard/'))
-        return jsonr({'ok': True, 'available': True, 'service': name, 'connected': v.get('/Connected'),
+        try:
+            unused = json.loads(v.get('/IoBoard/Unused') or '[]')
+        except (TypeError, ValueError):
+            unused = []
+        return jsonr({'ok': True, 'available': True, 'service': name, 'connected': v.get('/Connected'), 'unused': unused,
                       'name': v.get('/CustomName'), 'outputs': outputs, 'inputs': inputs, 'climate': climate, 'io': io})
 
     IOBOARD_DEFAULTS = {'custom_name': 'I/O board',
-                        'in1_mode': 'alarm', 'in1_name': 'Gas alarm', 'in2_mode': 'off', 'in3_mode': 'off',
+                        'in1_mode': 'alarm', 'in2_mode': 'off', 'in3_mode': 'off',
                         'movement_alarm': 'no', 'dew_warning': 'yes', 'climate_service': 'yes'}
 
     def api_ioboard_add(self, req):
@@ -3061,7 +3072,7 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
 
     # Commands for the I/O extension, sent at once over the Wi-Fi network by the water driver (no restart).
     # The answer arrives in /Hydro/CommandResult, which the page asks for with GET.
-    SENDER_CMD = re.compile(r'^(phone (pair|forget)|wifi (mode (van|ap)|join [^\n\r]{1,100}|forget [^\t\n\r]{1,32}|scan)|reboot|dlog|bt (on|off)|grey threshold \d{3,4}|truma sim (on|off|err ([WE]\d{1,3}|0))|truma|truma set( (heat=(on|off)|room=\d{1,2}|fan=(eco|high)|water=(off|eco|hot|boost)|energy=(gas|electricity|mix)|power=(0|900|1800)|timer=(on|off)|tstart=\d\d:\d\d|tstop=\d\d:\d\d|troom=\d{1,2}|twater=(off|eco|hot|boost))){1,9})$')
+    SENDER_CMD = re.compile(r'^(tilt level|phone (pair|forget)|wifi (mode (van|ap)|join [^\n\r]{1,100}|forget [^\t\n\r]{1,32}|scan)|reboot|dlog|bt (on|off)|grey threshold \d{3,4}|truma sim (on|off|err ([WE]\d{1,3}|0))|truma|truma set( (heat=(on|off)|room=\d{1,2}|fan=(eco|high)|water=(off|eco|hot|boost)|energy=(gas|electricity|mix)|power=(0|900|1800)|timer=(on|off)|tstart=\d\d:\d\d|tstop=\d\d:\d\d|troom=\d{1,2}|twater=(off|eco|hot|boost))){1,9})$')
 
     def send_sender_command(self, cmd):
         """(ok, error, status) of handing one command to the water driver."""

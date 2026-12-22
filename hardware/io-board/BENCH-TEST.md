@@ -31,7 +31,7 @@ a potentiometer, a DS18B20, optional: an oscilloscope and a thermometer or therm
 |---|---|
 | Grey-tank common rod (GPIO9) only pulsed: ≤ 20 ms per reading, wait ≥ 5 ms before sampling, alternate polarity if possible, idle low | A11: no DC on the rods (corrosion); 10 kΩ/100 nF settle time |
 | USB_PD_EN (GPIO41) off when the board is too warm (SHT40 or ESP32 internal temperature, e.g. above 70 °C) | A3: no airflow in the wall |
-| USB_PD_EN off below a set battery voltage (this van: LiFePO4, 12.8 V), on again with hysteresis | A9: the charger would otherwise drain to the EBL's 10.5 V cut-off |
+| ~~USB_PD_EN off below a set battery voltage~~ dropped in firmware 5.27: the JK BMS protects the battery | A9 |
 | Battery reading: 2-point calibration stored in flash; read it with the charger paused, or correct for its current | A8: divider tolerance, ADC, shared ground |
 | Ground check: if the battery reading drops more than 0.3 V the moment the charger switches on, switch it off and warn | A2: a missing or loose J5 ground |
 | EBL ON/OFF: pulse ≈ 300 ms, never both at once | as the LT 100 does |

@@ -252,9 +252,11 @@ async function tapAndFollow(page, m, name, sel, opts = {}) {
     for (let i = 0; i < rows; i++) {
       await mark(i);
       const sel = `.sw[data-t="row${i}"]`;
-      if (await page.locator(sel).isDisabled()) continue;
+      // the list is drawn again now and then (a push, the 3 s refresh): mark, read and tap in one go
+      const dis = await page.evaluate(k => { const s = document.querySelectorAll('.ovr .sw')[k]; if (!s) return true; s.dataset.t = 'row' + k; return s.disabled; }, i);
+      if (dis) continue;
       const before = await stateOf(page, sel);
-      await page.click(sel);
+      await page.evaluate(k => { const s = document.querySelectorAll('.ovr .sw')[k]; if (s) s.click(); }, i);
       await sleep(100);
       // the row is drawn again: mark it again to read it
       await mark(i);

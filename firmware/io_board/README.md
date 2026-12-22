@@ -1,10 +1,17 @@
-# I/O board firmware 5.26
+# I/O board firmware 5.27
 
 Firmware for the **I/O extension**: the I/O board (`hardware/io-board`, ESP32-S3-WROOM-1-N8), **rev 0.5**. 5.8 follows rev 0.5: the RJ45 expansion
 port is gone, the USB-C charger's output voltage is read (GPIO3) and the charger safety rules of
 [BENCH-TEST.md](../../hardware/io-board/BENCH-TEST.md) are in `dev_usb.cpp`, and the battery reading
 takes a 2-point calibration.
 The only firmware in this repository; the ESP32 dev-board firmware (4.x) has been removed.
+
+5.27: no low-voltage protection on the board any more (the JK BMS protects the battery): no battery LOW warning,
+"keep 12 V on" no longer waits for 12.0 V, the USB charger no longer switches off at a low battery (`usb low` is gone).
+Page: Outputs and Inputs as one list each (name, In use tick, settings next to it); 12 V one switch plus a start-up
+tick; no Battery tab, no fresh-water Test card; input 1 is called "Input 1"; a warning before "Own Wi-Fi always".
+Truma page: after several quick taps only the control tapped last carries the ring. Tilt tab: the level as a
+picture (van seen from above, as on the dashboard).
 
 5.26: every input, output and sensor can be set to *not used* (System → Parts in use, or `use <part> on|off`):
 the board leaves it alone and Venus OS mods leaves it out of Venus OS, the pages and the alarms.
@@ -18,7 +25,7 @@ outputs, the USB-C socket and the Truma test switches (instead of On / Off butto
 relays the page) the file upload is hidden.
 
 5.23: keep 12 V on (on by default). After a start the board switches the EBL's 12 V system on, and switches it on
-again 15 s after it went off (front button, panel, power cut). Not below 12.0 V battery; "ebl off" pauses it until
+again 15 s after it went off (front button, panel, power cut). "ebl off" pauses it until
 "ebl on" or a restart; "ebl keep off" turns it off. `/api/status` `io.ebl` adds `keep` and `keep_paused`.
 
 5.22: updates straight from GitHub, easy to find. On a Wi-Fi with internet the board checks GitHub by itself (20 s
@@ -71,7 +78,7 @@ Open `io_board.ino` in the Arduino IDE: every file below is a tab.
 | `dev_grey.cpp` | grey water rods (GPIO9 common, GPIO1/2/7/8), pulsed both ways |
 | `dev_outputs.cpp` | Output 1/2 relays (GPIO38/39), load sense (GPIO14/6), `direct` or `twoway` |
 | `dev_inputs.cpp` | inputs 1–3 (GPIO11/12/13), name, active high/low |
-| `dev_usb.cpp` | USB-C tablet charger: on/off (GPIO41), output voltage (GPIO3), off when hot (70 °C), below the `usb low` battery voltage (12.8 V) or when the battery reading drops as it starts (J5 ground) |
+| `dev_usb.cpp` | USB-C tablet charger: on/off (GPIO41), output voltage (GPIO3), off when hot (70 °C) or when the battery reading drops as it starts (J5 ground) |
 | `dev_tilt.cpp` | LIS3DH: pitch, roll, mm to raise each wheel, movement |
 | `dev_climate.cpp` | SHT40: temperature, humidity, dew point |
 | `dev_truma.cpp` | Truma CP plus: answers like an iNet box (GPIO17/18/21), settings, simulation |

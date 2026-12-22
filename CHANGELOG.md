@@ -4,6 +4,23 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.37.3 – 2026-12-22
+- **Names of the I/O extension's outputs and inputs are the same everywhere.** Renamed on the board, in Venus OS
+  mods (Settings → Inputs & outputs) or in the Venus OS GUI: the name goes to the other two. The settings page
+  shows the name in use.
+- **Parts set to "not used" stay out of the dashboard and the overviews**, also before the driver has restarted
+  (outputs, inputs, van level, climate).
+- **Dashboard → Van level: Set as level** button (the board's `tilt level`).
+- **I/O extension page → Tilt: the level as a picture**, as on the dashboard (firmware 5.27).
+- **No low-voltage protection on the I/O extension any more**: the JK BMS protects the battery (firmware 5.27).
+- **I/O extension page, simpler (firmware 5.27):** Outputs and Inputs are one list each: the name (edit it in
+  place), an *In use* tick and the settings next to it. 12 V system: one switch and a tick *Switch 12 V on at
+  start-up*. No Battery tab (the voltage stays on the Overview), no Test card under Fresh water. Input 1 is
+  called *Input 1* (no longer *Gas alarm*).
+- **Switching the I/O extension to "AP only" asks first**: it then leaves the van Wi-Fi and the Pi loses it.
+- **Heater: one ring at a time.** After several quick taps only the control tapped last shows the ring
+  (dashboard, Venus OS mods, the I/O extension's page).
+
 ## 2.37.2 – 2026-12-22
 - **Any input, output or sensor can be set to "not used".** On the I/O extension (firmware 5.26, its page:
   System → Parts in use) and on a micro sensor (firmware 1.0.21, settings group *In use*). A part that is not used
