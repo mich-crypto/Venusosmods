@@ -172,6 +172,10 @@ details.fold .card { border:0; padding:0; margin:0; background:none; }   /* a ca
 .ldot { width:8px; height:8px; border-radius:50%; flex:none; }
 .ldot.br { animation:breathe 2.4s ease-in-out infinite; } @keyframes breathe { 0%,100% { opacity:.25; } 50% { opacity:1; } }
 .nlist { border:1px solid var(--line); border-radius:4px; margin:6px 0; }
+.tgk { display:flex; align-items:center; gap:10px; padding:7px 0; cursor:pointer; } .tgk input { width:20px; height:20px; margin:0; flex:none; }
+.wmsg { margin:8px 0; font-weight:600; } .wmsg.ok { color:var(--ok); } .wmsg.bad { color:var(--bad); } .wmsg.busy { color:var(--accent, #387dc5); }
+.wmsg.busy::before { content:''; display:inline-block; width:.8em; height:.8em; margin-right:6px; border:2px solid currentColor; border-right-color:transparent; border-radius:50%; animation:wspin 1s linear infinite; vertical-align:-1px; }
+@keyframes wspin { to { transform:rotate(360deg); } }
 .nitem { display:flex; align-items:center; gap:8px; padding:7px 10px; border-bottom:1px solid var(--line-soft); flex-wrap:wrap; }
 .nitem:last-child { border-bottom:0; } .nitem .nm { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .nitem.pick { cursor:pointer; }
@@ -436,7 +440,8 @@ tbody tr:hover td { background:transparent; }
 .hsec { min-width:0; } .hsec.c2 { grid-column:span 2; } .hsec.c3 { grid-column:span 3; }
 .hsech { margin:0 4px 8px; font-size:.72rem; letter-spacing:.16em; text-transform:uppercase; font-weight:600; color:var(--muted); }
 .hsec .hgrid { grid-template-columns:repeat(var(--c, 1), minmax(0, 1fr)); } .hgrid.c1 { --c:1; } .hgrid.c2 { --c:2; } .hgrid.c3 { --c:3; }
-.hins { margin-top:8px; border-top:1px solid var(--line-soft); padding-top:6px; }
+.hins { margin-top:10px; border-top:1px solid var(--line-soft); padding-top:6px; }
+.hswl { margin-top:6px; display:flex; flex-direction:column; } .hsub { font-size:.72rem; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); margin:2px 0 4px; }
 .hmore { margin-top:8px; background:none; border:0; color:var(--accent); font:inherit; font-size:.85rem; padding:4px 0; text-align:left; cursor:pointer; }
 @media (max-width:760px) { .hsecs { grid-template-columns:1fr; } .hsec.c2, .hsec.c3 { grid-column:auto; } }
 @media (max-width:520px) { .hsec .hgrid { grid-template-columns:1fr 1fr; } .hsec .hgrid.c1 { grid-template-columns:1fr; } }
@@ -536,7 +541,7 @@ const TABS = [['home', 'Home', 'home', false], ['geofence', 'Alarm', 'geofence',
   ['gasdev', 'Gas sensor', 'devices', true], ['sensors', 'Micro sensors', 'devices', false], ['venus', 'Venus OS mods', 'devices', false],
   ['bms', 'JK BMS', 'devices', false],
   // Settings: the Pi and this page itself; every firmware update
-  ['update', 'Updates', 'system', false], ['settings', 'Login and dashboard', 'system', false],
+  ['update', 'Updates', 'system', false], ['settings', 'Android display', 'system', false], ['pin', 'PIN', 'system', false],
   ['connect', 'Connectivity', 'system', false], ['pi', 'Raspberry Pi', 'system', false], ['debug', 'Debug', 'system', false],
   ['backup', 'Backup', 'system', false], ['iphone', 'iPhone app', 'system', false]];
 const SECTIONS = ['home', 'geofence', 'auto', 'history', 'devices', 'system'];
@@ -1082,7 +1087,7 @@ async function renderTab() {
               gas: el => tabDevice('mopeka', el, onSettings() ? 'device' : 'level'), gasdev: el => tabDevice('mopeka', el, 'device'), ioext: tabIoExt,
               water: el => tabDevice('esp32', el, 'fresh'), grey: el => tabDevice('esp32', el, 'grey'), climate: tabClimate,
               heater: tabHeater, io: tabIo, sensors: tabSensors, battery: tabBattery, bms: tabBms, venus: tabVenus, pi: async el => { el.append(await systemCard(S.state)); },
-              starlink: tabStarlink, geofence: tabGeofence, settings: tabSettings, notify: tabNotify, connect: tabConnect, debug: tabDebug,
+              starlink: tabStarlink, geofence: tabGeofence, settings: tabSettings, pin: tabPin, notify: tabNotify, connect: tabConnect, debug: tabDebug,
               backup: m => m.append(backupCard()), iphone: m => m.append(iphoneCard()), update: tabUpdate }[S.tab];
   // a tab that waits for the Pi (battery history, logs) says so instead of staying blank
   // Each draw gets its own box: a tab that is still waiting for the Pi when you switch away then fills its old,
@@ -1095,7 +1100,7 @@ async function renderTab() {
 }
 
 // ------------------------------------------------------- I/O board (io_board.py): 12 V, outputs, USB, inputs, climate, tilt
-const IOB_GROUPS = [['Switches, climate, tilt: connection', ['connection', 'sensor_host', 'device_id', 'sender_password']]];
+const IOB_GROUPS = [];   // the address and passwords are found by themselves (2.37.4): nothing to set here
 // on Systems → Inputs & outputs, Settings: the names of the I/O extension's outputs and what its inputs do
 const IOB_NAMES = [['Outputs', ['ebl_name', 'out1_name', 'out2_name', 'usb_name']],
   ['Inputs', ['in1_mode', 'in1_name', 'in2_mode', 'in2_name', 'in3_mode', 'in3_name']]];
@@ -1211,27 +1216,45 @@ async function tabIo(main) {
 }
 
 // Devices → I/O extension: one board, two drivers (esp32_hydro_tank.py: the tanks; io_board.py: switches, climate, tilt)
+// (2.37.4) The info view shows the board's own page, as when you open it on the board; the settings view keeps the
+// Pi's settings for it. Live readings are on the board's page (System → debug).
 async function tabIoExt(main) {
   await tabDevice('esp32', main, 'device');
+  if (!onSettings()) { main.append(ioextFrame()); return; }
   const forms = S.forms;
   await tabIoBoard(main);
   S.forms = Object.assign(forms, S.forms);
-  if (onSettings()) main.append(ioextFrame());
 }
 // The I/O extension's own page, relayed by the Pi (/ioext/, routes_ioext.py): also over Tailscale. It gets this
 // page's PIN (the board has the same one), so it does not ask again.
 function ioextFrame() {
+  let pin = '';
   try {
     const a = S.auth ? atob(S.auth.replace(/^Basic /, '')) : '';
-    if (a) sessionStorage.setItem('pin', a.slice(a.indexOf(':') + 1));
+    if (a) { pin = a.slice(a.indexOf(':') + 1); sessionStorage.setItem('pin', pin); }
   } catch (e) { /* the board page asks for it */ }
-  const f = h('iframe', { src: '/ioext/', class: 'ioframe', title: 'I/O extension page', loading: 'lazy' });
+  const dev = deviceOf(S.state || {}, 'water'), ip = dev && dev.values['/Hydro/WifiIp'];
+  const f = h('iframe', { class: 'ioframe', title: 'I/O extension page' });
+  const note = h('div', { class: 'muted' }, 'Opening the I/O extension…');
+  // ask the board first: a page that does not answer shows why instead of a white frame
+  const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 8000);
+  // without a PIN the probe would only be refused: then the frame opens and the board page asks for it
+  (pin || !S.state.password_set ? fetch('/ioext/api/status', { signal: ctl.signal, headers: pin ? { 'X-Pin': pin } : {} }) : Promise.resolve({ status: 200 })).then(r => {
+    clearTimeout(to);
+    if (r.status >= 500) throw new Error('');    // a 403 (PIN) is fine: the board page asks for it
+    note.remove(); f.src = '/ioext/';
+  }).catch(e => {
+    clearTimeout(to);
+    note.replaceChildren('The I/O extension does not answer' + (ip ? ' (last at ' + ip + ')' : '') + '. Own Wi-Fi only? Join it and open 192.168.4.1.');
+    note.className = 'banner warn'; f.remove();
+  });
   const fit = () => { try { const d = f.contentDocument; if (d && d.body) f.style.height = Math.max(420, d.documentElement.scrollHeight) + 'px'; } catch (e) { /* not loaded */ } };
   f.onload = () => {
     fit(); clearInterval(S.ioFrameT);
     S.ioFrameT = setInterval(() => { if (!document.body.contains(f)) clearInterval(S.ioFrameT); else fit(); }, 1000);
   };
-  return h('div', { class: 'card' }, h('h3', {}, 'On the I/O extension'), f);
+  return h('div', { class: 'card' }, h('div', { class: 'row', style: 'align-items:center' }, h('h3', { style: 'margin:0;flex:1' }, 'On the I/O extension'),
+    ip ? h('a', { href: 'http://' + ip + '/', target: '_blank', rel: 'noopener', class: 'btn small' }, ip + ' ↗') : null), note, f);
 }
 async function tabIoBoard(main) {
   S.forms = {};
@@ -1252,7 +1275,7 @@ async function tabIoBoard(main) {
   const row = f => f.type === 'bool' ? toggleRow(form, f, section) : fieldRow(form, f, section);
   const card = h('div', { class: 'card' });
   for (const [title, keys] of IOB_GROUPS) card.append(h('h4', { class: 'group' }, title), ...keys.map(k => byKey[k]).filter(Boolean).map(row));
-  main.append(card);
+  if (card.childElementCount) main.append(card);
 }
 
 
@@ -1386,11 +1409,14 @@ async function tabHome(main) {
   const solar = (d.sources || []).filter(x => x.kind === 'solar');
   if (solar.length) tiles.push(tile('sun', 'Solar', 'battery', [big(Math.round(solar.reduce((a, x) => a + (x.pv_w || 0), 0)), 'W'),
     sm('today ' + num(solar.reduce((a, x) => a + (x.today_kwh || 0), 0), 2) + ' kWh')]));
+  // the alternator (Orion DC-DC) and shore power: each its own tile, like Solar; no device names
   const chg = (d.sources || []).filter(x => x.kind !== 'solar');
-  if (chg.length) {
-    const on = chg.filter(x => x.active), w = on.reduce((a, x) => a + (x.w || 0), 0);
-    tiles.push(tile('power', 'Charging', 'battery', [big(on.length ? (w ? Math.round(w) : 'on') : 'off', on.length && w ? 'W' : ''),
-      sm(chg.map(x => x.name + (x.active ? '' : ' off')).join(' · '))]));
+  for (const [kind, label] of [['alternator', 'Alternator'], ['shore', 'Shore power']]) {
+    const xs = chg.filter(x => x.kind === kind);
+    if (!xs.length) continue;
+    const on = xs.filter(x => x.active), w = on.reduce((a, x) => a + (x.w || 0), 0), amps = on.reduce((a, x) => a + (x.a || 0), 0);
+    tiles.push(tile('power', label, 'battery', [big(on.length ? (w ? Math.round(w) : 'on') : 'off', on.length && w ? 'W' : ''),
+      sm(on.length ? (amps ? num(amps, 1) + ' A' : 'charging') : 'not charging')]));
   }
   if (b && b.soc != null) { const ot = outlookTile(tile, big, sm, u); if (ot) { if (solar.length + chg.length !== 1) ot.classList.add('wide'); tiles.push(ot); } }
   // ---- Climate: inside, the heater, the fridge
@@ -1431,7 +1457,7 @@ async function tabHome(main) {
     ...(d.vswitches || []).map(o => ({ key: 'vs:' + o.service + ':' + o.output, name: o.name, state: wantOf('vs:' + o.service + ':' + o.output, o.state), ok: o.available,
       set: v => api('/api/dashboard_set', { what: o.service === 'relay' ? 'relay' : 'switch', service: o.service, output: o.output, value: String(v) }) }))];
   const inputs = d.inputs || [];
-  if (sws.length || inputs.length) tiles.push(tile('power', 'Switches & inputs', null, [h('div', { style: 'margin-top:auto' }, sws.map(o => {
+  if (sws.length || inputs.length) tiles.push(tile('power', 'Switches & inputs', null, [h('div', { class: 'hswl' }, sws.length ? h('div', { class: 'hsub' }, 'Switches') : null, sws.map(o => {
     const btn = h('button', { type: 'button', class: 'hsw' + (o.state ? ' on' : ''), disabled: !canEdit() || !o.ok, 'aria-pressed': o.state ? 'true' : 'false',
       onclick: async () => {
         const v = btn.classList.contains('on') ? 0 : 1;
@@ -1442,7 +1468,7 @@ async function tabHome(main) {
         wantSent(o.key); tickSoon(250);
       } }, h('span', {}, o.name), h('em', {}));
     return btn;
-  }), inputs.length ? h('div', { class: 'hins' }, inputs.map(x => h('div', { class: 'hkv' }, h('span', {}, x.name),
+  }), inputs.length ? h('div', { class: 'hins' }, h('div', { class: 'hsub' }, 'Inputs'), inputs.map(x => h('div', { class: 'hkv' }, h('span', {}, x.name),
     h('b', { style: x.alarm ? 'color:var(--bad)' : null }, x.alarm ? 'ALARM' : x.state)))) : null,
   h('button', { type: 'button', class: 'hmore', onclick: () => selectTab('io') }, 'All switches and inputs ›'))], 'swtile', canEdit() ? null : 'unlock to switch'));
   // ---- Alarm
@@ -1503,7 +1529,6 @@ function deviceRows(st) {
   return rows;
 }
 async function tabDevices(main) {
-  if (canEdit()) await addSetupCard(main);
   const rows = deviceRows(S.state);
   main.append(h('div', { class: 'card devlist' }, rows.map(r => h(r.page ? 'button' : 'div', { type: r.page ? 'button' : null, class: 'lrow', onclick: r.page ? () => selectTab(r.page) : null },
     h('span', { class: 'lic' }, ico(r.icon)), h('span', { class: 'lt' }, h('b', {}, r.name), r.note ? h('small', {}, r.note) : null),
@@ -1751,7 +1776,8 @@ async function tabSystem(main) {
   main.append(h('div', { class: 'hcols' },
     h('div', { class: 'card' },
       item('update', 'Updates', 'Mods ' + (st.version || ''), 'update', upd ? h('span', { class: 'chip warn' }, 'update') : null),
-      item('lock', 'Login and dashboard', 'Login: ' + login + ' · dashboard look · setup guide', 'settings'),
+      item('phone', 'Android display', 'The look of the dashboard', 'settings'),
+      item('lock', 'PIN', 'Login: ' + login, 'pin'),
       item('wifi', 'Connectivity', 'Wi-Fi, access point, phone hotspot' + (st.backup && st.backup.on ? ' · on the hotspot' : ''), 'connect',
         st.backup && st.backup.on ? h('span', { class: 'chip warn' }, 'hotspot') : null),
       item('chip', 'Raspberry Pi', 'Temperature, memory, storage, reboot', 'pi'),
@@ -1839,12 +1865,12 @@ async function tabVenus(main) {
   if (!canEdit()) main.append(lockedNotice());
 }
 
-// System → Settings: this page's PIN and login, the setup guide
-async function tabSettings(main) {
+// System → PIN: this page's login
+async function tabPin(main) {
   const st = S.state;
   const login = st.login === false ? 'off: anyone on the van Wi-Fi can change settings'
     : !st.password_set ? 'no PIN set: the page is read-only' : st.pin_login ? 'PIN (6 digits)' : 'password';
-  main.append(h('div', { class: 'card' }, h('h3', {}, 'Page login'),
+  main.append(h('div', { class: 'card' }, h('h3', {}, 'PIN'),
     h('div', { class: 'muted', style: 'margin:4px 0 10px' }, 'Login: ' + login),
     h('div', { class: 'row' },
       !st.password_set && st.login !== false ? primary('Choose a PIN', setupPin) : null,
@@ -1853,6 +1879,10 @@ async function tabSettings(main) {
       canEdit() && st.login !== false ? plain(st.pin_login ? 'Change PIN' : 'Set a PIN', changePin) : null,
       canEdit() && st.login !== false && st.password_set ? plain('Turn the login off', loginOff) : null,
       canEdit() && S.auth ? plain('Lock this page', lock) : null)));
+}
+// System → Android display: the dashboard's look (the Van Display app and /dashboard)
+async function tabSettings(main) {
+  const st = S.state;
   // the dashboard's Home screen (the Van Display app and /dashboard): five looks, the other pages stay the same
   const DASH = [['classic', 'Classic', 'Four big tiles: battery, levels, heater, inside'],
     ['brief', 'Brief', 'What charges, the battery ring, what is used; tanks and heater below'],
@@ -1870,8 +1900,6 @@ async function tabSettings(main) {
       (v === cur ? primary : plain)(v === cur ? '✓ ' + name : name, () => pick(v), !canEdit() || v === cur),
       h('span', { style: 'flex:1' }),
       h('a', { class: 'btn small', href: '/dashboard?style=' + v, target: '_blank' }, 'Preview')))));
-  main.append(h('div', { class: 'card' }, h('h3', {}, 'Setup guide'),
-    h('div', { class: 'row' }, primary('Open the setup guide', () => openSetup(), !canEdit()))));
 }
 
 // Every temperature in the van with the device that measures it: Venus OS temperature services (I/O extension,
@@ -1957,7 +1985,6 @@ async function systemCard(st) {
     msgs.length ? msgs.map(m => h('div', { class: 'sysm' }, h('i', { class: m.lvl === 'e' ? 'bad' : 'warn' }), h('span', {}, m.text)))
       : h('div', { class: 'muted', style: 'margin:4px 0' }, r.ok ? 'Nothing to report' : 'Unlock the page to see the Pi\'s status'),
     h('div', { class: 'row', style: 'margin-top:12px' }, h('b', {}, 'Reboot'), h('span', { class: 'spacer' }),
-      h('button', { class: 'btn', style: 'margin-right:8px', disabled: !canEdit(), onclick: () => openSetup() }, 'Setup guide'),
       h('button', { class: 'btn danger', disabled: !canEdit() || senderBusy(), onclick: () => confirmThen('Reboot the Pi now? The page will be unavailable for about a minute.', () => post('/api/reboot', {})) }, 'Reboot')));
 }
 
@@ -2736,7 +2763,7 @@ const DEV = {
   mopeka: { title: 'Gas bottle', what: 'gas bottle sensor', add: flowGas, simple: ['temperature_service'] },
   esp32: { title: 'I/O extension', what: 'I/O extension', add: flowWater, simple: [],
     // connection: the Wi-Fi network only (no Bluetooth link since 2.37)
-    groups: [['Connection', ['sensor_host', 'sender_password']],
+    groups: [['Wi-Fi', []],
              ['Temperature sensors', ['temperature_service', 'temperature_name', 'temperature2_service', 'temperature2_name']],
              ['Frost alarm', ['frost_alarm', 'frost_alarm_c', 'frost_alarm_min_l', 'frost_alarm_probe']],
              ['Grey water tank', ['grey_tank', 'grey_name', 'grey_capacity_l', 'grey_alarm', 'grey_alarm_pct']]] },
@@ -2889,7 +2916,7 @@ function fridgeDeviceCard() {
 }
 
 // part: for the I/O extension (esp32) 'fresh' = Fresh water, 'grey' = Grey water, 'device' = the board; one config section
-const ESP32_GROUPS = { fresh: ['Frost alarm'], grey: ['Grey water tank'], device: ['Connection'] };
+const ESP32_GROUPS = { fresh: ['Frost alarm'], grey: ['Grey water tank'], device: ['Wi-Fi'] };
 async function tabDevice(kind, main, part) {
   const spec = DEV[kind];
   S.forms = {};
@@ -2916,7 +2943,6 @@ async function tabDevice(kind, main, part) {
     // its firmware is updated under Settings → Updates (and nowhere else)
     if (senderUpdate()) main.append(h('div', { class: 'banner warn row' }, h('span', { style: 'flex:1' }, 'New firmware ' + S.senderFw.latest + ' for the I/O extension.'),
       h('button', { type: 'button', class: 'btn small primary', onclick: () => goUpdate('sendercard') }, 'Updates ›')));
-    main.append(...waterFolds());
   }
   if (kind === 'fridge' && part === 'control') main.append(fridgeControls());
   if (kind === 'mopeka' && part === 'level') add(await gasHistoryCard());
@@ -2937,10 +2963,8 @@ async function tabDevice(kind, main, part) {
     const card = h('div', { class: 'card' }, h('h3', {}, 'Settings'));
     for (const [title, keys] of spec.groups.filter(([t]) => !part || ESP32_GROUPS[part].includes(t))) {
       const rows = keys.map(k => byKey[k]).filter(Boolean).map(row);
-      if (kind === 'esp32' && title === 'Connection') {
-        rows.slice(2).forEach(r => r.querySelectorAll('.help').forEach(e => e.remove()));   // keep the help of connection / address
-        card.append(h('h4', { class: 'group' }, title), sensorWifiBlock(), ...rows);
-      } else card.append(h('h4', { class: 'group' }, title), ...rows);
+      if (kind === 'esp32' && title === 'Wi-Fi') card.append(h('h4', { class: 'group' }, title), sensorWifiBlock());
+      else card.append(h('h4', { class: 'group' }, title), ...rows);
     }
     if (kind === 'esp32' && part === 'fresh')                     // the tank only: the I/O extension itself is under Devices
       card.append(h('h4', { class: 'group' }, 'Calibration'), h('div', { class: 'row' }, primary('Calibrate', () => flowWaterCalibrate(), !canEdit())));
@@ -4597,6 +4621,12 @@ function sensorWifiBlock() {
   }
   return box;
 }
+// One look for every Wi-Fi join (I/O extension, micro sensors, the Pi): a spinner while it connects, green when
+// connected, red with the reason (wrong password, not found) when it did not work
+function wifiMsg(st, text) {
+  if (!text) return null;
+  return h('div', { class: 'wmsg ' + (st === 'ok' ? 'ok' : st === 'failed' ? 'bad' : 'busy'), role: 'status' }, text);
+}
 function drawSensorWifi(box) {
   const sw = S.sw, dev = deviceOf(S.state, 'water'), v = dev ? dev.values : {};
   const mode = v['/Hydro/WifiMode'], ssid = v['/Hydro/WifiSsid'] || '', ip = v['/Hydro/WifiIp'];
@@ -4613,8 +4643,18 @@ function drawSensorWifi(box) {
     sw.want = { mode: m, t: Date.now() };
     sensorCmd('wifi mode ' + m, 'Switching the I/O extension…');
   };
-  const join = (name, pw) => { sw.pick = null; sw.pw = ''; sw.want = { mode: 'van', t: Date.now() };
+  const join = (name, pw) => { sw.pick = null; sw.pw = ''; sw.want = { mode: 'van', t: Date.now() }; sw.join = { ssid: name, t: Date.now() };
     sensorCmd('wifi join ' + name + (pw == null ? '' : '\t' + pw), 'Connecting the I/O extension to “' + name + '”…'); };
+  // how the join goes, right under the list (the board reports it: trying / ok / failed with the reason)
+  let jn = {};
+  try { jn = JSON.parse(v['/Hydro/WifiJoin'] || '{}'); } catch (e) { jn = {}; }
+  const joinMsg = () => {
+    const mine = sw.join && Date.now() - sw.join.t < 90000 ? sw.join : null;
+    if (jn.st && (!mine || jn.s === mine.ssid)) return wifiMsg(jn.st, jn.m);
+    if (mine && ip && ssid === mine.ssid) return wifiMsg('ok', 'Connected to “' + ssid + '”: ' + ip);
+    if (mine) return wifiMsg('trying', 'Connecting to “' + mine.ssid + '”… (the I/O extension can be away for up to half a minute)');
+    return null;
+  };
   const items = [];
   items.push(h('div', { class: 'seg', role: 'radiogroup', 'aria-label': 'I/O extension Wi-Fi', style: 'display:flex;flex-wrap:nowrap' },
     [['van', 'Wi-Fi network'], ['ap', 'AP only']].map(([m, l]) =>
@@ -4629,6 +4669,7 @@ function drawSensorWifi(box) {
         h('button', { type: 'button', class: 'btn small', disabled: off, title: 'Forget', 'aria-label': 'Forget ' + n,
           onclick: () => confirmThen('Forget “' + n + '” on the I/O extension?', () => sensorCmd('wifi forget ' + n)) }, '✕'));
     })) : h('div', { class: 'muted' }, mode ? 'No networks saved' : 'Not known yet'));
+    items.push(joinMsg());
     items.push(h('div', { class: 'row', style: 'margin-top:6px' },
       h('button', { type: 'button', class: 'btn small', disabled: off, onclick: async () => {
         const r = await sensorCmd('wifi scan', 'The I/O extension looks for networks… (about 10 s)');
@@ -5124,14 +5165,8 @@ async function refreshState() {
   return r;
 }
 
-async function firstRunGuide() {
-  if (!S.state || !S.state.authed || $('#wiz').open) return;   // e.g. "New micro sensor found" is up
-  let seen = false;
-  try { seen = localStorage.getItem('wizSeen') === '1'; } catch (e) { /* private window: ask every time */ }
-  if (seen) return;
-  const r = await api('/api/setup');
-  if (r.ok && r.data.first_run) { try { localStorage.setItem('wizSeen', '1'); } catch (e) { /* ignore */ } openSetup(); }
-}
+// no setup guide any more (2.37.4): devices are added on their own pages
+async function firstRunGuide() { }
 
 // ------------------------------------------------------------------- geofence
 const fenceMerc = (lat, lon, z) => {
@@ -5451,16 +5486,37 @@ async function tabNotify(main) {
   } }, 'Send a test message'), null));
   main.append(conn);
 
-  main.append(rule('Any alarm', ['alert_alarms'],
-    note((live.active_alarms || []).length ? 'Active now: ' + live.active_alarms.join(', ') : 'No alarm active')));
-  main.append(rule('Gas sensor battery', ['alert_sensor', 'sensor_pct']));
-  const fc = live.forecast;
-  main.append(rule('Frost', ['alert_freeze', 'alert_cold'],
-    note(live.temp == null ? 'No temperature yet'
-      : 'It is ' + live.temp.toFixed(1) + ' °C at the camper (from ' + live.temp_from + ').'),
-    fc ? note('Forecast, next 24 hours: lowest ' + fc.min.toFixed(0) + ' °C' + (fc.at ? ' around ' + String(fc.at).slice(11, 16) : '') + '.') : null));
-  main.append(h('details', { class: 'group' }, h('summary', {}, 'Starlink messages'), h('div', { class: 'body' },
-    ['alert_offline', 'alert_drop', 'alert_hardware', 'alert_wan', 'alert_test'].map(row))));
+  // every kind of message, by where it comes from, each with a tick (2.37.4). Kinds with a setting of their own use
+  // it; the others go into [telegram] mute.
+  const kinds = n.ok ? n.data.kinds || [] : [];
+  const yes = v => /^(yes|true|on|1)$/i.test(String(v));
+  const muteDef = byKey.mute || { key: 'mute', label: 'mute', type: 'text' };
+  const muteIn = h('input', { type: 'hidden' });
+  muteIn.value = section.values.mute || '';
+  form.fields.mute = { input: muteIn, orig: muteIn.value, err: h('div'), def: muteDef };
+  const muteSet = new Set(muteIn.value.split(',').map(x => x.trim()).filter(Boolean));
+  const tick = k => {
+    let on, set;
+    if (k.field && byKey[k.field]) {
+      const f = byKey[k.field], raw = section.values[f.key] || f.default || '';
+      const sel = h('select', { hidden: true }, h('option', { value: '' }, ''), h('option', { value: 'yes' }, 'yes'), h('option', { value: 'no' }, 'no'));
+      sel.value = raw === '' ? '' : (yes(raw) ? 'yes' : 'no');
+      form.fields[f.key] = { input: sel, orig: sel.value, err: h('div'), def: f };
+      on = yes(raw); set = v => { sel.value = v ? 'yes' : 'no'; };
+    } else {
+      on = !muteSet.has(k.id);
+      set = v => { if (v) muteSet.delete(k.id); else muteSet.add(k.id); muteIn.value = [...muteSet].sort().join(','); };
+    }
+    const box = h('input', { type: 'checkbox', checked: on, disabled: !canEdit() });
+    box.addEventListener('change', () => { set(box.checked); updateFormBar(); });
+    return h('label', { class: 'tgk' }, box, h('span', {}, k.label));
+  };
+  const groups = [...new Set(kinds.map(k => k.group))];
+  main.append(h('div', { class: 'card' }, h('h3', {}, 'What to send'),
+    groups.map(g => h('details', { class: 'group', open: true }, h('summary', {}, g), h('div', { class: 'body' }, kinds.filter(k => k.group === g).map(tick)))),
+    h('details', { class: 'group' }, h('summary', {}, 'Limits'), h('div', { class: 'body' },
+      ['battery_warn_pct', 'battery_alarm_pct', 'sensor_pct', 'offline_min', 'drop_pct'].filter(k => byKey[k]).map(row))),
+    note((live.active_alarms || []).length ? 'Active alarms now: ' + live.active_alarms.join(', ') : 'No alarm active')));
 
   const recent = n.ok ? n.data.recent : [];
   main.append(h('div', { class: 'card' }, h('h3', {}, 'Recent messages'), recent.length
@@ -5484,17 +5540,54 @@ async function netDo(form, after) {
 function netJoin(n) {
   const w = wizOpen('Join “' + n.name + '”');
   const pw = h('input', { type: 'password', autocomplete: 'off', placeholder: 'Wi-Fi password', style: 'width:100%' });
-  const go = () => { w.close(); netDo({ do: 'join', ssid: n.name, password: pw.value }, renderTab); };
+  const go = () => { w.close(); piJoin(n.name, { password: pw.value }); };
   pw.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
   w.show(n.secure ? pw : h('div', { class: 'muted' }, 'An open network: no password.'),
     h('div', { class: 'muted', style: 'margin-top:10px' }, 'The Pi moves to this network. Venus OS mods then has a new address: open it again on that network if this page stops answering.'),
     nav(plain('Cancel', w.close), primary('Join', go)));
   if (n.secure) setTimeout(() => pw.focus(), 50);
 }
+// joining a network: the Pi tells how it goes (connman state and error), shown in the networks card
+async function piJoin(name, extra) {
+  S.piJoin = { name, t: Date.now(), st: 'trying', msg: 'Connecting to “' + name + '”…' };
+  if (S.tab === 'connect') renderTab();
+  const r = await api('/api/network', Object.assign({ do: 'join', ssid: name }, extra));
+  if (!r.ok) { S.piJoin = Object.assign(S.piJoin, { st: 'failed', msg: r.data.error || 'Not joined' }); if (S.tab === 'connect') renderTab(); return; }
+  const watch = async () => {
+    const j = S.piJoin;
+    if (!j || j.name !== name || j.st !== 'trying') return;
+    const x = await api('/api/network').catch(() => null);
+    const net = x && x.ok ? (x.data.networks || []).find(y => y.name === name) : null;
+    if (net && (net.state === 'ready' || net.state === 'online')) Object.assign(j, { st: 'ok', msg: 'Connected to “' + name + '”' });
+    else if (net && net.state === 'failure') Object.assign(j, { st: 'failed', msg: net.error === 'invalid-key' ? 'Wrong password for “' + name + '”.' : 'Could not connect to “' + name + '”' + (net.error ? ' (' + net.error + ')' : '') + '.' });
+    else if (Date.now() - j.t > 45000) Object.assign(j, { st: 'failed', msg: 'No connection to “' + name + '” after 45 s. Check the password and the signal.' });
+    else if (!x || !x.ok) j.msg = 'Connecting to “' + name + '”… (the page may stop answering if the Pi moves to another network)';
+    if (S.tab === 'connect') renderTab();
+    if (j.st === 'trying') setTimeout(watch, 2000);
+  };
+  setTimeout(watch, 2000);
+}
+// Links to every device's own page: each opens in a new window (the I/O extension also through the Pi, which works
+// from anywhere this page works, e.g. over Tailscale)
+async function devicePagesCard() {
+  const ms = await api('/api/microsensors');
+  const io = deviceOf(S.state || {}, 'water'), iov = io ? io.values : {}, ioIp = iov['/Hydro/WifiIp'];
+  const link = (href, text) => h('a', { href, target: '_blank', rel: 'noopener', class: 'btn small' }, text);
+  const row = (icon, name, sub, ...links) => h('div', { class: 'lrow', style: 'cursor:default' }, h('span', { class: 'lic' }, ico(icon)),
+    h('span', { class: 'lt' }, h('b', {}, name), h('small', {}, sub)), ...links.filter(Boolean));
+  const rows = [row('chip', 'Raspberry Pi (Venus OS mods)', location.host, link('http://' + location.hostname + '/', 'Venus OS'))];
+  if (io) rows.push(row('wifi', 'I/O extension', ioIp || 'not on the Wi-Fi', link('/ioext/', 'Open'), ioIp ? link('http://' + ioIp + '/', ioIp) : null));
+  for (const m of ms.ok ? ms.data.nodes : []) {
+    const a = m.address || (m.status && m.status.ip);
+    rows.push(row('wifi', m.name, (a || 'address not known') + (m.online ? '' : ' · offline'), a ? link('http://' + a + '/', a) : null));
+  }
+  return h('div', { class: 'card' }, h('h3', {}, 'Device pages'), ...rows);
+}
 async function tabConnect(main) {
   const [nr, r, b] = await Promise.all([api('/api/network'), api('/api/driver_config'), api('/api/backup_wifi')]);
   if (S.tab !== 'connect') return;
   const n = nr.ok ? nr.data : {}, ro = !canEdit();
+  main.append(await devicePagesCard());
   // 1. this Pi
   const now = n.pi ? 'Wi-Fi “' + n.pi.name + '”' + (n.cable ? ' and a cable' : '') : n.cable ? 'Network cable' : 'No network';
   main.append(h('div', { class: 'card' }, h('h3', {}, 'Raspberry Pi'),
@@ -5510,8 +5603,10 @@ async function tabConnect(main) {
         wifiBars(x.strength),
         cur || x.saved ? h('button', { type: 'button', class: 'btn small', disabled: ro,
           onclick: () => confirmThen('Forget “' + x.name + '” on the Pi?', () => netDo({ do: 'forget', ssid: x.name }, renderTab)) }, 'Forget') : null,
-        cur ? null : h('button', { type: 'button', class: 'btn small primary', disabled: ro, onclick: () => netJoin(x) }, 'Join')));
+        cur ? null : h('button', { type: 'button', class: 'btn small primary', disabled: ro, onclick: () => x.saved ? piJoin(x.name, { saved: '1' }) : netJoin(x) }, x.saved ? 'Connect' : 'Join')));
     });
+    const pj = S.piJoin && Date.now() - S.piJoin.t < 120000 ? S.piJoin : null;
+    if (pj) list.prepend(wifiMsg(pj.st, pj.msg));
     main.append(h('div', { class: 'card' }, h('div', { class: 'row', style: 'align-items:center' }, h('h3', { style: 'margin:0;flex:1' }, 'Wi-Fi networks'),
       h('button', { type: 'button', class: 'btn small', disabled: ro, onclick: () => netDo({ do: 'scan' }, renderTab) }, 'Search again')),
       (n.networks || []).length ? list : h('div', { class: 'muted' }, 'No networks in range.')));

@@ -36,6 +36,9 @@ button.p{background:var(--acc);color:#fff}button.bad{color:var(--bad);border-col
 .seg button.on{background:var(--acc);color:#fff}.seg button.wait{animation:pl 1s ease-in-out infinite}@keyframes pl{50%{opacity:.5}}button:active{filter:brightness(1.35);transform:scale(.96)}
 .item{display:flex;align-items:center;gap:8px;padding:11px 0;border-top:1px solid var(--line);flex-wrap:wrap}.item:first-child,h2+.item{border-top:0}
 .item .nm{flex:1;min-width:120px}
+.net{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 0;border-top:1px solid var(--line);cursor:pointer}.net:first-child{border-top:0}
+.msg{min-height:1.2em;margin:6px 0;font-weight:600}.msg.err{color:var(--bad)}.msg.ok{color:var(--ok)}.msg.busy{color:var(--acc)}.msg.busy::before{content:'';display:inline-block;width:.8em;height:.8em;margin-right:6px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:spin 1s linear infinite;vertical-align:-1px}
+@keyframes spin{to{transform:rotate(360deg)}}.wst{margin-bottom:6px}.lnk{background:none;border:0;color:var(--acc);padding:0 4px;font:inherit;cursor:pointer}h3{font-size:14px;margin:12px 0 2px;color:var(--mut)}.hide{display:none!important}
 .io{padding:10px 0;border-top:1px solid var(--line)}.io:first-child{border-top:0}.io.off .nmx{opacity:.55}.io .row{margin:4px 0}
 .nmx{flex:1;min-width:0;font-weight:600}.tick{display:flex;align-items:center;gap:6px;cursor:pointer}.tick input{width:20px;height:20px;margin:0}
 input[type=checkbox]{appearance:none;-webkit-appearance:none;position:relative;width:46px;height:28px;flex:none;margin:0;padding:0;border:0;border-radius:14px;background:#2b2f34;cursor:pointer;transition:background .2s}input[type=checkbox]::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#8d8f92;transition:left .2s,background .2s}input[type=checkbox]:checked{background:var(--acc)}input[type=checkbox]:checked::after{left:21px;background:#fff}
@@ -162,11 +165,15 @@ table{border-collapse:collapse;width:100%;font-size:13px}td,th{text-align:left;p
  <div class="row" id="fwup"><input type="file" id="fwfile" accept=".bin"><button onclick="upload()">Upload a file</button></div>
  <div class="row"><button onclick="if(confirm('Restart the board?'))cmd('reboot')">Restart</button></div></div>
  <div class="card"><h2>Parts in use</h2><div id="use"></div></div>
- <div class="card"><h2>Wi-Fi</h2><div id="wf-st" class="mut"></div>
+ <div class="card"><h2>Wi-Fi</h2><div id="wf-st" class="wst"></div>
  <div class="row"><span class="seg" id="wf-mode"></span></div>
- <div class="row"><input id="wf-s" placeholder="network name"></div>
- <div class="row"><input id="wf-p" type="password" placeholder="password"><label class="mut"><input type="checkbox" onchange="$('wf-p').type=this.checked?'text':'password'"> show</label><button onclick="wjoin()">Join</button></div>
- <div class="row"><button onclick="scan()">Search networks</button><span id="wf-scan" class="mut"></span></div>
+ <h3>Saved</h3><div id="wf-known"></div>
+ <h3>Nearby <button class="lnk" onclick="scan()">search again</button></h3><div id="wf-nets" class="mut">–</div>
+ <div id="wf-form" class="hide"><div class="row"><input id="wf-s" placeholder="network name"></div>
+ <div class="row" id="wf-prow"><input id="wf-p" type="password" placeholder="password"><label class="mut"><input type="checkbox" onchange="$('wf-p').type=this.checked?'text':'password'"> show</label></div>
+ <div class="row"><button class="p" onclick="wjoin()">Connect</button></div></div>
+ <div class="msg" id="wf-msg"></div>
+ <div class="row"><button class="lnk" onclick="wpick('',false)">Other network…</button></div>
  <div class="row"><input id="ap-p" type="password" placeholder="new password for this board's Wi-Fi"><button onclick="appass()">Save</button></div></div>
  <div class="card"><h2>PIN</h2><div class="mut" id="pinst"></div>
  <div class="row"><input id="pinnew" type="password" inputmode="numeric" maxlength="6" placeholder="new PIN, 6 digits"><button onclick="pinSet()">Set PIN</button><button onclick="pinForget()">Forget on this device</button></div>
@@ -186,7 +193,7 @@ const $=id=>document.getElementById(id);
 $('ldg').remove();
 const TABS=[['overview','Overview'],['ebl','12 V system'],['fresh','Fresh water'],['grey','Grey water'],['outputs','Outputs'],['inputs','Inputs'],['usb','USB'],['tilt','Tilt'],['climate','Climate'],['truma','Truma'],['system','System']];
 let S=null,tab=(location.hash||'#overview').slice(1);
-function show(t){tab=TABS.some(x=>x[0]===t)?t:'overview';location.hash=tab;if(tab==='system')pins();
+function show(t){tab=TABS.some(x=>x[0]===t)?t:'overview';location.hash=tab;if(tab==='system'){pins();if(!scanL)scan()}
  $('tabs').innerHTML=TABS.filter(([k])=>!tabOff(k)).map(([k,n])=>`<button class="${k===tab?'on':''}" onclick="show('${k}')">${n}</button>`).join('');
  for(const[k]of TABS)$('t-'+k).classList.toggle('on',k===tab);
  $('tabs').querySelector('.on').scrollIntoView({inline:'center',block:'nearest'});}
@@ -281,9 +288,16 @@ async function pins(){try{const r=await fetch('/api/pins');const d=await r.json(
  $('pins').innerHTML=d.pins.sort((a,b)=>a.gpio-b.gpio).map(p=>`<tr><td class="mono">${p.gpio}</td><td>${esc(p.what)}</td><td>${esc(p.plug)}</td><td>${KIND[p.kind]||p.kind}</td><td class="mono">${p.level===undefined?'':p.level?'high':'low'}</td></tr>`).join('');}
  catch(e){$('pins-hw').textContent='Could not read the pins (firmware older than 5.3?)';}}
 async function dlog(){$('reply').textContent=await pfetch('/api/dlog');$('replyc').style.display='block'}
-async function scan(){$('wf-scan').textContent='searching…';const r=await fetch('/api/wifiscan');const l=await r.json();
- $('wf-scan').innerHTML=l.map(n=>`<button onclick="$('wf-s').value=this.dataset.s" data-s="${esc(n.s)}">${esc(n.s)} ${n.r}</button>`).join(' ')||'none found'}
-function wjoin(){const s=$('wf-s').value.trim();if(s)cmd('wifi join '+s+($('wf-p').value?'\t'+$('wf-p').value:''))}
+// Wi-Fi, as on the micro sensor: saved networks, networks nearby (tap one), and what happens right under it
+let scanL=null,wfLocal=null;
+const bars=r=>r>-60?'▂▄▆█':r>-70?'▂▄▆':r>-80?'▂▄':'▂';
+async function scan(){$('wf-nets').innerHTML='<span class="mut">searching…</span>';try{const r=await fetch('/api/wifiscan');scanL=await r.json()}catch(e){scanL=[]}
+ $('wf-nets').innerHTML=scanL.length?scanL.sort((a,b)=>b.r-a.r).map(n=>`<div class="net" data-s="${esc(n.s)}" onclick="wpick(this.dataset.s,${!!n.o},${!!n.k})"><span>${n.o?'':'🔒 '}${esc(n.s)}${n.k?' <span class="mut">saved</span>':''}</span><span class="mut">${bars(n.r)}</span></div>`).join(''):'<span class="mut">No networks found (2.4 GHz only).</span>'}
+function wpick(name,open,saved){if(saved){wgo(name,null);return}$('wf-form').classList.remove('hide');$('wf-s').value=name;$('wf-p').value='';$('wf-prow').classList.toggle('hide',!!open);(name?$('wf-p'):$('wf-s')).focus()}
+function wgo(name,pass){wfLocal={ssid:name,t:Date.now()};$('wf-form').classList.add('hide');wmsg('busy','Connecting to \''+name+'\'…');cmd('wifi join '+name+(pass==null?'':'\t'+pass),1)}
+function wjoin(){const n=$('wf-s').value.trim();if(n)wgo(n,$('wf-prow').classList.contains('hide')?'':$('wf-p').value)}
+function wmsg(st,t){const m=$('wf-msg');m.className='msg '+(st==='ok'?'ok':st==='failed'?'err':st?'busy':'');m.textContent=t||''}
+function wforget(n){if(confirm('Forget \''+n+'\'?'))cmd('wifi forget '+n)}
 async function appass(){alert(await pfetch('/api/password',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'p='+encodeURIComponent($('ap-p').value)}))}
 const TCODES={W17:["Water overtemperature (hot water mode with an empty water container)","Switch the heater off, let it cool down completely, fill the water container, then switch it on again."],
  W18:["Air overtemperature: warm-air ducts not connected, outlets or recirculation intake blocked","Connect all warm-air ducts and check them for kinks, clear the outlets and the recirculation intake, ventilate the installation space."],
@@ -390,7 +404,9 @@ function render(){const s=S,io=s.io||{},pw=io.power||{},e=io.ebl||{},fr=io.fresh
  // system
  $('ipl').style.display=s.sta_ip?'block':'none';
  if(s.sta_ip)$('ipl').innerHTML='Address on '+esc(s.sta_ssid)+': <a href="http://'+esc(s.sta_ip)+'/"><b>'+esc(s.sta_ip)+'</b></a>';
- $('wf-st').textContent=(s.sta_ip?'Connected to '+s.sta_ssid+' ('+s.sta_ip+')':s.joining?'Joining '+s.sta_ssid+'…':s.sta_err?'Not connected to '+s.sta_ssid+': '+s.sta_err:'Not connected to a Wi-Fi network')+' · own Wi-Fi '+(s.ap_on?'on':'off')+' · Bluetooth '+(s.bt?'on':'off');
+ $('wf-st').innerHTML=s.sta_ip?`<b class="on-txt">Connected to ${esc(s.sta_ssid)}</b> <a href="http://${s.sta_ip}/" target="_blank">${s.sta_ip}</a>`:s.joining?`<b>Connecting to ${esc(s.sta_ssid)}…</b>`:s.sta_ssid?`<b class="bad-txt">Not connected to ${esc(s.sta_ssid)}</b> ${esc(s.sta_err||'')}`:'<b>Not on a Wi-Fi network</b>';
+ {const jn=s.join||{};if(jn.st&&!(wfLocal&&wfLocal.ssid!==jn.ssid&&Date.now()-wfLocal.t<8000))wmsg(jn.st,jn.msg);else if(wfLocal&&Date.now()-wfLocal.t>40000)wmsg('','')}
+ $('wf-known').innerHTML=(s.known||[]).length?s.known.map(k=>{const on=s.sta_ip&&k===s.sta_ssid;return`<div class="net"><span>${esc(k)}</span><span>${on?'<b class="on-txt">connected</b>':`<button data-s="${esc(k)}" onclick="wgo(this.dataset.s,null)">Connect</button>`} <button class="lnk" data-s="${esc(k)}" onclick="wforget(this.dataset.s)">Forget</button></span></div>`}).join(''):'<div class="mut">None yet</div>';
  $('wf-mode').innerHTML=[['van','Wi-Fi network'],['ap','Own Wi-Fi always']].map(([m,n])=>`<button class="${s.wifi_mode===m?'on':''}" onclick="${m==='ap'&&s.wifi_mode!=='ap'?"if(confirm('Own Wi-Fi only: the board leaves the van Wi-Fi, so Venus OS and the Pi lose it until you switch back here. Continue?'))":''}cmd('wifi mode ${m}',1)">${n}</button>`).join('');
  $('nopin').style.display=s.pin===false&&!s.pin_off?'block':'none';const fo=(s.io||{}).fw_ota||{};$('rbk').style.display=fo.rolled_back?'block':'none';$('trial').style.display=fo.trial?'block':'none';
  $('pinst').textContent=s.pin?('PIN set'+(s.pin_lock_s?' · locked for '+s.pin_lock_s+' s after wrong tries':'')+(pinGet()?' · this device knows it':'')):(s.pin_off?'PIN switched off in this firmware: no PIN is needed.':'No PIN set');

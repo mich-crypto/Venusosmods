@@ -161,7 +161,8 @@ class Esp32HydroDriver(BleDriver):
                          '/Hydro/Signal', '/Hydro/SignalUnit', '/Hydro/RawHeightMm',
                          '/Hydro/LiveHeightMm', '/Hydro/LiveLitres', '/Hydro/LiveTime',
                          # firmware update: the page's command, the sensor's answer and last error
-                         '/Hydro/CommandResult', '/Hydro/FwError', '/Hydro/OtaProgress', '/Hydro/WifiError'),
+                         '/Hydro/CommandResult', '/Hydro/FwError', '/Hydro/OtaProgress', '/Hydro/WifiError',
+                         '/Hydro/WifiJoin'),   # the last "wifi join": {s, st: trying|ok|failed, m} as JSON (5.28+)
             setup=self._writable_paths)
         self.devices.append(self.tank)
         self.raw = rawlog.RawLog('water')
@@ -690,6 +691,7 @@ class Esp32HydroDriver(BleDriver):
         self.tank['/Hydro/Uptime'] = info.get('up')       # seconds since the sensor started: a restart shows
         if 'kn' in info:
             self.tank['/Hydro/WifiKnown'] = json.dumps(info.get('kn') or [])
+        self.tank['/Hydro/WifiJoin'] = json.dumps(info.get('jn') or {})
         if 'bk' in info:
             self.tank['/Hydro/WifiBackup'] = info.get('bk') or ''
             self.tank['/Hydro/WifiOnBackup'] = int(bool(info.get('onbk')))

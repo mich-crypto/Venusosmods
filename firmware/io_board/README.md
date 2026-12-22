@@ -1,10 +1,15 @@
-# I/O board firmware 5.27
+# I/O board firmware 5.28
 
 Firmware for the **I/O extension**: the I/O board (`hardware/io-board`, ESP32-S3-WROOM-1-N8), **rev 0.5**. 5.8 follows rev 0.5: the RJ45 expansion
 port is gone, the USB-C charger's output voltage is read (GPIO3) and the charger safety rules of
 [BENCH-TEST.md](../../hardware/io-board/BENCH-TEST.md) are in `dev_usb.cpp`, and the battery reading
 takes a 2-point calibration.
 The only firmware in this repository; the ESP32 dev-board firmware (4.x) has been removed.
+
+5.28: Wi-Fi as on the micro sensor: Saved and Nearby lists (tap a saved network to connect, tap another for the
+password), and under it what happens: connecting…, connected with the address, or "wrong password" (then the board
+goes back to the network it was on and keeps the old saved password). `/api/status` adds `join`, `/api/wifiscan`
+adds `o` (open) and `k` (saved), the `info` answer adds `jn`.
 
 5.27: no low-voltage protection on the board any more (the JK BMS protects the battery): no battery LOW warning,
 "keep 12 V on" no longer waits for 12.0 V, the USB charger no longer switches off at a low battery (`usb low` is gone).

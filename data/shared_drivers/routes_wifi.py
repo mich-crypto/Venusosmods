@@ -222,6 +222,7 @@ class WifiRoutes(object):
                'backup': ssid, 'pi': None, 'networks': []}
         for n in nets or []:
             row = {'name': n['name'], 'strength': n['strength'], 'state': n['state'], 'saved': bool(n.get('saved')),
+                   'error': n.get('error') or '',      # connman: invalid-key = wrong password, connect-failed ...
                    'secure': bool(n['security']) and n['security'] != ['none']}
             if n['state'] in ('ready', 'online', 'association', 'configuration'):
                 row['saved'] = True
@@ -245,6 +246,10 @@ class WifiRoutes(object):
                 return jsonr({'ok': False, 'error': 'Venus OS did not take it: %s' % e}, 502)
             return jsonr({'ok': True, 'message': 'Access point ' + ('on' if on else 'off')})
         ssid = (f.get('ssid') or '').strip('\r\n')
+        if what == 'join' and f.get('saved') == '1':          # a saved network: connman has its password
+            self.backup_connect(ssid)
+            log.info('Connectivity: the Pi joins the saved network %s', ssid)
+            return jsonr({'ok': True, 'message': 'Connecting to “%s”' % ssid})
         if what == 'join':
             pw = f.get('password') or ''
             err = bw.join_error(ssid, pw)

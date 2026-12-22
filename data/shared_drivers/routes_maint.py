@@ -215,6 +215,7 @@ class MaintRoutes(object):
             if self._health is None:
                 self._health = health.Tracker()
             problems = self._health_now = self.health_problems(now)
+            before = dict(self._health.sent)                     # key -> text: "back to normal" keeps its kind
             send, cleared = self._health.update(problems, now)
             for p in send:
                 text = '⚠️ %s. %s' % (p['text'], p['fix'])
@@ -225,7 +226,8 @@ class MaintRoutes(object):
                 text = '✅ Back to normal: %s' % t[0].lower() + t[1:]
                 self._notify_record(text)
                 if self.starlink.tg['kinds'].get('health', True):
-                    self._notify_send('health-ok:' + t, text, 0)
+                    key = next((k for k, v in before.items() if v == t), t)
+                    self._notify_send('health-ok:' + key, text, 0)
         except Exception:                                  # noqa: BLE001 - never stop the timer
             log.exception('health check failed')
         return True

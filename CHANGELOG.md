@@ -4,6 +4,26 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.37.4 – 2026-12-22
+- **Joining a Wi-Fi works the same everywhere** (I/O extension page, micro sensor page, Venus OS mods for the
+  I/O extension and for the Pi itself): the saved networks, the networks nearby, tap one; a saved network connects
+  without asking the password again. Right under the list it says what happens: connecting…, connected (with the
+  address), or wrong password / not found. A wrong password on the I/O extension is taken back (firmware 5.28;
+  micro sensor 1.0.22).
+- **Settings → Connectivity: Device pages**: links to the Pi, the I/O extension (through the Pi and by its
+  address) and every micro sensor, each opening in a new window.
+- **Devices → I/O extension shows the board's own page**, as when you open it on the board (through the Pi, so
+  also over Tailscale), with its address as a link. When the board does not answer it says so instead of a white
+  frame. The *Live reading* card, the address field and the password field are gone (both are found by
+  themselves).
+- **Settings:** *Android display* is its own section (the dashboard's look); the PIN has its own small section; the
+  setup guide is gone.
+- **Home:** an *Alternator* tile (watts, amps) and a *Shore power* tile instead of "Charging · Orion XS …";
+  the Switches & inputs tile has a Switches part and an Inputs part.
+- **Telegram: what to send, one tick per kind**, grouped by where it comes from: the alarm, Victron devices,
+  weather, the gas sensor (battery, silent), the fridge, the I/O extension, micro sensors (CO₂, silent), Wi-Fi
+  (weak signal), the Pi, Starlink.
+
 ## 2.37.3 – 2026-12-22
 - **Names of the I/O extension's outputs and inputs are the same everywhere.** Renamed on the board, in Venus OS
   mods (Settings → Inputs & outputs) or in the Venus OS GUI: the name goes to the other two. The settings page

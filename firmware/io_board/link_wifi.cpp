@@ -51,6 +51,10 @@ bool wifi_otaBusy() { return fwBusy || webOtaActive; }
 // Why the last try to join a network failed (ESP-IDF reason, 0 = none): the page says it in words
 static volatile uint16_t staReason = 0;
 static uint32_t joinAt = 0;                  // millis() of the last "wifi join" (the page shows "joining…")
+// The last join, for the page (5.28): trying -> ok | failed, with a message in words. A wrong typed password is
+// taken back: the board returns to the network it was on, and the saved password of that name stays as it was.
+static String joinSsid, joinState, joinMsg, prevSsid, prevPass, prevKnownPass;
+static bool joinTyped = false, prevKnown = false;
 static String staErr() { const char *t = staReason ? wifi_reason_text(staReason) : nullptr; return t ? String(t) : String(); }
 
 bool staConnected() { return staOn && WiFi.status() == WL_CONNECTED; }
@@ -128,6 +132,8 @@ String infoJson() {
   j += ",\"sta_err\":\"" + jsonEsc(staErr()) + "\"";
   j += ",\"fw_err\":\"" + jsonEsc(fwError) + "\",\"bt\":" + String(btEnabled ? 1 : 0);
   j += ",\"kn\":" + knownJson();
+  if (joinAt && millis() - joinAt < 180000)        // the last "wifi join": trying | ok | failed, in words (5.28)
+    j += ",\"jn\":{\"s\":\"" + jsonEsc(joinSsid) + "\",\"st\":\"" + joinState + "\",\"m\":\"" + jsonEsc(joinMsg) + "\"}";
   j += ",\"bk\":\"" + jsonEsc(bkSsid) + "\",\"onbk\":" + String(bk.onBackup ? 1 : 0);
   j += ",\"tn\":[";
   for (uint8_t i = 0; i < MAX_TEMPS; i++) { if (i) j += ','; j += "\"" + jsonEsc(temp_present(i) ? temp_name(i) : String()) + "\""; }
@@ -186,6 +192,8 @@ static void handleStatus() {
   j += ",\"sta_ip\":\"" + staIp() + "\",\"ap_on\":" + jb(apOn) + ",\"sta_ssid\":\"" + jsonEsc(bk.onBackup ? bkSsid : staSsid) + "\"";
   j += ",\"on_backup\":" + String(jb(bk.onBackup));
   j += ",\"sta_err\":\"" + jsonEsc(staErr()) + "\",\"joining\":" + jb(joinAt && millis() - joinAt < 25000 && !staConnected());
+  bool joinNew = joinAt && millis() - joinAt < 180000;
+  j += ",\"join\":{\"ssid\":\"" + jsonEsc(joinNew ? joinSsid : String()) + "\",\"st\":\"" + (joinNew ? joinState : String()) + "\",\"msg\":\"" + jsonEsc(joinNew ? joinMsg : String()) + "\"}";
   j += String(",\"bt\":") + jb(btEnabled) + ",\"ble_adv\":" + jb(ble_advertising()) + ",\"ble_conn\":" + String(ble_connections());
   j += ",\"fw_latest\":\"" + jsonEsc(fwLatest) + "\",\"fw_check\":\"" + (fwChecking || fwCheckPending ? String("checking") : jsonEsc(fwCheckErr)) + "\"";
   j += ",\"fw_checked_s\":" + String(fwCheckedAt ? (long)((millis() - fwCheckedAt) / 1000) : -1L);
@@ -443,7 +451,8 @@ static String wifiScanJson(int maxN) {
     for (int k = 0; k < i; k++) if (WiFi.SSID(k) == ssid) { dup = true; break; }
     if (dup) continue;
     if (shown++) j += ',';
-    j += "{\"s\":\"" + jsonEsc(ssid) + "\",\"r\":" + String(WiFi.RSSI(i)) + "}";
+    j += "{\"s\":\"" + jsonEsc(ssid) + "\",\"r\":" + String(WiFi.RSSI(i)) + ",\"o\":" + jb(WiFi.encryptionType(i) == WIFI_AUTH_OPEN) +
+         ",\"k\":" + jb(knownIndex(ssid) >= 0) + "}";
   }
   WiFi.scanDelete();
   staDirty = !staOn;
@@ -569,7 +578,37 @@ static void fwAutoCheck() {
   if (!fwCheckedAt || millis() - fwCheckedAt > every) fwCheckPending = true;
 }
 
+// how the last "wifi join" went (the page shows it under the Connect button)
+static void joinPoll() {
+  if (joinState != "trying") return;
+  uint32_t age = millis() - joinAt;
+  if (staConnected() && WiFi.SSID() == joinSsid) {
+    joinState = "ok"; joinMsg = "Connected to '" + joinSsid + "': " + staIp();
+    dlog("Wi-Fi: joined '%s'", joinSsid.c_str());
+    return;
+  }
+  bool badPass = staReason == 2 || staReason == 15 || staReason == 202 || staReason == 204;
+  if (badPass && joinTyped && age > 3000) {
+    joinState = "failed"; joinMsg = "Wrong password for '" + joinSsid + "'.";
+    dlog("Wi-Fi: wrong password for '%s', back to '%s'", joinSsid.c_str(), prevSsid.c_str());
+    int k = knownIndex(joinSsid);
+    if (prevKnown && k >= 0) { knownPass[k] = prevKnownPass; saveKnown(); }
+    else if (!prevKnown) forgetNetwork(joinSsid);
+    staSsid = prevSsid; staPass = prevPass;
+    saveWifiSetting("ssid", staSsid); saveWifiSetting("pass", staPass);
+    if (staSsid.length()) joinMsg += " Back on '" + staSsid + "'.";
+    staDirty = true; staReason = 0;
+    return;
+  }
+  if ((staReason && age > 12000) || age > 30000) {
+    String why = staErr();
+    joinState = "failed";
+    joinMsg = "Not connected to '" + joinSsid + "': " + (why.length() ? why : String("no answer from the network")) + ". The board keeps trying.";
+  }
+}
+
 void wifi_poll() {
+  joinPoll();
   if (fwPending) fwGet();
   fwAutoCheck();
   if (fwCheckPending) fwCheck();
@@ -644,6 +683,9 @@ bool wifi_cmd(const String &cmd, String &rest) {
       ssid.trim();
       if (!ssid.length() || ssid.length() > 32 || pass.length() > 63) { out->println("Usage: wifi join <name>[TAB<password>]"); return true; }
       if (t < 0 && knownIndex(ssid) >= 0) pass = knownPass[knownIndex(ssid)];
+      prevSsid = staSsid; prevPass = staPass;
+      prevKnown = knownIndex(ssid) >= 0; prevKnownPass = prevKnown ? knownPass[knownIndex(ssid)] : String();
+      joinSsid = ssid; joinState = "trying"; joinMsg = "Connecting to '" + ssid + "'…"; joinTyped = t >= 0;
       staSsid = ssid; staPass = pass;
       saveWifiSetting("ssid", ssid); saveWifiSetting("pass", pass);
       bk = BackupState();

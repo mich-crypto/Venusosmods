@@ -251,6 +251,7 @@ try {
     unused: ['out2'], use: ['ebl', 'out1', 'out2', 'usb', 'in1', 'in2', 'in3', 'fresh', 'grey', 'water', 'climate', 'tilt', 'truma'].map(k => ({ k, l: k, used: k !== 'out2' })) };
   io.out[1].used = false;
   const ioStatus = { version: '5.10', fw_latest: '5.22', fw_check: '', fw_checked_s: 300, ap_on: true, pi_ago_s: 5, sta_ip: '192.168.1.40', sta_ssid: 'Van', io,
+    known: ['Van', 'Camping'], join: { ssid: 'Camping', st: 'failed', msg: "Wrong password for 'Camping'. Back on 'Van'." },
     grey: { rods: 4, mask: 3, wet: 2, mv: [900, 850, 120, 100], pins: [4, 5, 6, 7], thr: 500 },
     truma: { lin: 'ok', heat: 1, set: 21, room: 19.5, water: 'off', wt: 18, fan: 'eco', op: 'on', tr: { id: 3, age: 9000, st: [900, 2100, 2300, 4100], res: 'ok', code: 0, offers: 1, merged: 0 } }, tanks: [{ n: 1, name: 'Fresh 100', cap: 100 }], tank: 1, zero_mm: 2 };
   const msStatus = { id: 'd4e5f6', type: 'presence', name: 'Van presence', fw: '1.0.3', up: 7300, detect: 'LD2410', led_on: true,
@@ -271,7 +272,7 @@ try {
         if (path === '/') return route.fulfill({ contentType: 'text/html', body: html });
         if (path === '/api/status') return route.fulfill({ json: status });
         if (path === '/api/config') return route.fulfill({ json: config });
-        if (path === '/api/wifiscan') return route.fulfill({ json: [] });
+        if (path === '/api/wifiscan') return route.fulfill({ json: name === 'io' ? [{ s: 'Van', r: -50, o: false, k: true }, { s: 'Cafe', r: -75, o: true, k: false }] : [] });
         return route.fulfill({ json: {} });
       });
       await page.goto('http://fw.test/');
@@ -302,6 +303,11 @@ try {
         await page.evaluate(() => show('ebl'));
         check(await page.locator('#t-ebl .sw').count() === 1 && await page.locator('#ebl-k[type=checkbox]').count() === 1, 'io firmware page: 12 V is one switch and one start-up tick');
         check(!(await page.evaluate(() => TABS.map(t => t[0]))).includes('power'), 'io firmware page: no Battery tab');
+        // Wi-Fi (5.28): saved networks, nearby networks, and how the last join went right under them
+        await page.evaluate(() => show('system')); await page.waitForTimeout(400);
+        check(await page.locator('#wf-known .net').count() === 2 && await page.locator('#wf-known').innerText().then(t => /connected/.test(t)), 'io firmware page: Wi-Fi lists the saved networks, the current one connected');
+        check(await page.locator('#wf-nets .net').count() === 2 && /saved/.test(await page.locator('#wf-nets').innerText()), 'io firmware page: Wi-Fi lists the networks nearby, saved ones marked');
+        check(/Wrong password/.test(await page.locator('#wf-msg').innerText()) && await page.locator('#wf-msg.err').count() === 1, 'io firmware page: a wrong password shows right under the list');
       }
       check(wordy.length === 0, `${name} firmware page at ${w}: at most ${WORD_BUDGET} words of explanation per tab` + (wordy.length ? ': ' + wordy.join('; ') : ''));
       await shot(page, `${w}-fw-${name}`);
