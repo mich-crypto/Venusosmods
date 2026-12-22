@@ -4,6 +4,11 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.36.42 – 2026-12-22
+- **The Mopeka log says why the sensor is not heard.** Every 5 minutes while it is silent: either the Pi's Bluetooth scan
+  hears nothing at all, or other devices are heard and the sensor itself is silent, with its coin cell voltage
+  (below 2.4 V: replace the CR2032).
+
 ## 2.36.41 – 2026-12-22
 - **The gas bottle no longer drops to "not connected".** The Pi listens for the Mopeka in short bursts. A burst that
   did not hear it used to stop anyway, and after 15 minutes the bottle showed "not connected". Now the Pi keeps

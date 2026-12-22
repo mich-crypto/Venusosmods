@@ -35,6 +35,15 @@ def median(values):
     return v[n // 2] if n % 2 else (v[n // 2 - 1] + v[n // 2]) / 2.0
 
 
+def silent_text(heard_at, scan_hears_others, batt_v, now):
+    """Why the Mopeka is not heard, for the log: the Pi's scan, or the sensor itself (its coin cell)."""
+    since = 'never since the start' if heard_at is None else 'for %d min' % ((now - heard_at) // 60)
+    if not scan_hears_others:
+        return 'Mopeka not heard %s, and no other Bluetooth device either: the Pi\'s scan does not work' % since
+    cell = '' if batt_v is None else ' Its coin cell was at %.2f V%s.' % (batt_v, ' (low: replace the CR2032)' if batt_v < 2.4 else '')
+    return 'Mopeka not heard %s, while other Bluetooth devices are: the sensor itself is silent.%s' % (since, cell)
+
+
 class MopekaStandardDriver(BleDriver):
     DEFAULT_SECTION = 'mopeka_standard'
 
@@ -53,6 +62,8 @@ class MopekaStandardDriver(BleDriver):
         self._announced = set()
         self._heard_at = None                   # time.monotonic() of the last reading from our sensor
         self._burst_at = time.monotonic()       # when the running scan burst began
+        self._batt_v = None                     # the sensor's coin cell at its last reading
+        self._silent_ticks = 0
         self.raw = rawlog.RawLog('gas')
         self.propane_ratio = config.getfloat('propane_ratio', 1.0)
         self.empty_mm = config.getfloat('empty_mm', 38.0)
@@ -126,8 +137,12 @@ class MopekaStandardDriver(BleDriver):
 
     def _rest_when_heard(self):
         if self.heard_in_burst():
+            self._silent_ticks = 0
             self.scanner.idle(True)
             return False
+        self._silent_ticks += 1
+        if self._silent_ticks % 20 == 0:          # every 5 minutes: say why, so the log tells scan from sensor
+            log.warning(silent_text(self._heard_at, self.scanner.heard_any_within(60), self._batt_v, time.monotonic()))
         return True
 
     def distance_to_level(self, distance_mm):
@@ -157,6 +172,7 @@ class MopekaStandardDriver(BleDriver):
         elif mac != self.mac:
             return
         self._heard_at = time.monotonic()
+        self._batt_v = r.battery_voltage
         log.debug('%s rssi=%s %r', mac, rssi, r)
         raw_hex = rawlog.hexs(payload)
 

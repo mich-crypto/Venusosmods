@@ -237,6 +237,14 @@ class FridgeProtocolTests(unittest.TestCase):
 
 
 class DriverTests(unittest.TestCase):
+    def test_mopeka_silent_log_tells_scan_from_sensor(self):
+        import mopeka_venus
+        self.assertIn('scan does not work', mopeka_venus.silent_text(None, False, None, 100))
+        t = mopeka_venus.silent_text(0, True, 2.336, 900)
+        self.assertIn('the sensor itself is silent', t)
+        self.assertIn('15 min', t)
+        self.assertIn('2.34 V (low: replace the CR2032)', t)
+
     def test_mopeka_scan_rests_only_after_the_sensor_was_heard(self):
         # scanning in bursts: a burst that hears nothing must not rest, or the bottle shows "not connected"
         class Scanner(object):
