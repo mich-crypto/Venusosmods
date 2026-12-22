@@ -4,6 +4,11 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.37.1 – 2026-12-22
+- **Home: the Switches & inputs tile is whole again.** Since 2.36.43 it was squashed to the size of one on/off
+  switch (it shared the switch's style name), so its switches and inputs spilled over Alarm, Starlink and System
+  on the phone.
+
 ## 2.37.0 – 2026-12-22
 - **No Bluetooth link between the I/O extension and Venus OS.** The Pi reads it over the Wi-Fi network only: the
   water driver and the I/O board driver no longer scan or connect over Bluetooth, and the firmware update goes

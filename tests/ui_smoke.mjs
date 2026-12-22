@@ -92,6 +92,9 @@ try {
     await page.locator('.htile', { hasText: 'Outlook' }).waitFor();
     check(true, `${w}: Home has the Outlook tile`);
     check((await page.locator('.hsec', { has: page.locator('h3', { hasText: /^System$/ }) }).locator('.htile').count()) === 1, `${w}: Home has the system health tile`);
+    // the switches tile is a normal tile, never squashed by the on/off switch style (.sw)
+    const swBox = await page.locator('.hsec', { has: page.locator('h3', { hasText: 'Switches & inputs' }) }).locator('.htile').boundingBox();
+    check(swBox && swBox.width > 180 && swBox.height > 150, `${w}: Home switches tile has its full size (${swBox && Math.round(swBox.width)}x${swBox && Math.round(swBox.height)})`);
     for (const sec of ['Energy', 'Climate', 'Levels', 'Switches & inputs', 'Alarm'])
       check((await page.locator('.hsec h3', { hasText: sec }).count()) === 1, `${w}: Home has the ${sec} section`);
     for (const t of ['Fresh water', 'Grey water', 'Gas'])

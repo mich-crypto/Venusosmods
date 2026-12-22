@@ -499,8 +499,8 @@ button.lrow { cursor:pointer; } button.lrow:hover .lt b { color:var(--accent); }
 .bsn { flex:none; width:34px; height:34px; border-radius:50%; background:var(--accent); color:#fff; display:grid; place-items:center; font-weight:500; }
 .bstep .entry { margin-left:48px; } @media (max-width:520px) { .bstep .entry { margin-left:0; } }
 a.btn { text-decoration:none; display:inline-flex; align-items:center; }
-.htile.sw { min-height:0; }
-@media (max-width:520px) { .rule .field { margin-left:0; } .htile.sw { grid-column:1 / -1; } }
+.htile.swtile { min-height:0; }
+@media (max-width:520px) { .rule .field { margin-left:0; } .htile.swtile { grid-column:1 / -1; } }
 </style>
 </head>
 <body>
@@ -1435,7 +1435,7 @@ async function tabHome(main) {
     return btn;
   }), inputs.length ? h('div', { class: 'hins' }, inputs.map(x => h('div', { class: 'hkv' }, h('span', {}, x.name),
     h('b', { style: x.alarm ? 'color:var(--bad)' : null }, x.alarm ? 'ALARM' : x.state)))) : null,
-  h('button', { type: 'button', class: 'hmore', onclick: () => selectTab('io') }, 'All switches and inputs ›'))], 'sw', canEdit() ? null : 'unlock to switch'));
+  h('button', { type: 'button', class: 'hmore', onclick: () => selectTab('io') }, 'All switches and inputs ›'))], 'swtile', canEdit() ? null : 'unlock to switch'));
   // ---- Alarm
   group('Alarm', 1);
   const sec = d.security;
