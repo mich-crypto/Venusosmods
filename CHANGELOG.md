@@ -4,6 +4,10 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.36.44 – 2026-12-22
+- **Battery setup checks its numbers:** when the capacity differs from what the BMS reports, step 1 says so with a
+  button to use the BMS's value; when the charge current is more than 1 × the capacity, step 2 warns.
+
 ## 2.36.43 – 2026-12-22
 - **The I/O extension's own page inside Venus OS mods:** Devices → I/O extension → Settings shows the board's
   page, relayed by the Pi, so it also works over Tailscale and from the display. It uses the PIN you unlocked

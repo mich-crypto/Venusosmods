@@ -3952,20 +3952,35 @@ async function tabBatteryLimits(box) {
     const diff = Object.keys(LFP).filter(k => S.sbCtl[k] && !sameSb(S.sbCtl[k].entry, LFP[k], S.sbCtl[k].orig));
     toast(diff.length ? 'Recommended LiFePO4 voltages filled in (' + diff.length + ' changed). Check them, then tap Save.' : 'Your voltages already are the recommended LiFePO4 values.');
   };
+  // sanity checks: the capacity the BMS reports, and a charge current that suits the battery's size
+  const bmsAh = parseFloat(L('/InstalledCapacity'));
+  const capWarn = h('div', {}), currentWarn = h('div', {});
+  const drawWarn = () => {
+    const cap = parseFloat(now('BATTERY_CAPACITY')), amps = parseFloat(now('MAX_BATTERY_CHARGE_CURRENT'));
+    capWarn.replaceChildren(...[bmsAh > 0 && cap > 0 && Math.abs(bmsAh - cap) > Math.max(2, bmsAh * 0.05) && S.sbCtl.BATTERY_CAPACITY
+      ? h('div', { class: 'banner warn' }, 'The BMS says the battery holds ' + Math.round(bmsAh) + ' Ah, but here it is ' + cap + ' Ah. ',
+          h('button', { type: 'button', class: 'btn', disabled: ro, onclick: () => { S.sbCtl.BATTERY_CAPACITY.set(String(Math.round(bmsAh))); updateSbBar(); drawWarn(); } },
+            'Use ' + Math.round(bmsAh) + ' Ah'))
+      : null].filter(Boolean));
+    const c = cap > 0 ? amps / cap : 0;
+    currentWarn.replaceChildren(...[c > 1 ? h('div', { class: 'banner warn' }, amps + ' A is ' + c.toFixed(1) + ' × the capacity (' + cap + ' Ah). ' +
+      'LiFePO4 is usually charged at 0.5 × or less. Check the capacity, then this current.') : null].filter(Boolean));
+  };
   const steps = h('div', { class: 'bsteps' },
     h('div', { class: 'card' }, h('h3', {}, 'Charge control'),
       h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn primary', disabled: ro, onclick: useLfp }, 'Recommended LiFePO4 voltages'),
         h('span', { class: 'muted' }, 'full 3.45 V · float 3.375 V · empty 2.9 V · SOC reset 3.65 V per cell'))),
-    step(1, 'Your battery', '', ['BATTERY_CAPACITY']),
+    step(1, 'Your battery', '', ['BATTERY_CAPACITY'], capWarn),
     step(2, 'Charging', '',
-      ['MAX_BATTERY_CHARGE_CURRENT', 'MAX_CELL_VOLTAGE', 'FLOAT_CELL_VOLTAGE'], h('div', { class: 'card', style: 'background:var(--soft);margin:10px 0 0' },
-        h('h3', {}, 'Cell voltages'), win)),
+      ['MAX_BATTERY_CHARGE_CURRENT', 'MAX_CELL_VOLTAGE', 'FLOAT_CELL_VOLTAGE'], h('div', {}, currentWarn, h('div', { class: 'card', style: 'background:var(--soft);margin:10px 0 0' },
+        h('h3', {}, 'Cell voltages'), win))),
     step(3, 'Discharging', '',
       ['MAX_BATTERY_DISCHARGE_CURRENT', 'MIN_CELL_VOLTAGE', 'SOC_LOW_WARNING', 'SOC_LOW_ALARM']),
     step(4, 'State of charge', '',
       ['SOC_CALCULATION', 'SOC_RESET_CELL_VOLTAGE', 'SOC_RESET_AFTER_DAYS']),
     step(5, 'Venus OS', '', ['USE_BMS_DVCC_VALUES']));
-  steps.addEventListener('input', drawWin); steps.addEventListener('change', drawWin);
+  steps.addEventListener('input', () => { drawWin(); drawWarn(); }); steps.addEventListener('change', () => { drawWin(); drawWarn(); });
+  drawWarn();
   box.append(steps);
 
   // curves
