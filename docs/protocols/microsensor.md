@@ -91,6 +91,9 @@ No PIN: the request is checked against the sensor's key. Wrong keys count toward
   options in `o` are written `key:Label|…`. The mods page builds its settings dialog from it, leaving out the
   `Wi-Fi` group and folding `Advanced`. A new setting therefore needs no change on the Pi.
 - **Also:** `GET /api/wifiscan`, `POST /api/wifi`, `POST /api/wifi/forget`, `GET /api/log`.
+  - `GET /api/wifiscan` (1.0.19+) scans in the background: `202` while it scans (the first call starts it), then
+    `200` with the list once, or `503` when it failed. Ask again every second. Before 1.0.19 it answered `200` at
+    once, after a blocking scan.
 - **History for the sensor's own page (firmware 1.0.10+):** `GET /api/history`, open like `/api/status`.
   Air: `{"up":s,"now":s,"step":900,"air":[[t,co2,temp,rh],…]}`, one 15-min average per point.
   Presence: `{"up":s,"now":s,"events":[[t,"seen"|"empty"|"intrusion"],…]}`, the last 120 changes; `empty` comes

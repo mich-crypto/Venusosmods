@@ -7,7 +7,7 @@
 //   GET  /api/status       everything the node knows (?pi=1 + X-Token: a poll from Venus Mods, &armed=0|1,
 //                          &alt=<m>, &t=<Unix s>; the page sends t= too: the clock for the history)
 //   GET  /api/config       settings with ranges and help        POST /api/config  change them
-//   GET  /api/wifiscan     networks nearby                      POST /api/wifi    ssid, pass: join
+//   GET  /api/wifiscan     networks nearby (202 while scanning)                     POST /api/wifi    ssid, pass: join
 //   POST /api/cmd  c=      arm | disarm | reboot | factory-reset | calibrate [s] | frc <ppm> | fwget <url>
 //                          | github-check | github-install | led on|off | unpair
 //                          | backup (+ ssid, pass: the phone hotspot while the van Wi-Fi is gone; empty ssid = none)
@@ -43,6 +43,8 @@ static uint32_t joinAt = 0;
 static String scanSsid[20];             // the last scan, for "the signal is weak" in the message
 static int8_t scanRssi[20];
 static int scanN = 0;
+static bool pageScan = false, staPaused = false, scanReady = false;   // the page's scan (scanStart)
+static bool pageScanning() { return pageScan; }
 
 static int scanSignal(const String &s) {
   for (int i = 0; i < scanN; i++) if (scanSsid[i] == s) return scanRssi[i];
@@ -105,6 +107,7 @@ static void backupApply(BackupAction a) {
 }
 
 static void backupCheck(uint32_t now, bool wantSta) {
+  if (pageScanning()) return;           // the page's scan owns the radio
   int16_t n = WiFi.scanComplete();
   if (n == WIFI_SCAN_RUNNING) return;
   if (bkScanOwn) {
@@ -191,7 +194,7 @@ static void updateWifi() {
   else if (apOn && (!up || phone)) { wantAp = true; apWhy = "a phone is using the page"; }
   else { wantAp = false; apWhy = "not needed"; }
   bool wantSta = configured;
-  if (wantAp != apOn || wantSta != staOn || staDirty) {
+  if (!pageScan && (wantAp != apOn || wantSta != staOn || staDirty)) {
     wifi_mode_t m = wantAp && wantSta ? WIFI_AP_STA : wantAp ? WIFI_AP : wantSta ? WIFI_STA : WIFI_OFF;
     if (!wantAp && apOn) { dns.stop(); WiFi.softAPdisconnect(true); dlog("setup Wi-Fi off"); }
     if (staOn && (!wantSta || staDirty)) WiFi.disconnect(false);
@@ -327,37 +330,70 @@ static void handleForget() {
   server.send(200, "text/plain", "Forgotten.");
 }
 
-static String wifiScan() {
+// The page's scan runs in the background (a blocking scan held the page's request for seconds, and the phone
+// gave up: "Scan failed"). While the sensor tries to join a network that isn't there, it keeps scanning for it
+// itself and the ESP refuses ours: the join pauses for the scan and starts again after it.
+static uint32_t pageScanAt = 0;
+static String scanJson;                 // the result, "" = failed
+
+static void scanStart() {
   if (!(WiFi.getMode() & WIFI_STA)) WiFi.enableSTA(true);
-  for (int i = 0; i < 80 && WiFi.scanComplete() == WIFI_SCAN_RUNNING; i++) delay(100);   // our own scan first
-  bkScanOwn = false;
-  WiFi.scanDelete();
-  int n = WiFi.scanNetworks();
+  if (WiFi.scanComplete() == WIFI_SCAN_RUNNING && bkScanOwn) { bkScanOwn = false; }   // the backup check's: take it
+  else {
+    if (staOn && !net_staUp()) {
+      WiFi.setAutoReconnect(false);
+      WiFi.disconnect(false);
+      staPaused = true;
+      delay(100);
+    }
+    WiFi.scanDelete();
+    int r = WiFi.scanNetworks(true);
+    if (r == WIFI_SCAN_FAILED) { delay(300); r = WiFi.scanNetworks(true); }
+    if (r == WIFI_SCAN_FAILED) dlog("Wi-Fi scan refused");
+  }
+  pageScan = true; scanReady = false; pageScanAt = millis();
+}
+
+static void scanPoll() {
+  if (!pageScan) return;
+  int n = WiFi.scanComplete();
+  if (n == WIFI_SCAN_RUNNING && millis() - pageScanAt < 15000) return;
+  pageScan = false; scanReady = true;
   if (n < 0) {
-    // the ESP refuses to scan while it is joining a network (a saved one out of range keeps it joining):
-    // pause the join, scan, and let updateWifi() join again
-    dlog("Wi-Fi scan refused (%d) while joining: pausing the join to scan", n);
-    WiFi.disconnect(false);
-    delay(150);
-    n = WiFi.scanNetworks();
-    if (staOn) staDirty = true;
-  }
-  if (n < 0) { dlog("Wi-Fi scan failed (%d)", n); return ""; }
-  String j = "[";
-  int shown = 0;
-  scanN = 0;
-  for (int i = 0; i < n && shown < 20; i++) {
-    String s = WiFi.SSID(i);
-    if (!s.length()) continue;
-    bool dup = false;
-    for (int k = 0; k < i; k++) if (WiFi.SSID(k) == s) { dup = true; break; }
-    if (dup) continue;
-    if (scanN < 20) { scanSsid[scanN] = s; scanRssi[scanN++] = (int8_t)WiFi.RSSI(i); }
-    if (shown++) j += ',';
-    j += "{\"s\":\"" + jsonEsc(s) + "\",\"r\":" + String(WiFi.RSSI(i)) + ",\"o\":" + jb(WiFi.encryptionType(i) == WIFI_AUTH_OPEN) + "}";
+    dlog("Wi-Fi scan failed (%d)", n);
+    scanJson = "";
+  } else {
+    String j = "[";
+    int shown = 0;
+    scanN = 0;
+    for (int i = 0; i < n && shown < 20; i++) {
+      String s = WiFi.SSID(i);
+      if (!s.length()) continue;
+      bool dup = false;
+      for (int k = 0; k < i; k++) if (WiFi.SSID(k) == s) { dup = true; break; }
+      if (dup) continue;
+      if (scanN < 20) { scanSsid[scanN] = s; scanRssi[scanN++] = (int8_t)WiFi.RSSI(i); }
+      if (shown++) j += ',';
+      j += "{\"s\":\"" + jsonEsc(s) + "\",\"r\":" + String(WiFi.RSSI(i)) + ",\"o\":" + jb(WiFi.encryptionType(i) == WIFI_AUTH_OPEN) + "}";
+    }
+    scanJson = j + "]";
+    dlog("Wi-Fi scan: %d networks", shown);
   }
   WiFi.scanDelete();
-  return j + "]";
+  if (staPaused) { WiFi.setAutoReconnect(true); staDirty = true; staPaused = false; }   // join again
+}
+
+// GET /api/wifiscan: 202 while it scans (it starts one if none runs), then 200 with the list once, or 503
+static void handleScan() {
+  used();
+  if (scanReady) {
+    scanReady = false;
+    if (scanJson.length()) server.send(200, "application/json", scanJson);
+    else server.send(503, "text/plain", "The Wi-Fi scan failed. Try again in a few seconds.");
+    return;
+  }
+  if (!pageScan) scanStart();
+  server.send(202, "text/plain", "scanning");
 }
 
 static void handleCmd() {
@@ -460,12 +496,7 @@ void net_begin() {
   server.on("/api/status", HTTP_GET, handleStatus);
   server.on("/api/config", HTTP_GET, []() { used(); server.send(200, "application/json", settings_schemaJson()); });
   server.on("/api/config", HTTP_POST, handleConfigPost);
-  server.on("/api/wifiscan", HTTP_GET, []() {
-    used();
-    String j = wifiScan();
-    if (j.length()) server.send(200, "application/json", j);
-    else server.send(503, "text/plain", "The Wi-Fi scan failed. Try again in a few seconds.");
-  });
+  server.on("/api/wifiscan", HTTP_GET, handleScan);
   server.on("/api/wifi", HTTP_POST, handleWifi);
   server.on("/api/wifi/forget", HTTP_POST, handleForget);
   server.on("/api/cmd", HTTP_POST, handleCmd);
@@ -492,6 +523,7 @@ void net_begin() {
 
 void net_poll() {
   updateWifi();
+  scanPoll();
   if (apOn) dns.processNextRequest();
   server.handleClient();
 }

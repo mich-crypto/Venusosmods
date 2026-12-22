@@ -262,7 +262,7 @@ let H=null,HW=86400;
 let hAt=0,hBusy=false;
 async function loadHist(){if(hBusy)return;hBusy=true;hAt=Date.now();try{const h=await (await fetch('/api/history?t='+Math.round(Date.now()/1000))).json();h.off=Date.now()/1000-(h.now||h.up);H=h;drawHist()}catch(e){}hBusy=false}
 // presence: the log every 5 s and the "now" durations at every status poll; air: a new point is due every 15 min
-function histLive(){if(!H||tab!=='Status')return;if(S.type==='presence'){if(Date.now()-hAt>5000)loadHist();else drawHist()}else if(Date.now()-hAt>60000)loadHist()}
+function histLive(){if(!H||tab!=='Status')return;if(S.type==='presence'){if(Date.now()-hAt>5000)loadHist();else drawHist()}else if(Date.now()-hAt>(H.air&&H.air.length>1?60000:10000))loadHist()}
 document.querySelectorAll('.hwin').forEach(g=>g.onclick=e=>{const w=+e.target.dataset.w;if(!w)return;HW=w;
   document.querySelectorAll('.hwin button').forEach(b=>b.classList.toggle('on',+b.dataset.w===w));drawHist()});
 addEventListener('resize',()=>drawHist());
@@ -283,10 +283,11 @@ function chart(el,lab,labText,t0,t1,series,lines){
     s+=`<text x="${sr.right?W-R+4:L-4}" y="${sr.Y(v)+3.5}" font-size="10" fill="${two?sr.col:'var(--mut)'}" text-anchor="${sr.right?'start':'end'}">${v}</text>`}));
   for(const ln of lines||[])if(ln.y>series[0].lo&&ln.y<series[0].hi)s+=`<line x1="${L}" x2="${W-R}" y1="${series[0].Y(ln.y)}" y2="${series[0].Y(ln.y)}" stroke="${ln.col}" stroke-dasharray="4 4"/>`;
   for(const sr of series){let d='',prev=null;for(const p of sr.pts){d+=(prev!==null&&p[0]-prev<=1800?'L':'M')+X(p[0]).toFixed(1)+' '+sr.Y(p[1]).toFixed(1);prev=p[0]}
-    s+=`<path d="${d}" fill="none" stroke="${sr.col}" stroke-width="2" stroke-linejoin="round"/>`}
+    s+=`<path d="${d}" fill="none" stroke="${sr.col}" stroke-width="2" stroke-linejoin="round"/>`;
+    sr.pts.forEach((p,i)=>{const a=sr.pts[i-1],b=sr.pts[i+1];if((!a||p[0]-a[0]>1800)&&(!b||b[0]-p[0]>1800))s+=`<circle cx="${X(p[0]).toFixed(1)}" cy="${sr.Y(p[1]).toFixed(1)}" r="3" fill="${sr.col}"/>`})}
   const long=t1-t0>86400*1.5;[t0,(t0+t1)/2,t1].forEach((t,i)=>s+=`<text x="${X(t)}" y="${HH-4}" font-size="10" fill="var(--mut)" text-anchor="${['start','middle','end'][i]}">${long?dm(t):hm(t)}</text>`);
   s+=`<line id="${el.id}-x" y1="${T}" y2="${HH-B}" stroke="var(--mut)" visibility="hidden"/>`;
-  if(!series[0].pts.length)s+=`<text x="${W/2}" y="${HH/2}" font-size="12" fill="var(--mut)" text-anchor="middle">No points yet: one every 15 min</text>`;
+  if(!series[0].pts.length)s+=`<text x="${W/2}" y="${HH/2}" font-size="12" fill="var(--mut)" text-anchor="middle">No points yet: the first comes with the first reading</text>`;
   el.innerHTML=s;
   el.onpointermove=e=>{const r=el.getBoundingClientRect(),t=t0+(e.clientX-r.left-L)/(W-L-R)*(t1-t0),pts=series[0].pts;if(!pts.length)return;
     let b=0;pts.forEach((p,i)=>{if(Math.abs(p[0]-t)<Math.abs(pts[b][0]-t))b=i});const x=$(el.id+'-x');x.setAttribute('x1',X(pts[b][0]));x.setAttribute('x2',X(pts[b][0]));x.setAttribute('visibility','visible');
@@ -336,8 +337,15 @@ async function save(group,out){const body={};C.fields.forEach(f=>{const id='c-'+
   else if(f.t==='p'){if($(id).value!=='')body[f.k]=$(id).value}
   else body[f.k]=$(id).value});
   const r=await post('/api/config',body);msg(out||'m-cfg',r);if(r.ok){C=null;await loadCfg(true);renderCfg();poll()}}
-async function scan(){$('nets').innerHTML='<div class="mut">Scanning …</div>';try{const r=await fetch('/api/wifiscan');if(!r.ok){$('nets').innerHTML=`<div class="msg err">${esc(await r.text())}</div>`;return}const l=await r.json();
-  $('nets').innerHTML=l.length?l.map(n=>`<div class="net" onclick="pickNet(this.dataset.s,${n.o?'true':'false'})" data-s="${esc(n.s)}"><span>${n.o?'':'🔒 '}${esc(n.s)}</span><span class="mut">${n.r} dBm</span></div>`).join(''):'<div class="mut">None found</div>'}catch(e){$('nets').innerHTML='<div class="msg err">Scan failed</div>'}}
+// the sensor scans in the background: 202 until the list is there (up to ~15 s)
+let scanning=false;
+async function scan(){if(scanning)return;scanning=true;$('nets').innerHTML='<div class="mut">Scanning …</div>';try{await scanWait()}finally{scanning=false}}
+async function scanWait(){let r=null;
+  for(let i=0;i<25;i++){try{r=await fetch('/api/wifiscan')}catch(e){r=null}if(r&&r.status!==202)break;await new Promise(z=>setTimeout(z,i?1000:1500))}
+  if(!r){$('nets').innerHTML='<div class="msg err">No answer from the sensor. Try Scan again.</div>';return}
+  if(r.status===202){$('nets').innerHTML='<div class="msg err">The scan takes too long. Try Scan again.</div>';return}
+  try{if(!r.ok){$('nets').innerHTML=`<div class="msg err">${esc(await r.text())}</div>`;return}const l=await r.json();
+  $('nets').innerHTML=l.length?l.map(n=>`<div class="net" onclick="pickNet(this.dataset.s,${n.o?'true':'false'})" data-s="${esc(n.s)}"><span>${n.o?'':'🔒 '}${esc(n.s)}</span><span class="mut">${n.r} dBm</span></div>`).join(''):'<div class="mut">None found</div>'}catch(e){$('nets').innerHTML='<div class="msg err">Scan failed: '+esc(e.message)+'</div>'}}
 function pickNet(s,open){$('joinForm').classList.remove('hide');$('j-ssid').value=s;$('j-pass').value='';
   $('passRow').classList.toggle('hide',open);(s?(open?$('j-ssid'):$('j-pass')):$('j-ssid')).focus()}
 async function join(){const s=$('j-ssid').value.trim();if(!s)return;const b={ssid:s};if($('j-pass').value)b.pass=$('j-pass').value;
