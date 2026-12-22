@@ -15,13 +15,10 @@ protocol-compatible). This driver publishes the rest:
   com.victronenergy.digitalinput.io_board_dew       condensation warning (optional)
   com.victronenergy.temperature.io_board_climate    room temperature, /Humidity, /DewPoint
 
-Connection:
-  wifi  GET /api/io?pi=1 every `interval` s, commands as POST /api/cmd?pi=1 (esp32_wifi_link).
-        The address: sensor_host, else the one the water driver found (state/<water_service>.ip),
-        else watertank.local.
-  ble   Bluetooth GATT like the water driver ("auth <PIN>", "auth <password>", then "io"), every `ble_interval` s.
-Changes need the board's PIN (firmware 5.1): the [web] pin of config.ini, sent as X-Pin over Wi-Fi.
-        Slower: use it only without Wi-Fi.
+Connection (Wi-Fi network only; the Bluetooth link was dropped in 2.37):
+  GET /api/io?pi=1 every `interval` s, commands as POST /api/cmd?pi=1 (esp32_wifi_link).
+  The address: sensor_host, else the one the water driver found (state/<water_service>.ip), else watertank.local.
+Changes need the board's PIN (firmware 5.1): the [web] pin of config.ini, sent as X-Pin.
 """
 
 import json
@@ -144,21 +141,17 @@ class IoBoardDriver(BleDriver):
         super(IoBoardDriver, self).__init__(section, config)
         c = config
         self.uid = c.get('service', 'io_board') or 'io_board'
-        self.transport = (c.get('connection', 'wifi') or 'wifi').strip().lower()
-        if self.transport not in ('wifi', 'ble'):
-            self.transport = 'wifi'
-        self.USES_SCANNER = self.transport == 'ble' and not self.mac
-        self.device_id = c.getint('device_id', 1)
-        self.password = c.get('sender_password', 'watertank') or 'watertank'
+        self.transport = 'wifi'
+        if (c.get('connection', 'wifi') or 'wifi').strip().lower() != 'wifi':
+            log.info('connection = %s: the board is read over Wi-Fi only now', c.get('connection'))
         self.host = (c.get('sensor_host', '').strip() or saved_host(c.get('water_service', 'esp32_hydro'))
                      or 'watertank.local')
         self.interval = max(1, c.getint('interval', 2))
-        self.ble_interval = max(10, c.getint('ble_interval', 30))
         self.timeout = c.getint('timeout', 60)
         self.name = c.get('custom_name', 'I/O board') or 'I/O board'
         self.out_names = dict((ch, (c.get(ch + '_name', '') or '').strip() or name) for ch, name in CHANNELS)
         inst = c.getint('device_instance', 40)
-        conn = 'I/O board (%s)' % ('Wi-Fi' if self.transport == 'wifi' else 'Bluetooth')
+        conn = 'I/O board (Wi-Fi)'
         self.state = None
         self.last_result = ''
         self._queue = []             # commands waiting to go out
@@ -270,38 +263,21 @@ class IoBoardDriver(BleDriver):
 
     # ------------------------------------------------------------ talking to the board
     def start(self):
-        if self.transport == 'wifi':
-            self._client = wifilink.WifiClient(self.host, self._on_notify, pins=shared_pins)
-            self._listener = wifilink.NoticeListener(wifilink.NOTICE_PORT_IO, 'io', lambda: self.host, self.on_notice)
-            self._listener.start(GLib)
-        GLib.timeout_add_seconds(self.interval if self.transport == 'wifi' else self.ble_interval, self._tick)
+        self._client = wifilink.WifiClient(self.host, self._on_notify, pins=shared_pins)
+        self._listener = wifilink.NoticeListener(wifilink.NOTICE_PORT_IO, 'io', lambda: self.host, self.on_notice)
+        self._listener.start(GLib)
+        GLib.timeout_add_seconds(self.interval, self._tick)
         GLib.timeout_add(500, lambda: (self._tick(), False)[1])
-
-    def handle_advertisement(self, mac, manufacturer_data, rssi):
-        r = proto.parse(manufacturer_data.get(proto.COMPANY_ID))
-        if r is not None and r.device_id == self.device_id and mac != self.mac:
-            log.info('board found over Bluetooth: %s', mac)
-            self.mac = mac
-
-    def _ble_client(self):
-        if self._client is None and self.mac:
-            from ble_gatt import GattClient
-            self._client = GattClient(self.bus, self.mac, proto.LINK_CMD_UUID, proto.LINK_REPLY_UUID,
-                                      self._on_notify, adapter=self.cfg.get('adapter', 'hci0'), timeout_s=30,
-                                      scanner=getattr(self, 'scanner', None), connect_attempts=2)
-        return self._client
 
     def _tick(self):
         if self._busy:
             return True
-        client = self._client if self.transport == 'wifi' else self._ble_client()
+        client = self._client
         if client is None:
             return True
         sent, self._queue = self.fresh(self._queue), []
         self._again = False
         frames = [('C' + q[0]).encode('utf-8') for q in sent] + [b'Cio']
-        if self.transport == 'ble':
-            frames = proto.auth_frames(self.password, shared_pins()) + frames   # PIN: changes, password: readings
         self._busy = True
         self._sent = sent
         self._collector = proto.ReplyCollector()
@@ -339,7 +315,7 @@ class IoBoardDriver(BleDriver):
     def _follow_host(self):
         """Wi-Fi, no fixed address: the water driver learns the board's new address (e.g. on the phone
         hotspot) and saves it; use it too."""
-        if self.transport != 'wifi' or self._client is None or self.cfg.get('sensor_host', '').strip():
+        if self._client is None or self.cfg.get('sensor_host', '').strip():
             return
         host = saved_host(self.cfg.get('water_service', 'esp32_hydro'))
         if host and host != self._client.host:

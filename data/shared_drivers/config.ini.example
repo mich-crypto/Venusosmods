@@ -58,11 +58,10 @@ temperature_type = outdoor
 
 [esp32_hydro]
 service = esp32_hydro
-# Must match DEVICE_ID in the firmware
-device_id = 1
 custom_name = Fresh water
-# mac is optional: filtering on device_id is enough, but setting it saves CPU
-#mac = 11:22:33:44:55:66
+# The I/O extension on the van Wi-Fi (the Pi reads it every 2 s; no Bluetooth link since 2.37).
+# Empty: watertank.local, then the address it reports itself.
+#sensor_host = 192.168.0.110
 # Publish the DS18B20 water temperature as its own temperature sensor
 # (com.victronenergy.temperature.esp32_hydro_temp). Victron documents the
 # tank /Temperature path only for Mopeka sensors, so the GUI may not show it
@@ -85,31 +84,19 @@ temperature2_type = generic
 #grey_levels = 25, 50, 75, 100
 #grey_alarm = yes
 #grey_alarm_pct = 100
-# Sender firmware 2.7+: the Pi checks in over Bluetooth every link_interval s,
-# sets the sender's Wi-Fi and reads its firmware version (Water tab).
-#   auto = Bluetooth only, the sender's own Wi-Fi starts when the Pi is silent 15 min
-#   van  = the sender also joins the van Wi-Fi (wifi_ssid / wifi_password)
-#   ap   = the sender's own Wi-Fi always on
-wifi_mode = auto
-#wifi_ssid = Camper
-#wifi_password = ...
-# The password of the sender's own Wi-Fi: also its Bluetooth key
+# The password of the I/O extension's own Wi-Fi
 sender_password = watertank
+# check-in (firmware version, settings) every link_interval s (30-60)
 link = yes
-link_interval = 300
+link_interval = 60
 
 [io_board]
 # I/O board (hardware/io-board, firmware 5.0): 12 V system (EBL), Output 1/2, USB socket,
 # inputs 1-3, room climate, tilt. Tanks, water temperature and the Truma heater of the same
 # board stay in [esp32_hydro]. Enable with: sh /data/shared_drivers/install.sh io_board
 custom_name = I/O board
-#   wifi = over the Wi-Fi network (every 2 s), ble = Bluetooth (every 30 s, slower)
-connection = wifi
-# empty: the address the water driver found, else watertank.local
+# over the Wi-Fi network (every 2 s); empty: the address the water driver found, else watertank.local
 #sensor_host = 192.168.0.110
-# Bluetooth only: the board's DEVICE_ID, its password (= sender_password in [esp32_hydro])
-device_id = 1
-sender_password = watertank
 # inputs: alarm | warning | status | off
 in1_mode = alarm
 in1_name = Gas alarm

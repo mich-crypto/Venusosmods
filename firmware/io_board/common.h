@@ -55,7 +55,7 @@ extern uint32_t rebootAt;                        // restart once the answer has 
 // link_ble.cpp
 void ble_begin();
 void ble_poll();
-void ble_advertiseNow();                         // send the next broadcast right away
+void ble_advertiseNow();                         // nothing since 5.25 (no broadcast)
 bool ble_cmd(const String &cmd, String &rest);
 bool ble_otaActive();
 void ble_otaAbort();
@@ -75,7 +75,7 @@ bool wifi_cmd(const String &cmd, String &rest);
 bool wifi_apOn();
 bool wifi_otaBusy();                             // page upload or fwget running
 String infoJson();
-extern uint32_t lastPiHeard, lastPiWifi, lastPiBt;
+extern uint32_t lastPiHeard, lastPiWifi;
 extern bool cmdFromWeb;
 bool piRecent();
 // 5.19: tell the Pi at once that something changed (it reads the board right away instead of on its next poll)

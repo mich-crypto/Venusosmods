@@ -85,10 +85,6 @@ static void measure() {
   }
 }
 
-uint8_t grey_payloadByte() {        // bits 0-3 wet rods, bit 4 fitted, bit 5 fault, bits 6-7 rods - 1
-  return (mask & 0x0F) | 0x10 | (greyFault() ? 0x20 : 0) | (((RODS - 1) & 3) << 6);
-}
-
 String grey_liveFields() {
   return ",\"g\":" + String(mask) + ",\"gf\":" + String(greyFault() ? 1 : 0) + ",\"gr\":" + String(RODS);
 }

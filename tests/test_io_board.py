@@ -239,11 +239,12 @@ class DriverTests(unittest.TestCase):
             self.assertTrue(idle.called)
 
 
-    def test_bluetooth_authenticates_first(self):
+    def test_an_old_bluetooth_setting_reads_over_wifi(self):
         d = IoBoardDriver('io_board', section('connection = ble\nmac = AA:BB:CC:DD:EE:FF\nsender_password = secret1\n'))
+        self.assertEqual((d.transport, d.USES_SCANNER), ('wifi', False))
         d._client = FakeClient(d._on_notify, {'io': 'io ' + json.dumps(IO)})
         d._tick()
-        self.assertEqual(d._client.sent, ['auth secret1', 'io'])
+        self.assertEqual(d._client.sent, ['io'])
 
     def test_host_from_the_water_driver(self):
         cp = configparser.ConfigParser()

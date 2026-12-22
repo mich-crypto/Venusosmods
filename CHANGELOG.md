@@ -4,6 +4,18 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.37.0 – 2026-12-22
+- **No Bluetooth link between the I/O extension and Venus OS.** The Pi reads it over the Wi-Fi network only: the
+  water driver and the I/O board driver no longer scan or connect over Bluetooth, and the firmware update goes
+  over the network (under a minute). The setup guide asks for the I/O extension's address (empty: watertank.local)
+  instead of a Bluetooth scan. Its Wi-Fi panel has *Wi-Fi network* and *AP only*; the Bluetooth switch is now only
+  for the iPhone. Settings `connection`, `mac`, `device_id`, `wifi_mode`, `wifi_ssid`, `wifi_password` and
+  `ble_interval` are no longer used.
+- **Before you update:** the I/O extension must be on the same Wi-Fi as the Pi. A board set to *Bluetooth only*
+  is reached through its own network (`IOextension-1`, password `watertank`, http://192.168.4.1): it starts
+  15 minutes after it last heard from the Pi. Join it to the van Wi-Fi there (System → Wi-Fi).
+- I/O extension firmware 5.25: no broadcast, no GATT link, no Bluetooth-only mode (see its README).
+
 ## 2.36.45 – 2026-12-22
 - **Settings → Connectivity** (replaces Backup Wi-Fi): the Pi's network, the Wi-Fi networks in range with signal
   bars, Join (with a password) and Forget, the Venus OS access point as an on/off switch, the phone hotspot and the

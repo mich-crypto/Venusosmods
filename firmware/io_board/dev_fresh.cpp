@@ -266,9 +266,18 @@ void fresh_begin() {
 void fresh_poll() {
   static uint32_t tSample = 0, tTrend = 0;
   uint32_t now = millis();
-  if (advNow) { advNow = false; sampleLevel(); ble_advertiseNow(); }
+  if (advNow) { advNow = false; sampleLevel(); }
   if (now - tSample >= SAMPLE_PERIOD_MS) { tSample = now; sampleLevel(); }
   if (now - tTrend >= TREND_PERIOD_MS) { tTrend = now; updateTrend(); }
+  static uint32_t tLog = 0;
+  if (serialLog && now - tLog >= STATUS_LOG_MS) {
+    tLog = now;
+    float height = isnan(emaHeight) ? 0.0f : max(0.0f, emaHeight), litres = heightToLitres(height);
+    Serial.printf("signal=%.3f height=%.1fmm litres=%.1f level=%.1f%% temp=%.1f temp2=%.1f vbat=%.2f%s%s%s%s\n",
+                  lastSignal, height, litres, capacityL() > 0 ? litres / capacityL() * 100.0f : 0.0f, temp_c(0), temp_c(1),
+                  power_volts(), sloshing ? " SLOSH" : "", filling ? " FILLING" : "", draining ? " DRAINING" : "",
+                  fault || isnan(emaHeight) ? " FAULT" : "");
+  }
 }
 
 String fresh_liveJson() {

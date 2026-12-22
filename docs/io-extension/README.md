@@ -1,7 +1,7 @@
 # I/O extension
 
 An ESP32 board for the van that **replaces the LT 100 panel** of the EBL 119 and connects everything Venus OS cannot
-reach by itself. It reports to the Raspberry Pi over Bluetooth or Wi-Fi; the [Venus OS mods](../venus-os-mods/README.md)
+reach by itself. It reports to the Raspberry Pi over the van Wi-Fi (no Bluetooth link since firmware 5.25); the [Venus OS mods](../venus-os-mods/README.md)
 turn its readings into normal Venus OS tanks, temperatures, switches and alarms. How the parts fit together:
 [overview](../OVERVIEW.md).
 

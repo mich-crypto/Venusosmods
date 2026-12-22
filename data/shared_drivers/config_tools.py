@@ -217,15 +217,8 @@ SCHEMA = {
         'title': 'I/O board',
         'fields': [
             F('custom_name', 'text', 'Name', 'Shown in Venus OS and VRM (switch pane group).', default='I/O board'),
-            F('connection', 'select', 'Connection to the board', 'Wi-Fi: every 2 s over the network (the board must be '
-              'on the same Wi-Fi as the Pi). Bluetooth: every 30 s, for vans without Wi-Fi.',
-              options=[['wifi', 'Wi-Fi network'], ['ble', 'Bluetooth']], default='wifi'),
             F('sensor_host', 'text', 'Board address', 'Optional: its IP address. Empty: the address the water '
               'driver found, else watertank.local.'),
-            F('device_id', 'int', 'Board ID', 'Bluetooth only: DEVICE_ID in the firmware.', min=0, max=255, default='1'),
-            F('mac', 'mac', 'Board Bluetooth address', 'Bluetooth only, optional: found from its broadcast.', advanced=True),
-            F('sender_password', 'secret', 'Board password', 'Bluetooth only: the password of its own Wi-Fi '
-              '(the same as for the water tank).', default='watertank'),
             F('ebl_name', 'text', '12 V system name', 'The EBL output: the van\'s 12 V system.', default='12 V system'),
             F('out1_name', 'text', 'Output 1 name', '', default='Output 1'),
             F('out2_name', 'text', 'Output 2 name', '', default='Output 2'),
@@ -248,8 +241,6 @@ SCHEMA = {
             F('climate_type', 'select', 'Room climate type', '', options=TEMP_TYPES, default='room', advanced=True),
             F('interval', 'int', 'Wi-Fi interval', 'Seconds between readings over Wi-Fi.', unit='s', min=1, max=60,
               default='2', advanced=True),
-            F('ble_interval', 'int', 'Bluetooth interval', 'Seconds between readings over Bluetooth.', unit='s',
-              min=10, max=600, default='30', advanced=True),
             F('timeout', 'int', 'Disconnected after', 'Seconds without an answer.', unit='s', min=10, max=3600,
               default='60', advanced=True),
             F('water_service', 'text', 'Water driver service', 'Its saved address is used when no address is set.',
@@ -262,25 +253,8 @@ SCHEMA = {
         'title': 'I/O extension (ESP32)',
         'fields': [
             F('custom_name', 'text', 'Name', 'Shown in Venus OS and VRM.'),
-            F('device_id', 'int', 'I/O extension ID', 'Must match DEVICE_ID in the ESP32 firmware.',
-              min=0, max=255),
-            F('mac', 'mac', 'I/O extension address', 'Optional; the ID is enough.'),
-            F('wifi_mode', 'select', 'I/O extension Wi-Fi', 'Bluetooth only saves the most energy; its own '
-              'Wi-Fi then starts by itself when the Pi has not been heard for 15 minutes (or after pressing '
-              'its BOOT button). Needs I/O extension firmware 2.7 or newer.',
-              options=[['auto', 'Bluetooth only, own Wi-Fi as fallback'], ['van', 'Join the van Wi-Fi'],
-                       ['ap', 'Own Wi-Fi always on'], ['off', 'Wi-Fi off (only the BOOT button switches it on)']],
-              default='auto'),
-            F('wifi_ssid', 'text', 'Wi-Fi network name', 'For "Wi-Fi network", and for firmware updates from '
-              'this page: the I/O extension joins it for a moment to download the update.'),
-            F('wifi_password', 'secret', 'Wi-Fi network password', 'The password of that network.'),
-            F('connection', 'select', 'Connection to the I/O extension', 'Automatic: over the Wi-Fi network when the I/O extension '
-              'is on the same network as the Pi (more stable), Bluetooth as fallback. The Pi learns its '
-              'address by itself. Wi-Fi only: Bluetooth is not used at all.',
-              options=[['auto', 'Automatic: Wi-Fi, Bluetooth as fallback'], ['wifi', 'Wi-Fi network only'],
-                       ['bluetooth', 'Bluetooth only']], default='auto'),
-            F('sensor_host', 'text', 'I/O extension address', 'Optional: its IP address, e.g. 192.168.0.110. '
-              'Empty: the address it reports itself.'),
+            F('sensor_host', 'text', 'I/O extension address', 'Its IP address on the van Wi-Fi, e.g. 192.168.0.110 '
+              '(its own page shows it). Empty: watertank.local, then the address it reports itself.'),
             F('sender_password', 'secret', 'I/O extension password', 'The password of its own Wi-Fi '
               '(default watertank). The Pi needs it to change settings and update the firmware.',
               default='watertank'),

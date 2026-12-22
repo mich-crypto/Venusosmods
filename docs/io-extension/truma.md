@@ -17,7 +17,7 @@ with the **CP plus** panel from Venus OS, VRM and the Venus OS mods page, throug
 ## How it works
 
 ```
-Truma Combi ──LIN── CP plus panel ──LIN── TJA1021 ── ESP32 (I/O board) ──Bluetooth── Pi (Venus OS)
+Truma Combi ──LIN── CP plus panel ──LIN── TJA1021 ── ESP32 (I/O board) ──Wi-Fi── Pi (Venus OS)
                     (bus master)                      answers like Truma's iNet box
 ```
 
@@ -68,7 +68,7 @@ for `truma` at every check-in and publishes:
 * **com.victronenergy.switch** "Truma heater" on the switch pane: *Heating* (on/off),
   *Room set point* (5–30 °C), *Hot water* (0 off, 1 eco, 2 hot, 3 boost).
 * A change there, or on the mods page's **Heater** tab, goes to the sensor at once as
-  one `truma set …` command over Bluetooth.
+  one `truma set …` command over Wi-Fi.
 
 **Frost guard** (Heater tab → Automations): when the heater's room temperature is
 below the frost limit (default 5 °C) and the heating is off, the driver switches it

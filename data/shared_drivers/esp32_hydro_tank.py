@@ -3,7 +3,7 @@
 Venus OS driver for the I/O extension: the self-built ESP32-S3 with the fresh water tank's
 hydrostatic sensor, the grey water tank's rods, temperature probes and the heater
 (firmware/io_board). All filtering and volume calculation happens on
-the ESP32; this side only decodes and publishes.
+the ESP32; this side only reads it over the Wi-Fi network and publishes (no Bluetooth since 2.37).
 
 Publishes com.victronenergy.tank.<service> and, with DS18B20 probes fitted,
 com.victronenergy.temperature.<service>_temp (probe 1, temperature_service = yes)
@@ -17,8 +17,6 @@ import json
 import logging
 import os
 import re
-import struct
-import subprocess
 import time
 
 import esp32_hydro_protocol as proto
@@ -33,14 +31,6 @@ from venus_service import (BleDriver, DigitalInputDevice, TankDevice, Temperatur
                            FLUID_FRESH_WATER, FLUID_WASTE_WATER, TEMPERATURE_TYPES)
 
 log = logging.getLogger('esp32_hydro')
-
-
-def wifi_checksum(*parts):
-    """A short checksum of the Wi-Fi setting (FNV-1a), so the password itself is not stored again."""
-    h = 0x811c9dc5
-    for b in '\x1f'.join(p or '' for p in parts).encode('utf-8'):
-        h = ((h ^ b) * 0x01000193) & 0xffffffff
-    return '%08x' % h
 
 
 def parse_levels(text):
@@ -132,18 +122,17 @@ class GreyTank(object):
 
 class Esp32HydroDriver(BleDriver):
     DEFAULT_SECTION = 'esp32_hydro'
+    USES_SCANNER = False             # the board is read over the Wi-Fi network only
 
     def __init__(self, section, config):
         super(Esp32HydroDriver, self).__init__(section, config)
-        self.device_id = config.getint('device_id', 1)
         # Calibration done on the settings page (height_mm:litres pairs) replaces the sender's own table
         table = config.get('level_table', '').strip()
         self.level_table = parse_table(table) if table else None
         self.capacity_l = config.getfloat('capacity_l', 0.0) or (self.level_table[-1][1] if self.level_table else 0.0)
-        self._last_seq = None
         uid = config.get('service', 'esp32_hydro')
-        connection = 'Bluetooth LE %s' % (self.mac or 'device id %d' % self.device_id)
-        timeout = config.getint('timeout', 120)   # the ESP32 sends every 2 s
+        connection = 'Wi-Fi'
+        timeout = config.getint('timeout', 120)   # the board is read every 2 s
 
         self.tank = TankDevice(
             self.bus, uid, product_name='I/O Extension Fresh Water Tank',
@@ -154,16 +143,16 @@ class Esp32HydroDriver(BleDriver):
             timeout_s=timeout,
             extra_paths=('/Hydro/HeightMm', '/Hydro/Filling', '/Hydro/Draining',
                          '/Hydro/Sloshing', '/Hydro/Fault', '/Hydro/Temperature2',
-                         # Bluetooth link (firmware 2.7+)
+                         # the board's state from its check-in
                          '/Hydro/WifiMode', '/Hydro/AccessPoint', '/Hydro/WifiIp',
                          '/Hydro/WifiSsid', '/Hydro/WifiKnown', '/Hydro/Uptime', '/Hydro/Board', '/Hydro/PinSet',
                          '/Hydro/WifiBackup', '/Hydro/WifiOnBackup',   # the phone hotspot (5.12+): name, 1 = on it now
-                         '/Hydro/Bluetooth',   # the sensor's own Bluetooth: 1 on, 0 off ("bt off"), None not known
+                         '/Hydro/Bluetooth',   # the board's own Bluetooth (the iPhone alarm): 1 on, 0 off, None not known
                          '/Hydro/Truma',   # the heater's last status as JSON, for the settings page
-                         '/Hydro/Transport',   # 'bluetooth' or 'wifi': how the Pi reaches the sensor
+                         '/Hydro/Transport',   # always 'wifi' (2.37+: no Bluetooth link)
                          '/Hydro/ReadTime',    # last reading over Wi-Fi (unix time): the connection light
                          '/Hydro/LinkStatus', '/Hydro/LinkTime', '/Hydro/TempNames', '/Hydro/Mac',
-                         # live view: raw reading over the Bluetooth link
+                         # live view: the raw reading
                          '/Hydro/Signal', '/Hydro/SignalUnit', '/Hydro/RawHeightMm',
                          '/Hydro/LiveHeightMm', '/Hydro/LiveLitres', '/Hydro/LiveTime',
                          # firmware update: the page's command, the sensor's answer and last error
@@ -181,63 +170,42 @@ class Esp32HydroDriver(BleDriver):
         self.stats = self._new_stats()
         self._cmd_tries = 0
 
-        # Bluetooth link: check in every link_interval s (keeps the sender's own
-        # Wi-Fi off in auto mode), push the Wi-Fi settings, read firmware and state
+        # Check-in over the Wi-Fi network every link_interval s: firmware, Wi-Fi state, the board's log
         self.link = config.getboolean('link', True)
-        self.link_interval = max(60, config.getint('link_interval', 300))
+        self.link_interval = max(30, min(60, config.getint('link_interval', 60)))
         self.sender_password = config.get('sender_password', 'watertank') or 'watertank'
-        self.wifi_mode = config.get('wifi_mode', 'auto').strip().lower()
-        self.wifi_ssid = config.get('wifi_ssid', '')
-        self.wifi_password = config.get('wifi_password', '')
-        self.adapter = config.get('adapter', 'hci0')
-        # The Wi-Fi setting can also be changed on the sensor's own page. The Pi sends its own
-        # only when it changed here (last change wins), not at every check-in. What was sent is
-        # kept as a checksum, so a restart or reboot of the Pi doesn't send it again.
-        self.wifi_state_file = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'state',
-                                            '%s.wifi-sent' % config.get('service', 'esp32_hydro'))
-        self._wifi_sum = wifi_checksum(self.wifi_mode, self.wifi_ssid, self.wifi_password)
-        self._wifi_pending = None
-        self.seen_mac = self.mac
         self.gatt = None
         self._collector = None
         self._expected = 0
         self._mode = None              # what the running exchange is: checkin | live | stop
-        self._link_quiet_until = 0     # old firmware without the link: try only once an hour
+        self._link_quiet_until = 0     # the board downloads its firmware: leave it alone meanwhile
         self._command = None           # waiting to be sent to the sensor
         self._last_cmd = ''
-        self.ota = None                # a firmware upload over Bluetooth, see _ota_step
+        self.ota = None                # a firmware upload over Wi-Fi, see _wifi_upload
         self.live_until = 0            # monotonic end of the live view (0 = off)
         self._live_fails = 0
         self._live_pause_until = 0
-        self._last_adv = None          # monotonic time of the sensor's last broadcast
-        self._last_temp = None         # probe 1, from the last broadcast
-        self._silent_kicks = 0         # scan restarts since the broadcasts stopped
+        self._last_adv = None          # monotonic time of the board's last answer
+        self._last_temp = None         # probe 1, from the last reading
 
         self.temp = self._temperature(config, uid, connection, timeout, '', 20, 'Temperature 1')
         self.temp2 = self._temperature(config, uid, connection, timeout, '2', 21, 'Temperature 2')
 
-        # Connection to the sensor:
-        #   auto       the Wi-Fi network when the sensor answers there, Bluetooth as fallback (default).
-        #              The sensor's address comes from the setting, or from its own report (check-in).
-        #   wifi       only the Wi-Fi network: no Bluetooth at all (no scanning, no connections)
-        #   bluetooth  only Bluetooth (broadcasts + link)
-        mode = config.get('connection', 'auto').strip().lower()
-        self.conn_mode = mode if mode in ('auto', 'wifi', 'bluetooth') else 'auto'
+        # The board on the Wi-Fi network: its address from the setting, else the one it reported last,
+        # else its mDNS name. An old connection = bluetooth / auto setting is read as Wi-Fi.
+        self.conn_mode = 'wifi'
+        if config.get('connection', 'wifi').strip().lower() != 'wifi':
+            log.info('connection = %s: the I/O extension is read over Wi-Fi only now', config.get('connection'))
         self.ip_file = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'state', '%s.ip' % uid)
-        self.sensor_host = (config.get('sensor_host', '').strip() or self._saved_ip()
-                            or ('watertank.local' if self.conn_mode == 'wifi' else ''))
+        self.sensor_host = config.get('sensor_host', '').strip() or self._saved_ip() or 'watertank.local'
         self._fixed_host = bool(config.get('sensor_host', '').strip())
         self._wifi_ok = None
         self._wifi_fails = 0
         self._wifi_raw = (None, 0)       # the last reading written to the water log over Wi-Fi, and when
         self.poller = None
-        self._wclient = self._bclient = None
-        self.tank['/Hydro/Transport'] = self.transport
-        if self.conn_mode == 'wifi':
-            self.USES_SCANNER = False
-            self.seen_mac = 'WIFI'
-            self.tank['/Hydro/Mac'] = 'Wi-Fi %s' % self.sensor_host
-            self.link_interval = min(self.link_interval, 60)    # a request over the network costs nothing
+        self._wclient = None
+        self.tank['/Hydro/Transport'] = 'wifi'
+        self.tank['/Hydro/Mac'] = 'Wi-Fi %s' % self.sensor_host
 
         # Frost alarm in Venus OS: water in the tank and the water temperature at or below the limit
         self.frost = None
@@ -279,37 +247,25 @@ class Esp32HydroDriver(BleDriver):
         self.devices.append(dev)
         return dev
 
-    # ------------------------------------------------------- Bluetooth link
+    # ------------------------------------------------------- the link (Wi-Fi network)
 
-    WIFI_FAILS = 3      # auto: after this many unanswered requests (15 s) Bluetooth takes over
+    GAP_S = 30          # a longer pause between two readings counts as a gap (hourly stats)
+    WIFI_FAILS = 3      # after this many unanswered requests the board's other addresses are tried
 
-    @property
-    def transport(self):
-        """How the Pi reaches the sensor right now: 'wifi' or 'bluetooth'."""
-        if self.conn_mode == 'wifi' or (self.conn_mode == 'auto' and self._wifi_ok):
-            return 'wifi'
-        return 'bluetooth'
-
-    def _scan_when_needed(self):
-        """Automatic mode: no Bluetooth scan while the sensor answers over Wi-Fi (it only costs the Pi's radio
-        air time, e.g. VictronConnect's connection to the Pi); scanning again as soon as Bluetooth takes over."""
-        sc = getattr(self, 'scanner', None)
-        if sc is not None and hasattr(sc, 'idle'):
-            sc.idle(self.conn_mode == 'auto' and bool(self._wifi_ok))
+    transport = 'wifi'  # the only way since 2.37 (/Hydro/Transport stays for the pages)
 
     def _reachable(self):
-        return self.transport == 'wifi' or bool(self.seen_mac)
+        return bool(self.sensor_host)
 
     def _start_poller(self):
-        if self.poller is None and self.sensor_host and self.conn_mode != 'bluetooth':
-            self.link_log.write('wifi', 'reading the sensor over the Wi-Fi network at %s%s' % (
-                self.sensor_host, ' (Bluetooth not used)' if self.conn_mode == 'wifi' else ', Bluetooth as fallback'))
+        if self.poller is None and self.sensor_host:
+            self.link_log.write('wifi', 'reading the I/O extension over the Wi-Fi network at %s' % self.sensor_host)
             self.poller = wifilink.StatusPoller(self.sensor_host, self.WIFI_READ_S, self._on_wifi_status, self._on_wifi_error)
             self.poller.start(GLib)
 
     def _set_host(self, ip):
         """The sensor reported its address (no fixed address): use it from now on."""
-        if self.conn_mode == 'bluetooth' or self._fixed_host or not ip or ip == self.sensor_host:
+        if self._fixed_host or not ip or ip == self.sensor_host:
             return
         self._use_host(ip)
 
@@ -349,14 +305,13 @@ class Esp32HydroDriver(BleDriver):
 
     def start(self):
         self._start_poller()
-        if self.link and self.conn_mode != 'bluetooth':
+        if self.link:
             self._notices = wifilink.NoticeListener(wifilink.NOTICE_PORT_WATER, 'water', lambda: self.sensor_host,
                                                     self.on_truma_notice)
             self._notices.start(GLib)
         if self.link:
-            if not self._reachable():
-                self.tank['/Hydro/LinkStatus'] = 'no broadcast received from the sensor yet'
-            GLib.timeout_add_seconds(20, self._first_link)
+            self.tank['/Hydro/LinkStatus'] = 'waiting for the I/O extension at %s' % self.sensor_host
+            GLib.timeout_add_seconds(5, self._first_link)
 
     def _heater_send(self, cmd):
         """A heater change from Venus OS: to the sensor at once."""
@@ -365,72 +320,25 @@ class Esp32HydroDriver(BleDriver):
     def _first_link(self):
         self._link_tick()
         GLib.timeout_add_seconds(self.link_interval, self._link_tick)
-        GLib.timeout_add_seconds(self.SCAN_WATCH_S, self._scan_watch)
         GLib.timeout_add_seconds(3600, self._log_stats)
         return False
-
-    # The sensor broadcasts every 2 s. If nothing arrives, look first at the other Bluetooth
-    # devices (gas sensor, fridge, Victron, phones): if they are heard, the scan works and the
-    # sensor is off or out of range, so nothing is touched. Only if nothing at all is heard is
-    # this driver's own scan session restarted (the others keep theirs), and as a last resort
-    # the shared adapter power-cycled: see BlueZScanner.power_cycle_if_dead for its safeguards.
-    SCAN_WATCH_S = 30
-    SILENT_S = 60
-    GAP_S = 30          # BlueZ reports a device it knows about every 10 s, not every broadcast: only longer gaps count
-
-    def _scan_watch(self):
-        scanner = getattr(self, 'scanner', None)
-        if scanner is None or self._last_adv is None:
-            return True
-        if self.live_until or self.ota or (self.gatt is not None and self.gatt.busy):
-            return True                        # the live connection itself carries the data
-        silent = monotonic_s() - self._last_adv
-        if silent < self.SILENT_S:
-            self._silent_kicks = 0
-            return True
-        self._silent_kicks += 1
-        if scanner.heard_any_within(self.SILENT_S):
-            if self._silent_kicks == 1:
-                self.link_log.write('scan', 'no broadcast for %d s, other devices heard' % silent)
-                log.info('no broadcast from the sensor for %d s, other Bluetooth devices are heard: '
-                         'sensor off or out of range', silent)
-            return True
-        if self._silent_kicks == 1:
-            self._snapshot('nothing heard for %d s' % silent)
-        if self._silent_kicks <= 3 or self._silent_kicks % 10 == 0:
-            log.warning('nothing heard over Bluetooth for %d s: restarting this driver\'s scan', silent)
-            self.link_log.write('scan', 'nothing heard for %d s: scan restarted' % silent)
-            self.stats['scan_restarts'] += 1
-            scanner.restart()
-        if self._silent_kicks >= 6:            # 3 minutes without any device
-            why = scanner.power_cycle_if_dead()
-            if why is None:
-                self.link_log.write('scan', 'nothing heard for %d s: Bluetooth adapter switched off and on' % silent)
-            elif self._silent_kicks == 6 or self._silent_kicks % 10 == 0:
-                log.warning('Bluetooth adapter not reset: %s', why)
-                self.link_log.write('scan', 'Bluetooth adapter not reset: %s' % why)
-        return True
 
     def _writable_paths(self, svc):
         svc.add_path('/Hydro/Live', 0, writeable=True, onchangecallback=self._on_live_set)
         svc.add_path('/Hydro/Command', '', writeable=True, onchangecallback=self._on_command_set)
 
-    # A command from the settings page for the sensor (the firmware update: "fwget <url>").
-    # The van Wi-Fi name and password are added here, from config.ini, so they never pass the page.
+    # A command from the settings page for the board (the firmware update: "fwget <url>", "ota <file>").
     def _on_command_set(self, path, value):
         cmd = str(value or '').strip()
         if not cmd or not self._reachable():
             return False
-        if cmd == 'ota cancel':                # from the page: stop sending, the sensor drops what it got
-            if self.ota:
-                self._ota_fail('cancelled')
-            self._command = 'ota abort'
-            GLib.timeout_add(0, self._send_command)
+        if cmd == 'ota cancel':                # from the page: forget the upload (the board drops an unfinished file)
+            self.ota = None
+            self.tank['/Hydro/OtaProgress'] = None
+            self.tank['/Hydro/CommandResult'] = 'error ota: cancelled'
             return True
         if cmd.startswith('ota '):
             return self._ota_start(cmd[4:].strip())
-        if cmd.startswith('fwget ') and self.wifi_ssid:
-            cmd += '\t%s\t%s' % (self.wifi_ssid, self.wifi_password)   # else the sensor uses its own network (4.5+)
         self._command = cmd
         self.tank['/Hydro/CommandResult'] = None
         GLib.timeout_add(0, self._send_command)
@@ -446,149 +354,22 @@ class Esp32HydroDriver(BleDriver):
             self._send('command', self._auth() + [b'C' + cmd.encode('utf-8')])
         return False
 
-    # ---------------------------------------------------- firmware over Bluetooth
-    # Over the same connection as the live reading, in rounds: auth, OTA_BATCH data packets
-    # ('D' + offset + bytes, each fitting one Bluetooth frame), then "ota status". The answer says
-    # how much the sensor has, and the next round starts there, so a refused packet or a dropped
-    # connection only costs a retry. "ota end" lets the sensor check the image and restart.
-    OTA_BATCH = 40
-    OTA_MAX_ERRORS = 40
-
+    # ---------------------------------------------------- firmware over Wi-Fi
     def _ota_start(self, path):
         if self.ota:
             return False
-        if self.transport == 'wifi':
-            return self._wifi_upload(path)
-        try:
-            with open(path, 'rb') as f:
-                data = f.read()
-            md5 = subprocess.check_output(['md5sum', path]).decode().split()[0]
-        except (OSError, subprocess.CalledProcessError, IndexError):
-            self.tank['/Hydro/CommandResult'] = 'error ota: could not read %s' % path
-            return True
-        if len(data) < 1000 or data[0] != 0xE9 or data[27] != 0x3C:
-            self.tank['/Hydro/CommandResult'] = 'error ota: not a sensor firmware file'
-            return True
-        self.ota = {'data': data, 'md5': md5, 'phase': 'begin', 'pos': 0, 'chunk': 180, 'errors': 0, 'restarts': 0}
-        self.tank['/Hydro/OtaProgress'] = 0
-        self.tank['/Hydro/CommandResult'] = 'ota: connecting'
-        GLib.timeout_add(0, self._ota_step)
-        return True
-
-    def _ota_step(self):
-        o = self.ota
-        if not o:
-            return False
-        if self.gatt is not None and self.gatt.busy:
-            GLib.timeout_add(500, self._ota_step)         # a check-in or live poll is finishing
-            return False
-        auth = self._auth()
-        self._client().keep_connected = True
-        if o['phase'] == 'begin':
-            frames = auth + [('Cota begin %d %s' % (len(o['data']), o['md5'])).encode()]
-        elif o['phase'] == 'data':
-            frames = list(auth)
-            pos = o['pos']
-            for _ in range(self.OTA_BATCH):
-                if pos >= len(o['data']):
-                    break
-                part = o['data'][pos:pos + o['chunk']]
-                frames.append(b'D' + struct.pack('<I', pos) + part)
-                pos += len(part)
-            frames.append(b'Cota status')
-        else:
-            frames = auth + [b'Cota end']
-        self._send('ota', frames)
-        return False
-
-    def _ota_fail(self, text):
-        self.ota = None
-        self._client().keep_connected = False
-        self.tank['/Hydro/OtaProgress'] = None
-        self.tank['/Hydro/CommandResult'] = 'error ota: %s' % text
-        log.warning('firmware over Bluetooth: %s', text)
-
-    def _ota_answer(self, ok, error, replies):
-        o = self.ota
-        if not o:
-            return
-        answer = replies[-1].strip() if replies else ''
-        if not ok and not answer:
-            o['errors'] += 1                   # dropped or refused: try the same round again
-            if o['errors'] > self.OTA_MAX_ERRORS:
-                self._ota_fail('too many connection errors (last: %s)' % error)
-                return
-            self.tank['/Hydro/CommandResult'] = 'ota: connection trouble (%s), trying again' % error
-            GLib.timeout_add_seconds(3, self._ota_step)
-            return
-        if answer.startswith('denied'):
-            self._ota_fail('the sensor refused the password: set Sensor password')
-            return
-        if o['phase'] == 'begin':
-            m = re.match(r'ok ota begin mtu=(\d+)', answer)
-            if not m:
-                if not answer or answer.lower().startswith('unknown command') or answer.startswith('ota begin <size>'):
-                    answer = ('the sensor firmware is older than 4.2 and can\'t take updates over Bluetooth: '
-                              'update it once over Wi-Fi or on its own page')
-                self._ota_fail(answer)
-                return
-            mtu = int(m.group(1))
-            o['chunk'] = max(15, min(mtu - 3, 244) - 5)   # one frame: MTU - 3, minus 'D' and the offset
-            o['phase'], o['pos'] = 'data', 0
-            self.tank['/Hydro/CommandResult'] = 'ota: sending %d kB in %d-byte packets' % (len(o['data']) // 1024, o['chunk'])
-        elif o['phase'] == 'data':
-            m = re.match(r'ota (active|failed) (\d+)/(\d+)', answer)
-            if not m:
-                if answer.startswith('ota idle'):
-                    # the sensor dropped the upload: restarted, or someone updated / restarted it on its
-                    # own page. Never start over by ourselves, that would fight the person at the sensor.
-                    self._ota_fail('the sensor dropped the upload (it restarted, or was updated on its own page); '
-                                   'press Update again if needed')
-                    return
-                self._ota_fail(answer or 'no status from the sensor')
-                return
-            if m.group(1) == 'failed':
-                self._ota_fail('the sensor could not write the firmware')
-                return
-            o['pos'] = int(m.group(2))
-            self.tank['/Hydro/OtaProgress'] = int(100 * o['pos'] / len(o['data']))
-            if o['pos'] >= len(o['data']):
-                o['phase'] = 'end'
-        else:
-            if not answer.startswith('ok'):
-                self._ota_fail(answer)
-                return
-            self.ota = None
-            self._client().keep_connected = False
-            self.tank['/Hydro/OtaProgress'] = 100
-            self.tank['/Hydro/CommandResult'] = answer
-            for s in (20, 45, 90):             # the sensor restarts: ask for its version soon
-                GLib.timeout_add_seconds(s, lambda: (self._link_tick(), False)[1])
-            return
-        GLib.timeout_add(0, self._ota_step)
+        return self._wifi_upload(path)
 
     def _auth(self):
         """The login frames: PIN(s) from [web] (changes, firmware 5.1+), then the sender password."""
         return proto.auth_frames(self.sender_password, shared_pins())
 
     def _client(self):
-        """The client for the next exchange: over Wi-Fi when the sensor answers there, else Bluetooth.
-        One that is busy is kept (an exchange is never switched half-way)."""
-        if self.gatt is not None and self.gatt.busy:
-            return self.gatt
-        if self.transport == 'wifi':
-            if self._wclient is None:
-                self._wclient = wifilink.WifiClient(self.sensor_host, self._on_link_notify, pins=shared_pins)
-                self._wclient.trace = self._trace
-            self.gatt = self._wclient
-            return self.gatt
-        if self._bclient is None or self._bclient.mac != self.seen_mac.upper():
-            from ble_gatt import GattClient
-            self._bclient = GattClient(self.bus, self.seen_mac, proto.LINK_CMD_UUID, proto.LINK_REPLY_UUID,
-                                       self._on_link_notify, adapter=self.adapter, timeout_s=40,
-                                       scanner=getattr(self, 'scanner', None), connect_attempts=2)
-            self._bclient.trace = self._trace
-        self.gatt = self._bclient
+        """The client for the exchanges with the board (HTTP over the Wi-Fi network)."""
+        if self._wclient is None:
+            self._wclient = wifilink.WifiClient(self.sensor_host, self._on_link_notify, pins=shared_pins)
+            self._wclient.trace = self._trace
+        self.gatt = self._wclient
         return self.gatt
 
     # ------------------------------------------------------------ debug log
@@ -600,53 +381,24 @@ class Esp32HydroDriver(BleDriver):
             return
         self.link_log.write('step', '%s %s' % (self._mode or '-', text))
 
-    # What the system looks like the moment the Pi stops hearing anything: the long-term log
-    # then shows it even when nobody was at the Pi (each command at most a few seconds).
-    SNAPSHOT_CMDS = (
-        ('chip', ['hciconfig', '{a}']),
-        ('bluez', ['bluetoothctl', 'show']),
-        # "Under-voltage detected" right before "hci0: Frame reassembly failed": a weak power supply
-        # garbles the serial line to the Bluetooth chip, which then hears nothing until a reboot
-        ('kernel', ['sh', '-c', 'dmesg | grep -iE "bluetooth|hci|brcm|uart|serial|voltage" | tail -15']),
-        ('procs', ['sh', '-c', 'ps | grep -iE "blue|ble|hci|vesmart|esp32|mopeka|fridge" | grep -v grep']),
-    )
-
-    def _snapshot(self, why):
-        self.link_log.write('diag', '---- %s: system state ----' % why)
-        for name, argv in self.SNAPSHOT_CMDS:
-            argv = [x.replace('{a}', self.adapter) for x in argv]
-            try:
-                out = subprocess.run(argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                     timeout=5).stdout.decode('utf-8', 'replace')
-            except (OSError, subprocess.SubprocessError) as e:
-                out = 'not available: %s' % e
-            for line in [x.rstrip() for x in out.splitlines() if x.strip()][:20]:
-                self.link_log.write('diag', '%-6s %s' % (name, line[:200]))
-
     @staticmethod
     def _new_stats():
-        return {'adv': 0, 'wifi': 0, 'gaps': 0, 'longest_gap': 0, 'ok': {}, 'failed': {}, 'scan_restarts': 0, 'fallbacks': 0}
+        return {'wifi': 0, 'gaps': 0, 'longest_gap': 0, 'ok': {}, 'failed': {}}
 
     def _log_stats(self):
         """One line an hour: how the link did (for long-term tests)."""
         st, self.stats = self.stats, self._new_stats()
         ex = ', '.join('%s %d ok / %d failed' % (m, st['ok'].get(m, 0), st['failed'].get(m, 0))
                        for m in sorted(set(st['ok']) | set(st['failed']))) or 'no exchanges'
-        self.link_log.write('stats', 'last hour: %d readings over Wi-Fi (every 5 s: ~720), %d Bluetooth broadcasts (~330 when '
-                            'Bluetooth is the way), %d gaps over %d s (longest %d s), %s, %d times Bluetooth took over, %d scan restarts'
-                            % (st['wifi'], st['adv'], st['gaps'], self.GAP_S, st['longest_gap'], ex, st['fallbacks'], st['scan_restarts']))
+        self.link_log.write('stats', 'last hour: %d readings over Wi-Fi (every 2 s: ~1800), %d gaps over %d s (longest %d s), %s'
+                            % (st['wifi'], st['gaps'], self.GAP_S, st['longest_gap'], ex))
         return True
 
     @staticmethod
     def frames_text(frames):
-        """What was sent, without passwords; data packets summed up."""
-        out, data, first = [], 0, None
+        """What was sent, without passwords."""
+        out = []
         for f in frames:
-            if f.startswith(b'D'):
-                data += 1
-                if first is None and len(f) >= 5:
-                    first = struct.unpack('<I', f[1:5])[0]
-                continue
             t = f[1:].decode('utf-8', 'replace')
             if t.startswith('auth '):
                 t = 'auth ***'
@@ -655,8 +407,6 @@ class Esp32HydroDriver(BleDriver):
             elif '\t' in t:
                 t = t.split('\t')[0] + ' (+Wi-Fi password)'
             out.append(t)
-        if data:
-            out.append('%d data packets from byte %d' % (data, first or 0))
         return ' | '.join(out)
 
     def _send(self, mode, frames):
@@ -668,17 +418,16 @@ class Esp32HydroDriver(BleDriver):
             self._live_n += 1
         self._tx_at = monotonic_s()
         if not self._quiet_live():
-            self.link_log.write('tx', '%s (%s): %s' % (mode, 'Wi-Fi' if self.transport == 'wifi' else 'Bluetooth', self.frames_text(frames)))
+            self.link_log.write('tx', '%s: %s' % (mode, self.frames_text(frames)))
         self._client().exchange(frames, self._link_done)
 
     # After "truma set": read only the heater ("truma") every TRUMA_STEP_S until the board no
-    # longer reports it pending, at most TRUMA_FOLLOW_S. Over Bluetooth each read is a connection
-    # (and pauses the other drivers' scanning): there the check-ins after the command do it.
+    # longer reports it pending, at most TRUMA_FOLLOW_S.
     TRUMA_FOLLOW_S = 60
     TRUMA_STEP_S = 1
 
     def _truma_follow(self):
-        if not self._truma_follow_until or monotonic_s() >= self._truma_follow_until or self.transport != 'wifi':
+        if not self._truma_follow_until or monotonic_s() >= self._truma_follow_until:
             return False
         if self._mode is not None or self._command or self.ota:
             return True                        # another exchange is running: try again in TRUMA_STEP_S
@@ -690,7 +439,7 @@ class Esp32HydroDriver(BleDriver):
     NOTICE_RETRY_MS = 300
 
     def on_truma_notice(self, tries=10):
-        if self.transport != 'wifi' or self.ota or tries <= 0:
+        if self.ota or tries <= 0:
             return False
         if self._mode is not None or self._command:
             GLib.timeout_add(self.NOTICE_RETRY_MS, lambda: self.on_truma_notice(tries - 1))
@@ -712,40 +461,15 @@ class Esp32HydroDriver(BleDriver):
     def _link_tick(self):
         if self.ota:
             return True                        # a firmware upload uses the link
-        if not self._reachable():
-            # without a broadcast (or an answer over Wi-Fi) the Pi doesn't know where to connect: say so
-            self.tank['/Hydro/LinkStatus'] = 'no broadcast received from the sensor yet'
-            return True
         if self.gatt is not None and self.gatt.busy:
             return True
         if monotonic_s() < self._link_quiet_until:
-            return True                        # each try pauses the other drivers' scanning: not every 5 min
-        # over Wi-Fi the Pi never pushes its old Wi-Fi setting: "Bluetooth only" would cut the only link
-        push = self.transport == 'bluetooth' and self._wifi_sum != self._wifi_sent()
-        self._wifi_pending = self._wifi_sum if push else None
-        if push:
-            frames = proto.link_commands(self.sender_password, self.wifi_mode, self.wifi_ssid, self.wifi_password, pins=shared_pins())
-        else:
-            frames = proto.link_commands(self.sender_password, pins=shared_pins())   # auth, hb, PIN, info
+            return True                        # the board downloads its firmware: leave it alone
+        frames = proto.link_commands(self.sender_password, pins=shared_pins())   # auth, hb, PIN, info
         extra = [b'Cdlog new'] + ([b'Ctruma'] if self.heater else [])   # sensor log lines (4.9+), heater (4.11+)
         frames = frames[:-1] + extra + frames[-1:]                        # info stays last
         self._send('checkin', frames)
         return True
-
-    def _wifi_sent(self):
-        try:
-            with open(self.wifi_state_file) as f:
-                return f.read().strip()
-        except OSError:
-            return None
-
-    def _wifi_mark_sent(self, value):
-        try:
-            os.makedirs(os.path.dirname(self.wifi_state_file), exist_ok=True)
-            with open(self.wifi_state_file, 'w') as f:
-                f.write(value + '\n')
-        except OSError as e:
-            log.warning('could not remember the Wi-Fi setting sent: %s', e)
 
     # Live view (settings page, Water tab): stay connected, switch the sender's
     # smoothing off and read the raw signal about twice a second, for 15 minutes.
@@ -757,8 +481,6 @@ class Esp32HydroDriver(BleDriver):
         except (TypeError, ValueError):
             return False
         if on:
-            if not self._reachable():
-                return False                   # nothing received yet: no address to connect to
             first = not self.live_until
             self.live_until = monotonic_s() + self.LIVE_S
             if first:
@@ -807,8 +529,7 @@ class Esp32HydroDriver(BleDriver):
         self._publish_live(d)
 
     def _publish_live(self, d):
-        """While the live view holds the connection the Pi hears no broadcasts: the live reading
-        keeps the tank (level, litres) current and connected instead."""
+        """The live reading keeps the tank (level, litres) current too."""
         if self.grey is not None:
             self.grey.from_live(d)
         h, litres = d.get('h'), d.get('l')
@@ -849,9 +570,6 @@ class Esp32HydroDriver(BleDriver):
                 ''.join(' | ' + (r if len(r) <= 160 else r[:160] + '…') for r in replies)))
         self._collector = None
         mode, self._mode = self._mode, None
-        if mode == 'ota':
-            self._ota_answer(ok, error, replies)
-            return
         if mode == 'command':
             sent = getattr(self.gatt, 'frames_sent', 2) if self.gatt is not None else 0
             if not ok and not replies and sent < 2 and self._cmd_tries < 2:
@@ -878,7 +596,7 @@ class Esp32HydroDriver(BleDriver):
                 # read the heater back every few seconds until the CP plus has taken the change
                 self._truma_follow_until = monotonic_s() + self.TRUMA_FOLLOW_S
                 GLib.timeout_add_seconds(self.TRUMA_STEP_S, self._truma_follow)
-                delays = (25,) if self.transport == 'wifi' else (12, 25)
+                delays = (25,)
             else:
                 delays = ((3, 25) if self._last_cmd.startswith(('wifi ', 'truma set', 'truma sim')) else (20, 60) if self._last_cmd == 'reboot'
                           else () if self._last_cmd in ('truma', 'dlog') else (45, 90))
@@ -919,12 +637,7 @@ class Esp32HydroDriver(BleDriver):
             return
         if not ok and len(replies) < self._expected:
             text = str(error or 'failed')
-            if 'not found' in text:
-                text = 'sensor firmware without Bluetooth link (older than 2.7)'
-                self._link_quiet_until = monotonic_s() + 3600
-            else:
-                # a dropped or refused connection is often a one-off: try again in a minute
-                self._retry_soon()
+            self._retry_soon()                 # a missed answer is often a one-off: try again in a minute
             log.info('link: %s', text)
             self.tank['/Hydro/LinkStatus'] = text
             return
@@ -951,9 +664,6 @@ class Esp32HydroDriver(BleDriver):
             return
         self.tank['/FirmwareVersion'] = info.get('fw')
         self.tank['/Hydro/WifiMode'] = info.get('mode')
-        if self._wifi_pending:
-            self._wifi_mark_sent(self._wifi_pending)   # the sensor has the Pi's setting now
-            self._wifi_pending = None
         self.tank['/Hydro/AccessPoint'] = int(bool(info.get('ap')))
         if 'bt' in info:
             self.tank['/Hydro/Bluetooth'] = int(bool(info.get('bt')))
@@ -989,17 +699,15 @@ class Esp32HydroDriver(BleDriver):
 
     # ------------------------------------------------------- over the Wi-Fi network
     def _on_wifi_status(self, d):
-        """/api/status of the sensor: the same as a broadcast, plus a little more."""
+        """/api/status of the board: the tank, temperatures, grey tank, heater."""
         self._wifi_fails = 0
         now = monotonic_s()
         if self._last_adv is not None and now - self._last_adv > self.GAP_S:
             self.stats['gaps'] += 1
             self.stats['longest_gap'] = max(self.stats['longest_gap'], int(now - self._last_adv))
         if self._wifi_ok is not True:
-            self.link_log.write('wifi', 'sensor answers at %s: reading it over the Wi-Fi network' % self.sensor_host)
+            self.link_log.write('wifi', 'the I/O extension answers at %s' % self.sensor_host)
             self._wifi_ok = True
-            self.tank['/Hydro/Transport'] = self.transport
-            self._scan_when_needed()
         self._last_adv = now
         self.stats['wifi'] += 1
         self.tank['/Hydro/ReadTime'] = int(time.time())
@@ -1067,8 +775,7 @@ class Esp32HydroDriver(BleDriver):
             self.truma_log.write('lin', text)
 
     def _wifi_raw_write(self, d, height, volume_l, level, temps, fault):
-        """Debug -> Water: the reading over Wi-Fi, like a Bluetooth broadcast: when it changes,
-        else once a minute (it is read every WIFI_READ_S)."""
+        """Debug -> Water: the reading over Wi-Fi when it changes, else once a minute (it is read every WIFI_READ_S)."""
         def f(v, n=1):
             return '-' if v is None else ('%.*f' % (n, v) if isinstance(v, (int, float)) else str(v))
         flags = ','.join(k for k in ('filling', 'draining', 'sloshing') if d.get(k)) or '-'
@@ -1085,25 +792,19 @@ class Esp32HydroDriver(BleDriver):
 
     def _on_wifi_error(self, text):
         self._wifi_fails += 1
-        if self.conn_mode == 'auto' and self._wifi_ok and self._wifi_fails < self.WIFI_FAILS:
-            return                             # one missed answer is no reason to switch
+        if self._wifi_ok and self._wifi_fails < self.WIFI_FAILS:
+            return                             # one missed answer is nothing yet
         if self._wifi_ok is not False:
-            self.link_log.write('wifi', 'no answer from %s: %s%s' % (
-                self.sensor_host, text, ' - Bluetooth takes over' if self.conn_mode == 'auto' else ''))
-            log.warning('sensor at %s does not answer: %s', self.sensor_host, text)
-            if self._wifi_ok and self.conn_mode == 'auto':
-                self.stats['fallbacks'] += 1
+            self.link_log.write('wifi', 'no answer from %s: %s' % (self.sensor_host, text))
+            log.warning('I/O extension at %s does not answer: %s', self.sensor_host, text)
             self._wifi_ok = False
-            self.tank['/Hydro/Transport'] = self.transport
-            self._scan_when_needed()
-        if self.conn_mode == 'wifi':
-            self.tank['/Hydro/LinkStatus'] = 'no answer over Wi-Fi from %s' % self.sensor_host
-            # Wi-Fi only, address learned: the board may be on another network now (the phone hotspot), so
-            # try its mDNS name and the saved address in turn; its answer then gives the new address
-            if not self._fixed_host and self._wifi_fails % (2 * self.WIFI_FAILS) == 0:
-                alt = 'watertank.local' if self.sensor_host != 'watertank.local' else self._saved_ip()
-                if alt and alt != self.sensor_host:
-                    self._use_host(alt)
+        self.tank['/Hydro/LinkStatus'] = 'no answer over Wi-Fi from %s' % self.sensor_host
+        # address learned: the board may be on another network now (the phone hotspot), so try its
+        # mDNS name and the saved address in turn; its answer then gives the new address
+        if not self._fixed_host and self._wifi_fails % (2 * self.WIFI_FAILS) == 0:
+            alt = 'watertank.local' if self.sensor_host != 'watertank.local' else self._saved_ip()
+            if alt and alt != self.sensor_host:
+                self._use_host(alt)
 
     def _wifi_upload(self, path):
         """Firmware over Wi-Fi: the whole file to the sensor's /update, like its own page does."""
@@ -1138,69 +839,6 @@ class Esp32HydroDriver(BleDriver):
 
         wifilink.http(done, 'http://%s/update' % self.sensor_host, timeout=180, post_file=body, content_type=ctype)
         return True
-
-    def handle_advertisement(self, mac, manufacturer_data, rssi):
-        r = proto.parse(manufacturer_data.get(proto.COMPANY_ID))
-        if r is None or r.device_id != self.device_id:
-            return
-        if mac != self.seen_mac or self.tank['/Hydro/Mac'] is None:
-            self.seen_mac = mac
-            self.tank['/Hydro/Mac'] = mac
-        now = monotonic_s()
-        if self._last_adv is not None and r.sequence != self._last_seq:
-            self.stats['adv'] += 1
-            gap = now - self._last_adv
-            if gap > self.GAP_S:
-                self.stats['gaps'] += 1
-                self.stats['longest_gap'] = max(self.stats['longest_gap'], int(gap))
-        if self._last_adv is None or now - self._last_adv > self.GAP_S:
-            self.link_log.write('adv', 'broadcast %s, rssi %s' % (
-                'heard (first since start)' if self._last_adv is None else 'heard again after %d s' % (now - self._last_adv), rssi))
-        self._last_adv = now
-        self._last_temp = r.temperature
-        if r.sequence == self._last_seq:
-            return  # same packet seen again, nothing new
-        if self.transport == 'wifi':
-            self._last_seq = r.sequence
-            return  # the reading comes over Wi-Fi now (one source); Bluetooth stays the fallback
-        self._last_seq = r.sequence
-        log.debug('%s rssi=%s %r', mac, rssi, r)
-        self.raw.write('adv', '%s rssi=%s data=%s -> %r' % (mac, rssi, rawlog.hexs(manufacturer_data.get(proto.COMPANY_ID)), r))
-
-        level, volume_l, capacity_l = r.level, r.volume_l, r.capacity_l
-        if self.level_table and self.capacity_l and r.height_mm is not None:
-            volume_l = max(0.0, interpolate(self.level_table, r.height_mm))
-            capacity_l = self.capacity_l
-            level = min(100.0, 100.0 * volume_l / capacity_l)
-        self.tank.publish(
-            level=None if r.fault else level,
-            remaining_m3=None if r.fault else volume_l / 1000.0,
-            capacity_m3=capacity_l / 1000.0 if capacity_l else None,
-            temperature=r.temperature,
-            raw_value=r.height_mm,
-            raw_unit='mm',
-            rssi=rssi,
-            status=TankDevice.STATUS_ERROR if r.fault else TankDevice.STATUS_OK,
-            extra={
-                '/Hydro/HeightMm': r.height_mm,
-                '/Hydro/Filling': int(r.filling),
-                '/Hydro/Draining': int(r.draining),
-                '/Hydro/Sloshing': int(r.sloshing),
-                '/Hydro/Fault': int(r.fault),
-                '/Hydro/Temperature2': r.temperature2,
-            })
-
-        # Only refresh the temperature service with a valid reading, so a
-        # dead probe ends in "disconnected" via the timeout instead of
-        # showing a stale value as current.
-        if self.temp is not None and r.temperature is not None:
-            self.temp.publish(r.temperature)
-        if self.temp2 is not None and r.temperature2 is not None:
-            self.temp2.publish(r.temperature2)
-        self._frost_check(None if r.fault else volume_l, {1: r.temperature, 2: r.temperature2})
-        if self.grey is not None and r.grey is not None:
-            self.grey.publish(r.grey.mask, r.grey.rods, r.grey.fault)
-
 
 if __name__ == '__main__':
     Esp32HydroDriver.main()

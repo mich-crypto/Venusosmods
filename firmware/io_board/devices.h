@@ -50,7 +50,6 @@ bool climate_ok();
 String climate_name();
 bool climate_setName(String name);
 // grey
-uint8_t grey_payloadByte();                      // byte 18 of the broadcast
 String grey_liveFields();                        // ,"g":..,"gf":..,"gr":..
 // truma
 String trumaJson();                              // "truma {...}"

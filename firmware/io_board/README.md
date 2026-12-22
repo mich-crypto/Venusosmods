@@ -1,10 +1,14 @@
-# I/O board firmware 5.24
+# I/O board firmware 5.25
 
 Firmware for the **I/O extension**: the I/O board (`hardware/io-board`, ESP32-S3-WROOM-1-N8), **rev 0.5**. 5.8 follows rev 0.5: the RJ45 expansion
 port is gone, the USB-C charger's output voltage is read (GPIO3) and the charger safety rules of
 [BENCH-TEST.md](../../hardware/io-board/BENCH-TEST.md) are in `dev_usb.cpp`, and the battery reading
 takes a 2-point calibration.
 The only firmware in this repository; the ESP32 dev-board firmware (4.x) has been removed.
+
+5.25: no Bluetooth link to Venus OS. The Pi reads the board over the Wi-Fi network only; the broadcast, the GATT
+link and the Bluetooth update are gone. Wi-Fi modes are *Wi-Fi network* (default) and *Own Wi-Fi always*; a board
+set to Bluetooth only or Off starts on the Wi-Fi network. Bluetooth stays on for the iPhone (alarm Auto mode).
 
 5.24: one on/off switch, the same as on Venus OS mods and the dashboard, for the 12 V system, keep 12 V on, the
 outputs, the USB-C socket and the Truma test switches (instead of On / Off buttons). Inside Venus OS mods (the Pi

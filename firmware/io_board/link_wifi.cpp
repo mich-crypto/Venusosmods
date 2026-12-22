@@ -22,7 +22,7 @@
 #include "wifi_reason.h"
 
 String apPassword;
-uint32_t lastPiHeard = 0, lastPiWifi = 0, lastPiBt = 0;
+uint32_t lastPiHeard = 0, lastPiWifi = 0;
 bool cmdFromWeb = false;
 static String fwError, fwUrl, fwSsid, fwPass;
 static bool fwPending = false, fwBusy = false;
@@ -45,7 +45,7 @@ static WebServer server(80);
 static DNSServer dns;
 
 bool piWifiRecent() { return lastPiWifi && millis() - lastPiWifi < PI_WIFI_SILENT_MS; }
-bool piRecent() { return piWifiRecent() || (lastPiBt && millis() - lastPiBt < PI_SILENT_MS); }
+bool piRecent() { return piWifiRecent(); }      // 5.25: Venus OS only talks over Wi-Fi (no Bluetooth link)
 bool wifi_apOn() { return apOn; }
 bool wifi_otaBusy() { return fwBusy || webOtaActive; }
 // Why the last try to join a network failed (ESP-IDF reason, 0 = none): the page says it in words
@@ -107,7 +107,8 @@ void wifi_loadSettings() {
   bkPass = prefs.getString("bkpass", "");
   prefs.end();
   if (apPassword.length() < 8) apPassword = AP_PASSWORD_DEFAULT;
-  if (wifiMode != "auto" && wifiMode != "van" && wifiMode != "ap" && wifiMode != "off") wifiMode = WIFI_MODE_DEFAULT;
+  // 5.25: "auto" (Bluetooth only) and "off" are gone with the Bluetooth link: the board joins the Wi-Fi
+  if (wifiMode != "van" && wifiMode != "ap") wifiMode = WIFI_MODE_DEFAULT;
 }
 
 static String knownJson() {
@@ -152,7 +153,7 @@ void pi_notify(uint8_t what) { notifyGate.ask(what); }
 static void notifySend() {
   if (!notifyGate.pending) return;
   if (piAddr == IPAddress() || !lastPiWifi || millis() - lastPiWifi > 60000 || !staConnected()) {
-    notifyGate.pending = 0;                 // no Pi over Wi-Fi lately: it polls over Bluetooth, nothing to tell
+    notifyGate.pending = 0;                 // no Pi over Wi-Fi lately: nobody to tell
     return;
   }
   uint8_t what = notifyGate.take(millis(), NOTIFY_MIN_MS);
@@ -580,7 +581,6 @@ void wifi_poll() {
 bool wifi_cmd(const String &cmd, String &rest) {
   if (cmd == "hb") {
     lastPiHeard = nonZero(millis());
-    if (!cmdFromWeb) lastPiBt = lastPiHeard;
     out->print("ok");
   } else if (cmd == "info") {
     out->print(infoJson());
@@ -592,7 +592,6 @@ bool wifi_cmd(const String &cmd, String &rest) {
     url.trim();
     if (url == "latest") url = releaseImage();       // this repository's newest release, straight from GitHub
     if (!url.startsWith("http://") && !url.startsWith("https://")) { out->print("error fwget: needs an http:// or https:// address, or: latest"); return true; }
-    if (ble_otaActive()) { out->print("error fwget: a Bluetooth update is running"); return true; }
     fwUrl = url;
     fwSsid = t2 < 0 ? creds : creds.substring(0, t2);
     fwPass = t2 < 0 ? String() : creds.substring(t2 + 1);
@@ -615,8 +614,9 @@ bool wifi_cmd(const String &cmd, String &rest) {
     sub.toLowerCase();
     if (sub == "mode") {
       arg.toLowerCase(); arg.trim();
-      if (arg != "auto" && arg != "van" && arg != "ap" && arg != "off") { out->println("wifi mode auto | van | ap | off"); return true; }
-      if (!btEnabled && (arg == "auto" || arg == "off")) { out->println("error wifi mode: Bluetooth is off, so the board must stay on Wi-Fi (van or ap)"); return true; }
+      if (arg == "auto") arg = "van";               // an older Pi: Bluetooth only is gone (5.25), the Wi-Fi network takes its place
+      if (arg == "off") { out->println("error wifi mode: Venus OS reaches the board only over Wi-Fi (van or ap)"); return true; }
+      if (arg != "van" && arg != "ap") { out->println("wifi mode van | ap"); return true; }
       if (arg != wifiMode) { wifiMode = arg; saveWifiSetting("mode", arg); }
       out->printf("ok wifi mode %s\n", wifiMode.c_str());
     } else if (sub == "ssid") {
@@ -684,7 +684,6 @@ bool wifi_cmd(const String &cmd, String &rest) {
     if (!on && !staSsid.length()) { out->print("error bt: connect the board to a Wi-Fi network first"); return true; }
     if (on == btEnabled) { out->printf("ok bluetooth already %s", a.c_str()); return true; }
     prefs.begin("wifi", false); prefs.putBool("bt", on); prefs.end();
-    if (!on && wifiMode == "auto") { wifiMode = "van"; saveWifiSetting("mode", "van"); }
     dlog("Bluetooth switched %s: restarting", on ? "on" : "off");
     rebootAt = nonZero(millis() + 1500);
     out->printf("ok bluetooth %s, restarting", on ? "on" : "off");

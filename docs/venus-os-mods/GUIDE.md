@@ -180,23 +180,24 @@ or Venus OS doesn't work. To save energy it is **not on all the time**
 
 * for the first **10 minutes after power-on**,
 * for **30 minutes after pressing the BOOT button** on the ESP32,
-* whenever **Venus OS is out of touch**: 2 minutes without a request over Wi-Fi, or
-  15 minutes without a Bluetooth check-in when it only uses Bluetooth (the fallback:
-  Venus OS down, Pi off, network broken) – firmware 4.13+,
+* whenever **Venus OS is out of touch**: 15 minutes without a request over Wi-Fi (the fallback:
+  Venus OS down, Pi off, network broken) – firmware 5.25,
 * always, if *Sensor Wi-Fi* on the Venus OS page is set to *Own Wi-Fi always on*.
 
 It never switches off while a phone is connected to it. The **green flash**
 (every 2 s, dim) shows when its page is reachable.
 
-**Sensor Wi-Fi** (Venus OS page → Water → Settings → Connection) is one switch:
-*AP only* (own Wi-Fi always on), *Wi-Fi network* (joins your van Wi-Fi) or
-*Bluetooth only* (saves energy, own Wi-Fi only as fallback). In detail:
+**Sensor Wi-Fi** (Venus OS page → Devices → I/O extension) is one switch. The Pi reads the
+I/O extension over the Wi-Fi network only (mods 2.37, firmware 5.25: no Bluetooth link), so it
+must be on the same Wi-Fi as the Pi:
 
-| Switch position | What it does | Energy |
-|---|---|---|
-| **Bluetooth only** (default) | Pi and sensor talk over Bluetooth; the own Wi-Fi comes on only as above (power-on, BOOT button, Pi silent for 15 minutes) | lowest |
-| **Wi-Fi network** | also joins one of its known networks; its page is then on the van network (link on the Water tab); own Wi-Fi only if neither the van Wi-Fi nor the Pi is there | medium |
-| **AP only** | the own Wi-Fi "IOextension-1" is always on | highest |
+| Switch position | What it does |
+|---|---|
+| **Wi-Fi network** (default) | joins one of its known networks, the one the Pi is on; its page is then on the van network (link on the I/O extension page); own Wi-Fi only as above |
+| **AP only** | the own Wi-Fi "IOextension-1" is always on (the Pi must then be on that network) |
+
+A board that was set to *Bluetooth only* or *Off* starts on *Wi-Fi network* with firmware 5.25. Until it has a
+network, join its own Wi-Fi (it comes on 15 minutes after it last heard from the Pi) and pick the van Wi-Fi there.
 
 Under *Wi-Fi network* both pages show the sensor's **known networks** (it
 remembers up to 6 with their passwords): *Connect* joins one, ✕ forgets it.
@@ -205,7 +206,7 @@ password, *Connect*, and it is known from then on. *Use the Pi's Wi-Fi* sends
 the network the Pi is on, password included (it never passes the browser).
 
 On the Venus OS page (sensor firmware 4.5+) every click goes to the sensor at
-once over Bluetooth, in a few seconds: no *Save*, no driver restart. The own
+once over the Wi-Fi network, in a few seconds: no *Save*, no driver restart. The own
 page of the sensor (4.4+) has the same card. A phone that is only joined to the sensor's Wi-Fi doesn't keep it on; the
 sensor's page must have been used in the last 10 minutes (firmware 3.7+). Its
 page footer says why the Wi-Fi is on.
@@ -224,8 +225,8 @@ To use the page:
    speak. Still nothing: switch mobile data off for a moment.
 
 The page (firmware 4.5) shows at the top right a **breathing blue light**
-(Bluetooth) with the time since Venus OS last checked in ("Venus OS 2 min";
-red = no connection: Venus OS silent for 15 min, or not broadcasting) and a **Wi-Fi symbol** with the
+with the time since Venus OS last asked over Wi-Fi ("Venus OS 2 min";
+red = no connection: Venus OS silent for 15 min) and a **Wi-Fi symbol** with the
 network it is on, "AP on" or "off". Below: a drawing of the tank filling up,
 litres, level, water height and sensor signal, with a small **→0** button
 (tank empty: set zero). Then:
@@ -236,7 +237,7 @@ litres, level, water height and sensor signal, with a small **→0** button
   *Save tank*); the result is a new tank in the list and is used right away.
   *Rename*/*Delete* work on saved tanks (up to 4).
 - **Temperatures** with *Rename* per probe.
-- **Wi-Fi settings**: *AP only / Wi-Fi network / Bluetooth only*. Under *Wi-Fi
+- **Wi-Fi settings**: *Wi-Fi network / Own Wi-Fi always*. Under *Wi-Fi
   network* the **known networks** (up to 6, newest first): tap *Connect*, no
   password needed again; ✕ forgets one. *Scan for other networks*, tap one,
   type its password, *Connect*: it is then known. Plus *Hidden network* and the
@@ -247,7 +248,7 @@ litres, level, water height and sensor signal, with a small **→0** button
   calibration and settings are kept).
 - **Restart the sensor** (firmware 4.6, also `reboot` in the Terminal): back in
   about 10 s, settings and calibration are kept. The Venus OS page has the same
-  button (*Restart sensor*) on the Water tab under Firmware; it goes over Bluetooth.
+  button (*Restart*) on Devices → I/O extension; it goes over the Wi-Fi network.
 
 **Simulate a level (firmware 3.6+):** in the Terminal (or Serial Monitor):
 `sim 50%` or `sim 300` (mm). The sensor broadcasts that level at once instead of
@@ -264,21 +265,19 @@ It switches itself off after 15 minutes and at a restart.
 
 | Light | Meaning |
 |---|---|
-| **dim blue flash every 2 s** | Venus OS connected (over Wi-Fi, or Bluetooth) – normal operation (firmware 4.13+) |
+| **dim blue flash every 2 s** | Venus OS connected over Wi-Fi – normal operation (firmware 4.13+) |
 | **dim green flash every 2 s** | own Wi-Fi (AP) "IOextension-1" up: join it to set the sensor up |
 | **dim flash, blue and green taking turns** | Venus OS connected and the AP up (e.g. the first 10 minutes after power-on) |
 | **dim red flash every 2 s** | error: sensor fault (check the wiring), or no Venus OS and no AP |
 | **green and red, alternating fast (bright)** | new firmware is arriving from the Venus OS page; don't cut the power |
 | off | still starting, or no power |
 
-The Wi-Fi stays on (green) until the Pi has checked in over Bluetooth, which
-needs I/O extension firmware 2.7+ and the current Pi software (the Bluetooth light on the
-Water tab breathes blue), and always for the first 10 minutes after power-on.
+The own Wi-Fi stays on (green) until the Pi reads the board over the van Wi-Fi (the Wi-Fi link light on
+the I/O extension page breathes green), and always for the first 10 minutes after power-on.
 `STATUS_LED_MAX` in `config.h` sets how bright it gets.
 
 **Change the Wi-Fi password** on the page the first time. Name and password
-defaults are in `config.h` (`AP_SSID_PREFIX`, `AP_PASSWORD_DEFAULT`); Wi-Fi mode *Off* keeps it off
-except after pressing BOOT.
+defaults are in `config.h` (`AP_SSID_PREFIX`, `AP_PASSWORD_DEFAULT`).
 
 **Two calibrations, which one counts?** The I/O extension page calibrates the I/O extension
 itself (what it broadcasts). The Pi's settings page can store its own table on
@@ -286,41 +285,23 @@ top; once it has one, Venus OS uses the Pi's table and only takes the water
 height from the I/O extension. If you set a new *zero* on the I/O extension later, redo the
 Pi's calibration too, or choose *Use the I/O extension's own table again* in its Calibrate popup.
 
-### Does the I/O extension's Bluetooth work?
+### Does the Pi reach the I/O extension?
 
 Check from both ends:
 
-1. **The I/O extension:** its page (green light: join its Wi-Fi, or press BOOT) says
-   *Bluetooth: broadcasting the level every 2 s*, how many devices are
-   connected and when the Pi last checked in. In the Serial Monitor every
-   status line ends with `ble=on` (`ble=OFF` = not broadcasting).
-2. **Your phone:** the free app **nRF Connect** (iOS/Android) → *Scan*: a
-   device **VHT** with manufacturer data `0xFFFF` must appear, updating every
-   2 s. If it's there, the I/O extension is fine and the problem is on the Pi side.
-3. **The Pi:** settings page → *Debug → Raw data → Water*: every received
-   packet is listed. Overview: the driver `esp32_hydro` must be *running*. Its
-   log over SSH: `tail -F /var/log/esp32_hydro/current | tai64nlocal`.
+1. **The I/O extension:** its page (join its Wi-Fi, or open its address on the van Wi-Fi) shows the Wi-Fi it is
+   on, its address and when Venus OS last asked ("Venus OS 2 s").
+2. **The Pi:** Devices → I/O extension: the *Wi-Fi link* light breathes green and says how long ago it answered.
+   Red: the Pi gets no answer at the address under *Settings → Connection → I/O extension address* (empty:
+   `watertank.local`, then the address the board reported last). Set its IP address there (best fixed in the router).
+   The driver `esp32_hydro` must be *running*; its log over SSH: `tail -F /var/log/esp32_hydro/current | tai64nlocal`.
 
-**Setting up a new or replacement sensor (like a Shelly)** (sensor 4.13): a new
-sensor starts with Bluetooth and its own Wi-Fi (AP) on. The Pi finds it over
-Bluetooth (setup guide, or the Water tab once the sensor ID matches); then *Settings →
-Connection → Use the Pi's Wi-Fi* (or pick a network) sends the network over Bluetooth,
-the sensor joins it, reports its address, and the Pi switches to Wi-Fi by itself.
-From then on the sensor stops broadcasting on Bluetooth while Venus OS talks to it
-over Wi-Fi; after 2 minutes without Venus OS, Bluetooth and the AP come back so it
-can be reached again.
-
-**Connection: Wi-Fi first, Bluetooth as fallback** (Pi 2.3.0, sensor 4.12): by
-default (*Water → Settings → Connection to the sensor: Automatic*) the Pi learns the
-sensor's address from its report and, when the sensor is on the same network,
-reads it over Wi-Fi every 5 seconds: the level, every command, the live reading,
-logs, the heater and firmware updates. When the sensor doesn't answer over Wi-Fi
-for 15 seconds, Bluetooth takes over by itself, and Wi-Fi again as soon as it
-answers. The status light on the Water tab says *Wi-Fi link* or *Bluetooth*.
-*Wi-Fi network only* uses no Bluetooth at all; then *Switch the sensor's Bluetooth
-off* gives Wi-Fi the whole radio (the sensor refuses "Bluetooth only" so it can't
-cut itself off, and opens its own Wi-Fi if the Pi stops asking for 15 minutes).
-*Sensor address* is optional (e.g. 192.168.0.110, best fixed in the router).
+**Setting up a new or replacement I/O extension:** a new board starts with its own Wi-Fi on. Join
+**IOextension-1**, open http://192.168.4.1, *System → Wi-Fi*, pick the van Wi-Fi (the one the Pi is on) and its
+password. Then in Venus OS mods: *Settings → Set up devices → I/O extension*, enter the address its page shows (or
+leave it empty for `watertank.local`). The Pi reads it every 2 seconds: the level, every command, the live
+reading, logs, the heater and firmware updates. If the Pi stops asking for 15 minutes, the board opens its own
+Wi-Fi again so it can be reached.
 
 **Frost alarm** (Pi 2.5.0, on by default): while there is water in the tank (more
 than 2 L) and the water temperature (probe 1) is 3 °C or lower, Venus OS shows an
@@ -357,11 +338,9 @@ hot water Off / Eco / Hot / Boost, codes), also on its own Wi-Fi.
 (Firmware opens by itself when an update is running or the link has trouble).
 
 **Connection log, for long-term tests** (Water → Firmware → *Connection log*, or
-Debug → Raw data → *Water link*): every Bluetooth exchange between the Pi and the
-I/O extension, step by step (connect, services, what was sent without
-passwords, the answer, how long it took, errors), gaps in the broadcasts, scan
-restarts, and once an hour a summary (broadcasts received, gaps, check-ins
-ok/failed). With sensor firmware 4.9 the Pi also collects the sensor's own log
+Debug → Raw data → *Water link*): every exchange over Wi-Fi between the Pi and the
+I/O extension (what was sent without passwords, the answer, how long it took, errors), gaps in the readings,
+and once an hour a summary (readings received, gaps, check-ins ok/failed). With sensor firmware 4.9 the Pi also collects the sensor's own log
 at every check-in (lines marked `sensor`: connections, disconnects, password
 checks, commands, Wi-Fi, updates, why it last restarted, times = time since the
 sensor started). The log is kept across reboots in `/data/log/venusosmods/link.log`
@@ -375,28 +354,7 @@ sensor started). The log is kept across reboots in `/data/log/venusosmods/link.l
 garbles the line between the Pi and its built-in Bluetooth chip; after that only a
 reboot resets the chip. Use a proper supply (official Raspberry Pi adapter, or a 12→5 V
 converter of 3 A or more set to 5.1–5.2 V) with a short, thick cable, and don't power
-the I/O extension from the Pi's USB. The water driver records these kernel lines
-in the Connection log the moment it stops hearing anything.
-
-**Bluetooth scan stuck** (the log says "device not known to BlueZ" over and over
-until a reboot): the water driver looks at all Bluetooth devices, not only the
-sensor. If others (gas sensor, fridge, Victron, phones) are still heard, the sensor
-is off or out of range and nothing is touched. Only when nothing at all has been
-heard for 60 s does it restart its own scan (the other drivers keep theirs). It
-switches the shared adapter off and on only after 3 minutes of total silence,
-when no device is connected (e.g. the fridge), and at most once per 30 minutes
-for all drivers together.
-
-**"Connected" but a red Bluetooth light** on the Water tab ("the Pi can't connect to the sensor"): the
-readings arrive (the sensor broadcasts, the Pi listens), but the short
-connection for settings and updates fails. Sensor firmware 4.0 or newer fixes
-dropped links with the Raspberry Pi's built-in Bluetooth; until it works the
-sensor keeps its own Wi-Fi on as the fallback.
-
-Nothing in 3. but the phone sees VHT: the Pi is out of range, its Bluetooth is
-off (Venus OS: Settings → Bluetooth), or `device_id` in the Pi's settings
-doesn't match `DEVICE_ID` in the firmware. From firmware 3.2 the I/O extension keeps
-broadcasting while the Pi (or a phone) is connected to it.
+the I/O extension from the Pi's USB.
 
 ### 3.7 Flashing from the browser (no Arduino IDE)
 
@@ -822,21 +780,15 @@ you switched on by hand is left alone. Telegram tells you when the Pi moves to t
   speed test). The page shows what is live now and the last messages sent.
 * **Water → Live reading** – the real sensor voltage at GPIO4 and the height
   from it, without smoothing, about twice a second for 15 minutes (*Stop live
-  reading* ends it earlier). The Pi stays connected over Bluetooth and switches
+  reading* ends it earlier). The Pi asks over Wi-Fi twice a second and switches
   the I/O extension's test mode on meanwhile. Needs I/O extension firmware 2.8+.
-* **Water → Water tank** – at the top the **Bluetooth light** (breathes blue while the
-  Pi reaches the sensor, red when not, with the time of the last contact), the
+* **Water → Water tank** – at the top the **Wi-Fi link light** (breathes green while the
+  Pi reaches the I/O extension, red when not, with the time of the last contact), the
   sensor's **Wi-Fi** (network name, "AP on" or off) and, when the sensor is on the
   same network, a link to its own page.
-* **Water → Firmware** – installed and latest version, **Check for update** and two ways to
+* **Water → Firmware** – installed and latest version, **Check for update** and the
   update (the old firmware stays if anything fails):
-  * **Update over Bluetooth** (sensor firmware 4.2+): the water driver sends the
-    file over the same connection as the live reading, in rounds of 40 small
-    packets. After each round the sensor says how much it has, so a dropped
-    connection or a refused packet only pauses it. A few minutes.
-  * **Update over Wi-Fi** (4.1+): over Bluetooth the Pi only sends a short
-    command; the sensor joins its Wi-Fi network (4.5+: the one it is set to under
-    *Settings → Connection*) and downloads the file from the Pi in seconds.
+  * **Update**: the water driver sends the file to the I/O extension over the Wi-Fi network (under a minute).
   Older sensor firmware: update once on the sensor's own page.
 * **Update** – the installed and the latest version, *Check now* and *Update
   now* (runs `update.sh`: downloads from GitHub, keeps config.ini, restarts the
@@ -850,7 +802,7 @@ you switched on by hand is left alone. Telegram tells you when the Pi moves to t
   published. *Fridge* shows what the Pi sends (`tx`) and receives (`rx`), the
   decoded status, and the last status payload byte by byte with the meaning of
   each byte (set points, ranges, temperatures, voltage). *Water* shows the
-  ESP32 advertisements. The log lives in `/tmp/venusosmods-raw/` on the Pi, so
+  I/O extension's readings over Wi-Fi. The log lives in `/tmp/venusosmods-raw/` on the Pi, so
   it starts empty after a reboot and never wears the SD card. Use *Copy* to
   paste it into a message.
   **Files & logs**: the raw config files as a fallback, and the log of every
@@ -895,7 +847,7 @@ the services at boot. Afterwards, run the diagnostics once to confirm.
 |---|---|
 | Tank not shown | `svstat /service/<name>` should say `up`; read the log in `/var/log/<name>/current` |
 | Service keeps restarting | run it by hand to see the error: `svc -d /service/<n>` then `python3 /data/shared_drivers/<driver>.py --section <n> --debug` |
-| Tank shows "disconnected" | the sensor isn't heard: run `--scan 30`, check the range (metal lockers block Bluetooth) |
+| Tank shows "disconnected" | the I/O extension doesn't answer over Wi-Fi: check it is on the Pi's Wi-Fi and its address (Devices → I/O extension) |
 | Water level wrong | redo `zero` and the calibration; check the sensor lies flat and the vent tube is open |
 | Water level slow while driving | intended (anti-slosh), settles once parked |
 | Water level while filling | fill mode (firmware 4.16+): follows the hose within a few mm and updates every second |

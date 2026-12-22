@@ -2719,8 +2719,8 @@ function foldCard(title, content, open, note) {
 const DEV = {
   mopeka: { title: 'Gas bottle', what: 'gas bottle sensor', add: flowGas, simple: ['temperature_service'] },
   esp32: { title: 'I/O extension', what: 'I/O extension', add: flowWater, simple: [],
-    // connection: auto = Wi-Fi, Bluetooth as fallback
-    groups: [['Connection', ['connection', 'sensor_host', 'sender_password']],
+    // connection: the Wi-Fi network only (no Bluetooth link since 2.37)
+    groups: [['Connection', ['sensor_host', 'sender_password']],
              ['Temperature sensors', ['temperature_service', 'temperature_name', 'temperature2_service', 'temperature2_name']],
              ['Frost alarm', ['frost_alarm', 'frost_alarm_c', 'frost_alarm_min_l', 'frost_alarm_probe']],
              ['Grey water tank', ['grey_tank', 'grey_name', 'grey_capacity_l', 'grey_alarm', 'grey_alarm_pct']]] },
@@ -2755,24 +2755,24 @@ function toggleRow(form, f, section) {
 
 function emptyDevice(spec) {
   return h('div', { class: 'card', style: 'text-align:center;padding:36px 18px' }, h('div', { class: 'big' }, 'Not set up yet'),
-    h('div', { class: 'muted', style: 'margin:8px 0 18px' }, 'No ' + spec.what + ' has been added. The setup guide finds it over Bluetooth and adds it to Venus OS.'),
+    h('div', { class: 'muted', style: 'margin:8px 0 18px' }, 'No ' + spec.what + ' has been added. The setup guide ' + (spec.what === 'I/O extension' ? 'connects it over the Wi-Fi network' : 'finds it over Bluetooth') + ' and adds it to Venus OS.'),
     h('button', { type: 'button', class: 'btn primary', disabled: !canEdit(), onclick: () => { const w = wizOpen(spec.title); spec.add(w); w.back = () => openSetup(); } }, 'Add the ' + spec.what));
 }
 
-// Connection light: how the Pi reaches the I/O extension (Wi-Fi link, or Bluetooth as fallback), breathing
-// green while it does, red when not; and the I/O extension's own Wi-Fi
+// Connection light: the Pi reaching the I/O extension over the Wi-Fi network, breathing green while it does,
+// red when not; and the I/O extension's own Wi-Fi
 function sensorLights(dev) {
-  // the latest contact of any kind: a reading over Wi-Fi (every 5 s) or a check-in (Bluetooth / Wi-Fi)
-  const v = dev.values, wifiLink = v['/Hydro/Transport'] === 'wifi';
-  const read = wifiLink ? v['/Hydro/ReadTime'] : null, check = v['/Hydro/LinkStatus'] === 'ok' ? v['/Hydro/LinkTime'] : null;
+  // the latest contact of any kind: a reading (every 2 s) or a check-in
+  const v = dev.values;
+  const read = v['/Hydro/ReadTime'], check = v['/Hydro/LinkStatus'] === 'ok' ? v['/Hydro/LinkTime'] : null;
   const when = Math.max(read || 0, check || 0) || null, age = when ? Math.max(0, Math.round(Date.now() / 1000 - when)) : null;
   const now = Date.now() / 1000;
   const ok = val(dev, '/Connected') === 1 && ((read && now - read < 60) || (check && now - check < 900));
   const ip = v['/Hydro/WifiIp'], ap = !!v['/Hydro/AccessPoint'], ssid = v['/Hydro/WifiSsid'];
   const wifiOn = !!ip || ap;
   return h('span', { class: 'lights' },
-    h('span', { class: 'lpill', title: (wifiLink ? 'Wi-Fi link' : 'Bluetooth') + (ok ? ': the Pi reached the I/O extension ' + ago(age) + ' ago' : ': no connection to the I/O extension' + (v['/Hydro/LinkStatus'] ? ' (' + v['/Hydro/LinkStatus'] + ')' : '')) },
-      h('i', { class: 'ldot' + (ok ? ' br' : ''), style: 'background:' + (ok ? 'var(--ok)' : 'var(--bad)') }), (wifiLink ? 'Wi-Fi link' : 'Bluetooth') + (age != null ? ' ' + ago(age) : '')),
+    h('span', { class: 'lpill', title: 'Wi-Fi link' + (ok ? ': the Pi reached the I/O extension ' + ago(age) + ' ago' : ': no connection to the I/O extension' + (v['/Hydro/LinkStatus'] ? ' (' + v['/Hydro/LinkStatus'] + ')' : '')) },
+      h('i', { class: 'ldot' + (ok ? ' br' : ''), style: 'background:' + (ok ? 'var(--ok)' : 'var(--bad)') }), 'Wi-Fi link' + (age != null ? ' ' + ago(age) : '')),
     v['/Hydro/WifiMode'] == null ? null : h('span', { class: 'lpill', style: 'color:' + (wifiOn ? 'var(--ok)' : 'var(--faint)'),
         title: (ip ? 'I/O extension on Wi-Fi “' + (ssid || '') + '” (' + ip + ')' : 'I/O extension not on a Wi-Fi network') + ' · own network (AP) ' + (ap ? 'on' : 'off') },
       wifiIcon(), ip ? (ssid || 'Wi-Fi') + (ap ? ' + AP' : '') : ap ? 'AP on' : 'Wi-Fi off'));
@@ -2834,14 +2834,12 @@ const kv = (k, v) => h('div', { class: 'stat' }, h('div', { class: 'k' }, k), h(
 // Devices → I/O extension: connection, Wi-Fi, address, firmware, restart and log
 function ioExtCard(section) {
   const dev = deviceOf(S.state, 'water'), v = dev ? dev.values : {}, ip = v['/Hydro/WifiIp'];
-  const wifi = v['/Hydro/Transport'] === 'wifi';
   return h('div', { class: 'card' },
     h('div', { class: 'row', style: 'justify-content:space-between;align-items:center;gap:6px;margin:0' },
       h('h3', { style: 'margin:0;white-space:nowrap' }, 'I/O extension ', dev ? statusChip(dev) : h('span', { class: 'chip' }, 'no data yet')),
       h('span', { class: 'lights' }, dev ? sensorLights(dev) : null,
         ip && sameNetwork(ip) ? h('a', { href: 'http://' + ip, target: '_blank', class: 'lpill', title: 'The I/O extension\'s own page' }, ip + ' ↗') : null)),
     h('div', { class: 'stats' },
-      kv('Connection', dev ? (wifi ? 'Wi-Fi' : 'Bluetooth') : null),
       kv('Wi-Fi network', v['/Hydro/WifiSsid'] || (v['/Hydro/AccessPoint'] ? 'own access point' : null)),
       kv('Address', ip),
       v['/Hydro/WifiError'] && !ip ? kv('Wi-Fi problem', v['/Hydro/WifiError']) : null,
@@ -3194,15 +3192,25 @@ async function flowFridge(w) {
 // ----------------------------------------------------------------- water tank
 async function flowWater(w) {
   w.title('Water tank');
-  const pick = { mac: null, id: '1', name: 'Fresh water' };
-  const stepScan = () => w.show(h('ol', { class: 'steps' }, h('li', {}, 'Power up the ESP32 I/O extension (USB or 5 V).'), h('li', {}, 'It sends every couple of seconds; the Pi will see it here.')),
-    scanPanel(w, { kinds: ['water'], what: 'the I/O extension', onPick: d => { pick.mac = d.mac; pick.id = String(d.device_id); stepName(); },
-      tips: ['Check the I/O extension has power and its blue LED blinks.', 'Move the Pi closer for the first try.', 'The firmware has to be uploaded first (Part 3 of the guide).'] }), backNav(w));
+  const pick = { host: '', name: 'Fresh water' };
+  // the Pi reads the I/O extension over the Wi-Fi network: its address, or empty for watertank.local
+  const stepScan = () => {
+    const host = h('input', { type: 'text', value: pick.host, placeholder: 'watertank.local', autocomplete: 'off', style: 'max-width:320px' });
+    w.show(h('ol', { class: 'steps' }, h('li', {}, 'Power up the I/O extension.'),
+        h('li', {}, 'Put it on the same Wi-Fi as the Pi: on its own network “watertank” open 192.168.4.1 → System → Wi-Fi.'),
+        h('li', {}, 'Enter the address its page shows, or leave it empty to find it as watertank.local.')),
+      h('h4', {}, 'I/O extension address'), host,
+      backNav(w, primary('Next', () => {
+        const v = host.value.trim();
+        if (v && !/^[A-Za-z0-9.-]{1,64}$/.test(v)) { toast('That is not an address like 192.168.1.40', true); return; }
+        pick.host = v; stepName();
+      })));
+  };
   const stepName = () => {
     const name = h('input', { type: 'text', value: pick.name, style: 'max-width:320px' });
     w.show(h('h4', {}, 'What should the tank be called in Venus OS?'), name, nav(plain('Back', stepScan), primary('Add the tank', async () => {
       pick.name = name.value.trim() || 'Fresh water';
-      await addDevice(w, 'water', { mac: pick.mac, device_id: pick.id, name: pick.name }, () => doneScreen(w, 'water', 'The water tank is added. It uses the I/O extension\'s own calibration until you calibrate it here.',
+      await addDevice(w, 'water', { host: pick.host, name: pick.name }, () => doneScreen(w, 'water', 'The water tank is added. It uses the I/O extension\'s own calibration until you calibrate it here.',
         primary('Calibrate it now', () => flowWaterCalibrate(w))));
     })));
   };
@@ -4492,36 +4500,27 @@ function senderCard() {
   const dev = deviceOf(S.state, 'water'), v = dev ? dev.values : {};
   const inst = v['/FirmwareVersion'], latest = S.senderFw && S.senderFw.latest, newer = senderUpdate();
   const link = v['/Hydro/LinkStatus'];
-  const sec = S.driver && (S.driver.sections || []).find(x => x.kind === 'esp32');
-  const noData = !dev || (link || '').indexOf('no broadcast') === 0;
-  // over Wi-Fi when the I/O extension knows a network (its own, 4.5+, or the one in the Pi's settings)
-  const ssid = v['/Hydro/WifiSsid'] || (sec && (sec.values.wifi_ssid || '').trim()) || '';
-  const go = via => confirmThen((via === 'bluetooth'
-      ? (v['/Hydro/Transport'] === 'wifi' ? 'Send the I/O extension firmware' + (latest ? ' ' + latest : '') + ' over the Wi-Fi network (under a minute)? '
-         : 'Send the I/O extension firmware' + (latest ? ' ' + latest : '') + ' over Bluetooth? It takes a few minutes; a dropped connection only pauses it. ')
-      : 'Update the I/O extension firmware' + (latest ? ' to ' + latest : '') + ' over Wi-Fi? The I/O extension joins “' + ssid + '” and downloads it from the Pi (about a minute). ')
+  const noData = !dev || (link || '') !== 'ok' && !v['/Hydro/ReadTime'];
+  const go = () => confirmThen('Send the I/O extension firmware' + (latest ? ' ' + latest : '') + ' over the Wi-Fi network (under a minute)? '
       + 'If anything fails it keeps its old firmware.', async () => {
-    const x = await api('/api/sender_update', { via });
+    const x = await api('/api/sender_update', { via: 'upload' });
     toast(x.ok ? x.data.message : x.data.error, !x.ok);
     if (x.ok) watchSenderUpdate();
   });
   if (senderBusy() && !S.fwWatching) setTimeout(watchSenderUpdate, 0);   // running (another tab, a reload): follow it
   const label = newer || !inst ? 'Update' : 'Reinstall';
-  const overWifi = v['/Hydro/Transport'] === 'wifi';      // the Pi sends the file over the network itself
   return h('div', { class: 'card' }, h('h3', {}, 'Firmware ', newer ? h('span', { class: 'chip warn' }, 'update available') : null),
     h('div', { class: 'stats' },
       stat('Installed', inst || '–', '', true),
       stat('Latest', latest || '–', newer ? 'newer than installed' : latest && inst ? 'up to date' : '', true)),
-    noData ? h('div', { class: 'muted', style: 'margin-top:8px' }, 'Not connected.') : null,
+    noData ? h('div', { class: 'muted', style: 'margin-top:8px' }, 'Not connected over Wi-Fi.') : null,
     h('div', { class: 'row', style: 'margin-top:10px' },
-      h('button', { type: 'button', class: 'btn small' + (newer || !inst ? ' primary' : ''), disabled: !canEdit(), onclick: () => go('bluetooth') }, label + (overWifi ? '' : ' over Bluetooth')),
-      overWifi ? null : h('button', { type: 'button', class: 'btn small', disabled: !canEdit() || !ssid, title: ssid ? 'via “' + ssid + '”' : 'Connect the I/O extension to a Wi-Fi network first (Settings → Connection)',
-        onclick: () => go('wifi') }, label + ' over Wi-Fi'),
+      h('button', { type: 'button', class: 'btn small' + (newer || !inst ? ' primary' : ''), disabled: !canEdit(), onclick: go }, label),
       h('button', { type: 'button', class: 'btn small', onclick: ev => checkSenderFw(ev.target) }, 'Check for update')),
     senderProgress());
 }
 
-// Restart the I/O extension (over Wi-Fi or Bluetooth, settings are kept); the Pi reads it back ~20 s later
+// Restart the I/O extension (over Wi-Fi, settings are kept); the Pi reads it back ~20 s later
 function rebootSensor(btn) {
   confirmThen('Restart the I/O extension? Settings and calibration are kept; it is back in about 10 seconds.', async () => {
     btn.disabled = true; btn.textContent = 'Restarting…';
@@ -4543,7 +4542,7 @@ function rebootSensor(btn) {
   });
 }
 
-// ----- the I/O extension's Wi-Fi, set straight on the I/O extension (over Wi-Fi or Bluetooth; no save, no driver restart)
+// ----- the I/O extension's Wi-Fi, set straight on the I/O extension (over Wi-Fi; no save, no driver restart)
 async function sensorCmd(c, label) {
   const sw = S.sw;
   sw.busy = label || 'Sending to the I/O extension…'; redrawSensorWifi();
@@ -4586,7 +4585,8 @@ function drawSensorWifi(box) {
   const sw = S.sw, dev = deviceOf(S.state, 'water'), v = dev ? dev.values : {};
   const mode = v['/Hydro/WifiMode'], ssid = v['/Hydro/WifiSsid'] || '', ip = v['/Hydro/WifiIp'];
   if (sw.want && (sw.want.mode === mode || Date.now() - sw.want.t > 60000)) sw.want = null;
-  const cur = sw.want ? sw.want.mode : mode === 'off' || !mode ? 'auto' : mode;
+  // 'auto' / 'off' (Bluetooth only, before firmware 5.25) count as the Wi-Fi network: the Pi reaches it that way
+  const cur = sw.want ? sw.want.mode : mode === 'ap' ? 'ap' : 'van';
   let known = [];
   try { known = JSON.parse(v['/Hydro/WifiKnown'] || '[]'); } catch (e) { known = []; }
   const off = !canEdit() || !!sw.busy || !dev;
@@ -4599,7 +4599,7 @@ function drawSensorWifi(box) {
     sensorCmd('wifi join ' + name + (pw == null ? '' : '\t' + pw), 'Connecting the I/O extension to “' + name + '”…'); };
   const items = [];
   items.push(h('div', { class: 'seg', role: 'radiogroup', 'aria-label': 'I/O extension Wi-Fi', style: 'display:flex;flex-wrap:nowrap' },
-    [['ap', 'AP only'], ['van', 'Wi-Fi network'], ['auto', 'Bluetooth only']].filter(([m]) => !(m === 'auto' && v['/Hydro/Transport'] === 'wifi')).map(([m, l]) =>
+    [['van', 'Wi-Fi network'], ['ap', 'AP only']].map(([m, l]) =>
       h('button', { type: 'button', role: 'radio', 'aria-checked': cur === m, class: 'segbtn' + (cur === m ? ' on' : ''), style: 'flex:1;padding:8px 6px', disabled: off, onclick: () => setMode(m) }, l))));
   if (cur === 'van') {
     items.push(h('div', { class: 'muted', style: 'margin-top:6px' }, 'Known networks'));
@@ -4650,25 +4650,20 @@ function drawSensorWifi(box) {
   box.replaceChildren(...items.filter(Boolean));
 }
 
-// The I/O extension's own Bluetooth as one switch. Off only while the Pi reaches it over Wi-Fi (else the
-// Pi would lose it); the I/O extension restarts to apply it, so the wanted state is shown until it reports back.
+// The I/O extension's own Bluetooth (only for the iPhone presence and the alarm, not for the Pi) as one switch;
+// the I/O extension restarts to apply it, so the wanted state is shown until it reports back.
 function sensorBtSwitch(v, off) {
-  const sw = S.sw, known = v['/Hydro/Bluetooth'], overWifi = v['/Hydro/Transport'] === 'wifi';
+  const sw = S.sw, known = v['/Hydro/Bluetooth'];
   if (sw.btWant && (known === sw.btWant.on || Date.now() - sw.btWant.t > 60000)) sw.btWant = null;
   const on = sw.btWant ? sw.btWant.on : known !== 0;
-  const box = h('input', { type: 'checkbox', role: 'switch', checked: on, 'aria-label': 'I/O extension Bluetooth',
-    disabled: off || !!sw.busy || (on && !overWifi) || known == null && !overWifi });
-  box.addEventListener('change', () => {
+  const box = h('input', { type: 'checkbox', role: 'switch', checked: on, 'aria-label': 'I/O extension Bluetooth for the iPhone',
+    disabled: off || !!sw.busy || known == null });
+  box.addEventListener('change', async () => {
     const want = box.checked ? 1 : 0;
-    const go = async () => {
-      const r = await sensorCmd(want ? 'bt on' : 'bt off', want ? 'Switching the I/O extension\'s Bluetooth on (it restarts)…' : 'Switching the I/O extension\'s Bluetooth off (it restarts)…');
-      if (r != null && !/^(error|unknown)/i.test(r)) { sw.btWant = { on: want, t: Date.now() }; redrawSensorWifi(); }
-    };
-    if (want) go();
-    else ask('Switch the I/O extension\'s Bluetooth off? The Pi reaches it over the Wi-Fi network; Wi-Fi gets the whole radio. The I/O extension restarts.')
-      .then(yes => { if (yes) go(); else box.checked = true; });
+    const r = await sensorCmd(want ? 'bt on' : 'bt off', 'Switching the I/O extension\'s Bluetooth ' + (want ? 'on' : 'off') + ' (it restarts)…');
+    if (r != null && !/^(error|unknown)/i.test(r)) { sw.btWant = { on: want, t: Date.now() }; redrawSensorWifi(); }
   });
-  return h('div', { class: 'field', style: 'margin:10px 0 0' }, h('label', { class: 'switch' }, box, h('span', {}, 'I/O extension Bluetooth')),
+  return h('div', { class: 'field', style: 'margin:10px 0 0' }, h('label', { class: 'switch' }, box, h('span', {}, 'Bluetooth for the iPhone')),
     sw.btWant ? h('div', { class: 'help' }, 'I/O extension restarting…') : null);
 }
 
@@ -4680,8 +4675,7 @@ function liveCard() {
   const on = want == null ? !!v['/Hydro/Live'] : want;
   const vals = h('div', { class: 'stats' });
   const note = h('div', { class: 'muted', style: 'margin-top:6px' });
-  // a switch: on keeps a Bluetooth connection open (or polls over Wi-Fi), so it ends after 15 min
-  const overWifi = v['/Hydro/Transport'] === 'wifi';
+  // a switch: on polls the board twice a second, so it ends after 15 min
   const box = h('input', { type: 'checkbox', checked: on, disabled: !canEdit() || !dev });
   box.addEventListener('change', async () => {
     box.disabled = true;
@@ -4741,7 +4735,7 @@ async function checkSenderFw(btn) {
   await renderTab();
 }
 
-// Follow the update: download, command over Bluetooth, the I/O extension fetching it, the new version
+// Follow the update: download, sent over the Wi-Fi network, the I/O extension installing it, the new version
 function cancelSenderUpdate() {
   confirmThen('Cancel the I/O extension update? The I/O extension keeps its old firmware.', async () => {
     const x = await api('/api/sender_update_cancel', {});
@@ -4901,19 +4895,14 @@ async function drawUpdates(list, refresh) {
   if (checking || msRunning) setTimeout(() => { if (S.tab === 'update' && $('#updlist') === list) drawUpdates(list, false); }, 2000);
 }
 
-// the I/O extension's row: over Wi-Fi when the Pi talks to it over Wi-Fi, or when it knows a network; else Bluetooth
+// the I/O extension's row: the Pi sends the file over the Wi-Fi network
 function ioUpdRow() {
   const dev = deviceOf(S.state, 'water'), v = dev ? dev.values : {};
   const inst = v['/FirmwareVersion'], latest = S.senderFw && S.senderFw.latest, newer = senderUpdate();
-  const sec = S.driver && (S.driver.sections || []).find(x => x.kind === 'esp32');
-  const noData = !dev || (v['/Hydro/LinkStatus'] || '').indexOf('no broadcast') === 0;
-  const ssid = v['/Hydro/WifiSsid'] || (sec && (sec.values.wifi_ssid || '').trim()) || '';
-  const overLink = v['/Hydro/Transport'] === 'wifi' || !ssid;   // 'bluetooth' route: the Pi sends it over the link it has
-  const go = () => confirmThen((overLink
-      ? 'Send the I/O extension firmware' + (latest ? ' ' + latest : '') + (v['/Hydro/Transport'] === 'wifi' ? ' over Wi-Fi (under a minute)? ' : ' over Bluetooth (a few minutes)? ')
-      : 'Update the I/O extension firmware' + (latest ? ' to ' + latest : '') + ' over “' + ssid + '” (about a minute)? ')
+  const noData = !dev || (v['/Hydro/LinkStatus'] || '') !== 'ok' && !v['/Hydro/ReadTime'];
+  const go = () => confirmThen('Send the I/O extension firmware' + (latest ? ' ' + latest : '') + ' over the Wi-Fi network (under a minute)? '
       + 'If anything fails it keeps its old firmware.', async () => {
-    const x = await api('/api/sender_update', { via: overLink ? 'bluetooth' : 'wifi' });
+    const x = await api('/api/sender_update', { via: 'upload' });
     toast(x.ok ? x.data.message : x.data.error, !x.ok);
     if (x.ok) watchSenderUpdate();
   });

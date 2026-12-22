@@ -33,15 +33,8 @@ def section(text):
 
 class ProtocolTests(unittest.TestCase):
     def test_check_in_frames(self):
-        self.assertEqual(proto.link_commands('pw', 'auto'),
-                         [b'Cauth pw', b'Chb', b'Cwifi mode auto', b'Cinfo'])
-        self.assertEqual(proto.link_commands('pw', 'van', 'Camper', 's3cret'),
-                         [b'Cauth pw', b'Chb', b'Cwifi mode van', b'Cwifi ssid Camper', b'Cwifi pass s3cret', b'Cinfo'])
-        self.assertEqual(proto.link_commands('pw', 'nonsense'), [b'Cauth pw', b'Chb', b'Cinfo'])
-        self.assertEqual(proto.link_commands('pw', 'van')[3], b'Cwifi ssid -')      # empty name clears it
-
-    def test_wifi_off_is_sent(self):
-        self.assertEqual(proto.link_commands('pw', 'off'), [b'Cauth pw', b'Chb', b'Cwifi mode off', b'Cinfo'])
+        self.assertEqual(proto.link_commands('pw'), [b'Cauth pw', b'Chb', b'Cinfo'])    # no Wi-Fi settings: it is on the Wi-Fi
+        self.assertEqual(proto.link_commands('pw', pins=('1234',)), [b'Cauth 1234', b'Cauth pw', b'Chb', b'Cpin set 1234', b'Cinfo'])
 
     def test_replies_are_joined_across_chunks(self):
         c = proto.ReplyCollector()
@@ -55,7 +48,7 @@ class DriverLinkTests(unittest.TestCase):
             'ssid': 'Camper', 'up': 100, 'pi_ago': 3, 'tn': ['Inside', '']}
 
     def test_info_is_published(self):
-        d = Esp32HydroDriver('s', section('wifi_mode = van\nwifi_ssid = Camper\n'))
+        d = Esp32HydroDriver('s', section(''))
         d.apply_info(json.dumps(self.INFO))
         s = d.tank.service
         self.assertEqual((s['/FirmwareVersion'], s['/Hydro/WifiMode'], s['/Hydro/AccessPoint'], s['/Hydro/WifiIp']),
@@ -71,9 +64,6 @@ class DriverLinkTests(unittest.TestCase):
         d._on_link_done(True, None)
         self.assertEqual(s['/Hydro/LinkStatus'], 'refused: wrong PIN or password')
         d._collector = proto.ReplyCollector()
-        d._on_link_done(False, 'GATT characteristics 0002 / 0003 not found - different fridge protocol?')
-        self.assertIn('older than 2.7', s['/Hydro/LinkStatus'])
-        d._collector = proto.ReplyCollector()
         d._collector.feed(b'ok\x04ok wifi mode auto\n\x04' + json.dumps(self.INFO).encode() + b'\x04')
         d._on_link_done(True, None)
         self.assertEqual((s['/Hydro/LinkStatus'], s['/FirmwareVersion']), ('ok', '2.7'))
@@ -82,27 +72,7 @@ class DriverLinkTests(unittest.TestCase):
         d = Esp32HydroDriver('s', section(''))
         d.start = Esp32HydroDriver.start.__get__(d)
         d.start()
-        self.assertIn('no broadcast', d.tank.service['/Hydro/LinkStatus'])
-        d._link_tick()
-        self.assertIn('no broadcast', d.tank.service['/Hydro/LinkStatus'])
-
-    def test_old_firmware_is_tried_only_once_an_hour(self):
-        d = Esp32HydroDriver('s', section(''))
-        d.seen_mac = 'AA:BB:CC:DD:EE:01'
-        sent = []
-
-        class Client(object):
-            busy = False
-
-            def exchange(inner, frames, done):
-                sent.append(frames)
-                done(False, 'GATT characteristics 0002 / 0003 not found')
-        d._client = lambda: Client()
-        d.gatt = Client()
-        d._link_tick()
-        d._link_tick()                                          # 5 minutes later: not again
-        self.assertEqual(len(sent), 1)
-        self.assertIn('older than 2.7', d.tank.service['/Hydro/LinkStatus'])
+        self.assertIn('waiting for the I/O extension at', d.tank.service['/Hydro/LinkStatus'])
 
     def test_a_dropped_link_is_tried_again_in_a_minute(self):
         import esp32_hydro_tank
@@ -120,14 +90,6 @@ class DriverLinkTests(unittest.TestCase):
         self.assertEqual([s for s, f in later], [60])
         self.assertEqual(d.tank.service['/Hydro/LinkStatus'], 'device disconnected')
 
-    def test_the_sender_address_is_learned_from_its_broadcast(self):
-        d = Esp32HydroDriver('s', section(''))
-        d.handle_advertisement('AA:BB:CC:DD:EE:01', {0xFFFF: proto.build(1, 50, 37, 75, 200, sequence=1)}, -60)
-        self.assertEqual((d.seen_mac, d.tank.service['/Hydro/Mac']), ('AA:BB:CC:DD:EE:01', 'AA:BB:CC:DD:EE:01'))
-        d.handle_advertisement('AA:BB:CC:DD:EE:02', {0xFFFF: proto.build(9, 50, 37, 75, 200, sequence=2)}, -60)
-        self.assertEqual(d.seen_mac, 'AA:BB:CC:DD:EE:01')                  # other sender id ignored
-
-
 class LiveViewTests(unittest.TestCase):
     class FakeClient(object):
         def __init__(self):
@@ -142,7 +104,6 @@ class LiveViewTests(unittest.TestCase):
 
     def driver(self):
         d = Esp32HydroDriver('s', section(''))
-        d.seen_mac = 'AA:BB:CC:DD:EE:01'
         d.gatt = self.FakeClient()
         d._client = lambda: d.gatt
         return d
@@ -174,41 +135,6 @@ class LiveViewTests(unittest.TestCase):
         s = d.tank.service
         self.assertEqual((s['/Connected'], s['/Level'], s['/Hydro/HeightMm']), (1, 15.1, 305))
 
-    def test_silent_sensor_with_other_devices_heard_touches_nothing(self):
-        import venus_service
-        d = self.driver()
-        calls = []
-
-        class Scanner(object):
-            others = True
-
-            def heard_any_within(inner, s):
-                return inner.others
-
-            def restart(inner):
-                calls.append('restart')
-
-            def power_cycle_if_dead(inner):
-                calls.append('power')
-                return 'connected to the fridge'
-        d.scanner = Scanner()
-        d._scan_watch()
-        self.assertEqual(calls, [])                                        # never heard: nothing to do
-        d._last_adv = venus_service.monotonic_s() - 120
-        for _ in range(6):
-            d._scan_watch()
-        self.assertEqual(calls, [])                                        # others heard: sensor off / out of range
-        d.scanner.others = False                                           # nothing at all heard: the scan is dead
-        d._silent_kicks = 0
-        for _ in range(6):
-            d._scan_watch()
-        self.assertEqual(calls, ['restart', 'restart', 'restart', 'power'])  # own scan first, adapter last (guarded)
-        import rawlog
-        self.assertIn('Bluetooth adapter not reset: connected to the fridge', '\n'.join(rawlog.read_tail('link')))   # why, in the log
-        d.live_until = venus_service.monotonic_s() + 60
-        d._scan_watch()
-        self.assertEqual(len(calls), 4)                                    # not while live holds the connection
-
     def test_failing_live_view_waits_and_gives_up(self):
         d = self.driver()
         d._on_live_set('/Hydro/Live', 1)
@@ -226,7 +152,6 @@ class LiveViewTests(unittest.TestCase):
 
     def test_live_view_needs_a_sender(self):
         d = Esp32HydroDriver('s', section(''))
-        self.assertFalse(d._on_live_set('/Hydro/Live', 1))                 # nothing received yet
         self.assertFalse(self.driver()._on_live_set('/Hydro/Live', 'x'))
 
 
@@ -251,35 +176,19 @@ class CommandTests(unittest.TestCase):
         def finish(self):
             self.done(True, None)
 
-    def driver(self, cfg='wifi_ssid = Camper\nwifi_password = s3cret\n'):
+    def driver(self, cfg=''):
         d = Esp32HydroDriver('s', section(cfg))
-        d.seen_mac = 'AA:BB:CC:DD:EE:01'
         d.gatt = self.Client()
         d._client = lambda: d.gatt
         return d
 
-    def test_fwget_carries_the_van_wifi_from_the_settings(self):
+    def test_fwget_goes_as_it_is(self):
         d = self.driver()
         self.assertTrue(d._on_command_set('/Hydro/Command', 'fwget http://192.168.1.5:8088/fw/abc.bin'))
         d._send_command()
-        self.assertEqual(d.gatt.sent[-1], [b'Cauth watertank', b'Cfwget http://192.168.1.5:8088/fw/abc.bin\tCamper\ts3cret'])
+        self.assertEqual(d.gatt.sent[-1], [b'Cauth watertank', b'Cfwget http://192.168.1.5:8088/fw/abc.bin'])
         d._on_link_notify(b'ok fwget: joining the Wi-Fi and downloading\x04')
         self.assertTrue(d.tank.service['/Hydro/CommandResult'].startswith('ok fwget'))
-
-    def test_sensor_dropping_the_upload_ends_it_without_starting_over(self):
-        d = self.driver()
-        d.ota = {'data': b'x' * 2000, 'md5': '', 'phase': 'data', 'pos': 0, 'chunk': 180, 'errors': 0, 'restarts': 0}
-        d._ota_answer(True, None, ['ota idle'])
-        self.assertIsNone(d.ota)
-        self.assertIn('dropped the upload', d.tank.service['/Hydro/CommandResult'])
-
-    def test_cancel_stops_the_bluetooth_upload_and_tells_the_sensor(self):
-        d = self.driver()
-        d.ota = {'data': b'x', 'md5': '', 'phase': 'data', 'pos': 0, 'chunk': 180, 'errors': 0, 'restarts': 0}
-        self.assertTrue(d._on_command_set('/Hydro/Command', 'ota cancel'))
-        self.assertIsNone(d.ota)
-        d._send_command()
-        self.assertEqual(d.gatt.sent[-1][-1], b'Cota abort')
 
     def test_fwget_without_wifi_settings_uses_the_sensors_own_network(self):
         d = self.driver(cfg='')
@@ -337,33 +246,14 @@ class CommandTests(unittest.TestCase):
         self.assertEqual(d.tank.service['/FirmwareVersion'], '4.9')        # info still read from the last answer
         self.assertTrue(rawlog.path_of('link').startswith(rawlog.PERSIST_DIR))   # kept across reboots
 
-    def test_total_silence_records_the_system_state(self):
-        import rawlog
-        import venus_service
-        d = self.driver()
-        d.SNAPSHOT_CMDS = (('echo', ['echo', 'hci0: UP RUNNING']), ('none', ['no-such-command-here']))
-        d.scanner = type('S', (), {'heard_any_within': lambda inner, s: False, 'restart': lambda inner: None,
-                                   'power_cycle_if_dead': lambda inner: 'test'})()
-        d._last_adv = venus_service.monotonic_s() - 120
-        d._scan_watch()
-        text = '\n'.join(rawlog.read_tail('link'))
-        self.assertIn('nothing heard for 120 s: system state', text)
-        self.assertIn('hci0: UP RUNNING', text)
-        self.assertIn('not available', text)
-        n = len(rawlog.read_tail('link'))
-        d._scan_watch()
-        self.assertEqual(len([l for l in rawlog.read_tail('link')[n:] if 'system state' in l]), 0)   # once per silence
-
     def test_link_log_hides_passwords(self):
         t = Esp32HydroDriver.frames_text([b'Cauth secret', b'Cwifi pass hunter2', b'Cwifi join MOS\tpw', b'D\x00\x00\x00\x00ab', b'Cinfo'])
         self.assertNotIn('secret', t)
         self.assertNotIn('hunter2', t)
         self.assertNotIn('pw', t.replace('password', ''))
-        self.assertIn('1 data packets from byte 0', t)
 
     def test_command_answers_and_refusals(self):
         d = self.driver()
-        self.assertFalse(Esp32HydroDriver('s', section(''))._on_command_set('/Hydro/Command', 'fwget http://x'))   # no sensor heard yet
         d._on_command_set('/Hydro/Command', 'fwget http://x/fw/1.bin')
         d._send_command()
         d._on_link_notify(b'denied: auth first\x04')
@@ -405,153 +295,6 @@ class CommandTests(unittest.TestCase):
         d = self.driver()
         d.apply_info(json.dumps({'fw': '4.1', 'mode': 'auto', 'ap': 0, 'sta': 0, 'ip': '', 'fw_err': "could not join the Wi-Fi 'Camper'"}))
         self.assertEqual(d.tank.service['/Hydro/FwError'], "could not join the Wi-Fi 'Camper'")
-
-
-class BluetoothOtaTests(unittest.TestCase):
-    """The driver's firmware upload against a simulated sensor that behaves like firmware 4.2."""
-
-    class Sensor(object):
-        def __init__(self, fail_every=0, keep_on_fail=True, drop_round=None, mtu=185):
-            self.busy, self.keep_connected = False, False
-            self.got, self.active, self.size, self.rounds = b'', False, 0, 0
-            self.fail_every, self.keep_on_fail, self.drop_round, self.mtu = fail_every, keep_on_fail, drop_round, mtu
-            self.packet_sizes, self.installed = set(), None
-
-        def exchange(self, frames, done):
-            import struct
-            self.rounds += 1
-            replies = []
-            authed = False
-            for i, f in enumerate(frames):
-                if self.drop_round == self.rounds and i == len(frames) // 2:
-                    done(False, 'device disconnected')                  # connection lost half-way
-                    return
-                if f.startswith(b'Cauth '):
-                    authed = f == b'Cauth watertank'
-                elif f.startswith(b'D'):
-                    self.packet_sizes.add(len(f))
-                    off = struct.unpack('<I', f[1:5])[0]
-                    if self.active and authed and off == len(self.got):
-                        self.got += f[5:]
-                else:
-                    cmd = f[1:].decode()
-                    if not authed:
-                        replies.append('denied: auth first')
-                    elif cmd.startswith('ota begin'):
-                        self.active, self.got, self.size = True, b'', int(cmd.split()[2])
-                        replies.append('ok ota begin mtu=%d' % self.mtu)
-                    elif cmd == 'ota status':
-                        replies.append('ota active %d/%d' % (len(self.got), self.size))
-                    elif cmd == 'ota end':
-                        self.installed = self.got
-                        replies.append('ok ota done, restarting')
-            if self.fail_every and self.rounds % self.fail_every == 0:
-                done(False, 'Operation failed with ATT error: 0x0e')      # an answer that never came
-                return
-            self.reply_queue = replies
-            self.done = done
-            for r in replies:
-                self.notify(r.encode() + b'\x04')
-
-        def finish(self):
-            self.done(True, None)
-
-    def run_ota(self, sensor, size=60000):
-        import esp32_hydro_tank, tempfile
-        d = Esp32HydroDriver('s', section(''))
-        d.seen_mac = 'AA:BB:CC:DD:EE:01'
-        d.gatt = sensor
-        d._client = lambda: sensor
-        sensor.notify = d._on_link_notify
-        queue = []
-        saved = (esp32_hydro_tank.GLib.timeout_add, esp32_hydro_tank.GLib.timeout_add_seconds)
-        esp32_hydro_tank.GLib.timeout_add = lambda ms, f, *a: queue.append(f) or 1
-        esp32_hydro_tank.GLib.timeout_add_seconds = lambda s, f, *a: queue.append(f) or 1
-        try:
-            data = bytearray(os.urandom(size))
-            data[0], data[27] = 0xE9, 0x3C
-            path = os.path.join(tempfile.mkdtemp(), 'fw.bin')
-            with open(path, 'wb') as f:
-                f.write(data)
-            self.assertTrue(d._on_command_set('/Hydro/Command', 'ota ' + path))
-            for _ in range(5000):                                   # run the timers until it settles
-                if not queue:
-                    break
-                f = queue.pop(0)
-                if getattr(f, '__name__', '') == '<lambda>':
-                    continue                                         # the version check-ins after the end
-                f()
-        finally:
-            esp32_hydro_tank.GLib.timeout_add, esp32_hydro_tank.GLib.timeout_add_seconds = saved
-        return d, bytes(data)
-
-    def test_upload_survives_refused_rounds_and_a_dropped_connection(self):
-        sensor = self.Sensor(fail_every=7, drop_round=12)
-        d, data = self.run_ota(sensor)
-        self.assertEqual(sensor.installed, data)                     # complete, nothing twice
-        self.assertEqual(d.tank.service['/Hydro/CommandResult'], 'ok ota done, restarting')
-        self.assertEqual(d.tank.service['/Hydro/OtaProgress'], 100)
-        self.assertLessEqual(max(sensor.packet_sizes), 185 - 3)     # every packet fits one frame
-        self.assertIsNone(d.ota)
-
-    def test_old_sensor_firmware_gets_a_clear_message(self):
-        class Old(BluetoothOtaTests.Sensor):
-            def exchange(self, frames, done):
-                self.done = done
-                self.notify(b"Unknown command 'ota' - type help\x04")
-        d, data = self.run_ota(Old())
-        self.assertIn('older than 4.2', d.tank.service['/Hydro/CommandResult'])
-
-    def test_small_mtu_still_works(self):
-        sensor = self.Sensor(mtu=23)
-        d, data = self.run_ota(sensor, size=3000)
-        self.assertEqual(sensor.installed, data)
-        self.assertEqual(max(sensor.packet_sizes), 20)               # 15 data bytes + 'D' + offset
-
-
-class WifiPushTests(unittest.TestCase):
-    """The Pi sends its Wi-Fi setting only when it changed there: the sensor's own page can change it too."""
-
-    class Client(object):
-        busy, keep_connected = False, False
-
-        def __init__(self):
-            self.sent = []
-
-        def exchange(self, frames, done):
-            self.sent.append(list(frames))
-
-    def driver(self, state, cfg):
-        d = Esp32HydroDriver('s', section(cfg))
-        d.wifi_state_file = state
-        d.seen_mac = 'AA:BB:CC:DD:EE:01'
-        d.gatt = self.Client()
-        d._client = lambda: d.gatt
-        return d
-
-    def test_sent_once_then_only_after_a_change(self):
-        state = os.path.join(tempfile.mkdtemp(), 'state', 'esp32_hydro.wifi-sent')
-        d = self.driver(state, 'wifi_mode = van\nwifi_ssid = Camper\nwifi_password = s3cret\n')
-        d._link_tick()
-        self.assertIn(b'Cwifi mode van', d.gatt.sent[-1])
-        d.apply_info(json.dumps({'fw': '4.3', 'mode': 'van'}))           # the sensor confirmed
-        with open(state) as f:
-            self.assertNotIn('s3cret', f.read())                          # a checksum, not the password
-        d._link_tick()
-        self.assertEqual(d.gatt.sent[-1], [b'Cauth watertank', b'Chb', b'Cdlog new', b'Cinfo'])   # left alone
-        d2 = self.driver(state, 'wifi_mode = van\nwifi_ssid = Camper\nwifi_password = s3cret\n')
-        d2._link_tick()
-        self.assertNotIn(b'Cwifi mode van', d2.gatt.sent[-1])             # a Pi restart doesn't resend it
-        d3 = self.driver(state, 'wifi_mode = ap\n')                       # changed on the Venus OS page
-        d3._link_tick()
-        self.assertIn(b'Cwifi mode ap', d3.gatt.sent[-1])
-
-    def test_not_confirmed_is_sent_again(self):
-        state = os.path.join(tempfile.mkdtemp(), 'wifi-sent')
-        d = self.driver(state, 'wifi_mode = ap\n')
-        d._link_tick()
-        d._link_tick()                                                    # the first check-in got no answer
-        self.assertIn(b'Cwifi mode ap', d.gatt.sent[-1])
 
 
 class PinTests(unittest.TestCase):
@@ -598,8 +341,6 @@ class ShippedFilesTests(unittest.TestCase):
         fw = os.path.join(ROOT, 'firmware', 'io_board')
         with open(os.path.join(fw, 'config.h')) as f:
             version = re.search(r'#define FW_VERSION\s+"([^"]+)"', f.read()).group(1)
-        with open(os.path.join(fw, 'link_ble.cpp')) as f:
-            sketch = f.read()
         with open(os.path.join(ROOT, 'firmware', 'bin', 'VERSION')) as f:
             self.assertEqual(f.read().strip(), version)
         for name in ('io_board', 'devboard'):
@@ -612,8 +353,6 @@ class ShippedFilesTests(unittest.TestCase):
             with open(os.path.join(ROOT, 'firmware', 'bin', 'FLASH-AT-0x0_%s_full.bin' % name), 'rb') as f:
                 full = f.read()
             self.assertEqual((full[0], full[0x10000]), (0xE9, 0xE9))         # bootloader at 0, app at 0x10000
-        for uuid in (proto.LINK_SERVICE_UUID, proto.LINK_CMD_UUID, proto.LINK_REPLY_UUID):
-            self.assertIn(uuid, sketch)
 
 
 if __name__ == '__main__':
@@ -625,7 +364,6 @@ class TrumaHeaterTests(unittest.TestCase):
 
     def driver(self, cfg='heater = yes\nheater_frost_guard = yes\nheater_frost_c = 5\n'):
         d = Esp32HydroDriver('s', section(cfg))
-        d.seen_mac = 'AA:BB:CC:DD:EE:01'
         d.gatt = CommandTests.Client()
         d._client = lambda: d.gatt
         return d
@@ -711,7 +449,6 @@ class TrumaHeaterTests(unittest.TestCase):
     def test_off_by_default(self):
         d = Esp32HydroDriver('s', section(''))
         self.assertIsNone(d.heater)
-        d.seen_mac = 'AA:BB:CC:DD:EE:01'
         d.gatt = CommandTests.Client()
         d._client = lambda: d.gatt
         d._link_tick()
@@ -871,28 +608,6 @@ class WifiTransportTests(unittest.TestCase):
         self.assertEqual(s['/Hydro/CommandResult'], 'ok ota done, restarting')
         self.assertIn(bytes(image), self.uploads[0])                        # the whole file in one multipart body
 
-    def test_auto_learns_the_address_uses_wifi_and_falls_back_to_bluetooth(self):
-        d = Esp32HydroDriver('s', section('device_id = 1\n'))             # default: connection = auto
-        d.ip_file = os.path.join(tempfile.mkdtemp(), 'ip')                 # no address known yet
-        d.sensor_host = ''
-        self.assertEqual((d.conn_mode, d.transport, d.USES_SCANNER), ('auto', 'bluetooth', True))
-        d.seen_mac = 'AA:BB:CC:DD:EE:01'
-        self._pending_start = [lambda: d.apply_info('{"fw":"4.12","mode":"van","ip":"%s","ssid":"Moss"}' % self.host)]
-        self.run_loop(lambda: d.transport == 'wifi')                       # address from a Bluetooth check-in
-        self.assertEqual(d.sensor_host, self.host)
-        self.assertEqual(d.transport, 'wifi')
-        self.assertEqual(d.tank.service['/Hydro/Transport'], 'wifi')
-        self.assertEqual(d.tank.service['/Level'], 15.1)
-        self.assertEqual(type(d._client()).__name__, 'WifiClient')           # commands go over Wi-Fi too
-        before = d.tank.service['/Level']
-        d.handle_advertisement('AA:BB:CC:DD:EE:01', {proto.COMPANY_ID: proto.build(1, 90.0, 90.0, 100.0, 600)}, -60)
-        self.assertEqual(d.tank.service['/Level'], before)                  # one source: Bluetooth not published
-        self.server.shutdown()                                             # the sensor leaves the network
-        self.server.server_close()
-        self.run_loop(lambda: d.transport == 'bluetooth', 25)
-        self.assertEqual(d.transport, 'bluetooth')                         # Bluetooth takes over
-        self.assertEqual(d.tank.service['/Hydro/Transport'], 'bluetooth')
-
     def test_sensor_not_answering(self):
         d = Esp32HydroDriver('s', section('connection = wifi\nsensor_host = 127.0.0.1:9\n'))
         self._pending_start = [d.start]
@@ -966,34 +681,25 @@ class AlarmTests(unittest.TestCase):
 class GreyTankTests(unittest.TestCase):
     """The grey water tank's rod sender on the same board."""
 
-    def test_payload_carries_the_rods_and_older_packets_have_none(self):
-        r = proto.parse(proto.build(1, 50, 40, 80, 200, grey=(0b0011, 4, False)))
-        self.assertEqual((r.grey.mask, r.grey.rods, r.grey.wet, r.grey.fault), (0b0011, 4, 2, False))
-        self.assertEqual(len(proto.build(1, 50, 40, 80, 200, grey=(0, 4, False))), 19)
-        self.assertIsNone(proto.parse(proto.build(1, 50, 40, 80, 200, long=True)).grey)   # 18 bytes: no grey tank
-        self.assertIsNone(proto.parse(proto.build(1, 50, 40, 80, 200)).grey)
-        r = proto.parse(proto.build(1, 50, 40, 80, 200, grey=(0b0101, 3, True)))
-        self.assertEqual((r.grey.rods, r.grey.wet, r.grey.fault), (3, 3, True))
-
     def test_off_by_default(self):
         self.assertIsNone(Esp32HydroDriver('s', section('')).grey)
 
-    def test_broadcast_gives_level_and_litres(self):
+    def test_status_gives_level_and_litres(self):
         d = Esp32HydroDriver('s', section('grey_tank = yes\ngrey_capacity_l = 80\ngrey_name = Grey\n'))
         t = d.grey.tank.service
         self.assertEqual(t['/FluidType'], 2)                                # waste water
-        d.handle_advertisement('AA:BB:CC:DD:EE:01', {proto.COMPANY_ID: proto.build(
-            1, 50, 40, 80, 200, sequence=1, grey=(0b0011, 4, False))}, -60)
+        d._on_wifi_status({'level': 50, 'litres': 40, 'capacity': 80, 'height_mm': 200, 'temps': [],
+                           'grey': {'rods': 4, 'mask': 0b0011, 'fault': False}})
         self.assertEqual((t['/Level'], t['/Grey/Wet'], t['/Connected']), (50.0, 2, 1))
         self.assertAlmostEqual(t['/Remaining'], 0.04)
         self.assertEqual(d.grey.alarm.service['/Alarm'], 0)
-        d.handle_advertisement('AA:BB:CC:DD:EE:01', {proto.COMPANY_ID: proto.build(
-            1, 50, 40, 80, 200, sequence=2, grey=(0b1111, 4, False))}, -60)
+        d._on_wifi_status({'level': 50, 'litres': 40, 'capacity': 80, 'height_mm': 200, 'temps': [],
+                           'grey': {'rods': 4, 'mask': 0b1111, 'fault': False}})
         self.assertEqual(t['/Level'], 100.0)
         self.assertEqual(d.grey.alarm.service['/Alarm'], 2)                 # full: alarm in Venus OS
         self.assertIn('Grey: 100 %', d.grey.alarm.service['/CustomName'])
-        d.handle_advertisement('AA:BB:CC:DD:EE:01', {proto.COMPANY_ID: proto.build(
-            1, 50, 40, 80, 200, sequence=3, grey=(0, 4, False))}, -60)
+        d._on_wifi_status({'level': 50, 'litres': 40, 'capacity': 80, 'height_mm': 200, 'temps': [],
+                           'grey': {'rods': 4, 'mask': 0, 'fault': False}})
         self.assertEqual((t['/Level'], d.grey.alarm.service['/Alarm']), (0.0, 0))
 
     def test_own_levels_and_alarm_point(self):

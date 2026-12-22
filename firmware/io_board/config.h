@@ -1,7 +1,7 @@
 // Settings of the I/O board firmware. Pins are in pins.h (checked against hardware/io-board by tests/test_firmware.py).
 #pragma once
 
-#define FW_VERSION           "5.24"
+#define FW_VERSION           "5.25"
 // where "fwcheck" and "fwget latest" look for releases (firmware/bin: VERSION and the update files)
 #define FW_RELEASE_URL       "https://raw.githubusercontent.com/mich-crypto/Venusosmods/master/firmware/bin/"
 
@@ -111,18 +111,16 @@
 #define LIN_BAUD             9600
 
 // ---------------------------------------------------------------- Bluetooth
-#define ADV_UPDATE_MS        2000
-#define ADV_UPDATE_FILL_MS   500
-#define ADV_INTERVAL_MS      500
-#define ADV_NAME             "VHT"  // the Pi looks for this name
-#define SERIAL_LOG           0      // status line every ADV_UPDATE_MS ("log" toggles it)
+#define ADV_NAME             "VHT"  // the Bluetooth device name (for the iPhone scan; nothing is advertised since 5.25)
+#define STATUS_LOG_MS        2000
+#define SERIAL_LOG           0      // status line every STATUS_LOG_MS ("log" toggles it)
 
 // ---------------------------------------------------------------- own Wi-Fi + page
 #define AP_SSID_PREFIX       "IOextension-" // + DEVICE_ID -> "IOextension-1"
 #define AP_PASSWORD_DEFAULT  "watertank"    // = sender_password default on the Pi
 #define AP_CHANNEL           6
 #define MDNS_NAME            "watertank"    // the Pi falls back to watertank.local
-#define WIFI_MODE_DEFAULT    "auto"
+#define WIFI_MODE_DEFAULT    "van"
 #define PI_SILENT_MS         (15UL * 60UL * 1000UL)
 #define PI_WIFI_SILENT_MS    (2UL * 60UL * 1000UL)
 #define BOOT_AP_MS           (10UL * 60UL * 1000UL)
