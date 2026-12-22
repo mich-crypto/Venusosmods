@@ -226,5 +226,18 @@ class ArpTests(unittest.TestCase):
         self.assertEqual(security._routes(text), [('wlan0', '192.168.1.0', '255.255.255.0')])
 
 
+
+class ArmedFileTests(unittest.TestCase):
+    def test_written_and_read(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, 'state', 'van_armed')
+            self.assertFalse(security.read_armed(path))              # nothing written yet: not armed
+            self.assertTrue(security.write_armed(True, path))
+            self.assertTrue(security.read_armed(path))
+            security.write_armed(False, path)
+            self.assertFalse(security.read_armed(path))
+
+
 if __name__ == '__main__':
     unittest.main()

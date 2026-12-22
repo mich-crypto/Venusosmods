@@ -56,7 +56,7 @@ CHANNELS = (('ebl', '12 V system'), ('out1', 'Output 1'), ('out2', 'Output 2'), 
 STATE_OFF, STATE_ON = 2, 3          # digitalinput /State: "Off" / "On"
 
 
-from security import write_phone  # noqa: E402  the iPhone over Bluetooth, for the alarm (web_ui.py)
+from security import read_armed, write_phone  # noqa: E402  the iPhone over Bluetooth, for the alarm (web_ui.py)
 
 
 # ------------------------------------------------------------------ pure helpers (tested)
@@ -383,7 +383,8 @@ class IoBoardDriver(BleDriver):
             if mode == 'status':
                 dev['/State'] = STATE_ON if active else STATE_OFF
         if self.move is not None:
-            self.move.publish(2 if tl.get('moving') else 0)
+            # the tilt sensor also feels people inside: "Van moving" only while the van alarm is armed
+            self.move.publish(2 if tl.get('moving') and read_armed() else 0)
         cl = d.get('climate') or {}
         if self.climate is not None and cl.get('ok'):
             self.climate.publish(cl.get('c'), extra={'/Humidity': cl.get('rh'), '/DewPoint': cl.get('dew')})

@@ -63,7 +63,7 @@ from web_core import (  # noqa: E402,F401  re-exported: other modules and the te
 
 log = logging.getLogger('web_ui')
 
-VERSION = '2.36.39'   # Venus OS mods version, shown at the top of the page
+VERSION = '2.36.40'   # Venus OS mods version, shown at the top of the page
 # digitalinput /State as Venus OS shows it; DI_ACTIVE: the states that mean "on" / "active"
 DI_STATES = {0: 'low', 1: 'high', 2: 'off', 3: 'on', 4: 'no', 5: 'yes', 6: 'open', 7: 'closed',
              8: 'ok', 9: 'alarm', 10: 'running', 11: 'stopped'}
@@ -651,6 +651,7 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
         self._alarm_note = 0              # the last "alarm still running" text
         self._code_fails = {}             # ip -> times of wrong disarm codes
         self.alarm_dev = None             # the alarm as a Venus OS device (a digital input); False = not possible
+        self._armed_written = None         # what state/van_armed says (security.write_armed)
         self._alarm_dev_state = 'new'      # what Venus OS was last told (a fresh device is told once)
         self.ms_seen = ms.Seen()          # micro sensors heard on UDP 41900 (on_microsensor_hello)
         self.ms_listening = None          # None = not started, True, or the error text
@@ -1948,6 +1949,9 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
         want = bool((sec.armed() and sec.triggers.get('movement')) or sec.alarm)
         if self.camera.armed != want:
             self.camera.set_armed(want)
+        armed = bool(sec.armed())
+        if armed != self._armed_written and security.write_armed(armed):
+            self._armed_written = armed                   # the I/O board's "Van moving" reads it
         self.publish_alarm()                               # and the alarm in Venus OS
 
     def security_report(self):

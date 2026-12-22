@@ -114,6 +114,13 @@ try {
     await page.evaluate(() => selectTab('gas', 'settings'));
     await page.locator('#main h2', { hasText: 'Gas settings' }).waitFor();
     check(true, `${w}: Gas has a settings page`);
+    const said = await page.evaluate(() => {
+      const form = { fields: { dew_warning: { def: { type: 'bool', label: 'Condensation warning' } },
+                               dew_margin: { def: { type: 'float', label: 'Condensation margin', unit: '°C' } } } };
+      toast(savedText(form, { dew_warning: 'yes' })[0]);
+      return [document.querySelector('#toast').textContent, savedText(form, { dew_margin: '2' })[0]];
+    });
+    check(said[0] === '✓Condensation warning on' && said[1] === 'Condensation margin: 2 °C', `${w}: a save says what changed in words (${said})`);
     await section(page, 'Devices');
     check(await noHScroll(page), `${w}: Devices fits the width`);
     await shot(page, `${w}-03-devices`);

@@ -4,6 +4,12 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.36.40 – 2026-12-22
+- **"Van moving" only works while the van alarm is armed.** When the alarm is not armed, the tilt sensor no longer
+  raises an alarm in Venus OS (on the screen and in VRM), so people moving inside the van do not set it off.
+- **Friendlier notes after a save:** a tick and plain words, like "Condensation warning on" or "Condensation margin:
+  2 °C", instead of "Saved (dew_warning = yes)". Tap the note to close it.
+
 ## 2.36.39 – 2026-12-21
 - **The micro sensors get the time from Venus OS** with every poll, so their own page keeps its graphs through a
   restart (micro sensor 1.0.18).

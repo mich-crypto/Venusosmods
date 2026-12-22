@@ -295,6 +295,32 @@ def write_phone(phone, path=None, now=None):
         pass
 
 
+ARMED_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'state', 'van_armed')
+
+
+def write_armed(armed, path=None):
+    """Whether the van alarm is armed -> state/van_armed ('1' or '0', atomic). Written by web_ui.py; the I/O board
+    driver reads it: its "Van moving" (tilt sensor) only counts while the alarm is armed."""
+    path = path or ARMED_FILE
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path + '.tmp', 'w') as f:
+            f.write('1' if armed else '0')
+        os.replace(path + '.tmp', path)
+        return True
+    except OSError:
+        return False
+
+
+def read_armed(path=None):
+    """True while the van alarm is armed; False when not, or when nothing was written yet."""
+    try:
+        with open(path or ARMED_FILE) as f:
+            return f.read().strip() == '1'
+    except OSError:
+        return False
+
+
 # ---------------------------------------------------------------- the engine trigger
 def engine_started(previous, units):
     """Orion XS readings -> (states to keep, True when one started charging: the engine runs).

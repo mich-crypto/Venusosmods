@@ -218,7 +218,10 @@ details.group > .body { padding:0 16px 8px; }
 .banner.warn { border-left-color:var(--warn); } .banner.ok { border-left-color:var(--ok); } .banner.bad { border-left-color:var(--bad); }
 #toast { position:fixed; left:50%; bottom:80px; transform:translateX(-50%); z-index:20; max-width:90vw; background:var(--ink); color:#000;
   padding:10px 16px; border-radius:3px; opacity:0; pointer-events:none; transition:opacity .2s; font-size:.92rem; }
-#toast.show { opacity:1; } #toast.bad { background:var(--bad); color:#fff; }
+#toast.show { opacity:1; pointer-events:auto; } #toast.bad { background:var(--bad); color:#fff; }
+#toast { display:flex; align-items:center; gap:10px; cursor:pointer; }
+#toast .ti { flex:none; display:grid; place-items:center; width:22px; height:22px; border-radius:50%; background:var(--ok); color:#000; font-size:.8rem; font-weight:700; }
+#toast.bad .ti { background:#fff; color:var(--bad); }
 dialog { border:1px solid var(--line); border-radius:4px; background:#080808; color:var(--ink); max-width:min(900px,94vw); width:100%; padding:16px; }
 dialog::backdrop { background:rgba(0,0,0,.7); }
 dialog.ask { max-width:min(420px,92vw); } .ask-text { line-height:1.45; }
@@ -647,10 +650,32 @@ function redraw(el, fill) {
   swapIn(el, tmp.childNodes);
 }
 
+// A short note at the bottom: a tick (or a warning sign when something went wrong) and plain words. Tap to close.
 function toast(msg, bad) {
   const t = $('#toast');
-  t.textContent = msg; t.className = 'show' + (bad ? ' bad' : '');
+  clear(t).append(h('span', { class: 'ti', 'aria-hidden': 'true' }, bad ? '!' : '✓'), h('span', {}, String(msg)));
+  t.className = 'show' + (bad ? ' bad' : '');
+  t.setAttribute('role', bad ? 'alert' : 'status');
+  t.onclick = () => { t.className = ''; };
   clearTimeout(toast.t); toast.t = setTimeout(() => { t.className = ''; }, bad ? 6000 : 3000);
+}
+
+// what was saved, in words: "Condensation warning on", "Condensation margin 2 °C"
+function savedText(form, saved) {
+  const parts = [];
+  for (const [k, v] of Object.entries(saved || {})) {
+    if (v === null || v === undefined) continue;
+    const d = (form.fields[k] || {}).def || {};
+    const label = d.label || k;
+    let val = String(v);
+    if (d.type === 'secret') { parts.push(label + ' saved'); continue; }
+    if (d.type === 'bool') val = /^(yes|true|1|on)$/i.test(val) ? 'on' : 'off';
+    else if (d.options) { const o = d.options.find(x => String(x[0]) === val); if (o) val = o[1]; }
+    else if (val === '') val = 'empty';
+    else if (d.unit) val += ' ' + d.unit;
+    parts.push(d.type === 'bool' ? label + ' ' + val : label + ': ' + val);
+  }
+  return parts;
 }
 
 // Login on the page itself. The password goes along as an Authorization header with every request.
@@ -2108,8 +2133,8 @@ async function saveForms(restart) {
       }
       toast(r.data.error || 'Not saved', true);
     } else {
-      const shown = Object.entries(r.data.saved || {}).filter(([, v]) => v !== null && v !== undefined).map(([k, v]) => k + ' = ' + v).join(', ');
-      lastMessage = r.data.message + (shown ? ' (' + shown + ')' : '');
+      const parts = savedText(form, r.data.saved), extra = /restarted/.test(r.data.message || '') ? ' · driver restarted' : '';
+      lastMessage = (parts.length === 1 ? parts[0] : parts.length ? 'Saved ' + parts.length + ' settings' : 'Saved') + extra;
       if (r.data.page_restart) pageRestart = true;
       // what was saved is the form's new starting point: the save bar goes, and a second Save does not send it again
       for (const k of Object.keys(changes)) {

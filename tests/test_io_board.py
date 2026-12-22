@@ -110,7 +110,8 @@ class HelperTests(unittest.TestCase):
 class DriverTests(unittest.TestCase):
     def test_publishes_everything(self):
         d = IoBoardDriver('io_board', section('in2_mode = status\nin2_name = Door\nmovement_alarm = yes\n'))
-        d.apply(IO)
+        with mock.patch.object(io_board, 'read_armed', return_value=True):
+            d.apply(IO)
         s = d.switch.service
         self.assertEqual(s['/SwitchableOutput/ebl/State'], 1)
         self.assertEqual(s['/SwitchableOutput/out1/State'], 1)
@@ -131,6 +132,16 @@ class DriverTests(unittest.TestCase):
         self.assertEqual(d.climate.service['/Temperature'], 14.0)
         self.assertEqual(d.climate.service['/Humidity'], 85)
         self.assertEqual(d.dew.service['/Alarm'], 1)                  # 14.0 - 12.5 < 2
+
+    def test_van_moving_only_while_the_alarm_is_armed(self):
+        # the tilt sensor also feels people inside the van: no alarm in Venus OS while the van alarm is not armed
+        d = IoBoardDriver('io_board', section('movement_alarm = yes\n'))
+        with mock.patch.object(io_board, 'read_armed', return_value=False):
+            d.apply(IO)
+        self.assertEqual(d.move.service['/Alarm'], 0)
+        with mock.patch.object(io_board, 'read_armed', return_value=True):
+            d.apply(IO)
+        self.assertEqual(d.move.service['/Alarm'], 2)
 
     def test_not_available_before_an_answer(self):
         d = IoBoardDriver('io_board', section())
