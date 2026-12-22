@@ -269,6 +269,12 @@ static String statusJson() {
   j += "," + net_json() + "," + link_json() + "," + ota_json() + "," + clock_json();
   if (nodeType == NODE_PRESENCE) j += "," + radar_json();
   if (nodeType == NODE_AIR) j += "," + scd_json() + ",\"led_on\":" + jb(cfg.ledOn);
+  // 1.0.21: parts that are not used (the Pi leaves them out of Venus OS and the alarms)
+  String un;
+  auto add = [&](bool use, const char *k) { if (!use) un += String(un.length() ? "," : "") + "\"" + k + "\""; };
+  if (nodeType == NODE_AIR) { add(cfg.useCo2, "co2"); add(cfg.useClimate, "climate"); }
+  if (nodeType == NODE_PRESENCE) { add(cfg.usePresence, "presence"); add(cfg.useAlarm, "alarm"); }
+  j += ",\"unused\":[" + un + "]";
   return j + "}";
 }
 

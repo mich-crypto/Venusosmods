@@ -148,6 +148,7 @@ RadarView radar_view() {
 }
 
 void alarm_setArmed(bool on, const char *by) {
+  on = on && cfg.useAlarm;
   if (on == alarmSm.armed()) return;
   alarmSm.setArmed(on, millis());
   prefs.begin("ms", false); prefs.putBool("armed", on); prefs.end();
@@ -155,6 +156,7 @@ void alarm_setArmed(bool on, const char *by) {
 }
 
 bool alarm_poll() {
+  if (!cfg.useAlarm && alarmSm.armed()) alarm_setArmed(false, "not used");   // a disabled alarm never arms
   PresenceAlarm::State before = alarmSm.state();
   bool changed = alarmSm.update(radar_view(), millis(), alarmSettings());
   if (changed) {

@@ -4,6 +4,14 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.37.2 – 2026-12-22
+- **Any input, output or sensor can be set to "not used".** On the I/O extension (firmware 5.26, its page:
+  System → Parts in use) and on a micro sensor (firmware 1.0.21, settings group *In use*). A part that is not used
+  is left out of Venus OS, the pages and the alarms; the board no longer drives or reads it. The drivers restart
+  by themselves when the set changes.
+- **Names given on the I/O extension show in Venus OS mods** (outputs and inputs). A rename in Venus OS stays until
+  the name on the board changes again.
+
 ## 2.37.1 – 2026-12-22
 - **Home: the Switches & inputs tile is whole again.** Since 2.36.43 it was squashed to the size of one on/off
   switch (it shared the switch's style name), so its switches and inputs spilled over Alarm, Starlink and System

@@ -39,6 +39,7 @@ The contracts between them are in [protocols/](protocols/README.md).
 | The I/O extension updates itself from GitHub (its own page: System → Firmware) | – | 5.16 (`fwcheck`, `fwget latest`) | – | – |
 | The I/O extension checks GitHub by itself and shows a new version on every tab | – | 5.22 (`fw_checked_s`) | – | – |
 | The I/O extension keeps the EBL's 12 V system on (after a start and when it went off) | – | 5.23 (`ebl keep`, `io.ebl.keep`) | – | – |
+| Any input, output or sensor can be set to *not used*: left out of Venus OS, the pages and the alarms; names given on the I/O extension show in Venus OS | 2.37.2 | 5.26 (`use`, `unused`) | firmware 1.0.21 (`use_*` settings, `unused`) | – |
 | No Bluetooth link between the I/O extension and Venus OS: the Pi reads it over the Wi-Fi network only, set up by its address | 2.37.0 | any on the van Wi-Fi (5.25 drops the broadcast, the GATT link and Bluetooth-only mode) | – | – |
 | The I/O extension's own page inside Venus OS mods (Devices → I/O extension → Settings, relayed by the Pi) | 2.36.43 | any (upload hidden from 5.24) | – | – |
 | Why the I/O extension could not join a Wi-Fi (Devices → I/O extension) | 2.36.7 | 5.13 (`sta_err` in `/api/info` and `/api/status`) | – | – |

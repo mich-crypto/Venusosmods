@@ -64,7 +64,7 @@ from web_core import (  # noqa: E402,F401  re-exported: other modules and the te
 
 log = logging.getLogger('web_ui')
 
-VERSION = '2.37.1'   # Venus OS mods version, shown at the top of the page
+VERSION = '2.37.2'   # Venus OS mods version, shown at the top of the page
 # digitalinput /State as Venus OS shows it; DI_ACTIVE: the states that mean "on" / "active"
 DI_STATES = {0: 'low', 1: 'high', 2: 'off', 3: 'on', 4: 'no', 5: 'yes', 6: 'open', 7: 'closed',
              8: 'ok', 9: 'alarm', 10: 'running', 11: 'stopped'}
@@ -166,6 +166,15 @@ def climate_row(d, now):
     air = next((a for a in d.get('air') or [] if a.get('connected')), {})
     row = [int(now), _num(i.get('c')), _num(i.get('rh')), _num(o.get('c')), _num(air.get('co2'))]
     return row if any(x is not None for x in row[1:]) else None
+
+
+def fresh_unused(v):
+    """The I/O extension's fresh water sensor is set to "not used" (firmware 5.26): its tank service only carries
+    the link to the board then, and the pages leave the tank out."""
+    try:
+        return 'fresh' in json.loads(v.get('/Hydro/Unused') or '[]')
+    except (TypeError, ValueError):
+        return False
 
 
 def dashboard_data(services, relays=None):
@@ -374,6 +383,8 @@ def dashboard_data(services, relays=None):
     for name, v in by_kind.get('tank', []):
         if name == 'com.victronenergy.tank.starlink':          # the dish's link quality, shown as a level
             continue
+        if fresh_unused(v):
+            continue                                    # the board's pressure sensor is set to "not used"
         level = _num(v.get('/Level'))
         rem, cap = _num(v.get('/Remaining')), _num(v.get('/Capacity'))
         tanks.append({'name': _name(v, 'Tank'), 'level': level,
@@ -568,7 +579,7 @@ def tank_levels(ours):
         if d.get('kind') != 'tank':
             continue
         v = d.get('values') or {}
-        key = 'grey' if '/Grey/Rods' in v else 'fresh' if '/Hydro/HeightMm' in v else None
+        key = 'grey' if '/Grey/Rods' in v else 'fresh' if '/Hydro/HeightMm' in v and not fresh_unused(v) else None
         level, left = v.get('/Level'), v.get('/Remaining')
         if key and key not in out and isinstance(level, (int, float)):
             out[key] = (round(level, 1), round(left * 1000, 1) if isinstance(left, (int, float)) else None)

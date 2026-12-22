@@ -45,7 +45,7 @@ void ebl_begin() {
 static void keepPoll(uint32_t now) {
   if (on12.state) { offSince = 0; keepFails = 0; return; }
   if (!offSince) offSince = nonZero(now);
-  if (!keepOn || keepPaused || pulseUntil || confirmAt) return;
+  if (!keepOn || keepPaused || pulseUntil || confirmAt || !used(P_EBL)) return;
   uint32_t wait = keepFails >= EBL_KEEP_TRIES ? EBL_KEEP_BACKOFF_MS : EBL_KEEP_RETRY_MS;
   if ((int32_t)(now - offSince) < (int32_t)wait) return;
   float v = power_volts();
@@ -76,7 +76,7 @@ void ebl_poll() {
 String ebl_json() {
   return "{\"on\":" + String(jb(on12.state)) + ",\"mains\":" + jb(mains.state) + ",\"busy\":" + jb(confirmAt != 0) +
          ",\"result\":\"" + jsonEsc(lastResult) +
-         "\",\"keep\":" + jb(keepOn) + ",\"keep_paused\":" + jb(keepPaused) + "}";
+         "\",\"keep\":" + jb(keepOn) + ",\"keep_paused\":" + jb(keepPaused) + ",\"used\":" + jb(used(P_EBL)) + "}";
 }
 
 const char *ebl_help() {
@@ -104,6 +104,7 @@ bool ebl_cmd(const String &cmd, String &rest) {
     out->printf("ok ebl keep %s", keepOn ? "on" : "off");
     return true;
   }
+  if ((a == "on" || a == "off" || a == "toggle") && !used(P_EBL)) { out->print("error ebl: not used (use ebl on)"); return true; }
   if (a == "on" || a == "off" || a == "toggle") {
     if (pulseUntil) { out->print("error ebl: a pulse is running"); return true; }
     bool on = a == "toggle" ? !on12.state : a == "on";

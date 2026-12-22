@@ -26,7 +26,7 @@ from security import write_phone
 import truma_heater
 import truma_job
 from gi.repository import GLib
-from venus_service import monotonic_s, shared_pins
+from venus_service import monotonic_s, read_unused, shared_pins, unused_changed
 from venus_service import (BleDriver, DigitalInputDevice, TankDevice, TemperatureDevice, interpolate, parse_table,
                            FLUID_FRESH_WATER, FLUID_WASTE_WATER, TEMPERATURE_TYPES)
 
@@ -131,6 +131,10 @@ class Esp32HydroDriver(BleDriver):
         self.level_table = parse_table(table) if table else None
         self.capacity_l = config.getfloat('capacity_l', 0.0) or (self.level_table[-1][1] if self.level_table else 0.0)
         uid = config.get('service', 'esp32_hydro')
+        self.uid = uid
+        # parts set to "not used" on the board (5.26): grey, water (probe 1), climate (probe 2), truma, fresh.
+        # The fresh tank service stays (it carries the link to the board) but shows no level while not used.
+        self.unused = read_unused(uid)
         connection = 'Wi-Fi'
         timeout = config.getint('timeout', 120)   # the board is read every 2 s
 
@@ -143,6 +147,7 @@ class Esp32HydroDriver(BleDriver):
             timeout_s=timeout,
             extra_paths=('/Hydro/HeightMm', '/Hydro/Filling', '/Hydro/Draining',
                          '/Hydro/Sloshing', '/Hydro/Fault', '/Hydro/Temperature2',
+                         '/Hydro/Unused',      # the board's parts that are not used, as a JSON list (5.26+)
                          # the board's state from its check-in
                          '/Hydro/WifiMode', '/Hydro/AccessPoint', '/Hydro/WifiIp',
                          '/Hydro/WifiSsid', '/Hydro/WifiKnown', '/Hydro/Uptime', '/Hydro/Board', '/Hydro/PinSet',
@@ -188,8 +193,9 @@ class Esp32HydroDriver(BleDriver):
         self._last_adv = None          # monotonic time of the board's last answer
         self._last_temp = None         # probe 1, from the last reading
 
-        self.temp = self._temperature(config, uid, connection, timeout, '', 20, 'Temperature 1')
-        self.temp2 = self._temperature(config, uid, connection, timeout, '2', 21, 'Temperature 2')
+        self.temp = None if 'water' in self.unused else self._temperature(config, uid, connection, timeout, '', 20, 'Temperature 1')
+        self.temp2 = None if 'climate' in self.unused else self._temperature(config, uid, connection, timeout, '2', 21, 'Temperature 2')
+        self.tank['/Hydro/Unused'] = json.dumps(sorted(self.unused))
 
         # The board on the Wi-Fi network: its address from the setting, else the one it reported last,
         # else its mDNS name. An old connection = bluetooth / auto setting is read as Wi-Fi.
@@ -209,7 +215,7 @@ class Esp32HydroDriver(BleDriver):
 
         # Frost alarm in Venus OS: water in the tank and the water temperature at or below the limit
         self.frost = None
-        if config.getboolean('frost_alarm', True):
+        if config.getboolean('frost_alarm', True) and not {'fresh', 'water'} & self.unused:
             self.frost_c = config.getfloat('frost_alarm_c', 3.0)
             self.frost_min_l = config.getfloat('frost_alarm_min_l', 2.0)
             self.frost_probe = 2 if config.get('frost_alarm_probe', '1').strip() == '2' else 1
@@ -223,13 +229,13 @@ class Esp32HydroDriver(BleDriver):
 
         # Grey water tank: a rod sender on the same I/O extension (docs/io-extension/wiring.md)
         self.grey = None
-        if config.getboolean('grey_tank', False):
+        if config.getboolean('grey_tank', False) and 'grey' not in self.unused:
             self.grey = GreyTank(self.bus, config, uid, connection, timeout)
             self.devices.extend(self.grey.devices)
 
         # Truma heater through the same I/O extension (LIN bus; docs/io-extension/truma.md)
         self.heater = None
-        if config.getboolean('heater', False):
+        if config.getboolean('heater', False) and 'truma' not in self.unused:
             self.heater = truma_heater.TrumaHeater(self.bus, config, uid, connection, timeout, self._heater_send)
             self.devices.extend(self.heater.devices)
 
@@ -533,7 +539,7 @@ class Esp32HydroDriver(BleDriver):
         if self.grey is not None:
             self.grey.from_live(d)
         h, litres = d.get('h'), d.get('l')
-        if h is None or litres is None or d.get('fault'):
+        if h is None or litres is None or d.get('fault') or 'fresh' in self.unused:
             return
         cap_l = self.tank.capacity_m3 * 1000.0 if self.tank.capacity_m3 else None
         if self.level_table and self.capacity_l:
@@ -701,6 +707,9 @@ class Esp32HydroDriver(BleDriver):
     def _on_wifi_status(self, d):
         """/api/status of the board: the tank, temperatures, grey tank, heater."""
         self._wifi_fails = 0
+        if unused_changed(self.uid, self.unused, d):
+            self.restart()               # the services follow the new set of parts in use
+            return
         now = monotonic_s()
         if self._last_adv is not None and now - self._last_adv > self.GAP_S:
             self.stats['gaps'] += 1
@@ -721,10 +730,15 @@ class Esp32HydroDriver(BleDriver):
         if self.heater and isinstance(d.get('truma'), dict):
             self._truma_seen(d['truma'])
         temps = dict((t.get('n'), t.get('c')) for t in (d.get('temps') or []))
+        temps = dict((n, None if (n == 1 and 'water' in self.unused) or (n == 2 and 'climate' in self.unused) else c)
+                     for n, c in temps.items())
         self._last_temp = temps.get(1)
         height = d.get('height_mm')
         fault = bool(d.get('fault'))
         volume_l, capacity_l, level = d.get('litres'), d.get('capacity'), d.get('level')
+        if 'fresh' in self.unused:
+            height = volume_l = level = None
+            fault = False
         if self.level_table and self.capacity_l and height is not None:
             volume_l = max(0.0, interpolate(self.level_table, height))
             capacity_l = self.capacity_l

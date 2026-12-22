@@ -535,7 +535,8 @@ const char *truma_help() {
 
 bool truma_cmd(const String &cmd, String &rest) {
   if (cmd != "truma") return false;
-  if (rest.startsWith("set")) { trumaSimSince = millis(); out->print(trumaSet(rest.substring(3))); }
+  if (rest.startsWith("set") && !used(P_TRUMA)) out->print("error truma: not used (use truma on)");
+  else if (rest.startsWith("set")) { trumaSimSince = millis(); out->print(trumaSet(rest.substring(3))); }
   else if (rest.startsWith("sim")) out->print(trumaSim(rest.substring(3)));
   else if (rest == "trace") {
     String j = "trace {\"poll\":" + pollJson() + ",\"last\":[";

@@ -247,7 +247,9 @@ try {
     out: [{ n: 1, name: 'Light', on: true, relay: false, load: true, mode: 'twoway' }, { n: 2, name: 'Output 2', on: false, relay: false, load: false, mode: 'direct' }],
     in: [{ n: 1, name: 'Gas alarm', v: true, active: true, when: 'high' }, { n: 2, name: 'Door', v: false, active: false, when: 'high' }],
     usb: { on: false }, tilt: { ok: true, pitch: 1.2, roll: -0.6, moving: false, raise: 91, wheels: [0, 28, 72, 91] },
-    climate: { ok: true, c: 14, rh: 85, dew: 12.5, off: 0, name: 'Living area' }, truma: {}, lin: {}, fw_ota: { rolled_back: false, trial: false } };
+    climate: { ok: true, c: 14, rh: 85, dew: 12.5, off: 0, name: 'Living area' }, truma: {}, lin: {}, fw_ota: { rolled_back: false, trial: false },
+    unused: ['out2'], use: ['ebl', 'out1', 'out2', 'usb', 'in1', 'in2', 'in3', 'fresh', 'grey', 'water', 'climate', 'tilt', 'truma'].map(k => ({ k, l: k, used: k !== 'out2' })) };
+  io.out[1].used = false;
   const ioStatus = { version: '5.10', fw_latest: '5.22', fw_check: '', fw_checked_s: 300, ap_on: true, pi_ago_s: 5, sta_ip: '192.168.1.40', sta_ssid: 'Van', io,
     grey: { rods: 4, mask: 3, wet: 2, mv: [900, 850, 120, 100], pins: [4, 5, 6, 7], thr: 500 },
     truma: { lin: 'ok', heat: 1, set: 21, room: 19.5, water: 'off', wt: 18, fan: 'eco', op: 'on', tr: { id: 3, age: 9000, st: [900, 2100, 2300, 4100], res: 'ok', code: 0, offers: 1, merged: 0 } }, tanks: [{ n: 1, name: 'Fresh 100', cap: 100 }], tank: 1, zero_mm: 2 };
@@ -288,6 +290,9 @@ try {
         // a newer firmware on GitHub shows on every tab with one Install button, and in System → Firmware (first card)
         check(await page.locator('#fwban').isVisible() && /5\.22 available/.test(await page.locator('#fwban').innerText()), 'io firmware page: a newer version shows a banner with Install');
         check(await page.evaluate(() => document.querySelector('#t-system .card h2').textContent) === 'Firmware', 'io firmware page: Firmware is the first card under System');
+        // parts in use (5.26): one switch per part; a part that is not used is left off the page
+        check(await page.locator('#use .sw').count() === 13 && await page.locator('#use .sw.on').count() === 12, 'io firmware page: System → Parts in use has a switch per part');
+        check(!(await page.locator('#outs').innerText()).includes('Output 2') && !(await page.locator('#ov').innerText()).includes('Output 2'), 'io firmware page: an output that is not used is left out');
       }
       check(wordy.length === 0, `${name} firmware page at ${w}: at most ${WORD_BUDGET} words of explanation per tab` + (wordy.length ? ': ' + wordy.join('; ') : ''));
       await shot(page, `${w}-fw-${name}`);

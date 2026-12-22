@@ -55,7 +55,7 @@ void led_poll() {
   } else if (nodeType == NODE_AIR) {
     in.fault = scd_fault();
     in.co2 = scd_level();
-    in.ledOff = !cfg.ledOn;
+    in.ledOff = !cfg.ledOn || !cfg.useCo2;
   }
   write(ledColor(in));
 }

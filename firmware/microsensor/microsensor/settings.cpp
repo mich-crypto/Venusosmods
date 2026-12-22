@@ -19,6 +19,11 @@ struct Field {
 
 static const Field FIELDS[] = {
   {"name", "Name", "General", 's', &cfg.name, 0, 32, 0, "", ALL, false, false, ""},
+  // in use: off = not used (left out of Venus OS, the pages and the alarms)
+  {"use_co2", "CO\xE2\x82\x82 and its alarm", "In use", 'b', &cfg.useCo2, 0, 1, 1, "", AIR, false, false, "Off = not used"},
+  {"use_climate", "Temperature and humidity", "In use", 'b', &cfg.useClimate, 0, 1, 1, "", AIR, false, false, "Off = not used"},
+  {"use_presence", "Presence", "In use", 'b', &cfg.usePresence, 0, 1, 1, "", PRES, false, false, "Off = not used"},
+  {"use_alarm", "Intrusion alarm", "In use", 'b', &cfg.useAlarm, 0, 1, 1, "", PRES, false, false, "Off = never triggers"},
   {"bright", "LED brightness", "LED", 'i', &cfg.bright, 0, 100, 5, "%", ALL, false, false, "0 = off"},
   {"led_on", "CO\xE2\x82\x82 LED", "LED", 'b', &cfg.ledOn, 0, 1, 1, "", AIR, false, false, ""},
   {"co2_warn", "Orange from", "LED", 'i', &cfg.co2Warn, 400, 5000, 50, "ppm", AIR, false, false, ""},

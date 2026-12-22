@@ -16,6 +16,10 @@ turn its readings into normal Venus OS tanks, temperatures, switches and alarms.
 | Climate, tilt | Room temperature and humidity, levelling and movement |
 | Own web page | `IOextension-1` Wi-Fi, `http://192.168.4.1`: works without the Pi too |
 
+**Not used:** any input, output or sensor you don't connect can be switched off under System → Parts in use
+(firmware 5.26, or `use <part> off`). The board then leaves it alone, and Venus OS mods leaves it out of Venus OS,
+the pages and the alarms. Names given to outputs and inputs on the board show in Venus OS mods.
+
 **Status:** firmware **5.8** (rev 0.5: no expansion port, USB charger output voltage and safety rules, 2-point battery calibration; finds the owner's iPhone over Bluetooth for the alarm; the PIN lock is switched off for now; the board's page shows its GPIO pins under System → Pins). The board is at **rev 0.5**
 (4 layers, USB-C charging on the board, prototype ordered 2026-12-01); the firmware also runs on an ESP32-S3 dev board for testing. The Truma LIN
 part is written and tested on a PC against recordings of real heaters, not yet at a heater.

@@ -35,6 +35,9 @@ struct Settings {
   bool asc = true;                 // automatic self-calibration (needs fresh air once a week)
   String scdEvery = "30";          // SCD40: "30" low-power periodic (little self-heating) | "5" periodic
   bool ledOn = true;
+  // in use (1.0.21): off = not used, left out of Venus OS, the pages and the alarms
+  bool useCo2 = true, useClimate = true;      // air: CO2 (and its alarm); temperature and humidity
+  bool usePresence = true, useAlarm = true;   // presence: someone there; the intrusion alarm
   // presence: radar
   String range = "6";              // farthest gate (0.75 m each), for moving and still targets
   String sens = "normal";          // low | normal | high: added to the thresholds (+15 / 0 / -10)

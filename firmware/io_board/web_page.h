@@ -177,6 +177,7 @@ table{border-collapse:collapse;width:100%;font-size:13px}td,th{text-align:left;p
  <div class="row"><button id="fwchk" onclick="cmd('fwcheck',1)">Check GitHub for an update</button><button class="p" id="fwinst" style="display:none" onclick="fwInstall()">Install</button></div>
  <div class="row" id="fwup"><input type="file" id="fwfile" accept=".bin"><button onclick="upload()">Upload a file</button></div>
  <div class="row"><button onclick="if(confirm('Restart the board?'))cmd('reboot')">Restart</button></div></div>
+ <div class="card"><h2>Parts in use</h2><div id="use"></div></div>
  <div class="card"><h2>Wi-Fi</h2><div id="wf-st" class="mut"></div>
  <div class="row"><span class="seg" id="wf-mode"></span></div>
  <div class="row"><input id="wf-s" placeholder="network name"></div>
@@ -202,7 +203,7 @@ $('ldg').remove();
 const TABS=[['overview','Overview'],['power','Battery'],['ebl','12 V system'],['fresh','Fresh water'],['grey','Grey water'],['outputs','Outputs'],['inputs','Inputs'],['usb','USB'],['tilt','Tilt'],['climate','Climate'],['truma','Truma'],['system','System']];
 let S=null,tab=(location.hash||'#overview').slice(1);
 function show(t){tab=TABS.some(x=>x[0]===t)?t:'overview';location.hash=tab;if(tab==='system')pins();
- $('tabs').innerHTML=TABS.filter(([k])=>!(devkit&&BOARD_ONLY.includes(k))).map(([k,n])=>`<button class="${k===tab?'on':''}" onclick="show('${k}')">${n}</button>`).join('');
+ $('tabs').innerHTML=TABS.filter(([k])=>!tabOff(k)).map(([k,n])=>`<button class="${k===tab?'on':''}" onclick="show('${k}')">${n}</button>`).join('');
  for(const[k]of TABS)$('t-'+k).classList.toggle('on',k===tab);
  $('tabs').querySelector('.on').scrollIntoView({inline:'center',block:'nearest'});}
 const f=(v,d=1,u='')=>v===null||v===undefined||isNaN(v)?'–':Number(v).toFixed(d)+u;
@@ -339,13 +340,18 @@ const AX=['+x','-x','+y','-y','+z','-z'];
 $('ax-f').innerHTML=AX.map(a=>`<option>${a}</option>`).join('');$('ax-l').innerHTML=AX.map(a=>`<option>${a}</option>`).join('');$('ax-l').value='+y';
 let devkit=false;
 const BOARD_ONLY=['power','ebl','outputs','inputs','usb','tilt','climate'];
+// parts in use (5.26): a tab whose parts are all "not used" is hidden
+const TAB_PARTS={ebl:['ebl'],fresh:['fresh'],grey:['grey'],outputs:['out1','out2'],inputs:['in1','in2','in3'],usb:['usb'],tilt:['tilt'],climate:['climate'],truma:['truma']};
+const unused=()=>new Set((typeof S==='object'&&S&&(S.unused||(S.io||{}).unused))||[]);
+const tabOff=k=>(devkit&&BOARD_ONLY.includes(k))||(TAB_PARTS[k]||[]).length>0&&TAB_PARTS[k].every(p=>unused().has(p));
 function render(){const s=S,io=s.io||{},pw=io.power||{},e=io.ebl||{},fr=io.fresh||{},g=s.grey||{},cl=io.climate||{},tl=io.tilt||{},tr=s.truma||{},lin=io.lin||{};
  const venus=s.pi_ago_s>=0&&s.pi_ago_s<300;
  if((io.board==='devkit')!==devkit){devkit=io.board==='devkit';show(devkit&&BOARD_ONLY.includes(tab)?'overview':tab);}
  $('pills').innerHTML=`<span class="pill"><span class="dot ${venus?'bt':''}"></span>Venus OS</span> <span class="pill"><span class="dot ${s.ap_on||s.sta_ip?'ok':''}"></span>${s.sta_ip?esc(s.sta_ssid)+(s.on_backup?' (hotspot)':''):s.ap_on?'own Wi-Fi':'Wi-Fi off'}</span> <span class="pill">${esc(s.version)}${devkit?' dev board':''}</span>`;
  // overview
- const outs=io.out||[],ins=io.in||[];
- const T=(t,label,val,sub='')=>devkit&&BOARD_ONLY.includes(t)?'':`<div class="tile" onclick="show('${t}')"><span class="mut">${label}</span><b>${val}</b>${sub?`<span class="mut">${sub}</span>`:''}</div>`;
+ const outs=(io.out||[]).filter(o=>o.used!==false),ins=(io.in||[]).filter(i=>i.used!==false),un=unused(),uk=[...un].join();
+ if(uk!==window._uk){window._uk=uk;show(tabOff(tab)?'overview':tab);}
+ const T=(t,label,val,sub='')=>tabOff(t)?'':`<div class="tile" onclick="show('${t}')"><span class="mut">${label}</span><b>${val}</b>${sub?`<span class="mut">${sub}</span>`:''}</div>`;
  $('ov').innerHTML=T('power','Battery',f(pw.v,2,' V'),pw.low?'<span class="bad-txt">LOW</span>':'')+T('ebl','12 V system',onoff(e.on),e.mains?'mains present':'no mains')
   +T('fresh','Fresh water',f(fr.pct,0,' %'),f(fr.l,0,' L'))+T('grey','Grey water',g.rods?g.wet+' / '+g.rods:'–',g.fault?'<span class="bad-txt">rod fault</span>':'rods wet')
   +outs.map(o=>T('outputs',esc(o.name),onoff(o.on))).join('')+ins.map(i=>T('inputs',esc(i.name),i.active?'<span class="bad-txt">ACTIVE</span>':'<span class="off-txt">inactive</span>')).join('')
@@ -371,6 +377,7 @@ function render(){const s=S,io=s.io||{},pw=io.power||{},e=io.ebl||{},fr=io.fresh
  if(document.activeElement!==$('gr-thr'))$('gr-thr').placeholder='threshold mV (now '+g.thr+')';
  // outputs, inputs
  $('outs').innerHTML=outs.map(o=>`<div class="item"><div class="nm"><b>${esc(o.name)}</b><div class="mut">${o.mode==='twoway'?'two-way':'direct'} · relay ${o.relay?'on':'off'} · current ${o.load?'yes':'no'}</div></div><button class="sw${o.on?' on':''}" role="switch" aria-checked="${!!o.on}" aria-label="${esc(o.name)}" onclick="swCmd(this,'out ${o.n} on','out ${o.n} off')"></button></div>`).join('');
+ $('use').innerHTML=(io.use||[]).filter(u=>!devkit||['fresh','grey','water','truma'].includes(u.k)).map(u=>`<div class="row swr"><span>${esc(u.l)}</span><button class="sw${u.used?' on':''}" role="switch" aria-checked="${!!u.used}" aria-label="${esc(u.l)}" onclick="swCmd(this,'use ${u.k} on','use ${u.k} off')"></button></div>`).join('')||'<p class="mut">Needs firmware 5.26.</p>';
  $('ins').innerHTML=ins.map(i=>`<div class="item"><div class="nm"><b>${esc(i.name)}</b><div class="mut">voltage ${i.v?'on':'off'} · active ${i.when==='low'?'without':'with'} voltage</div></div>${i.active?'<span class="bad-txt">ACTIVE</span>':'<span class="off-txt">inactive</span>'}</div>`).join('');
  {const u=io.usb||{};$('usb-on').innerHTML=onoff(u.on);setSw('usb-sw',u.on);$('usb-st').innerHTML=(u.state==='charging'?chip('charging '+f(u.v,1,' V'),'ok'):u.state==='idle'?chip('on, nothing charging'):u.state==='blocked'?chip('off: '+(u.block||'blocked'),'warn'):'')+chip('off below '+f(u.low_v,1,' V')+' battery');}
  // tilt

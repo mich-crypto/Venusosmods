@@ -196,6 +196,7 @@ static void handleStatus() {
   j += ",\"truma\":" + trumaJson().substring(6);
   j += ",\"grey\":" + grey_json();
   j += ",\"known\":" + knownJson();
+  j += ",\"unused\":" + use_unusedJson();
   j += ",\"io\":" + ioJson() + "}";
   server.sendHeader("Cache-Control", "no-store");
   server.send(200, "application/json", j);

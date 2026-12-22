@@ -7,19 +7,20 @@ uint32_t rebootAt = 0;
 
 typedef bool (*CmdFn)(const String &, String &);
 static const CmdFn handlers[] = {
-  pin_cmd, wifi_cmd, ble_cmd,
+  pin_cmd, wifi_cmd, ble_cmd, use_cmd,
   power_cmd, ebl_cmd, fresh_cmd, watertemp_cmd, grey_cmd, outputs_cmd, inputs_cmd, usb_cmd,
   tilt_cmd, climate_cmd, truma_cmd, phone_cmd,
 };
 typedef const char *(*HelpFn)();
 static const HelpFn helps[] = {
-  pin_help, power_help, ebl_help, fresh_help, watertemp_help, grey_help, outputs_help, inputs_help, usb_help,
+  pin_help, use_help, power_help, ebl_help, fresh_help, watertemp_help, grey_help, outputs_help, inputs_help, usb_help,
   tilt_help, climate_help, truma_help, phone_help,
 };
 
 String ioJson() {
   String j = "{\"io\":1,\"fw\":\"" FW_VERSION "\",\"board\":\"" + String(BOARD_DEVKIT ? "devkit" : "io") + "\"";
   j += ",\"fw_ota\":{" + ota_guard_json() + "}";
+  j += ",\"unused\":" + use_unusedJson() + ",\"use\":" + use_json();
   j += ",\"power\":" + power_json();
   j += ",\"ebl\":" + ebl_json();
   j += ",\"fresh\":" + fresh_json();
@@ -56,7 +57,7 @@ static void printHelp() {
     "  fwcheck             ask GitHub for the newest version (shown on the page)\n"
     "  ota begin|status|end|abort   firmware over Bluetooth (used by the Pi)");
   for (HelpFn h : helps) {
-    bool boardOnly = h != pin_help && h != fresh_help && h != watertemp_help && h != grey_help && h != truma_help && h != phone_help;
+    bool boardOnly = h != pin_help && h != use_help && h != fresh_help && h != watertemp_help && h != grey_help && h != truma_help && h != phone_help;
     if (HAS_BOARD_IO || !boardOnly) out->print(h());
   }
 }

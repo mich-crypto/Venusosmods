@@ -30,7 +30,8 @@ from gi.repository import GLib
 
 import esp32_hydro_protocol as proto
 import esp32_wifi_link as wifilink
-from venus_service import BleDriver, DigitalInputDevice, SwitchDevice, TemperatureDevice, TEMPERATURE_TYPES, shared_pins
+from venus_service import (BleDriver, DigitalInputDevice, SwitchDevice, TemperatureDevice, TEMPERATURE_TYPES, read_unused,
+                           shared_pins, unused_changed)
 
 log = logging.getLogger('io_board')
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -113,6 +114,20 @@ def output_loads(d):
     return dict(('out%d' % n, None if (outs.get(n) or {}).get('load') is None else int(bool(outs[n]['load']))) for n in (1, 2))
 
 
+DEFAULT_NAMES = {'out1': 'Output 1', 'out2': 'Output 2', 'in1': 'Gas alarm', 'in2': 'Input 2', 'in3': 'Input 3'}
+
+
+def board_names(d):
+    """{'out1': 'Awning light', 'in1': 'Gas alarm', ...}: the names given on the I/O extension (its page or the
+    "out <n> name" / "in <n> name" commands). Venus OS mods shows them (2.37.2)."""
+    names = {}
+    for key, items in (('out', d.get('out')), ('in', d.get('in'))):
+        for i in items or []:
+            if isinstance(i, dict) and isinstance(i.get('n'), int) and (i.get('name') or '').strip():
+                names['%s%d' % (key, i['n'])] = i['name'].strip()
+    return names
+
+
 def dew_risk(temp_c, dew_c, margin, was=False):
     """Condensation warning: room temperature within `margin` C of the dew point (0.5 C hysteresis)."""
     if temp_c is None or dew_c is None:
@@ -150,6 +165,10 @@ class IoBoardDriver(BleDriver):
         self.timeout = c.getint('timeout', 60)
         self.name = c.get('custom_name', 'I/O board') or 'I/O board'
         self.out_names = dict((ch, (c.get(ch + '_name', '') or '').strip() or name) for ch, name in CHANNELS)
+        # parts set to "not used" on the board (firmware 5.26): not in Venus OS at all (venus_service.unused_of)
+        self.unused = read_unused(self.uid)
+        self.channels = tuple((ch, name) for ch, name in CHANNELS if ch not in self.unused)
+        self._names_seen = {}        # the board's names as last applied: a rename on the board shows in Venus OS
         inst = c.getint('device_instance', 40)
         conn = 'I/O board (Wi-Fi)'
         self.state = None
@@ -172,7 +191,7 @@ class IoBoardDriver(BleDriver):
         self.inputs = []
         for n in (1, 2, 3):
             mode = (c.get('in%d_mode' % n, 'alarm' if n == 1 else 'off') or 'off').strip().lower()
-            if mode not in INPUT_MODES:
+            if mode not in INPUT_MODES or 'in%d' % n in self.unused:
                 mode = 'off'
             if mode == 'off':
                 self.inputs.append((n, mode, None))
@@ -184,13 +203,15 @@ class IoBoardDriver(BleDriver):
             self.inputs.append((n, mode, dev))
             self.devices.append(dev)
 
-        self.move = self._optional_input(c, 'movement_alarm', False, 'move', 'Van moving', inst + 5, conn)
-        self.dew = self._optional_input(c, 'dew_warning', True, 'dew', 'Condensation', inst + 6, conn)
+        self.move = (None if 'tilt' in self.unused else
+                     self._optional_input(c, 'movement_alarm', False, 'move', 'Van moving', inst + 5, conn))
+        self.dew = (None if 'climate' in self.unused else
+                    self._optional_input(c, 'dew_warning', True, 'dew', 'Condensation', inst + 6, conn))
         self.dew_margin = c.getfloat('dew_margin', 2.0)
         self._dew_on = False
 
         self.climate = None
-        if c.getboolean('climate_service', True):
+        if c.getboolean('climate_service', True) and 'climate' not in self.unused:
             self.climate = TemperatureDevice(
                 self.bus, self.uid + '_climate', product_name='I/O board climate (SHT40)', connection=conn,
                 temperature_type=TEMPERATURE_TYPES.get(c.get('climate_type', 'room'), TEMPERATURE_TYPES['room']),
@@ -208,7 +229,7 @@ class IoBoardDriver(BleDriver):
 
     # ------------------------------------------------------------ switch pane
     def _add_controls(self, svc):
-        for ch, name in CHANNELS:
+        for ch, name in self.channels:
             so = lambda p, ch=ch: self.SO % (ch, p)
             svc.add_path(so('Name'), name)
             svc.add_path(so('Status'), 0x20)               # "not available" until the board answers
@@ -323,12 +344,39 @@ class IoBoardDriver(BleDriver):
             self.host = self._client.host = host
 
     # ------------------------------------------------------------ publishing
+    def _apply_names(self, d):
+        """A name given on the board shows in Venus OS (switch pane, inputs, Venus OS mods). Only when the board's
+        name changes, so a rename in Venus OS stays until the next rename on the board."""
+        for key, name in board_names(d).items():
+            if self._names_seen.get(key) == name:
+                continue
+            first = key not in self._names_seen
+            self._names_seen[key] = name
+            if first and name == DEFAULT_NAMES.get(key):
+                continue                 # the board's default name: keep what Venus OS has
+            if key in ('out1', 'out2') and key not in self.unused:
+                path = self.SO % (key, 'Settings/CustomName')
+                if self.switch.service[path] != name:
+                    log.info('%s is called %s on the board', key, name)
+                    self.switch.service[path] = name
+            elif key.startswith('in'):
+                dev = next((dv for n, _m, dv in self.inputs if 'in%d' % n == key), None)
+                if dev is not None and dev['/CustomName'] != name:
+                    log.info('%s is called %s on the board', key, name)
+                    dev.settings['customname'] = name    # kept in localsettings
+                    dev['/CustomName'] = name
+
+
     def apply(self, d, held=()):
         """Publish one io answer. held: channels with a newer command on its way (their State stays)."""
         self.state = d
+        if unused_changed(self.uid, self.unused, d):
+            self.restart()               # the services follow the new set of parts in use
+            return
         s = self.switch.service
+        self._apply_names(d)
         for ch, value in channel_states(d).items():
-            if ch in held:
+            if ch in held or ch in self.unused:
                 continue
             s[self.SO % (ch, 'State')] = value if value is not None else 0
             s[self.SO % (ch, 'Status')] = 0x20 if value is None else (0x09 if value else 0x00)

@@ -27,7 +27,7 @@ static float readOut() {
 }
 
 static void apply() {
-  block = paused ? "paused" : groundFault ? "ground" : hot ? "hot" : lowBat ? "low battery" : "";
+  block = !used(P_USB) ? "not used" : paused ? "paused" : groundFault ? "ground" : hot ? "hot" : lowBat ? "low battery" : "";
   bool a = wanted && block.length() == 0;
   if (a && !active) { vBefore = power_volts(); onSince = millis(); }
   if (a != active) {
@@ -86,7 +86,7 @@ static const char *state() {
 
 String usb_json() {
   return "{\"on\":" + String(jb(wanted)) + ",\"active\":" + jb(active) + ",\"state\":\"" + state() + "\",\"block\":\"" + block +
-         "\",\"v\":" + jsonF(active ? vout : 0.0f, 1) + ",\"low_v\":" + jsonF(lowV) + "}";
+         "\",\"v\":" + jsonF(active ? vout : 0.0f, 1) + ",\"low_v\":" + jsonF(lowV) + ",\"used\":" + jb(used(P_USB)) + "}";
 }
 
 const char *usb_help() {
@@ -104,7 +104,9 @@ bool usb_cmd(const String &cmd, String &rest) {
   }
   if (cmd != "usb") return false;
   String a, arg; splitWord(rest, a, arg); a.toLowerCase();
-  if (a == "on" || a == "off") {
+  if (a == "on" && !used(P_USB)) {
+    out->print("error usb: not used (use usb on)");
+  } else if (a == "on" || a == "off") {
     wanted = a == "on";
     prefs.begin("io", false); prefs.putBool("usb", wanted); prefs.end();
     apply();
