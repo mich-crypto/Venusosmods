@@ -41,6 +41,59 @@ ORION_ACTIVE = (3, 4, 5, 6, 7, 11, 252)
 ORION_OFF = (0, 1, None)
 
 
+# Every kind of Telegram message, by where it comes from: (group, id, label, key prefixes). The page shows one tick
+# per kind; a kind that is ticked off ([telegram] mute = id,id,...) is never sent. Kinds with their own setting
+# (field) use that setting instead of the mute list.
+TG_KINDS = [
+    ('Alarm', 'alarm', 'Intrusion alarm (photos, position)', ('security-alarm', 'security-note'), None),
+    ('Alarm', 'arm', 'Armed / disarmed by the iPhone', ('security-auto', 'security-back'), None),
+    ('Alarm', 'alarmcmd', 'Alarm switched off, answers to commands', ('security-mode', 'security-cmd'), None),
+    ('Alarm', 'codes', 'Wrong alarm codes', ('security-code',), None),
+    ('Victron devices', 'victron', 'Alarms and warnings of any Victron device', ('alarm-',), 'alert_alarms'),
+    ('Victron devices', 'battery', 'Battery low (extra warning)', ('battery-',), 'alert_battery'),
+    ('Weather', 'freeze', 'Frost forecast', ('freeze-',), 'alert_freeze'),
+    ('Weather', 'cold', 'Below 0 °C for 2 hours', ('cold-',), 'alert_cold'),
+    ('Gas sensor (Mopeka)', 'mopeka-battery', 'Battery low', ('mopeka-battery',), 'alert_sensor'),
+    ('Gas sensor (Mopeka)', 'mopeka-silent', 'Not heard (silent)', ('health:dev:mopeka', 'health:dev:gas'), None),
+    ('Fridge', 'fridge-silent', 'Not heard (silent)', ('health:dev:fridge',), None),
+    ('I/O extension', 'ioext-silent', 'Not heard (silent)', ('health:dev:ioext', 'health:dev:esp32', 'health:dev:water'), None),
+    ('Micro sensors', 'co2', 'CO₂ high', ('co2-',), None),
+    ('Micro sensors', 'micro-silent', 'Not heard (silent)', ('health:dev:micro',), None),
+    ('Wi-Fi', 'wifi-weak', 'A device has weak Wi-Fi', ('health:rssi:',), None),
+    ('Raspberry Pi', 'driver', 'A driver is down or keeps restarting', ('health:svc:', 'health:rst:'), None),
+    ('Raspberry Pi', 'pi', 'SD card full, memory, too hot', ('health:disk', 'health:mem', 'health:temp'), None),
+    ('Raspberry Pi', 'other-silent', 'Another device not heard', ('health:dev:',), None),
+    ('Starlink', 'offline', 'Offline and back', ('offline', 'online'), 'alert_offline'),
+    ('Starlink', 'drop', 'Packet loss', ('drop',), 'alert_drop'),
+    ('Starlink', 'hardware', 'Hardware alerts', ('hw-',), 'alert_hardware'),
+    ('Starlink', 'wan', 'Public IP changed', ('wan',), 'alert_wan'),
+    ('Starlink', 'test', 'Speed test failed', ('test',), 'alert_test'),
+]
+
+
+def tg_kind(key):
+    """The kind id of a message key ('health:rssi:Kitchen' -> 'wifi-weak'), or None. The first match wins, so the
+    specific kinds come before the catch-all ones."""
+    key = str(key or '')
+    if key.startswith('health-ok:'):
+        key = 'health:' + key[len('health-ok:'):]       # "back to normal" follows its problem
+    for _g, kid, _l, prefixes, _f in TG_KINDS:
+        if any(key == p or key.startswith(p) for p in prefixes):
+            return kid
+    return None
+
+
+def muted(key, mute):
+    """True when the message key belongs to a kind in the mute list (a set of ids)."""
+    k = tg_kind(key)
+    return k is not None and k in mute
+
+
+def parse_mute(text):
+    ids = set(k for _g, k, _l, _p, _f in TG_KINDS)
+    return set(x.strip() for x in str(text or '').split(',') if x.strip() in ids)
+
+
 def _bool(v, default):
     if v is None or v == '':
         return default

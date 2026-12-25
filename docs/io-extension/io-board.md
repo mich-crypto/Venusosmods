@@ -102,6 +102,8 @@ wire (the LT 100's 12 V for the rods) now carries the sensor supply.
 
 ![Fresh water: board plug, cable and tank plug](io-board/fresh-water-cable.png)
 
+Schematic, board to sensors: ![Fresh water schematic](io-board/fresh-water-schematic.png)
+
 | Pin* | Wire | Was (rods, LT 100) | Now (board) | Tank plug hole → sensor wire |
 |---|---|---|---|---|
 | 5 | white | Base, +12 V | **+3.3 V** temperature probe supply | c → probe red |

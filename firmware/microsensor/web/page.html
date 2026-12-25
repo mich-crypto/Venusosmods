@@ -30,7 +30,7 @@ button.p{background:var(--acc);color:#fff}button.bad{color:var(--bad);border-col
 .seg button.on{background:var(--acc);color:#fff}
 .item{display:flex;align-items:center;gap:8px;padding:11px 0;border-top:1px solid var(--line);flex-wrap:wrap}.item:first-child,h2+.item{border-top:0}
 .item .nm{flex:1;min-width:120px}
-input[type=checkbox]{width:22px;height:22px;accent-color:var(--acc)}
+input[type=checkbox]{appearance:none;-webkit-appearance:none;position:relative;width:46px;height:28px;flex:none;margin:0;padding:0;border:0;border-radius:14px;background:#2b2f34;cursor:pointer;transition:background .2s}input[type=checkbox]::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#8d8f92;transition:left .2s,background .2s}input[type=checkbox]:checked{background:var(--acc)}input[type=checkbox]:checked::after{left:21px;background:#fff}
 pre{white-space:pre-wrap;word-break:break-word;font-size:12px;background:#0a0c0e;border:1px solid var(--line);border-radius:12px;padding:10px;max-height:320px;overflow:auto;margin:6px 0}
 dialog{border:0!important;border-radius:18px!important;padding:20px}dialog::backdrop{background:#000a;backdrop-filter:blur(4px)}
 .seg.wide{display:flex;width:100%;flex-wrap:nowrap}.seg.wide button{flex:1;padding:7px 0;font-size:14px;white-space:nowrap}
@@ -39,7 +39,9 @@ dialog{border:0!important;border-radius:18px!important;padding:20px}dialog::back
 .item small{flex-basis:100%;color:var(--mut);font-size:13px;margin-top:-4px}
 .itip{all:unset;cursor:pointer;display:inline-grid;place-items:center;width:18px;height:18px;margin-left:8px;border-radius:50%;border:1px solid #333;color:var(--mut);font:italic 600 11px/1 Georgia,serif;vertical-align:middle}[hidden]{display:none!important}
 .gates{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:3px;flex-basis:100%}.item .gates input{padding:6px 0;text-align:center;width:100%;min-width:0;border-radius:8px;font-size:14px;-moz-appearance:textfield}.gates input::-webkit-inner-spin-button,.gates input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
-.msg{font-size:14px;color:var(--mut);min-height:1em;margin-top:6px}.msg.err{color:var(--bad)}.msg.ok{color:var(--ok)}
+.msg{font-size:14px;color:var(--mut);min-height:1em;margin-top:6px}.msg.err{color:var(--bad);font-weight:600}.msg.ok{color:var(--ok);font-weight:600}
+.msg.busy{color:var(--acc);font-weight:600}.msg.busy::before{content:'';display:inline-block;width:.8em;height:.8em;margin-right:6px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:spin 1s linear infinite;vertical-align:-1px}
+@keyframes spin{to{transform:rotate(360deg)}}.lnk{background:none;border:0;color:var(--acc);padding:0 4px;font:inherit;cursor:pointer}
 .scale{position:relative;height:10px;border-radius:5px;margin:14px 0 4px;background:linear-gradient(90deg,var(--ok) 0 var(--w1),var(--warn) var(--w1) var(--w2),var(--bad) var(--w2))}
 .scale i{position:absolute;top:-5px;width:4px;height:20px;border-radius:2px;background:var(--fg);box-shadow:0 0 0 2px var(--card);transform:translateX(-2px)}
 .ticks{display:flex;justify-content:space-between;color:var(--mut);font-size:12px}
@@ -122,17 +124,17 @@ details summary{cursor:pointer;color:var(--mut);font-size:14px;padding:4px 0}
     <div class="tile"><span class="mut">AP</span><b id="w-ap">–</b></div>
   </div>
   <div class="card">
-    <h2>Join</h2>
+    <h2>Saved</h2><div id="known"></div>
+    <h2 style="margin-top:14px">Nearby <button class="lnk" onclick="scan()">search again</button></h2>
     <div id="nets"><div class="mut">Scanning …</div></div>
     <div id="joinForm" class="hide">
-      <div class="row"><input id="j-ssid" placeholder="Network"></div>
-      <div class="row" id="passRow"><input id="j-pass" type="password" placeholder="Password"></div>
-      <div class="row"><button class="p" onclick="join()">Join</button></div>
+      <div class="row"><input id="j-ssid" placeholder="Network name"></div>
+      <div class="row" id="passRow"><input id="j-pass" type="password" placeholder="Password"><label class="mut"><input type="checkbox" onchange="$('j-pass').type=this.checked?'text':'password'"> show</label></div>
+      <div class="row"><button class="p" onclick="join()">Connect</button></div>
     </div>
-    <div class="row"><button onclick="scan()">Scan</button><button onclick="pickNet('',false)">Other</button></div>
     <div class="msg" id="m-wifi"></div>
+    <div class="row"><button class="lnk" onclick="pickNet('',false)">Other network…</button></div>
   </div>
-  <div class="card" id="knownCard"><h2>Remembered</h2><div id="known"></div></div>
   <div class="card">
     <div class="mut" id="w-apname"></div>
     <div id="cfg-wifi"></div>
@@ -246,7 +248,7 @@ function render(){if(!S)return;$('name').innerHTML=esc(S.name)+` <span class="mu
   const n=S.net,l=S.link;$('addHint').classList.toggle('hide',l.paired||!n.up);
   $('w-ssid').textContent=n.ssid||'–';$('w-rssi').textContent=n.up?n.rssi+' dBm':'–';
   $('w-ap').textContent=n.ap?'on':'off';$('w-apname').textContent=n.ap_name;
-  $('known').innerHTML=n.known.length?n.known.map(k=>`<div class="item"><span class="nm">${esc(k)}</span><button onclick="forget('${esc(k).replace(/'/g,"\\'")}')">Forget</button></div>`).join(''):'<div class="mut">–</div>';
+  $('known').innerHTML=n.known.length?n.known.map(k=>`<div class="item"><span class="nm">${esc(k)}</span>${n.up&&k===n.ssid?'<b style="color:var(--ok)">connected</b>':`<button data-s="${esc(k)}" onclick="joinSaved(this.dataset.s)">Connect</button>`}<button class="lnk" data-s="${esc(k)}" onclick="forget(this.dataset.s)">Forget</button></div>`).join(''):'<div class="mut">None yet</div>';
   $('s-fw').textContent=S.fw;$('s-id').textContent=S.id;$('s-up').textContent=Math.floor(S.up/3600)+' h '+Math.floor(S.up/60%60)+' m';
   $('s-det').textContent=S.detect;$('s-rfw').textContent=S.radar?S.radar.fw||'–':'–';
   $('s-ip').textContent=n.up?n.ip:'–';$('s-pi').textContent=l.pi||'–';
@@ -341,18 +343,21 @@ async function scanWait(){let r=null;
   if(!r){$('nets').innerHTML='<div class="msg err">No answer from the sensor. Try Scan again.</div>';return}
   if(r.status===202){$('nets').innerHTML='<div class="msg err">The scan takes too long. Try Scan again.</div>';return}
   try{if(!r.ok){$('nets').innerHTML=`<div class="msg err">${esc(await r.text())}</div>`;return}const l=await r.json();
-  $('nets').innerHTML=l.length?l.map(n=>`<div class="net" onclick="pickNet(this.dataset.s,${n.o?'true':'false'})" data-s="${esc(n.s)}"><span>${n.o?'':'🔒 '}${esc(n.s)}</span><span class="mut">${n.r} dBm</span></div>`).join(''):'<div class="mut">None found</div>'}catch(e){$('nets').innerHTML='<div class="msg err">Scan failed: '+esc(e.message)+'</div>'}}
-function pickNet(s,open){$('joinForm').classList.remove('hide');$('j-ssid').value=s;$('j-pass').value='';
+  const kn=(S.net&&S.net.known)||[],bars=r=>r>-60?'▂▄▆█':r>-70?'▂▄▆':r>-80?'▂▄':'▂';
+  $('nets').innerHTML=l.length?l.sort((a,b)=>b.r-a.r).map(n=>`<div class="net" onclick="pickNet(this.dataset.s,${n.o?'true':'false'},${kn.includes(n.s)})" data-s="${esc(n.s)}"><span>${n.o?'':'🔒 '}${esc(n.s)}${kn.includes(n.s)?' <span class="mut">saved</span>':''}</span><span class="mut">${bars(n.r)}</span></div>`).join(''):'<div class="mut">No networks found (2.4 GHz only).</div>'}catch(e){$('nets').innerHTML='<div class="msg err">Scan failed: '+esc(e.message)+'</div>'}}
+function pickNet(s,open,saved){if(saved){joinSaved(s);return}$('joinForm').classList.remove('hide');$('j-ssid').value=s;$('j-pass').value='';
   $('passRow').classList.toggle('hide',open);(s?(open?$('j-ssid'):$('j-pass')):$('j-ssid')).focus()}
-async function join(){const s=$('j-ssid').value.trim();if(!s)return;const b={ssid:s};if($('j-pass').value)b.pass=$('j-pass').value;
-  const r=await post('/api/wifi',b);msg('m-wifi',r);if(!r.ok)return;joinWatch(s,Date.now())}
+async function join(){const s=$('j-ssid').value.trim();if(!s)return;const b={ssid:s};if(!$('passRow').classList.contains('hide'))b.pass=$('j-pass').value;joinSend(b)}
+function joinSaved(s){joinSend({ssid:s})}   // no password: the sensor uses the saved one
+async function joinSend(b){$('joinForm').classList.add('hide');const m=$('m-wifi');m.className='msg busy';m.textContent='Connecting to \''+b.ssid+'\' …';
+  const r=await post('/api/wifi',b);if(!r.ok){msg('m-wifi',r);return}joinWatch(b.ssid,Date.now())}
 // the join's result from /api/status (net.join): connected, wrong password, not in range ... for up to 45 s
 async function joinWatch(s,t0){await new Promise(z=>setTimeout(z,2000));let j=null;
   try{S=await (await fetch('/api/status?t='+Math.round(Date.now()/1000))).json();render();j=S.net.join}catch(e){}
   if(j&&j.ssid===s&&j.st==='ok'){msg('m-wifi',{ok:true,text:j.msg+' The sensor shows up in Venus OS within a minute.'});scan();return}
-  if(j&&j.ssid===s&&j.st==='failed'){msg('m-wifi',{ok:false,text:j.msg});$('j-pass').value='';$('j-pass').focus();return}
+  if(j&&j.ssid===s&&j.st==='failed'){msg('m-wifi',{ok:false,text:j.msg});$('joinForm').classList.remove('hide');$('j-ssid').value=s;$('j-pass').value='';$('j-pass').focus();return}
   if(Date.now()-t0>45000){msg('m-wifi',{ok:false,text:(j&&j.ssid===s?j.msg+' ':'')+'No connection after 45 s. Check the password and the signal.'});return}
-  const m=$('m-wifi');m.textContent=j&&j.ssid===s&&j.msg?j.msg:'Joining \''+s+'\' …';m.className='msg';joinWatch(s,t0)}
+  const m=$('m-wifi');m.textContent=j&&j.ssid===s&&j.msg?j.msg:'Connecting to \''+s+'\' …';m.className='msg busy';joinWatch(s,t0)}
 async function forget(s){msg('m-wifi',await post('/api/wifi/forget',{ssid:s}));poll()}
 async function upload(){const f=$('file').files[0];if(!f)return;$('m-sys').textContent='Uploading …';const fd=new FormData();fd.append('f',f);
   const r=await fetch('/update',{method:'POST',headers:{'X-Pass':pass},body:fd});msg('m-sys',{ok:r.ok,text:await r.text()})}

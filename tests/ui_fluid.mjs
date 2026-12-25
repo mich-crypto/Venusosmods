@@ -245,29 +245,29 @@ async function tapAndFollow(page, m, name, sel, opts = {}) {
 
     // Switches & inputs: every output row
     await page.goto(base + '/#io');
-    await page.waitForSelector('.ovr .seg', { timeout: 15000 }).catch(() => null);
-    const rows = await page.locator('.ovr .seg').count();
+    await page.waitForSelector('.ovr .sw', { timeout: 15000 }).catch(() => null);
+    const rows = await page.locator('.ovr .sw').count();
     check(rows > 0, 'mods page Switches & inputs: output rows (' + rows + ')');
+    const mark = k => page.evaluate(k => { const s = document.querySelectorAll('.ovr .sw')[k]; if (s) s.dataset.t = 'row' + k; }, k);
     for (let i = 0; i < rows; i++) {
-      const cur = await page.evaluate(k => [...document.querySelectorAll('.ovr .seg')][k].querySelector('[aria-pressed=true]')?.textContent, i);
-      const btn = cur === 'On' ? 1 : 2;
-      await page.evaluate(k => { document.querySelectorAll('.ovr .seg')[k].dataset.t = 'row' + k; }, i);
-      const sel = `.seg[data-t="row${i}"]`;
-      const disabled = await page.locator(sel + ` button:nth-child(${btn})`).isDisabled();
-      if (disabled) continue;
-      const before = await stateOf(page, sel + ' button');
-      await page.click(sel + ` button:nth-child(${btn})`);
+      await mark(i);
+      const sel = `.sw[data-t="row${i}"]`;
+      // the list is drawn again now and then (a push, the 3 s refresh): mark, read and tap in one go
+      const dis = await page.evaluate(k => { const s = document.querySelectorAll('.ovr .sw')[k]; if (!s) return true; s.dataset.t = 'row' + k; return s.disabled; }, i);
+      if (dis) continue;
+      const before = await stateOf(page, sel);
+      await page.evaluate(k => { const s = document.querySelectorAll('.ovr .sw')[k]; if (s) s.click(); }, i);
       await sleep(100);
       // the row is drawn again: mark it again to read it
-      await page.evaluate(k => { const s = document.querySelectorAll('.ovr .seg')[k]; if (s) s.dataset.t = 'row' + k; }, i);
-      const shown = await stateOf(page, sel + ' button');
+      await mark(i);
+      const shown = await stateOf(page, sel);
       check(shown !== before, 'mods page Switches & inputs row ' + (i + 1) + ': shows the change within 100 ms');
       let flipped = false;
       const until = Date.now() + 5000;
       while (Date.now() < until) {
         await sleep(200);
-        await page.evaluate(k => { const s = document.querySelectorAll('.ovr .seg')[k]; if (s) s.dataset.t = 'row' + k; }, i);
-        const s = await stateOf(page, sel + ' button');
+        await mark(i);
+        const s = await stateOf(page, sel);
         if (s !== null && s !== shown) { flipped = true; break; }
       }
       check(!flipped, 'mods page Switches & inputs row ' + (i + 1) + ': no flip-back');

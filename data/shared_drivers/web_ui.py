@@ -54,16 +54,17 @@ import routes_maint  # noqa: E402
 import routes_usage  # noqa: E402
 import routes_rules  # noqa: E402
 import routes_truma  # noqa: E402
+import routes_ioext  # noqa: E402
 import truma_job  # noqa: E402
 import routes_wifi  # noqa: E402
 import backup_wifi  # noqa: E402
 from web_core import (  # noqa: E402,F401  re-exported: other modules and the tests use web_ui.<name>
     TAI64_OFFSET, json_str, to_json, _B64, b64decode, urldecode, parse_form, tai64n_to_epoch, decode_log, SVSTAT_RE, parse_svstat, Response, jsonr, Request, STATUS, build_response, BUS_ITEM,
-    gzip_bytes, accepts_gzip, maybe_gzip)
+    gzip_bytes, accepts_gzip, maybe_gzip, Later)
 
 log = logging.getLogger('web_ui')
 
-VERSION = '2.36.39'   # Venus OS mods version, shown at the top of the page
+VERSION = '2.37.4'   # Venus OS mods version, shown at the top of the page
 # digitalinput /State as Venus OS shows it; DI_ACTIVE: the states that mean "on" / "active"
 DI_STATES = {0: 'low', 1: 'high', 2: 'off', 3: 'on', 4: 'no', 5: 'yes', 6: 'open', 7: 'closed',
              8: 'ok', 9: 'alarm', 10: 'running', 11: 'stopped'}
@@ -167,6 +168,15 @@ def climate_row(d, now):
     return row if any(x is not None for x in row[1:]) else None
 
 
+def fresh_unused(v):
+    """The I/O extension's fresh water sensor is set to "not used" (firmware 5.26): its tank service only carries
+    the link to the board then, and the pages leave the tank out."""
+    try:
+        return 'fresh' in json.loads(v.get('/Hydro/Unused') or '[]')
+    except (TypeError, ValueError):
+        return False
+
+
 def dashboard_data(services, relays=None):
     """[(service, values)] from D-Bus -> what the dashboard page shows. Pure, so it is tested without D-Bus.
     relays: {n: {'function': int, 'name': str}} of the GX relays (from localsettings), or None."""
@@ -226,7 +236,7 @@ def dashboard_data(services, relays=None):
                             'active': bool((a or 0) > 0.2 or (w or 0) > 2)})
     # the I/O board sees the EBL's mains: its built-in charger has no current reading
     io = next((v for name, v in by_kind.get('switch', []) if v.get('/Mgmt/ProcessName') == 'io_board.py'), {})
-    if io.get('/IoBoard/Mains') and not any(s['kind'] == 'shore' for s in sources):
+    if io.get('/IoBoard/Mains') and 'ebl' not in json.loads(io.get('/IoBoard/Unused') or '[]') and not any(s['kind'] == 'shore' for s in sources):
         sources.append({'kind': 'shore', 'name': 'Shore power (EBL)', 'a': None, 'w': None, 'state': 'Mains on',
                         'pv_w': None, 'today_kwh': None, 'active': True})
     order = {'solar': 0, 'alternator': 1, 'shore': 2}
@@ -271,10 +281,14 @@ def dashboard_data(services, relays=None):
         break
 
     # I/O board outputs and the fridge (their own switch services)
+    try:                                   # parts set to "not used" on the board: never shown (also before a restart)
+        io_unused = set(json.loads(io.get('/IoBoard/Unused') or '[]'))
+    except (TypeError, ValueError):
+        io_unused = set()
     switches = []
     for ch in ('ebl', 'out1', 'out2', 'usb'):
         base = '/SwitchableOutput/%s/' % ch
-        if base + 'Name' in io:
+        if base + 'Name' in io and ch not in io_unused:
             switches.append({'output': ch, 'name': io.get(base + 'Settings/CustomName') or io.get(base + 'Name'),
                              'state': io.get(base + 'State'), 'available': io.get(base + 'Status') != 0x20,
                              'load': io.get('/IoBoard/Out%sLoad' % ch[-1]) if ch in ('out1', 'out2') else None})
@@ -316,6 +330,8 @@ def dashboard_data(services, relays=None):
     for name, v in by_kind.get('digitalinput', []):
         if v.get('/Mgmt/ProcessName') == 'esp32_hydro_tank.py' or name.endswith('.' + VAN_ALARM):
             continue
+        if v.get('/Mgmt/ProcessName') == 'io_board.py' and name.rsplit('_', 1)[-1] in io_unused:
+            continue
         state = v.get('/State')
         if not isinstance(state, int) or isinstance(state, bool):
             continue
@@ -327,7 +343,7 @@ def dashboard_data(services, relays=None):
 
     # van level from the I/O board's tilt sensor
     van_level = None
-    if _num(io.get('/IoBoard/Pitch')) is not None and _num(io.get('/IoBoard/Roll')) is not None:
+    if 'tilt' not in io_unused and _num(io.get('/IoBoard/Pitch')) is not None and _num(io.get('/IoBoard/Roll')) is not None:
         van_level = {'pitch': _num(io.get('/IoBoard/Pitch')), 'roll': _num(io.get('/IoBoard/Roll')),
                  'raise_mm': _num(io.get('/IoBoard/RaiseMm')), 'moving': bool(io.get('/IoBoard/Moving'))}
 
@@ -373,6 +389,8 @@ def dashboard_data(services, relays=None):
     for name, v in by_kind.get('tank', []):
         if name == 'com.victronenergy.tank.starlink':          # the dish's link quality, shown as a level
             continue
+        if fresh_unused(v):
+            continue                                    # the board's pressure sensor is set to "not used"
         level = _num(v.get('/Level'))
         rem, cap = _num(v.get('/Remaining')), _num(v.get('/Capacity'))
         tanks.append({'name': _name(v, 'Tank'), 'level': level,
@@ -446,8 +464,9 @@ def device_list(services, ms_nodes=(), phone_age=None):
         proc = v.get('/Mgmt/ProcessName') or ''
         hit = next((d for d in DEVICE_PROCESSES if d[0] == proc), None)
         if hit:
-            key = hit[2] if hit[2] != 'gas' else name             # one of each board, one fridge; each gas bottle
-            label = hit[1] if hit[2] != 'gas' else (v.get('/CustomName') or 'Gas')
+            # one of each board, one fridge; each gas sensor once (its level and its temperature are two services)
+            key = hit[2] if hit[2] != 'gas' else 'gas:' + str(v.get('/Mgmt/Connection') or name)
+            label = hit[1] if hit[2] != 'gas' else 'Mopeka'
             note = v.get('/IoBoard/Firmware') and 'firmware %s' % v.get('/IoBoard/Firmware')
         elif name.startswith('com.victronenergy.battery.') and 'serialbattery' in proc:
             key, label, note = name, v.get('/CustomName') or v.get('/ProductName') or 'BMS', None
@@ -458,8 +477,17 @@ def device_list(services, ms_nodes=(), phone_age=None):
             e = seen[key] = {'name': label, 'kind': key if key in ('io', 'ioext', 'fridge') else ('gas' if hit else 'bms'),
                              'ok': False, 'ago': None, 'note': None}
             out.append(e)
+        if hit and hit[2] == 'gas':                             # under the row: what it measures, by its names
+            part = v.get('/CustomName') or ('Gas' if '.tank.' in name else 'Temperature')
+            e.setdefault('parts', [])
+            if part not in e['parts']:
+                (e['parts'].insert(0, part) if '.tank.' in name else e['parts'].append(part))
+            note = ' · '.join(e['parts'])
+            e['note'] = None
         e['ok'] = e['ok'] or v.get('/Connected') == 1
         e['note'] = e['note'] or note
+    for e in out:
+        e.pop('parts', None)
     if phone_age is not None:
         out.append({'name': 'Android display', 'kind': 'phone', 'ok': phone_age < 300, 'ago': int(phone_age), 'note': None})
     for n in ms_nodes:
@@ -557,7 +585,7 @@ def tank_levels(ours):
         if d.get('kind') != 'tank':
             continue
         v = d.get('values') or {}
-        key = 'grey' if '/Grey/Rods' in v else 'fresh' if '/Hydro/HeightMm' in v else None
+        key = 'grey' if '/Grey/Rods' in v else 'fresh' if '/Hydro/HeightMm' in v and not fresh_unused(v) else None
         level, left = v.get('/Level'), v.get('/Remaining')
         if key and key not in out and isinstance(level, (int, float)):
             out[key] = (round(level, 1), round(left * 1000, 1) if isinstance(left, (int, float)) else None)
@@ -590,7 +618,7 @@ def firmware_list(services, mods, io_latest, ms_nodes, ms_latest):
 
 
 class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.TrumaRoutes, routes_maint.MaintRoutes, routes_usage.UsageRoutes,
-          routes_rules.RulesRoutes):
+          routes_rules.RulesRoutes, routes_ioext.IoextRoutes):
     def __init__(self, opts):
         self.driver_config = opts['driver_config']
         self.init_dir = opts['init_dir']
@@ -651,6 +679,7 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
         self._alarm_note = 0              # the last "alarm still running" text
         self._code_fails = {}             # ip -> times of wrong disarm codes
         self.alarm_dev = None             # the alarm as a Venus OS device (a digital input); False = not possible
+        self._armed_written = None         # what state/van_armed says (security.write_armed)
         self._alarm_dev_state = 'new'      # what Venus OS was last told (a fresh device is told once)
         self.ms_seen = ms.Seen()          # micro sensors heard on UDP 41900 (on_microsensor_hello)
         self.ms_listening = None          # None = not started, True, or the error text
@@ -787,6 +816,8 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
             return self.api_microsensor_event(req, ip)  # a micro sensor: its own key, no PIN
         if req.method == 'POST' and req.path == '/api/pin_setup':
             return self.api_pin_setup(req)             # the first PIN: only while none is set
+        if req.path == '/ioext' or req.path.startswith('/ioext/'):
+            return self.ioext_proxy(req, ip)           # the I/O extension's own page, relayed (its own PIN check)
         if req.method not in ('GET', 'POST'):
             return jsonr({'ok': False, 'error': 'method not allowed'}, 405)
         if not req.path.startswith('/api/'):
@@ -1554,7 +1585,12 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
         parsed = ct.parse_ini(text)
         section = next((x for x in parsed if x.lower() == service), service)
         values = {}
-        mac = f.get('mac', '').strip()
+        mac = f.get('mac', '').strip() if kind != 'water' else ''
+        if kind == 'water':
+            host = f.get('host', '').strip()
+            if host and not re.match(r'^[A-Za-z0-9.-]{1,64}$', host):
+                return jsonr({'ok': False, 'error': 'that is not an address like 192.168.1.40'}, 400)
+            values['sensor_host'] = host
         if mac:
             values['mac'] = devices.normalize_mac(mac)
             if not values['mac']:
@@ -1570,8 +1606,6 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
                 values.update(presets[int(preset)]['values'])
         elif kind == 'water':
             values['custom_name'] = name or label
-            if f.get('device_id', '').isdigit():
-                values['device_id'] = f['device_id']
         else:
             values['control'] = 'yes'
             values['poll_interval'] = {'fast': '60', 'normal': '300', 'slow': '900'}.get(f.get('speed', 'normal'), '300')
@@ -1948,6 +1982,9 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
         want = bool((sec.armed() and sec.triggers.get('movement')) or sec.alarm)
         if self.camera.armed != want:
             self.camera.set_armed(want)
+        armed = bool(sec.armed())
+        if armed != self._armed_written and security.write_armed(armed):
+            self._armed_written = armed                   # the I/O board's "Van moving" reads it
         self.publish_alarm()                               # and the alarm in Venus OS
 
     def security_report(self):
@@ -2331,14 +2368,19 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
                 climate = {'name': values.get('/CustomName'), 'c': values.get('/Temperature'),
                            'rh': values.get('/Humidity'), 'dew': values.get('/DewPoint'), 'connected': values.get('/Connected')}
             else:
-                inputs.append({'service': svc, 'name': values.get('/CustomName') or values.get('/ProductName'),
+                inputs.append({'service': svc, 'key': svc.rsplit('_', 1)[-1] if re.search(r'_in[123]$', svc) else None,
+                               'name': values.get('/CustomName') or values.get('/ProductName'),
                                'alarm': values.get('/Alarm'), 'state': values.get('/State')})
         io = dict((k.split('/')[-1], v.get(k)) for k in v if k.startswith('/IoBoard/'))
-        return jsonr({'ok': True, 'available': True, 'service': name, 'connected': v.get('/Connected'),
+        try:
+            unused = json.loads(v.get('/IoBoard/Unused') or '[]')
+        except (TypeError, ValueError):
+            unused = []
+        return jsonr({'ok': True, 'available': True, 'service': name, 'connected': v.get('/Connected'), 'unused': unused,
                       'name': v.get('/CustomName'), 'outputs': outputs, 'inputs': inputs, 'climate': climate, 'io': io})
 
-    IOBOARD_DEFAULTS = {'custom_name': 'I/O board', 'connection': 'wifi', 'device_id': '1',
-                        'in1_mode': 'alarm', 'in1_name': 'Gas alarm', 'in2_mode': 'off', 'in3_mode': 'off',
+    IOBOARD_DEFAULTS = {'custom_name': 'I/O board',
+                        'in1_mode': 'alarm', 'in2_mode': 'off', 'in3_mode': 'off',
                         'movement_alarm': 'no', 'dew_warning': 'yes', 'climate_service': 'yes'}
 
     def api_ioboard_add(self, req):
@@ -2348,9 +2390,6 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
         section = next((x for x in parsed if ct.kind_of(x, parsed[x]) == 'io_board'), 'io_board')
         if section not in parsed:
             values = dict(self.IOBOARD_DEFAULTS)
-            water = next((parsed[x] for x in parsed if ct.kind_of(x, parsed[x]) == 'esp32'), {})
-            if water.get('sender_password'):                  # Bluetooth needs the same password as the water driver
-                values['sender_password'] = water['sender_password']
             clean, errors = ct.validate_section('io_board', values)
             if errors:
                 return jsonr({'ok': False, 'error': 'Please check: ' + '; '.join(errors.values())}, 400)
@@ -2538,7 +2577,8 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
         tg = self.starlink.tg
         rows = self.starlink.store.data.get('series', {}).get('notify', [])
         return jsonr({'ok': True, 'ready': bool(tg['enabled'] and tg['token'] and tg['chat_id']),
-                      'live': self.notifier.view(), 'recent': rows[-15:][::-1]})
+                      'live': self.notifier.view(), 'recent': rows[-15:][::-1],
+                      'kinds': [{'group': g, 'id': k, 'label': l, 'field': f} for g, k, l, _p, f in notifier.TG_KINDS]})
 
     def api_geofence(self, req):
         """The map: the camper, its track and the alarm's geofence (where the van was when the alarm was armed)."""
@@ -2774,14 +2814,13 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
                 return dict(parser[name], section=name)
         return None
 
-    # -------------------------------- sensor firmware update: Bluetooth asks, Wi-Fi carries
+    # -------------------------------- I/O extension firmware update (over the Wi-Fi network)
     #
     # 1. the Pi downloads the app image from GitHub,
-    # 2. offers it at http://<pi>:8088/fw/<random>.bin for 10 minutes (no password, one-time),
-    # 3. the water driver sends the sensor "fwget <that address>" over Bluetooth, with the van
-    #    Wi-Fi name and password from the settings,
-    # 4. the sensor joins the van Wi-Fi, downloads, installs and restarts,
-    # 5. its next check-in reports the new version.
+    # 2a. via 'upload' (the default): the water driver posts the file to the board's /update, or
+    # 2b. via 'wifi': the Pi offers it at http://<pi>:8088/fw/<random>.bin for 10 minutes (no password,
+    #     one-time) and the water driver sends the board "fwget <that address>",
+    # 3. the board installs it and restarts; its next check-in reports the new version.
     FW_URLS = {'io': 'https://raw.githubusercontent.com/%s/master/firmware/bin/WEBPAGE-UPDATE-ONLY_io_board.bin',
                'devkit': 'https://raw.githubusercontent.com/%s/master/firmware/bin/WEBPAGE-UPDATE-ONLY_devboard.bin'}
 
@@ -2833,25 +2872,17 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
         if not sec:
             return jsonr({'ok': False, 'error': 'no I/O extension set up'}, 400)
         name, values = self.sender_device(sec)
-        have_wifi = bool((sec.get('wifi_ssid') or '').strip() or values.get('/Hydro/WifiIp') or values.get('/Hydro/WifiSsid'))
-        via = req.form.get('via') or ('wifi' if have_wifi else 'bluetooth')
-        if via == 'wifi' and not have_wifi:
-            return jsonr({'ok': False, 'error': 'For an update over Wi-Fi, connect the I/O extension to a Wi-Fi network '
-                          'under Settings → Connection first (or update over Bluetooth).'}, 400)
-        # reachable: a Bluetooth broadcast was heard, or the driver talks to it over Wi-Fi
-        # (with Wi-Fi the I/O extension stops broadcasting on Bluetooth, so there may be no address)
-        if not values.get('/Hydro/Mac') and values.get('/Hydro/Transport') != 'wifi':
-            return jsonr({'ok': False, 'error': 'no reading from the I/O extension yet, so the Pi can\'t reach it'}, 409)
+        via = 'wifi' if req.form.get('via') == 'wifi' else 'upload'      # 'bluetooth' from an old page: an upload
+        if values.get('/Hydro/LinkStatus') != 'ok' and not values.get('/Hydro/ReadTime'):
+            return jsonr({'ok': False, 'error': 'no answer from the I/O extension over Wi-Fi yet, so the Pi can\'t reach it'}, 409)
         self.fw_job = {'state': 'downloading', 'log': [], 'started': time.time(), 'token': None, 'via': via,
-                       'from_version': values.get('/FirmwareVersion'), 'name': name, 'size': 0, 'pct': -10,
-                       # 'bluetooth' = the water driver sends it over its own link, which is Wi-Fi when it talks to the I/O extension that way
-                       'link': 'Wi-Fi' if values.get('/Hydro/Transport') == 'wifi' else 'Bluetooth'}
+                       'from_version': values.get('/FirmwareVersion'), 'name': name, 'size': 0, 'pct': -10, 'link': 'Wi-Fi'}
         self.fw_log('Downloading the latest sensor firmware from GitHub ...')
         script = ('curl -fsSL -m 120 -o "$2" "$1" 2>&1 && exit 0; '
                   'wget -q -T 120 -O "$2" "$1" 2>&1 && exit 0; exit 1')
         starlink_hub.run_async(['sh', '-c', script, 'fetch', self.FW_URLS[self.sender_board()] % self.UPDATE_REPO, self.FW_FILE],
                                self._fw_downloaded, timeout=150, with_errors=True)
-        return jsonr({'ok': True, 'message': 'Update started over %s.' % ('Wi-Fi' if via == 'wifi' else self.fw_job['link'])})
+        return jsonr({'ok': True, 'message': 'Update started over Wi-Fi.'})
 
     def _fw_downloaded(self, rc, out):
         job = self.fw_job
@@ -2866,10 +2897,9 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
                                                   if rc != 0 else 'not a sensor firmware file'))
             return
         job['data'], job['size'] = data, len(data)
-        if job['via'] == 'bluetooth':
-            # the water driver sends it over its own link: over Wi-Fi in one go, over Bluetooth in resumable rounds
-            self.fw_log('Got %d kB. Sending it to the I/O extension %s ...' % (len(data) // 1024, 'over the Wi-Fi network (under a minute)'
-                        if job.get('link') == 'Wi-Fi' else 'over Bluetooth (a few minutes)'))
+        if job['via'] == 'upload':
+            # the water driver posts the file to the board's /update in one go
+            self.fw_log('Got %d kB. Sending it to the I/O extension over the Wi-Fi network (under a minute) ...' % (len(data) // 1024))
             try:
                 self.bus.call_blocking(job['name'], '/Hydro/Command', BUS_ITEM, 'SetValue', 'v',
                                        [dbus.String('ota ' + self.FW_FILE, variant_level=1)], timeout=4)
@@ -2887,7 +2917,7 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
             return
         url = 'http://%s:%d/fw/%s.bin' % (ip, self.http_port, job['token'])
         self.fw_log('Got %d kB. Offering it to the I/O extension at %s' % (len(data) // 1024, url.rsplit('/', 1)[0] + '/...'))
-        self.fw_log('Asking the I/O extension over %s to join the Wi-Fi and download it ...' % job.get('link', 'Bluetooth'))
+        self.fw_log('Asking the I/O extension to download it ...')
         try:
             self.bus.call_blocking(job['name'], '/Hydro/Command', BUS_ITEM, 'SetValue', 'v',
                                    [dbus.String('fwget ' + url, variant_level=1)], timeout=4)
@@ -2926,13 +2956,13 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
         seen = (pct, values.get('/Hydro/CommandResult'))
         if seen != job.get('seen'):
             job['seen'], job['moved'] = seen, time.time()          # something happened: not stuck
-        if job['via'] == 'bluetooth' and time.time() - job.get('moved', job['sent']) > self.FW_STALL_S:
+        if job['via'] == 'upload' and time.time() - job.get('moved', job['sent']) > self.FW_STALL_S:
             job['state'] = 'failed'
             self.fw_log('No progress for %d minutes: given up. The I/O extension keeps its old firmware '
                         '(it drops an unfinished upload by itself after 3 minutes).' % (self.FW_STALL_S // 60))
             self._driver_ota_cancel(job)
             return
-        if job['via'] == 'bluetooth' and isinstance(pct, (int, float)) and pct >= job['pct'] + 10:
+        if job['via'] == 'upload' and isinstance(pct, (int, float)) and pct >= job['pct'] + 10:
             job['pct'] = int(pct) // 10 * 10
             self.fw_log('Sent %d %%' % pct)
         answer = values.get('/Hydro/CommandResult') or ''
@@ -2959,7 +2989,7 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
         if time.time() - job.get('sent', 0) > (self.FW_OFFER_S if job['via'] == 'wifi' else 1800):
             job['state'] = 'failed'
             self.fw_log('No new version reported within 10 minutes: the I/O extension keeps its old firmware. '
-                        'Check the Wi-Fi name and password, or update on the I/O extension\'s own page.')
+                        'Check that it is on the Wi-Fi, or update on the I/O extension\'s own page.')
 
     def api_sender_live(self, req):
         """Live view on/off: the water driver connects and reads the raw signal (15 min)."""
@@ -3014,7 +3044,8 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
                 continue                             # hidden networks, and the same network twice
             seen.add(name)
             out.append({'name': name, 'id': str(path).rsplit('/', 1)[-1], 'state': str(props.get('State', '')),
-                        'strength': int(props.get('Strength', 0) or 0),
+                        'strength': int(props.get('Strength', 0) or 0), 'path': str(path),
+                        'saved': bool(props.get('Favorite', False)), 'error': str(props.get('Error', '') or ''),
                         'security': [str(x) for x in props.get('Security', [])]})
         return sorted(out, key=lambda n: -n['strength'])
 
@@ -3040,9 +3071,9 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
         return jsonr({'ok': True, 'available': True, 'pi': pi,
                       'networks': [dict((k, n[k]) for k in ('name', 'strength', 'state')) for n in nets]})
 
-    # Wi-Fi commands for the I/O extension, sent at once over Bluetooth by the water driver (no restart).
+    # Commands for the I/O extension, sent at once over the Wi-Fi network by the water driver (no restart).
     # The answer arrives in /Hydro/CommandResult, which the page asks for with GET.
-    SENDER_CMD = re.compile(r'^(phone (pair|forget)|wifi (mode (auto|van|ap|off)|join [^\n\r]{1,100}|forget [^\t\n\r]{1,32}|scan)|reboot|dlog|bt (on|off)|grey threshold \d{3,4}|truma sim (on|off|err ([WE]\d{1,3}|0))|truma|truma set( (heat=(on|off)|room=\d{1,2}|fan=(eco|high)|water=(off|eco|hot|boost)|energy=(gas|electricity|mix)|power=(0|900|1800)|timer=(on|off)|tstart=\d\d:\d\d|tstop=\d\d:\d\d|troom=\d{1,2}|twater=(off|eco|hot|boost))){1,9})$')
+    SENDER_CMD = re.compile(r'^(tilt level|phone (pair|forget)|wifi (mode (van|ap)|join [^\n\r]{1,100}|forget [^\t\n\r]{1,32}|scan)|reboot|dlog|bt (on|off)|grey threshold \d{3,4}|truma sim (on|off|err ([WE]\d{1,3}|0))|truma|truma set( (heat=(on|off)|room=\d{1,2}|fan=(eco|high)|water=(off|eco|hot|boost)|energy=(gas|electricity|mix)|power=(0|900|1800)|timer=(on|off)|tstart=\d\d:\d\d|tstop=\d\d:\d\d|troom=\d{1,2}|twater=(off|eco|hot|boost))){1,9})$')
 
     def send_sender_command(self, cmd):
         """(ok, error, status) of handing one command to the water driver."""
@@ -3111,8 +3142,8 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
         if not job or not self.sender_update_running():
             return jsonr({'ok': True, 'message': 'No update is running.'})
         job['state'] = 'failed'
-        if job['via'] == 'bluetooth':
-            self.fw_log('Cancelled on the page. The I/O extension keeps its old firmware.')
+        if job['via'] == 'upload':
+            self.fw_log('Cancelled on the page. If the file was already sent, the I/O extension may still install it.')
             self._driver_ota_cancel(job)
         else:
             # a download over Wi-Fi can't be stopped from here: it ends by itself within a few minutes
@@ -3985,6 +4016,12 @@ class Client(object):
         answer = self.app.handle(request)
         if isinstance(answer, Stream):
             self.start_stream()
+            return False
+        if isinstance(answer, Later):
+            def done(resp, request=request):
+                if not self.closed:
+                    self.respond(maybe_gzip(request, resp))
+            answer.start(done)
             return False
         answer = maybe_gzip(request, answer)
         ms = (time.time() - t0) * 1000

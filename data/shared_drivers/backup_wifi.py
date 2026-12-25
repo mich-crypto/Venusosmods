@@ -38,6 +38,28 @@ def connman_config(ssid, password):
     return '\n'.join(lines) + '\n'
 
 
+JOIN_NAME = 'vanmods-join.config'
+
+
+def join_error(ssid, password):
+    """An error text for joining a Wi-Fi network by hand, or None."""
+    if not ssid or len(ssid) > 32 or any(c in ssid for c in '\t\r\n'):
+        return 'network name: 1 to 32 characters'
+    if password and (not 8 <= len(password) <= 63 or any(c in password for c in '\t\r\n')):
+        return 'Wi-Fi password: 8 to 63 characters'
+    return None
+
+
+def join_config(ssid, password):
+    """Text of connman's provisioning file for a network joined on the Connectivity page, or None."""
+    if join_error(ssid, password):
+        return None
+    lines = ['[global]', 'Name = Venus OS mods Wi-Fi', '', '[service_vanmods_join]', 'Type = wifi', 'Name = %s' % ssid]
+    if password:
+        lines.append('Passphrase = %s' % password)
+    return '\n'.join(lines) + '\n'
+
+
 def current_network(services):
     """The name of the Wi-Fi network connman is connected to ([{name, state}] from wifi_services), or None."""
     return next((n['name'] for n in services or [] if n.get('state') in ('ready', 'online')), None)

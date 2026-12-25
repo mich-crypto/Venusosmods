@@ -29,6 +29,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
+import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -74,7 +75,9 @@ public class SettingsActivity extends Activity {
     private TextView searchBtn, testBtn;
     private TextView wifiName, wifiDetail;
     private LinearLayout wifiList;
-    private BroadcastReceiver scanReceiver;
+    private BroadcastReceiver scanReceiver, joinReceiver;
+    private TextView wifiMsg;
+    private int joinSerial;                                 // a newer join ends the watch of the older one
     private boolean setup;
 
     @Override
@@ -149,6 +152,7 @@ public class SettingsActivity extends Activity {
     @Override
     protected void onDestroy() {
         stopScan();
+        stopJoinWatch();
         ui.removeCallbacksAndMessages(null);
         super.onDestroy();
     }
@@ -197,6 +201,10 @@ public class SettingsActivity extends Activity {
         r.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
         r.addView(button("Choose network", false, v -> chooseNetwork()));
         c.addView(r);
+        wifiMsg = label("", 13, DIM);
+        wifiMsg.setVisibility(View.GONE);
+        wifiMsg.setPadding(0, dp(6), 0, 0);
+        c.addView(wifiMsg);
         wifiList = column();
         c.addView(wifiList);
         return c;
@@ -430,7 +438,31 @@ public class SettingsActivity extends Activity {
         List<ScanResult> list = new ArrayList<>(best.values());
         list.sort((x, y) -> y.level - x.level);
         String current = clean(wm.getConnectionInfo().getSSID());
+        Map<String, Integer> saved = savedNetworks();
         wifiList.removeAllViews();
+        // the networks this phone remembers: Connect without typing the password again, or Forget
+        if (!saved.isEmpty()) {
+            wifiList.addView(label("Saved", 13, MUTED));
+            for (Map.Entry<String, Integer> e : saved.entrySet()) {
+                String n = e.getKey();
+                int id = e.getValue();
+                boolean here = n.equals(current);
+                LinearLayout r = row();
+                r.setGravity(Gravity.CENTER_VERTICAL);
+                r.setPadding(dp(12), dp(8), dp(8), dp(8));
+                r.setBackground(round(FIELD, 10));
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+                lp.topMargin = dp(6);
+                r.addView(label(n, 15, TEXT), new LinearLayout.LayoutParams(0, -2, 1));
+                if (here) r.addView(label("connected", 12, BLUE));
+                else r.addView(button("Connect", false, v -> connectSaved(n, id)));
+                r.addView(button("Forget", false, v -> forget(n, id)));
+                wifiList.addView(r, lp);
+            }
+            TextView near = label("Nearby", 13, MUTED);
+            near.setPadding(0, dp(12), 0, 0);
+            wifiList.addView(near);
+        }
         if (list.isEmpty()) {
             wifiList.addView(hint("No networks found. Location must be on for Android to show them; try again in a moment."));
             return;
@@ -445,10 +477,11 @@ public class SettingsActivity extends Activity {
             lp.topMargin = dp(6);
             LinearLayout t = column();
             t.addView(label(s.SSID, 15, TEXT));
-            t.addView(label(bars(s.level) + (secured ? " · secured" : " · open") + (here ? " · connected" : ""), 12, here ? BLUE : DIM));
+            boolean known = saved.containsKey(s.SSID);
+            t.addView(label(bars(s.level) + (secured ? " · secured" : " · open") + (known ? " · saved" : "") + (here ? " · connected" : ""), 12, here ? BLUE : DIM));
             r.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
             r.addView(label(here ? "✓" : "›", 18, here ? BLUE : DIM));
-            if (!here) r.setOnClickListener(v -> join(s));
+            if (!here) r.setOnClickListener(v -> { if (known) connectSaved(s.SSID, saved.get(s.SSID)); else join(s); });
             wifiList.addView(r, lp);
         }
     }
@@ -464,6 +497,14 @@ public class SettingsActivity extends Activity {
         LinearLayout box = column();
         box.setPadding(dp(20), dp(8), dp(20), 0);
         box.addView(pw);
+        CheckBox show = new CheckBox(this);
+        show.setText("Show password");
+        show.setTextColor(MUTED);
+        show.setOnCheckedChangeListener((b, on) -> {
+            pw.setInputType(InputType.TYPE_CLASS_TEXT | (on ? InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD : InputType.TYPE_TEXT_VARIATION_PASSWORD));
+            pw.setSelection(pw.getText().length());
+        });
+        box.addView(show);
         new AlertDialog.Builder(this).setTitle(s.SSID).setView(box)
             .setPositiveButton("Connect", (d, w) -> connect(s, pw.getText().toString()))
             .setNegativeButton("Cancel", null).show();
@@ -489,17 +530,110 @@ public class SettingsActivity extends Activity {
             }
             c.preSharedKey = "\"" + password + "\"";
         }
+        int prev = wm.getConnectionInfo() == null ? -1 : wm.getConnectionInfo().getNetworkId();
+        Integer old = savedNetworks().get(s.SSID);
+        if (old != null) wm.removeNetwork(old);             // a new password replaces the remembered one
         int id = wm.addNetwork(c);
-        if (id == -1) { toast("Android refused the network " + s.SSID + "."); return; }
+        if (id == -1) { wifiMessage("Android refused the network " + s.SSID + ".", RED); return; }
+        startJoin(s.SSID, id, prev, true);
+    }
+
+    /** The networks this app may use again: name -> Android's id (as a device owner, the ones it added). */
+    @SuppressWarnings("deprecation")
+    private Map<String, Integer> savedNetworks() {
+        Map<String, Integer> out = new LinkedHashMap<>();
+        try {
+            List<android.net.wifi.WifiConfiguration> all = wifi().getConfiguredNetworks();
+            if (all != null) for (android.net.wifi.WifiConfiguration c : all) {
+                String n = clean(c.SSID);
+                if (!n.isEmpty()) out.put(n, c.networkId);
+            }
+        } catch (SecurityException e) { /* not allowed: no saved list */ }
+        return out;
+    }
+
+    @SuppressWarnings("deprecation")
+    private void connectSaved(String ssid, int id) {
+        WifiInfo w = wifi().getConnectionInfo();
+        startJoin(ssid, id, w == null ? -1 : w.getNetworkId(), false);
+    }
+
+    @SuppressWarnings("deprecation")
+    private void forget(String ssid, int id) {
+        new AlertDialog.Builder(this).setTitle("Forget " + ssid + "?")
+            .setMessage("The phone no longer joins it by itself.")
+            .setPositiveButton("Forget", (d, w) -> {
+                boolean ok = wifi().removeNetwork(id);
+                wifiMessage(ok ? ssid + " forgotten." : "Android would not forget " + ssid + " (added by another app).", ok ? DIM : RED);
+                listNetworks();
+                showWifi();
+            })
+            .setNegativeButton("Cancel", null).show();
+    }
+
+    private void wifiMessage(String text, int colour) {
+        if (wifiMsg == null) return;
+        wifiMsg.setText(text);
+        wifiMsg.setTextColor(colour);
+        wifiMsg.setVisibility(text.isEmpty() ? View.GONE : View.VISIBLE);
+    }
+
+    /**
+     * Join and say what happens: "Connecting …", then "Connected" or "Wrong password". A wrong new password is
+     * forgotten again and the phone goes back to the network it was on, like the I/O extension and the sensors.
+     */
+    @SuppressWarnings("deprecation")
+    private void startJoin(String ssid, int id, int prev, boolean typed) {
+        WifiManager wm = wifi();
+        int serial = ++joinSerial;
+        stopJoinWatch();
         wm.disconnect();
         wm.enableNetwork(id, true);
         wm.reconnect();
-        wifiName.setText(s.SSID);
+        wifiName.setText(ssid);
         wifiDetail.setText("Connecting …");
+        wifiMessage("Connecting to " + ssid + " …", BLUE);
         wifiList.removeAllViews();
         stopScan();
-        // after the network is up: show it and look for the Pi on it
-        ui.postDelayed(() -> { showWifi(); testVenus(currentAddress(), false); }, 8000);
+        final boolean[] over = { false };
+        java.util.function.Consumer<String> failed = why -> {
+            if (over[0] || serial != joinSerial) return;
+            over[0] = true;
+            stopJoinWatch();
+            if (typed) wm.removeNetwork(id);
+            if (prev != -1 && prev != id) { wm.enableNetwork(prev, true); wm.reconnect(); }
+            wifiMessage(why, RED);
+            ui.postDelayed(this::showWifi, 3000);
+        };
+        joinReceiver = new BroadcastReceiver() {
+            @Override public void onReceive(Context c, Intent i) {
+                if (i.getIntExtra(WifiManager.EXTRA_SUPPLICANT_ERROR, 0) == WifiManager.ERROR_AUTHENTICATING)
+                    failed.accept("Wrong password for " + ssid + "." + (prev != -1 && prev != id ? " Back on the previous network." : ""));
+            }
+        };
+        registerReceiver(joinReceiver, new IntentFilter(WifiManager.SUPPLICANT_STATE_CHANGED_ACTION));
+        long until = System.currentTimeMillis() + 30000;
+        Runnable check = new Runnable() {
+            @Override public void run() {
+                if (over[0] || serial != joinSerial) return;
+                WifiInfo w = wm.getConnectionInfo();
+                if (w != null && ssid.equals(clean(w.getSSID())) && w.getIpAddress() != 0) {
+                    over[0] = true;
+                    stopJoinWatch();
+                    showWifi();
+                    wifiMessage("Connected to " + ssid + ".", GREEN);
+                    testVenus(currentAddress(), false);          // and look for the Pi on it
+                    return;
+                }
+                if (System.currentTimeMillis() > until) { failed.accept("Could not connect to " + ssid + " (no answer in 30 s)."); return; }
+                ui.postDelayed(this, 1000);
+            }
+        };
+        ui.postDelayed(check, 1000);
+    }
+
+    private void stopJoinWatch() {
+        if (joinReceiver != null) { try { unregisterReceiver(joinReceiver); } catch (IllegalArgumentException ignored) { } joinReceiver = null; }
     }
 
     // ------------------------------------------------------------------ save, leave, factory phone

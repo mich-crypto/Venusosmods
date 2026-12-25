@@ -45,6 +45,7 @@ static const char *resetReason() {
 void setup() {
   // Outputs first: the relays get their last position back before anything else
   // (they drop while the ESP32 restarts; in two-way mode a wrong position would switch the light).
+  use_begin();            // which parts are in use: the outputs read it
   outputs_begin();
   ebl_begin();
   usb_begin();
@@ -81,15 +82,15 @@ void setup() {
 void loop() {
   power_poll();
   ebl_poll();
-  fresh_poll();
-  watertemp_poll();
-  grey_poll();
+  if (used(P_FRESH)) fresh_poll();
+  if (used(P_WATER)) watertemp_poll();
+  if (used(P_GREY)) grey_poll();
   outputs_poll();
   inputs_poll();
   usb_poll();
-  tilt_poll();
-  climate_poll();
-  truma_poll();
+  if (used(P_TILT)) tilt_poll();
+  if (used(P_CLIMATE)) climate_poll();
+  if (used(P_TRUMA)) truma_poll();
 
   ble_poll();
   phone_poll();

@@ -248,11 +248,12 @@ button:disabled { opacity:.35; cursor:default; }
 .tog .t { flex:1; min-width:0; }
 .tog .t b { display:block; font-weight:500; font-size:.92rem; }
 .tog .t span { font-size:.74rem; color:var(--ink-3); }
-.sw { width:46px; height:28px; border-radius:14px; background:var(--panel-2); position:relative; flex:none; transition:background .2s; }
-.sw::after { content:""; position:absolute; top:3px; left:3px; width:22px; height:22px; border-radius:50%; background:var(--ink-3); transition:left .2s, background .2s; }
-.tog.on .sw { background:var(--green); } .tog.on .sw::after { left:21px; background:#fff; }
-.tog.on svg.i { color:var(--green); }
-.tog.auto .sw { background:var(--blue); } .tog.auto .sw::after { left:21px; background:#fff; }
+/* the one on/off switch: the same on Venus OS mods and on the I/O extension's and micro sensors' own pages */
+.sw { width:46px; height:28px; border-radius:14px; background:#2b2f34; position:relative; flex:none; transition:background .2s; }
+.sw::after { content:""; position:absolute; top:3px; left:3px; width:22px; height:22px; border-radius:50%; background:#8d8f92; transition:left .2s, background .2s; }
+.tog.on .sw { background:var(--blue); } .tog.on .sw::after { left:21px; background:#fff; }
+.tog.on svg.i { color:var(--blue); }
+.tog.auto .sw { background:#2b2f34; box-shadow:inset 0 0 0 2px var(--blue); } .tog.auto .sw::after { left:21px; background:var(--blue); }
 .step { display:flex; align-items:center; gap:8px; }
 .step button { width:44px; height:44px; border-radius:50%; background:var(--panel-2); font-size:1.4rem; }
 .step .v { flex:1; text-align:center; font-size:1.4rem; }
@@ -1198,7 +1199,8 @@ function pTilt(d) {
       '<div class="rows"><div><span>Pitch</span><span>' + signed(l.pitch) + '° · ' + side(l.pitch, 'front high', 'front low') + '</span></div>' +
       '<div><span>Roll</span><span>' + signed(l.roll) + '° · ' + side(l.roll, 'right low', 'left low') + '</span></div>' +
       '<div><span>Raise a wheel by</span><span>' + (ok(l.raise_mm) ? Math.round(l.raise_mm) + ' mm' : '–') + '</span></div></div>' +
-      '<div class="sub" style="margin-top:auto">Set as level on the I/O extension\'s page (Level).</div></div></div>';
+      '<button class="alloff" data-act="tiltzero" style="margin-top:auto">' + icon('tilt') + 'Set as level</button>' +
+      '<div class="sub">Park the van level first.</div></div></div>';
 }
 const order = t => ({ room: 0, outdoor: 1, fridge: 2, freezer: 3, generic: 4, battery: 5 }[t.kind] ?? 9) - (t.io_board ? 1 : 0);
 
@@ -1219,14 +1221,18 @@ function heatView(t) {
 }
 // What the change on its way touches, and how far it is: the tapped control carries it (a ring running around it
 // while the heater takes it, green with a tick when it has it, a shake when it did not). No words.
+// Only the control tapped last carries the ring, even when several taps go out as one command.
+const heatKey = v => v.heat === false && v.water === 'off' ? 'all' : 'room' in v ? 'dial' : v.water ? 'water:' + v.water
+  : v.fan ? 'fan:' + v.fan : 'pw';
 function heatMark(t) {
   const w = t && t.want;
-  if (S.heatLocal) return { v: S.heatLocal, st: 'hpend' };
+  const src = () => S.heatTap && (S.heatTap.id === null || S.heatTap.id === w.id) ? S.heatTap.key : heatKey(w.values || {});
+  if (S.heatLocal) return { v: S.heatLocal, st: 'hpend', src: S.heatTap ? S.heatTap.key : heatKey(S.heatLocal) };
   if (!w) return null;
-  if (!HEAT_DONE[w.stage]) { clearTimeout(S.heatPoll); S.heatPoll = setTimeout(() => { if (!S.dragging) refresh(); }, 1500); return { v: w.values, st: 'hpend' }; }
+  if (!HEAT_DONE[w.stage]) { clearTimeout(S.heatPoll); S.heatPoll = setTimeout(() => { if (!S.dragging) refresh(); }, 1500); return { v: w.values, st: 'hpend', src: src() }; }
   if (w.stage === 'replaced') return null;
   if (!S.heatEnd || S.heatEnd.id !== w.id) S.heatEnd = { id: w.id, at: Date.now() };
-  return Date.now() - S.heatEnd.at < 1600 ? { v: w.values, st: w.stage === 'confirmed' ? 'hdone' : 'hbad' } : null;
+  return Date.now() - S.heatEnd.at < 1600 ? { v: w.values, src: src(), st: w.stage === 'confirmed' ? 'hdone' : 'hbad' } : null;
 }
 // the ring keeps turning across redraws (and the tick keeps fading): their clocks come from here
 function heatClock() {
@@ -1234,7 +1240,7 @@ function heatClock() {
   r.setProperty('--spin', -(Date.now() % 1400) + 'ms');
   r.setProperty('--fade', -(S.heatEnd ? Math.min(1600, Date.now() - S.heatEnd.at) : 0) + 'ms');
 }
-const markOn = (m, k, val) => m && k in m.v && (val === undefined || m.v[k] === val) ? ' ' + m.st : '';
+const markOn = (m, key) => m && m.src === key ? ' ' + m.st : '';
 function hseg(act, opts, cur, cls, disabled, mark) {
   return '<div class="seg ' + (cls || '') + '">' + opts.map(([v, l, mk]) => '<button data-act="' + act + '" data-v="' + v + '" class="' +
     (String(cur) === String(v) ? 'on' : '') + (mk || '') + '"' + (disabled ? ' disabled' : '') + '>' + l + '</button>').join('') + '</div>';
@@ -1245,25 +1251,25 @@ function pHeater(d) {
   const t = heatView(t0), ui = t0.ui || {}, live = t.live, col = live && t.heat ? css('--orange') : css('--grey');
   const lo = ui.room_min || 5, hi = ui.room_max || 30, dis = live ? '' : ' disabled', m = heatMark(t0);
   heatClock();
-  const off = m && m.v.heat === false, allOff = off && m.v.water === 'off';
-  const steps = [['off', 'Off', off && !allOff ? ' ' + m.st : '']].concat((ui.heat_steps || []).map(n => [n, n + '°', m && m.v.room === n ? ' ' + m.st : '']));
+  const steps = [['off', 'Off', markOn(m, 'step:off')]].concat((ui.heat_steps || []).map(n => [n, n + '°', markOn(m, 'step:' + n)]));
   const stepNow = !live ? '' : t.heat ? Math.round(t.set) : 'off';
   $('page').innerHTML = pageHead('Heater', '') + '<div class="heater">' +
-    '<div class="panel" style="display:flex;flex-direction:column;justify-content:center;gap:10px"><div class="dial' + markOn(m, 'room') + '" id="dial"' + (live ? '' : ' data-off="1"') + '>' + dialSvg(ok(t.set) ? (t.set - lo) / (hi - lo) : 0, col) +
+    '<div class="panel" style="display:flex;flex-direction:column;justify-content:center;gap:10px"><div class="dial' + markOn(m, 'dial') + '" id="dial"' + (live ? '' : ' data-off="1"') + '>' + dialSvg(ok(t.set) ? (t.set - lo) / (hi - lo) : 0, col) +
       '<div class="c"><div class="set"><span id="dial-set">' + (ok(t.set) ? f(t.set, 0) : '–') + '</span><small>°C</small></div><div class="now">Room ' + (live ? f(t.room) : '–') + ' °C</div>' +
       '<div class="s" style="color:' + col + '">' + (!live ? 'No data' : t.heat ? 'Heating' : 'Off') + '</div></div></div>' +
-      '<div class="hrow"><button data-act="minus"' + dis + '>−</button><button class="power' + (live && t.heat ? ' on' : '') + (allOff || !m || Object.keys(m.v).join() !== 'heat' ? '' : ' ' + m.st) + '" data-act="heat"' + dis + '>' + icon('power') + '</button><button data-act="plus"' + dis + '>+</button></div></div>' +
+      '<div class="hrow"><button data-act="minus"' + dis + '>−</button><button class="power' + (live && t.heat ? ' on' : '') + markOn(m, 'pw') + '" data-act="heat"' + dis + '>' + icon('power') + '</button><button data-act="plus"' + dis + '>+</button></div></div>' +
     '<div class="hctl">' +
       '<div><div class="label" style="margin:0 2px 4px">Heater</div>' + hseg('hstep', steps, stepNow, 'orange', !live) + '</div>' +
       '<div><div class="label" style="margin:0 2px 4px">Hot water' + (ok(t.wt) ? '<span class="r">' + f(t.wt, 0) + ' °C</span>' : '') + '</div>' +
-        hseg('water', (ui.water || []).map(([v, l]) => [v, l, allOff ? '' : markOn(m, 'water', v)]), live ? t.water : '', 'orange', !live) + '</div>' +
-      '<div><div class="label" style="margin:0 2px 4px">Fan</div>' + hseg('fan', (ui.fan || []).map(([v, l]) => [v, l, markOn(m, 'fan', v)]), live ? t.fan : '', '', !live) + '</div>' +
-      '<button class="alloff' + (allOff ? ' ' + m.st : '') + '" data-act="alloff"' + dis + '>' + icon('power') + 'All off</button>' +
+        hseg('water', (ui.water || []).map(([v, l]) => [v, l, markOn(m, 'water:' + v)]), live ? t.water : '', 'orange', !live) + '</div>' +
+      '<div><div class="label" style="margin:0 2px 4px">Fan</div>' + hseg('fan', (ui.fan || []).map(([v, l]) => [v, l, markOn(m, 'fan:' + v)]), live ? t.fan : '', '', !live) + '</div>' +
+      '<button class="alloff' + markOn(m, 'all') + '" data-act="alloff"' + dis + '>' + icon('power') + 'All off</button>' +
     '</div>' + schedPanel() + '</div>';
 }
 // a change goes to the Pi at once; the Pi collects taps for a moment and sends one command
-async function heatSend(values, label) {
+async function heatSend(values, label, tap) {
   if (!S.data || !S.data.authed) { askPassword(); return; }
+  const mine = S.heatTap = { id: null, key: tap || heatKey(values) };
   S.heatLocal = Object.assign({}, S.heatLocal || {}, values);
   const form = {};
   for (const k in values) form[k] = k === 'heat' ? (values[k] ? 'on' : 'off') : values[k];
@@ -1273,6 +1279,7 @@ async function heatSend(values, label) {
   if (r.status === 401) askPassword();
   else if (!r.ok) toast(r.data.error || label + ': not sent', true);
   if (S.data && S.data.truma && r.data.want) S.data.truma.want = r.data.want;
+  if (r.data && r.data.want && S.heatTap === mine) mine.id = r.data.want.id;
   render();
 }
 // the failed step is said once, in words
@@ -1615,7 +1622,17 @@ document.addEventListener('click', ev => {
     return heatSend({ room: v, heat: true }, 'Set point ' + v + ' °C');
   }
   if (act === 'heat') return heatSend({ heat: !tv.heat }, tv.heat ? 'Heating off' : 'Heating on');
-  if (act === 'hstep') return b.dataset.v === 'off' ? heatSend({ heat: false }, 'Heating off') : heatSend({ heat: true, room: +b.dataset.v }, 'Heating ' + b.dataset.v + ' °C');
+  if (act === 'hstep') return b.dataset.v === 'off' ? heatSend({ heat: false }, 'Heating off', 'step:off') : heatSend({ heat: true, room: +b.dataset.v }, 'Heating ' + b.dataset.v + ' °C', 'step:' + b.dataset.v);
+  if (act === 'tiltzero') {
+    if (!S.data || !S.data.authed) { askPassword(); return; }
+    if (!confirm('Is the van level now? This position becomes level.')) return;
+    api('/api/sender_cmd', { c: 'tilt level' }).then(r => {
+      if (r.status === 401) { askPassword(); return; }
+      toast(r.ok ? 'Set as level' : (r.data.error || 'Not set'), !r.ok);
+      if (r.ok) setTimeout(refresh, 2500);
+    });
+    return;
+  }
   if (act === 'alloff') return heatSend({ heat: false, water: 'off' }, 'All off');
   if (act === 'water') return heatSend({ water: b.dataset.v }, 'Hot water');
   if (act === 'fan') return heatSend({ fan: b.dataset.v }, 'Fan');

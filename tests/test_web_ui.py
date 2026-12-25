@@ -625,12 +625,9 @@ class StarlinkApiTests(AppTestCase):
         self.assertIn('timed out', body_of(self.get('/api/update_check'))['error'])
 
     def sensor_ready(self, wifi=True):
-        text = self.config_text()
-        if wifi:
-            text = text.replace('#wifi_ssid = Camper', 'wifi_ssid = Camper').replace('#wifi_password = ...', 'wifi_password = s3cret')
-        with open(self.config, 'w') as f:
-            f.write(text)
-        self.values = {'/Hydro/Mac': 'AA:BB:CC:DD:EE:01', '/FirmwareVersion': '4.0', '/Hydro/WifiIp': ''}
+        # the water driver reaches the I/O extension over the Wi-Fi network (the only link since 2.37)
+        self.values = {'/Hydro/LinkStatus': 'ok', '/Hydro/Transport': 'wifi', '/FirmwareVersion': '4.0',
+                       '/Hydro/WifiIp': '192.168.1.60', '/Hydro/WifiSsid': 'Camper'}
         self.app.devices = lambda: ([{'service': 'com.victronenergy.tank.esp32_hydro', 'kind': 'tank', 'values': self.values}], [])
         self.app.dbus_dump = lambda name, max_age=None: dict(self.values)
         self.app.own_ip = lambda: '192.168.1.5'
@@ -708,11 +705,11 @@ class StarlinkApiTests(AppTestCase):
         self.values['/Hydro/CommandResult'] = '[{"s":"MOS","r":-50}]'
         self.assertEqual(body_of(self.get('/api/sender_cmd'))['result'], '[{"s":"MOS","r":-50}]')
 
-    def test_update_when_the_sensor_is_only_reached_over_wifi(self):
+    def test_update_needs_an_answer_over_wifi(self):
         self.sensor_ready(wifi=False)
-        self.values.pop('/Hydro/Mac')                                    # no Bluetooth broadcast heard
+        self.values['/Hydro/LinkStatus'] = 'no answer over Wi-Fi from 192.168.1.60'
         self.assertEqual(self.post('/api/sender_update', {}).status, 409)
-        self.values['/Hydro/Transport'] = 'wifi'                          # but the driver reads it over Wi-Fi
+        self.values['/Hydro/ReadTime'] = int(time.time())                 # but its readings come in
         import starlink_hub
         orig = starlink_hub.run_async
         starlink_hub.run_async = lambda *a, **k: None
@@ -733,15 +730,9 @@ class StarlinkApiTests(AppTestCase):
         finally:
             starlink_hub.run_async = orig
 
-    def test_sensor_update_over_wifi_needs_the_wifi(self):
-        self.sensor_ready(wifi=False)
-        r = self.post('/api/sender_update', {'via': 'wifi'})
-        self.assertEqual(r.status, 400)
-        self.assertIn('Settings → Connection', body_of(r)['error'])
-
-    def test_sensor_update_over_bluetooth(self):
+    def test_sensor_update_sent_by_the_driver(self):
         sent = self.sensor_ready(wifi=False)
-        self.assertEqual(self.post('/api/sender_update', {}).status, 200)                # no Wi-Fi set: Bluetooth
+        self.assertEqual(self.post('/api/sender_update', {}).status, 200)                # default: the driver uploads it
         image = bytearray(200000)
         image[0], image[27] = 0xE9, 0x3C
         with open(self.app.FW_FILE, 'wb') as f:
@@ -817,7 +808,7 @@ class StarlinkApiTests(AppTestCase):
         p = body_of(self.get('/api/state'))['power']
         self.assertEqual((p['now'], p['since_boot'], p['count'], p['volts']), (False, False, 0, 5.13))
 
-    def test_hanging_bluetooth_update_can_be_cancelled_and_ends_by_itself(self):
+    def test_hanging_upload_can_be_cancelled_and_ends_by_itself(self):
         sent = self.sensor_ready(wifi=False)
         image = bytearray(200000)
         image[0], image[27] = 0xE9, 0x3C
@@ -840,10 +831,10 @@ class StarlinkApiTests(AppTestCase):
 
     def test_sensor_update_over_wifi(self):
         sent = self.sensor_ready()
-        self.assertEqual(self.post('/api/sender_update', {}).status, 200)
+        self.assertEqual(self.post('/api/sender_update', {'via': 'wifi'}).status, 200)
         argv, cb = self.started[-1]
         self.assertIn('WEBPAGE-UPDATE-ONLY_devboard.bin', ' '.join(argv))   # board not known: the safe build
-        self.assertEqual(self.post('/api/sender_update', {}).status, 409)                 # one at a time
+        self.assertEqual(self.post('/api/sender_update', {'via': 'wifi'}).status, 409)                 # one at a time
         image = bytearray(200000)
         image[0], image[27] = 0xE9, 0x3C
         with open(self.app.FW_FILE, 'wb') as f:
@@ -865,7 +856,7 @@ class StarlinkApiTests(AppTestCase):
     def test_reinstalling_the_same_version_finishes_too(self):
         self.sensor_ready()
         self.values['/Hydro/Uptime'] = 5000
-        self.post('/api/sender_update', {})
+        self.post('/api/sender_update', {'via': 'wifi'})
         image = bytearray(200000)
         image[0], image[27] = 0xE9, 0x3C
         with open(self.app.FW_FILE, 'wb') as f:
@@ -878,9 +869,9 @@ class StarlinkApiTests(AppTestCase):
         self.assertEqual(log['state'], 'done')
         self.assertIn('installed again', log['text'])
 
-    def test_cancelling_a_wifi_update_sends_nothing_over_bluetooth(self):
+    def test_cancelling_a_download_sends_nothing(self):
         sent = self.sensor_ready()
-        self.post('/api/sender_update', {})
+        self.post('/api/sender_update', {'via': 'wifi'})
         image = bytearray(200000)
         image[0], image[27] = 0xE9, 0x3C
         with open(self.app.FW_FILE, 'wb') as f:
@@ -893,7 +884,7 @@ class StarlinkApiTests(AppTestCase):
 
     def test_sensor_update_reports_the_sensor_error(self):
         self.sensor_ready()
-        self.post('/api/sender_update', {})
+        self.post('/api/sender_update', {'via': 'wifi'})
         image = bytearray(200000)
         image[0], image[27] = 0xE9, 0x3C
         with open(self.app.FW_FILE, 'wb') as f:
@@ -1811,21 +1802,18 @@ class SetupGuideTests(AppTestCase):
 
     def test_scan_names_what_it_finds(self):
         import test_drivers as td
-        import esp32_hydro_protocol as esp
         gas = td.mopeka_packet(td.MopekaParserTests.PAIRS, sync=True)
         self.app.managed_objects = lambda: self.objects([
             {'Address': 'AA:BB:CC:DD:EE:01', 'RSSI': -60, 'ManufacturerData': {0x000D: list(gas)}},
-            {'Address': 'AA:BB:CC:DD:EE:02', 'RSSI': -80, 'ManufacturerData': {0xFFFF: list(esp.build(2, 50, 37.5, 75, 200))}},
             {'Address': 'ED:67:39:CB:69:6C', 'RSSI': -50, 'Name': 'A1-0AD4', 'UUIDs': []},
             {'Address': '11:22:33:44:55:66', 'RSSI': -40, 'Name': 'Someone\'s TV'},
             {'Address': '11:22:33:44:55:77', 'Name': 'Not heard just now'}])
         d = body_of(self.get('/api/scan'))
         self.assertEqual([(x['kind'], x['mac'], x['bars']) for x in d['devices']],
-                         [('fridge', 'ED:67:39:CB:69:6C', 4), ('gas', 'AA:BB:CC:DD:EE:01', 3), ('water', 'AA:BB:CC:DD:EE:02', 1)])
+                         [('fridge', 'ED:67:39:CB:69:6C', 4), ('gas', 'AA:BB:CC:DD:EE:01', 3)])   # the I/O extension is on the Wi-Fi
         self.assertEqual(d['others'], 1)                                          # the TV is only counted
         gas_row = d['devices'][1]
         self.assertTrue(gas_row['sync'] and gas_row['distance_mm'])
-        self.assertEqual(d['devices'][2]['device_id'], 2)
         self.assertEqual(d['devices'][0]['known'], 'fridge')                      # the example config has this fridge's address
         everything = body_of(self.get('/api/scan', query='all=1'))['devices']
         self.assertIn('Someone\'s TV', [x['label'] for x in everything])
@@ -1894,7 +1882,8 @@ class SetupGuideTests(AppTestCase):
         r = self.post('/api/ioboard_add', {})
         self.assertEqual(r.status, 200, r.body)
         sec = ct.parse_ini(self.config_text())['io_board']
-        self.assertEqual((sec['connection'], sec['in1_mode'], sec['sender_password']), ('wifi', 'alarm', 'secret12'))
+        self.assertEqual(sec['in1_mode'], 'alarm')
+        self.assertNotIn('connection', sec)                                      # Wi-Fi only
         self.assertTrue(os.path.islink(os.path.join(self.svc, 'io_board')))
         self.assertIn('io_board', open(self.rc).read())
         with open(self.config, 'a') as f:                                        # set up again: the settings stay
@@ -1919,9 +1908,10 @@ class SetupGuideTests(AppTestCase):
         self.post('/api/device_add', {'kind': 'fridge', 'mac': 'ED:67:39:CB:69:99', 'speed': 'fast'})     # replacing the fridge
         fr = ct.parse_ini(self.config_text())['fridge']
         self.assertEqual((fr['mac'], fr['poll_interval']), ('ED:67:39:CB:69:99', '900'))
-        r = self.post('/api/device_add', {'kind': 'water', 'device_id': '3', 'name': 'Fresh water'})
+        self.assertEqual(self.post('/api/device_add', {'kind': 'water', 'host': 'x; reboot'}).status, 400)
+        r = self.post('/api/device_add', {'kind': 'water', 'host': '192.168.1.60', 'name': 'Fresh water'})
         self.assertEqual(r.status, 200, r.body)
-        self.assertEqual(ct.parse_ini(self.config_text())['esp32_hydro']['device_id'], '3')
+        self.assertEqual(ct.parse_ini(self.config_text())['esp32_hydro']['sensor_host'], '192.168.1.60')
         self.assertEqual(self.post('/api/device_add', {'kind': 'water'}, csrf=False).status, 403)
 
 
@@ -2289,7 +2279,10 @@ class DashboardDataTests(unittest.TestCase):
     def test_device_list(self):
         sv = [('com.victronenergy.switch.io_board', {'/Mgmt/ProcessName': 'io_board.py', '/Connected': 1, '/IoBoard/Firmware': '5.8'}),
               ('com.victronenergy.tank.esp32', {'/Mgmt/ProcessName': 'esp32_hydro_tank.py', '/Connected': 0}),
-              ('com.victronenergy.tank.mopeka', {'/Mgmt/ProcessName': 'mopeka_venus.py', '/Connected': 1, '/CustomName': 'Gas bottle'}),
+              ('com.victronenergy.temperature.mopeka_temp', {'/Mgmt/ProcessName': 'mopeka_venus.py', '/Connected': 0,
+                                                             '/CustomName': 'Outdoor', '/Mgmt/Connection': 'Bluetooth LE FC:45'}),
+              ('com.victronenergy.tank.mopeka', {'/Mgmt/ProcessName': 'mopeka_venus.py', '/Connected': 1, '/CustomName': 'Gas bottle',
+                                                 '/Mgmt/Connection': 'Bluetooth LE FC:45'}),
               ('com.victronenergy.temperature.fridge_a', {'/Mgmt/ProcessName': 'fridge_venus.py', '/Connected': 0}),
               ('com.victronenergy.temperature.fridge_b', {'/Mgmt/ProcessName': 'fridge_venus.py', '/Connected': 1}),
               ('com.victronenergy.battery.ttyUSB0', {'/Mgmt/ProcessName': 'dbus-serialbattery.py', '/Connected': 1, '/ProductName': 'JK BMS'}),
@@ -2298,7 +2291,9 @@ class DashboardDataTests(unittest.TestCase):
         nodes = [{'id': 'a1b2c3', 'name': 'Van air', 'online': True, 'age': 4, 'fw': '1.0.1'}]
         d = web_ui.device_list(sv, nodes, 40)
         # io_board.py and esp32_hydro_tank.py read the same board: one I/O extension
-        self.assertEqual([e['name'] for e in d], ['I/O extension', 'Android display', 'Van air', 'Fridge', 'Gas bottle', 'JK BMS'])
+        # the gas sensor's temperature is part of the gas bottle, not a device of its own
+        self.assertEqual([e['name'] for e in d], ['I/O extension', 'Android display', 'Van air', 'Fridge', 'Mopeka', 'JK BMS'])
+        self.assertEqual((d[4]['ok'], d[4]['note']), (True, 'Gas bottle · Outdoor'))
         self.assertEqual(d[0]['kind'], 'ioext')
         self.assertEqual((d[0]['ok'], d[0]['note']), (True, 'firmware 5.8'))   # one of its drivers answers
         self.assertTrue(d[3]['ok'])                                             # one fridge zone answers
@@ -2684,3 +2679,61 @@ class BackupWifiTests(AppTestCase):
         r = self.post('/api/driver_config', {'section': 'backup_wifi', 'f.ssid': 'Phone', 'f.password': 'longenough'})
         self.assertEqual(r.status, 200)
         self.assertIn('[backup_wifi]', self.config_text())
+
+
+class ConnectivityTests(AppTestCase):
+    """Settings -> Connectivity (routes_wifi.py): the Pi's Wi-Fi, the Venus OS access point."""
+
+    def setUp(self):
+        super(ConnectivityTests, self).setUp()
+        self.cm = os.path.join(self.tmp, 'connman')
+        os.makedirs(self.cm)
+        self.app.CONNMAN_DIRS = (self.cm,)
+        self.nets = [{'name': 'Starlink', 'id': 'wifi_a', 'path': '/s/wifi_a', 'state': 'online', 'strength': 70, 'saved': True, 'security': ['psk']},
+                     {'name': 'Camp', 'id': 'wifi_b', 'path': '/s/wifi_b', 'state': 'idle', 'strength': 30, 'saved': False, 'security': []}]
+        self.app.wifi_services = lambda: self.nets
+        self.app.net_cable = lambda: False
+        self.ap = [1]
+        self.app.net_ap = lambda: self.ap[0]
+        self.calls = []
+        self.app._connman = lambda path, iface, method: self.calls.append((path, method))
+        self.app.backup_scan = lambda: self.calls.append(('scan',))
+        self.app.backup_connect = lambda name: self.calls.append(('connect', name))
+
+    def test_lists_networks_without_passwords(self):
+        d = body_of(self.get('/api/network'))
+        self.assertEqual(d['pi'], {'name': 'Starlink', 'strength': 70})
+        self.assertEqual([(n['name'], n['secure'], n['saved']) for n in d['networks']], [('Starlink', True, True), ('Camp', False, False)])
+        self.assertEqual(d['ap'], 1)
+
+    def test_join_writes_connmans_file(self):
+        r = self.post('/api/network', {'do': 'join', 'ssid': 'Camp', 'password': 'secret-pw'})
+        self.assertEqual(r.status, 200, r.body)
+        with open(os.path.join(self.cm, 'vanmods-join.config')) as f:
+            text = f.read()
+        self.assertIn('Name = Camp', text)
+        self.assertIn('Passphrase = secret-pw', text)
+        self.assertIn(('connect', 'Camp'), self.calls)
+        self.assertNotIn('secret-pw', r.body.decode())
+        self.assertEqual(self.post('/api/network', {'do': 'join', 'ssid': 'Camp', 'password': 'short'}).status, 400)
+
+    def test_forget_keeps_one_way_in(self):
+        self.ap[0] = 0
+        self.assertEqual(self.post('/api/network', {'do': 'forget', 'ssid': 'Starlink'}).status, 409)
+        self.ap[0] = 1
+        self.assertEqual(self.post('/api/network', {'do': 'forget', 'ssid': 'Starlink'}).status, 200)
+        self.assertIn(('/s/wifi_a', 'Remove'), self.calls)
+
+    def test_access_point_switch(self):
+        sent = []
+
+        class Bus(object):
+            def call_blocking(inner, name, path, iface, method, sig, args, timeout=None):
+                sent.append((name, path, int(args[0])))
+                return 0
+        self.app._bus = Bus()
+        self.assertEqual(self.post('/api/network', {'do': 'ap', 'on': '0'}).status, 200)
+        self.assertEqual(sent, [('com.victronenergy.settings', '/Settings/Services/AccessPoint', 0)])
+
+    def test_needs_the_pin(self):
+        self.assertEqual(self.post('/api/network', {'do': 'scan'}, auth=False).status, 401)

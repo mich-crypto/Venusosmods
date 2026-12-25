@@ -10,13 +10,15 @@ The board is the hardware in `hardware/io-board`. Rev 0.5 is ordered and frozen.
 
 ## Transports
 
-The board offers the same data three ways. The Pi uses Wi-Fi when it can, and Bluetooth when it can't.
+The Pi reads the board over the van Wi-Fi only (mods 2.37, firmware 5.25). The board must be on the same Wi-Fi as
+the Pi (Wi-Fi mode `van`), or the Pi on the board's own network (`ap`).
 
 | Transport | What | Pi code |
 |---|---|---|
-| BLE advertisement | Tank level, volume, height, temperatures, grey rods; 16–19 bytes, company id `0xFFFF`, magic `VH`, protocol byte = 1 | `esp32_hydro_protocol.py` (format in its docstring), firmware `link_ble.cpp` `buildPayload()` |
-| BLE GATT link | Commands as text: write `b'C' + command` to `5f6d0002-…`; the reply is notified on `5f6d0003-…` in chunks ending with EOT `0x04` | `ble_gatt.py`, UUIDs in `esp32_hydro_protocol.py` |
-| Wi-Fi HTTP | The same commands and readings over the van Wi-Fi | `esp32_wifi_link.py` (same interface as the GATT client) |
+| Wi-Fi HTTP | Readings (`/api/status`, `/api/io`) and the commands as text (`POST /api/cmd`) | `esp32_wifi_link.py`, framing (`b'C' + command`, replies ended by EOT `0x04`) in `esp32_hydro_protocol.py` |
+
+The Bluetooth broadcast (`VH`, company id `0xFFFF`) and the GATT link (`5f6d0001-…`) are gone. The board's Bluetooth
+is only for the owner's iPhone (`phone`, `bt on|off`). A firmware before 5.25 still broadcasts; mods 2.37 ignores it.
 
 ## Wi-Fi HTTP API (firmware `link_wifi.cpp`)
 
@@ -63,8 +65,8 @@ The command `io` (and `GET /api/io`) returns one JSON object: `io <json>` over t
 
 - The Pi downloads the image from GitHub and checks it.
 - It serves the image once at `http://<pi>:8088/fw/<random>.bin`.
-- It sends `fwget <url>` over the link.
-- The board downloads the image over Wi-Fi (firmware 4.1+).
+- The water driver posts the image to the board's `POST /update` (the default), or sends `fwget <url>` and the board
+  downloads it (firmware 4.1+). `ota begin|status|end|abort` (the Bluetooth update) answers an error from 5.25.
 - The micro sensors use the same pattern.
 
 ## Change log of the contract
@@ -90,5 +92,9 @@ The command `io` (and `GET /api/io`) returns one JSON object: `io <json>` over t
 | 5.15 | No protocol change: after the CP plus acknowledges a heater or timer update, the `truma` answer shows the new settings at once (before: only after the CP plus's next status), and `pend` turns 0 with them; the board asks the CP plus to fetch an update every 1 s (was 5 s) |
 | 5.14 | No protocol change: `GET /` is sent gzip-compressed (`Content-Encoding: gzip`, `web_page_gz.h` from `tools/gzip_page.py`); the page's Truma tab has the *Control the heater* switch (`truma answer on/off`, `lin.answer` / `lin.registered` in `/api/status`) |
 | 5.11 | No change to the answer or the commands. The PIN lock is off again (`auth` is accepted and ignored, `pin set` declined) |
+| 5.28 | Wi-Fi join feedback: `/api/status` adds `join` `{ssid, st, msg}` (`st`: `trying`, `ok`, `failed`; for 3 min after a `wifi join`); the `info` answer adds `jn` `{s, st, m}` (same, shorter keys); `/api/wifiscan` adds `o` (open network) and `k` (saved on the board). A typed password that is wrong is taken back: the board returns to the network it was on |
+| 5.27 | No protocol change in fields: `power.low` is always `false` and `power.low_v` and `usb.low_v` are `null` (no low-voltage protection on the board: the JK BMS protects the battery); `usb low` only answers that it is no longer used; `usb.block` no longer says `low battery` |
+| 5.26 | Parts in use: every input, output and sensor can be set to *not used* (command `use <part> on|off`, parts `ebl out1 out2 usb in1 in2 in3 fresh grey water climate tilt truma`). The `io` answer adds `unused` (list of part keys) and `use` (`[{k, l, used}]`); `/api/status` adds `unused`; `out[]`, `in[]`, `usb` and `ebl` add `used`. A part not used is not driven or read: its commands answer `error … not used`, an output is switched off, an input is never `active`, a sensor is not polled. The Pi leaves it out of Venus OS and the pages; the names of outputs and inputs (`out[].name`, `in[].name`) show in Venus OS |
+| 5.25 | No Bluetooth link to the Pi: no `VH` broadcast, no GATT service, `ota …` answers an error. `wifi mode` takes `van` and `ap` (`auto` counts as `van`, `off` is refused); a saved `auto` or `off` starts as `van`. The AP fallback starts when the Pi is silent over Wi-Fi for 15 min. Fields kept with fixed values: `ble_adv` false, `ble_conn` 0, `ble_restarts` 0; `bt` and `mac` are the iPhone Bluetooth |
 | 5.10 | `fw_ota`: `rolled_back` (the last update did not start and the previous firmware runs again), `trial` (a new firmware runs its first minute). The PIN lock is on again |
 | – | Truma schedules run on the Pi (`routes_truma.py`), not in the firmware: the CP plus clock has no weekday. The Pi sends `truma set heat=on room=<n>` / `heat=off` at a schedule's edges. A firmware that sends `truma.sch` itself still wins on the dashboard |

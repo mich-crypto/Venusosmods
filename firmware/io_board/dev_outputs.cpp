@@ -49,6 +49,13 @@ static void setOutput(uint8_t i, bool on) {
   dlog("output %u (%s) %s", i + 1, outs[i].name.c_str(), on ? "on" : "off");
 }
 
+void outputs_release(uint8_t i) {
+  if (!HAS_BOARD_IO || i > 1) return;
+  outs[i].want = false;
+  setRelay(i, false);
+  dlog("output %u (%s) off: not used", i + 1, outs[i].name.c_str());
+}
+
 void outputs_begin() {
   if (!HAS_BOARD_IO) return;
   outs[0].drv = PIN_OUT1_DRV; outs[0].sense = PIN_OUT1_SENSE;
@@ -61,6 +68,7 @@ void outputs_begin() {
   }
   prefs.end();
   for (uint8_t i = 0; i < 2; i++) {
+    if (!used(P_OUT1 + i)) outs[i].relay = false;     // not used: the relay stays off
     pinMode(outs[i].drv, OUTPUT);
     digitalWrite(outs[i].drv, outs[i].relay ? HIGH : LOW);
     pinMode(outs[i].sense, INPUT);  // 10 k pull-up on the board
@@ -86,7 +94,7 @@ String outputs_json() {
     if (i) j += ',';
     j += "{\"n\":" + String(i + 1) + ",\"name\":\"" + jsonEsc(outs[i].name) + "\",\"on\":" + jb(isOn(i)) +
          ",\"relay\":" + jb(outs[i].relay) + ",\"load\":" + jb(outs[i].load.state) +
-         ",\"mode\":\"" + (outs[i].twoway ? "twoway" : "direct") + "\"}";
+         ",\"mode\":\"" + (outs[i].twoway ? "twoway" : "direct") + "\",\"used\":" + jb(used(P_OUT1 + i)) + "}";
   }
   return j + "]";
 }
@@ -119,7 +127,9 @@ bool outputs_cmd(const String &cmd, String &rest) {
   }
   if (n < 1 || n > 2) { out->print("out <1|2> on | off | toggle | mode direct|twoway | name <text>"); return true; }
   uint8_t i = n - 1;
-  if (sub == "on" || sub == "off" || sub == "toggle") {
+  if ((sub == "on" || sub == "toggle") && !used(P_OUT1 + i)) {
+    out->printf("error out %d: not used (use out%d on)", n, n);
+  } else if (sub == "on" || sub == "off" || sub == "toggle") {
     bool on = sub == "toggle" ? !isOn(i) : sub == "on";
     setOutput(i, on);
     out->printf("ok out %d %s", n, on ? "on" : "off");

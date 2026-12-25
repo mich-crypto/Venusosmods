@@ -4,6 +4,113 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## Van Display 1.4.5 – 2026-12-22
+- **Wi-Fi joins like the other devices** (on the dedicated phone): *Saved* networks with Connect and Forget,
+  *Nearby* with a "saved" tag (tap a saved one: no password again), a *Show password* tick, and a line that says
+  what happens: connecting…, connected, or **wrong password** (a wrong new password is forgotten and the phone goes
+  back to the network it was on). A normal phone still opens Android's own Wi-Fi panel.
+
+## 2.37.4 – 2026-12-22
+- **Joining a Wi-Fi works the same everywhere** (I/O extension page, micro sensor page, Venus OS mods for the
+  I/O extension and for the Pi itself): the saved networks, the networks nearby, tap one; a saved network connects
+  without asking the password again. Right under the list it says what happens: connecting…, connected (with the
+  address), or wrong password / not found. A wrong password on the I/O extension is taken back (firmware 5.28;
+  micro sensor 1.0.22).
+- **Settings → Connectivity: Device pages**: links to the Pi, the I/O extension (through the Pi and by its
+  address) and every micro sensor, each opening in a new window.
+- **Devices → I/O extension shows the board's own page**, as when you open it on the board (through the Pi, so
+  also over Tailscale), with its address as a link. When the board does not answer it says so instead of a white
+  frame. The *Live reading* card, the address field and the password field are gone (both are found by
+  themselves).
+- **Settings:** *Android display* is its own section (the dashboard's look); the PIN has its own small section; the
+  setup guide is gone.
+- **Home:** an *Alternator* tile (watts, amps) and a *Shore power* tile instead of "Charging · Orion XS …";
+  the Switches & inputs tile has a Switches part and an Inputs part.
+- **Telegram: what to send, one tick per kind**, grouped by where it comes from: the alarm, Victron devices,
+  weather, the gas sensor (battery, silent), the fridge, the I/O extension, micro sensors (CO₂, silent), Wi-Fi
+  (weak signal), the Pi, Starlink.
+
+## 2.37.3 – 2026-12-22
+- **Names of the I/O extension's outputs and inputs are the same everywhere.** Renamed on the board, in Venus OS
+  mods (Settings → Inputs & outputs) or in the Venus OS GUI: the name goes to the other two. The settings page
+  shows the name in use.
+- **Parts set to "not used" stay out of the dashboard and the overviews**, also before the driver has restarted
+  (outputs, inputs, van level, climate).
+- **Dashboard → Van level: Set as level** button (the board's `tilt level`).
+- **I/O extension page → Tilt: the level as a picture**, as on the dashboard (firmware 5.27).
+- **No low-voltage protection on the I/O extension any more**: the JK BMS protects the battery (firmware 5.27).
+- **I/O extension page, simpler (firmware 5.27):** Outputs and Inputs are one list each: the name (edit it in
+  place), an *In use* tick and the settings next to it. 12 V system: one switch and a tick *Switch 12 V on at
+  start-up*. No Battery tab (the voltage stays on the Overview), no Test card under Fresh water. Input 1 is
+  called *Input 1* (no longer *Gas alarm*).
+- **Switching the I/O extension to "AP only" asks first**: it then leaves the van Wi-Fi and the Pi loses it.
+- **Heater: one ring at a time.** After several quick taps only the control tapped last shows the ring
+  (dashboard, Venus OS mods, the I/O extension's page).
+
+## 2.37.2 – 2026-12-22
+- **Any input, output or sensor can be set to "not used".** On the I/O extension (firmware 5.26, its page:
+  System → Parts in use) and on a micro sensor (firmware 1.0.21, settings group *In use*). A part that is not used
+  is left out of Venus OS, the pages and the alarms; the board no longer drives or reads it. The drivers restart
+  by themselves when the set changes.
+- **Names given on the I/O extension show in Venus OS mods** (outputs and inputs). A rename in Venus OS stays until
+  the name on the board changes again.
+
+## 2.37.1 – 2026-12-22
+- **Home: the Switches & inputs tile is whole again.** Since 2.36.43 it was squashed to the size of one on/off
+  switch (it shared the switch's style name), so its switches and inputs spilled over Alarm, Starlink and System
+  on the phone.
+
+## 2.37.0 – 2026-12-22
+- **No Bluetooth link between the I/O extension and Venus OS.** The Pi reads it over the Wi-Fi network only: the
+  water driver and the I/O board driver no longer scan or connect over Bluetooth, and the firmware update goes
+  over the network (under a minute). The setup guide asks for the I/O extension's address (empty: watertank.local)
+  instead of a Bluetooth scan. Its Wi-Fi panel has *Wi-Fi network* and *AP only*; the Bluetooth switch is now only
+  for the iPhone. Settings `connection`, `mac`, `device_id`, `wifi_mode`, `wifi_ssid`, `wifi_password` and
+  `ble_interval` are no longer used.
+- **Before you update:** the I/O extension must be on the same Wi-Fi as the Pi. A board set to *Bluetooth only*
+  is reached through its own network (`IOextension-1`, password `watertank`, http://192.168.4.1): it starts
+  15 minutes after it last heard from the Pi. Join it to the van Wi-Fi there (System → Wi-Fi).
+- I/O extension firmware 5.25: no broadcast, no GATT link, no Bluetooth-only mode (see its README).
+
+## 2.36.45 – 2026-12-22
+- **Settings → Connectivity** (replaces Backup Wi-Fi): the Pi's network, the Wi-Fi networks in range with signal
+  bars, Join (with a password) and Forget, the Venus OS access point as an on/off switch, the phone hotspot and the
+  devices on Wi-Fi in one page. Forgetting the Pi's only way in is refused. New routes `GET`/`POST /api/network`.
+- **Backup and iPhone app** are now rows in the Settings list, under Debug, each with a page of its own.
+
+## 2.36.44 – 2026-12-22
+- **Battery setup checks its numbers:** when the capacity differs from what the BMS reports, step 1 says so with a
+  button to use the BMS's value; when the charge current is more than 1 × the capacity, step 2 warns.
+
+## 2.36.43 – 2026-12-22
+- **The I/O extension's own page inside Venus OS mods:** Devices → I/O extension → Settings shows the board's
+  page, relayed by the Pi, so it also works over Tailscale and from the display. It uses the PIN you unlocked
+  with. Firmware files are not uploaded through it: use Settings → Updates.
+- **One on/off switch everywhere:** the same blue switch on the mods page, the dashboard (the Android display) and
+  the pages of the I/O extension (5.24) and the micro sensors (1.0.20). Output and fridge switches replace the old
+  On / Off buttons; the dashboard's switches are blue instead of green.
+
+## 2.36.42 – 2026-12-22
+- **The Mopeka log says why the sensor is not heard.** Every 5 minutes while it is silent: either the Pi's Bluetooth scan
+  hears nothing at all, or other devices are heard and the sensor itself is silent, with its coin cell voltage
+  (below 2.4 V: replace the CR2032).
+
+## 2.36.41 – 2026-12-22
+- **The gas bottle no longer drops to "not connected".** The Pi listens for the Mopeka in short bursts. A burst that
+  did not hear it used to stop anyway, and after 15 minutes the bottle showed "not connected". Now the Pi keeps
+  listening until it hears the sensor.
+- **Devices shows the Mopeka once:** one "Mopeka" row with what it measures under it (Gas bottle · Outdoor), not
+  two devices.
+- **No more "The Pi gets too little voltage" warnings** on the System tile or in Telegram.
+- **The PIN is asked once per device.** Unlocking keeps this phone or tablet unlocked for every page and every
+  change, until you lock it again.
+
+## 2.36.40 – 2026-12-22
+- **"Van moving" only works while the van alarm is armed.** When the alarm is not armed, the tilt sensor no longer
+  raises an alarm in Venus OS (on the screen and in VRM), so people moving inside the van do not set it off.
+- **Friendlier notes after a save:** a tick and plain words, like "Condensation warning on" or "Condensation margin:
+  2 °C", instead of "Saved (dew_warning = yes)". Tap the note to close it.
+
 ## 2.36.39 – 2026-12-21
 - **The micro sensors get the time from Venus OS** with every poll, so their own page keeps its graphs through a
   restart (micro sensor 1.0.18).

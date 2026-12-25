@@ -19,7 +19,6 @@ from fakes import FakeSettings  # noqa: E402
 CLOCK = fakes.CLOCK
 
 import alpicool_protocol as fridge  # noqa: E402
-import esp32_hydro_protocol as proto  # noqa: E402
 import mopeka_std_parser  # noqa: E402
 import venus_service  # noqa: E402
 from esp32_hydro_tank import Esp32HydroDriver  # noqa: E402
@@ -39,6 +38,14 @@ def hexbytes(text):
 
 
 # ------------------------------------------------------------------ tests
+
+
+def hydro_status(device_id, level, litres, capacity, height, temperature=None, temperature2=None, fault=False,
+                 sequence=0, **flags):
+    """/api/status of the I/O extension, as the water driver reads it over Wi-Fi."""
+    temps = [t for t in ({'n': 1, 'c': temperature}, {'n': 2, 'c': temperature2}) if t['c'] is not None]
+    return dict({'level': level, 'litres': litres, 'capacity': capacity, 'height_mm': height, 'fault': fault,
+                 'temps': temps}, **flags)
 
 class TableTests(unittest.TestCase):
     def test_interpolate(self):
@@ -83,55 +90,6 @@ class MopekaParserTests(unittest.TestCase):
     def test_cold_sensor(self):
         r = mopeka_std_parser.parse(mopeka_packet(self.PAIRS, raw_temp=0))
         self.assertEqual(r.temperature, -40)
-
-
-class HydroProtocolTests(unittest.TestCase):
-    def test_roundtrip(self):
-        data = proto.build(3, 42.37, 31.8, 75.0, 187, temperature=-4.25,
-                           filling=True, sloshing=True, sequence=300)
-        self.assertEqual(len(data), 16)
-        r = proto.parse(data)
-        self.assertEqual((r.device_id, r.sequence, r.height_mm), (3, 44, 187))
-        self.assertAlmostEqual(r.level, 42.37)
-        self.assertAlmostEqual(r.volume_l, 31.8)
-        self.assertAlmostEqual(r.capacity_l, 75.0)
-        self.assertAlmostEqual(r.temperature, -4.25)
-        self.assertTrue(r.filling and r.sloshing)
-        self.assertFalse(r.draining or r.fault)
-
-    def test_no_temperature(self):
-        self.assertIsNone(proto.parse(proto.build(1, 0, 0, 75, 0)).temperature)
-
-    def test_firmware_byte_layout(self):
-        # Bytes exactly as buildPayload() in the .ino writes them
-        fw = bytes([0x56, 0x48, 1, 1, 0x03, 7,
-                    0x88, 0x13,     # 5000 -> 50.00 %
-                    0x77, 0x01,     # 375  -> 37.5 L
-                    0xEE, 0x02,     # 750  -> 75.0 L
-                    0xD2, 0x00,     # 210 mm
-                    0x18, 0xFC])    # -1000 -> -10.00 C
-        r = proto.parse(fw)
-        self.assertEqual((r.level, r.volume_l, r.capacity_l, r.height_mm, r.temperature),
-                         (50.0, 37.5, 75.0, 210, -10.0))
-        self.assertTrue(r.filling)
-
-    def test_second_temperature(self):
-        r = proto.parse(proto.build(1, 50, 37, 75, 200, temperature=4.5, temperature2=-7.25))
-        self.assertEqual((r.temperature, r.temperature2), (4.5, -7.25))
-        # 18-byte packet with probe 2 missing, and the old 16-byte packet
-        self.assertIsNone(proto.parse(proto.build(1, 50, 37, 75, 200, temperature=4.5, long=True)).temperature2)
-        self.assertIsNone(proto.parse(proto.build(1, 50, 37, 75, 200, temperature=4.5)).temperature2)
-
-    def test_firmware_byte_layout_two_probes(self):
-        fw = bytes([0x56, 0x48, 1, 1, 0x21, 7, 0x88, 0x13, 0x77, 0x01, 0xEE, 0x02, 0xD2, 0x00,
-                    0x18, 0xFC,     # probe 1: -10.00 C
-                    0xE2, 0x04])    # probe 2: 1250 -> 12.50 C
-        r = proto.parse(fw)
-        self.assertEqual((r.temperature, r.temperature2), (-10.0, 12.5))
-
-    def test_rejects_garbage(self):
-        self.assertIsNone(proto.parse(b'XX' + bytes(14)))
-        self.assertIsNone(proto.parse(b'VH'))
 
 
 # Frames captured from real fridges (klightspeed/BrassMonkeyFridgeMonitor and
@@ -237,6 +195,32 @@ class FridgeProtocolTests(unittest.TestCase):
 
 
 class DriverTests(unittest.TestCase):
+    def test_mopeka_silent_log_tells_scan_from_sensor(self):
+        import mopeka_venus
+        self.assertIn('scan does not work', mopeka_venus.silent_text(None, False, None, 100))
+        t = mopeka_venus.silent_text(0, True, 2.336, 900)
+        self.assertIn('the sensor itself is silent', t)
+        self.assertIn('15 min', t)
+        self.assertIn('2.34 V (low: replace the CR2032)', t)
+
+    def test_mopeka_scan_rests_only_after_the_sensor_was_heard(self):
+        # scanning in bursts: a burst that hears nothing must not rest, or the bottle shows "not connected"
+        class Scanner(object):
+            is_idle = False
+            def idle(self, on):
+                self.is_idle = on
+        d = MopekaStandardDriver('s', section('mac = aa:bb:cc:dd:ee:ff\n'))
+        d.scanner = Scanner()
+        d._scan_rest()
+        self.assertFalse(d.scanner.is_idle)                    # nothing heard yet: scanning on
+        d.handle_advertisement('AA:BB:CC:DD:EE:FF', {0x000D: mopeka_packet(MopekaParserTests.PAIRS)}, -70)
+        self.assertFalse(d._rest_when_heard())                 # heard: rests now, the check stops
+        self.assertTrue(d.scanner.is_idle)
+        d._scan_burst()                                         # the next burst scans again
+        self.assertFalse(d.scanner.is_idle)
+        d._scan_rest()
+        self.assertFalse(d.scanner.is_idle)                    # not heard in this burst
+
     def test_mopeka_driver_publishes(self):
         d = MopekaStandardDriver('s', section(
             'mac = aa:bb:cc:dd:ee:ff\ncapacity_l = 27\nempty_mm = 38\nfull_mm = 254\n'))
@@ -334,13 +318,13 @@ class DriverTests(unittest.TestCase):
         d = Esp32HydroDriver('s', section('device_id = 2\nlevel_table = 20:0, 120:25, 300:75, 400:100\n'))
         s = d.tank.service
         for seq, height, expected in ((1, 20, 0.0), (2, 70, 12.5), (3, 210, 50.0), (4, 400, 100.0), (5, 900, 100.0), (6, 5, 0.0)):
-            d.handle_advertisement('M', {0xFFFF: proto.build(2, 50, 37.5, 75, height, sequence=seq)}, -60)      # sender says 50 %
+            d._on_wifi_status(hydro_status(2, 50, 37.5, 75, height, sequence=seq))      # sender says 50 %
             self.assertAlmostEqual(s['/Level'], expected, places=1, msg=height)
         self.assertEqual(s['/Capacity'], 0.1)                                   # the table's top, in m3
-        d.handle_advertisement('M', {0xFFFF: proto.build(2, 50, 37.5, 75, 210, sequence=7)}, -60)
+        d._on_wifi_status(hydro_status(2, 50, 37.5, 75, 210, sequence=7))
         self.assertAlmostEqual(s['/Remaining'], 0.05, places=4)
         d2 = Esp32HydroDriver('s', section('device_id = 2\nlevel_table = 0:0, 400:100\ncapacity_l = 80\n'))
-        d2.handle_advertisement('M', {0xFFFF: proto.build(2, 50, 37.5, 75, 200, sequence=1)}, -60)
+        d2._on_wifi_status(hydro_status(2, 50, 37.5, 75, 200, sequence=1))
         self.assertEqual((d2.tank.service['/Level'], d2.tank.service['/Capacity']), (62.5, 0.08))   # 50 L of 80 L
 
     def test_hydro_driver_and_timeout(self):
@@ -348,14 +332,11 @@ class DriverTests(unittest.TestCase):
         s = d.tank.service
         self.assertIsNone(d.temp)
         self.assertEqual(s['/FluidType'], 1)                   # fresh water
-        d.handle_advertisement('M', {0xFFFF: proto.build(1, 50, 37.5, 75, 200)}, -60)
-        self.assertIsNone(s['/Level'])                         # other device id ignored
-
-        d.handle_advertisement('M', {0xFFFF: proto.build(2, 50, 37.5, 75, 200, sequence=1)}, -60)
+        d._on_wifi_status(hydro_status(2, 50, 37.5, 75, 200, sequence=1))
         self.assertEqual((s['/Level'], s['/Remaining'], s['/Capacity']), (50.0, 0.0375, 0.075))
         self.assertEqual(s['/Status'], venus_service.TankDevice.STATUS_OK)
 
-        d.handle_advertisement('M', {0xFFFF: proto.build(2, 0, 0, 75, 0, fault=True, sequence=2)}, -60)
+        d._on_wifi_status(hydro_status(2, 0, 0, 75, 0, fault=True, sequence=2))
         self.assertEqual(s['/Status'], venus_service.TankDevice.STATUS_ERROR)
         self.assertIsNone(s['/Level'])
 
@@ -365,7 +346,7 @@ class DriverTests(unittest.TestCase):
                          (0, venus_service.TankDevice.STATUS_DISCONNECTED))
 
         # and it recovers on the next packet
-        d.handle_advertisement('M', {0xFFFF: proto.build(2, 20, 15, 75, 90, sequence=3)}, -60)
+        d._on_wifi_status(hydro_status(2, 20, 15, 75, 90, sequence=3))
         self.assertEqual((s['/Connected'], s['/Level']), (1, 20.0))
 
     def test_hydro_two_named_temperatures(self):
@@ -374,8 +355,8 @@ class DriverTests(unittest.TestCase):
         t1, t2 = d.temp.service, d.temp2.service
         self.assertEqual(t2.name, 'com.victronenergy.temperature.esp32_hydro_temp2')
         self.assertEqual((t1['/CustomName'], t2['/CustomName']), ('Inside', 'Outside'))
-        d.handle_advertisement('M', {0xFFFF: proto.build(1, 50, 37, 75, 200, temperature=21.0,
-                                                         temperature2=3.5, sequence=1)}, -60)
+        d._on_wifi_status(hydro_status(1, 50, 37, 75, 200, temperature=21.0,
+                                                         temperature2=3.5, sequence=1))
         self.assertEqual((t1['/Temperature'], t2['/Temperature']), (21.0, 3.5))
         self.assertEqual(d.tank.service['/Hydro/Temperature2'], 3.5)
 
@@ -387,13 +368,13 @@ class DriverTests(unittest.TestCase):
         t = d.temp.service
         self.assertEqual(t.name, 'com.victronenergy.temperature.esp32_hydro_temp')
         self.assertEqual(t['/TemperatureType'], venus_service.TEMP_GENERIC)
-        d.handle_advertisement('M', {0xFFFF: proto.build(1, 50, 37, 75, 200, temperature=9.5,
-                                                         sequence=1)}, -60)
+        d._on_wifi_status(hydro_status(1, 50, 37, 75, 200, temperature=9.5,
+                                                         sequence=1))
         self.assertEqual((t['/Temperature'], t['/Connected']), (9.5, 1))
 
         # probe unplugged: the tank keeps updating, the temperature ages out
         CLOCK['us'] += 30 * 1000000
-        d.handle_advertisement('M', {0xFFFF: proto.build(1, 50, 37, 75, 200, sequence=2)}, -60)
+        d._on_wifi_status(hydro_status(1, 50, 37, 75, 200, sequence=2))
         CLOCK['us'] += 40 * 1000000
         d._check_timeouts()
         self.assertEqual(d.tank.service['/Connected'], 1)
@@ -500,16 +481,6 @@ class DriverTests(unittest.TestCase):
         fast = FridgeDriver('s', section('mac = 11:22:33:44:55:66\npoll_interval = 20\n'))
         fast.scanner = types.SimpleNamespace(idle=calls.append, _idle=False)
         self.assertFalse(fast._scan_between_readings())           # short interval: the scan stays on
-
-    def test_tank_driver_does_not_scan_while_wifi_answers(self):
-        d = Esp32HydroDriver('s', section('connection = auto\nsensor_host = 192.168.1.41\n'))
-        calls = []
-        d.scanner = types.SimpleNamespace(idle=calls.append)
-        d._wifi_ok = True
-        d._scan_when_needed()
-        d._wifi_ok = False
-        d._scan_when_needed()
-        self.assertEqual(calls, [True, False])
 
     def test_fridge_control_off(self):
         d = FridgeDriver('s', section('mac = 11:22:33:44:55:66\ncontrol = no\n'))

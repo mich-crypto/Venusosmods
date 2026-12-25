@@ -8,14 +8,14 @@ static Debounce in[3];
 static bool activeLow[3];
 static String names[3];
 
-static bool active(uint8_t i) { return in[i].state != activeLow[i]; }
+static bool active(uint8_t i) { return used(P_IN1 + i) && in[i].state != activeLow[i]; }   // not used: never active
 
 void inputs_begin() {
   if (!HAS_BOARD_IO) return;
   prefs.begin("in", true);
   for (uint8_t i = 0; i < 3; i++) {
     activeLow[i] = prefs.getBool(("l" + String(i)).c_str(), false);
-    names[i] = prefs.getString(("n" + String(i)).c_str(), i == 0 ? "Gas alarm" : "Input " + String(i + 1));
+    names[i] = prefs.getString(("n" + String(i)).c_str(), "Input " + String(i + 1));
   }
   prefs.end();
   for (uint8_t i = 0; i < 3; i++) {
@@ -27,7 +27,7 @@ void inputs_begin() {
 void inputs_poll() {
   if (!HAS_BOARD_IO) return;
   for (uint8_t i = 0; i < 3; i++)
-    if (in[i].update(digitalRead(pins[i]) == LOW)) {
+    if (in[i].update(digitalRead(pins[i]) == LOW) && used(P_IN1 + i)) {
       dlog("input %u (%s): %s", i + 1, names[i].c_str(), active(i) ? "ACTIVE" : "inactive");
       pi_notify(NOTIFY_IO);
     }
@@ -39,7 +39,7 @@ String inputs_json() {
   for (uint8_t i = 0; i < 3; i++) {
     if (i) j += ',';
     j += "{\"n\":" + String(i + 1) + ",\"name\":\"" + jsonEsc(names[i]) + "\",\"v\":" + jb(in[i].state) +
-         ",\"active\":" + jb(active(i)) + ",\"when\":\"" + (activeLow[i] ? "low" : "high") + "\"}";
+         ",\"active\":" + jb(active(i)) + ",\"when\":\"" + (activeLow[i] ? "low" : "high") + "\",\"used\":" + jb(used(P_IN1 + i)) + "}";
   }
   return j + "]";
 }

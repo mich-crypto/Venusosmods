@@ -62,13 +62,7 @@ def checks(devices=(), services=(), system=None, power=None, restarts=None, upti
     if isinstance(temp, (int, float)) and temp >= TEMP_WARN:
         out.append({'key': 'temp', 'level': 'bad' if temp >= TEMP_BAD else 'warn', 'text': 'The Pi is hot: %.0f °C' % temp,
                     'fix': 'Give it air; out of the sun, away from the heater.'})
-    pw = power or {}
-    if pw.get('now'):
-        out.append({'key': 'volt', 'level': 'bad', 'text': 'The Pi gets too little voltage now',
-                    'fix': 'Use a stronger 5 V supply or a shorter, thicker cable: the SD card can break.'})
-    elif pw.get('since_boot'):
-        out.append({'key': 'volt', 'level': 'warn', 'text': 'The Pi had too little voltage since it started',
-                    'fix': 'Use a stronger 5 V supply or a shorter, thicker cable.'})
+    # the Pi's own low-voltage flag is not reported (2.36.41: it only alarmed): `power` is kept for callers
     for name, rssi in sorted((ms_rssi or {}).items()):
         if isinstance(rssi, (int, float)) and rssi <= RSSI_WEAK:
             out.append({'key': 'rssi:' + name, 'level': 'warn', 'text': '%s has weak Wi-Fi (%d dBm)' % (name, rssi),

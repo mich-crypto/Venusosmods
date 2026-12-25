@@ -5,16 +5,15 @@
 // "usb on|off" is what the owner (or the Pi) wants; it is kept over a restart. The charger only
 // runs while none of these rules holds (BENCH-TEST.md, "Firmware rules the hardware relies on"):
 //   hot     the SHT40 or the ESP32 chip above USB_HOT_C (no airflow in the wall); on 10 °C lower
-//   low     battery below the "usb low" voltage; on again above it + USB_LOW_HYST_V
 //   ground  the battery reading dropped more than USB_GROUND_DROP_V within 2 s of switching on:
 //           a missing or loose J5 ground. Latched until "usb reset" or a restart.
+// No low-battery cut-off (5.27): the JK BMS protects the battery.
 #include "devices.h"
 
 static bool wanted = true;           // the setting
 static bool active = false;          // the charger really on
-static String block = "";            // "", "hot", "low battery", "ground", "paused"
-static bool hot = false, lowBat = false, groundFault = false, paused = false;
-static float lowV = USB_LOW_V;
+static String block = "";            // "", "hot", "ground", "paused", "not used"
+static bool hot = false, groundFault = false, paused = false;
 static float vout = NAN;             // charger output, V
 static float vBefore = NAN;          // battery just before switching on
 static uint32_t onSince = 0;
@@ -27,7 +26,7 @@ static float readOut() {
 }
 
 static void apply() {
-  block = paused ? "paused" : groundFault ? "ground" : hot ? "hot" : lowBat ? "low battery" : "";
+  block = !used(P_USB) ? "not used" : paused ? "paused" : groundFault ? "ground" : hot ? "hot" : "";
   bool a = wanted && block.length() == 0;
   if (a && !active) { vBefore = power_volts(); onSince = millis(); }
   if (a != active) {
@@ -47,7 +46,6 @@ void usb_begin() {
   if (!HAS_BOARD_IO) return;
   prefs.begin("io", true);
   wanted = prefs.getBool("usb", true);
-  lowV = prefs.getFloat("usblow", USB_LOW_V);
   prefs.end();
   pinMode(PIN_USB_EN, OUTPUT);
   digitalWrite(PIN_USB_EN, LOW);
@@ -69,7 +67,6 @@ void usb_poll() {
   if (h != hot) { hot = h; dlog("USB charger: board %s (%.0f °C)", hot ? "too hot" : "cool again", t); }
 
   float b = power_volts();
-  if (!isnan(b)) lowBat = b < lowV ? true : b > lowV + USB_LOW_HYST_V ? false : lowBat;
 
   // ground check: the first 2 s after switching on
   if (active && !isnan(vBefore) && millis() - onSince < 2500 && !isnan(b) && vBefore - b > USB_GROUND_DROP_V) {
@@ -86,14 +83,13 @@ static const char *state() {
 
 String usb_json() {
   return "{\"on\":" + String(jb(wanted)) + ",\"active\":" + jb(active) + ",\"state\":\"" + state() + "\",\"block\":\"" + block +
-         "\",\"v\":" + jsonF(active ? vout : 0.0f, 1) + ",\"low_v\":" + jsonF(lowV) + "}";
+         "\",\"v\":" + jsonF(active ? vout : 0.0f, 1) + ",\"low_v\":null" + ",\"used\":" + jb(used(P_USB)) + "}";
 }
 
 const char *usb_help() {
   return
     "USB-C tablet charger:\n"
     "  usb [on | off]      switch the charger (kept over a restart); shows its output voltage\n"
-    "  usb low <volts>     switch off below this battery voltage (default 12.8, LiFePO4)\n"
     "  usb reset           clear a ground fault and try again\n";
 }
 
@@ -104,7 +100,9 @@ bool usb_cmd(const String &cmd, String &rest) {
   }
   if (cmd != "usb") return false;
   String a, arg; splitWord(rest, a, arg); a.toLowerCase();
-  if (a == "on" || a == "off") {
+  if (a == "on" && !used(P_USB)) {
+    out->print("error usb: not used (use usb on)");
+  } else if (a == "on" || a == "off") {
     wanted = a == "on";
     prefs.begin("io", false); prefs.putBool("usb", wanted); prefs.end();
     apply();
@@ -115,19 +113,14 @@ bool usb_cmd(const String &cmd, String &rest) {
     apply();
     out->printf("ok usb reset: %s", state());
   } else if (a == "low") {
-    float v = arg.toFloat();
-    if (v < 10.0f || v > 14.0f) { out->print("usb low <volts, 10..14>"); return true; }
-    lowV = v;
-    prefs.begin("io", false); prefs.putFloat("usblow", lowV); prefs.end();
-    apply();
-    out->printf("ok usb low %.1f V", lowV);
+    out->print("ok usb low: no longer used, the JK BMS protects the battery");
   } else if (a.length()) {
-    out->print("usb on | off | low <volts> | reset");
+    out->print("usb on | off | reset");
   } else {
     out->printf("USB-C charger %s (%s)", wanted ? "on" : "off", state());
     if (active) out->printf(", output %.1f V", vout);
     if (block.length() && wanted) out->printf(", blocked: %s", block.c_str());
-    out->printf(", off below %.1f V battery\n", lowV);
+    out->println();
   }
   return true;
 }

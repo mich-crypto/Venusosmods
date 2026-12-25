@@ -33,14 +33,12 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, DRIVERS)
 
 import alpicool_protocol as fridge  # noqa: E402
-import esp32_hydro_protocol as proto  # noqa: E402
 from packets import mopeka_packet  # noqa: E402
 
 PROPS = 'org.freedesktop.DBus.Properties'
 DEV = 'org.bluez.Device1'
 CHAR = 'org.bluez.GattCharacteristic1'
 MOPEKA_MAC = 'AA:BB:CC:DD:EE:01'
-ESP_MAC = 'AA:BB:CC:DD:EE:02'
 FRIDGE_MAC = 'AA:BB:CC:DD:EE:03'
 
 
@@ -196,10 +194,9 @@ class Root(dbus.service.Object):
     def GetManagedObjects(self):
         objs = {dbus.ObjectPath('/org/bluez/hci0'): {'org.bluez.Adapter1': {'Powered': True}}}
         objs.update(self.fridge.objects())
-        # what BlueZ has heard of the two broadcasting sensors, for the settings page's scan
+        # what BlueZ has heard of the broadcasting gas sensor, for the settings page's scan
         mop = mopeka_packet([(19, 0), (9, 12)] + [(0, 0)] * 10, sync=True)
-        esp = proto.build(1, 50.0, 37.5, 75.0, 210, temperature=12.5, sequence=1)
-        for mac, company, payload in ((MOPEKA_MAC, 0x000D, mop), (ESP_MAC, 0xFFFF, esp)):
+        for mac, company, payload in ((MOPEKA_MAC, 0x000D, mop),):
             objs[dbus.ObjectPath(dev_path(mac))] = {DEV: {
                 'Address': mac, 'RSSI': dbus.Int16(-62),
                 'ManufacturerData': dbus.Dictionary({dbus.UInt16(company): dbus.Array(payload, signature='y')}, signature='qv')}}
@@ -249,13 +246,36 @@ def advertise(devices):
                                              signature='y')}, signature='qv'),
     }, [])
     advertise.seq += 1
-    payload = proto.build(1, 50.0, 37.5, 75.0, 210, temperature=12.5, sequence=advertise.seq)
-    devices['esp'].PropertiesChanged(DEV, {
-        'RSSI': dbus.Int16(-55),
-        'ManufacturerData': dbus.Dictionary(
-            {dbus.UInt16(0xFFFF): dbus.Array(payload, signature='y')}, signature='qv'),
-    }, [])
     return True
+
+
+def fake_io_extension():
+    """The I/O extension on the Wi-Fi network (the water driver reads /api/status every 2 s). Returns its host."""
+    import http.server
+
+    class H(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def _send(self, text, ctype='text/plain'):
+            b = text.encode()
+            self.send_response(200)
+            self.send_header('Content-Type', ctype)
+            self.send_header('Content-Length', str(len(b)))
+            self.end_headers()
+            self.wfile.write(b)
+
+        def do_GET(self):
+            self._send(json.dumps({'version': '5.25', 'height_mm': 210, 'litres': 37.5, 'capacity': 75.0, 'level': 50.0,
+                                   'fault': False, 'temps': [{'n': 1, 'c': 12.5}]}), 'application/json')
+
+        def do_POST(self):
+            self.rfile.read(int(self.headers.get('Content-Length') or 0))
+            self._send('{"fw":"5.25","mode":"van","ip":"127.0.0.1","ssid":"Van","up":5}')
+
+    server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), H)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return '127.0.0.1:%d' % server.server_address[1]
 
 
 advertise.seq = 0
@@ -299,8 +319,8 @@ def check_web_results(web, result):
     assert res['scan_start'][0] == 200 and res['scan_start'][1]['seconds'] > 0, res['scan_start']
     st, sc = res['scan']
     kinds = dict((d['kind'], d) for d in sc['devices'])
-    assert st == 200 and set(kinds) >= {'gas', 'water', 'fridge'}, sc
-    assert kinds['gas']['sync'] and kinds['gas']['mac'] == MOPEKA_MAC and kinds['water']['device_id'] == 1, kinds
+    assert st == 200 and set(kinds) >= {'gas', 'fridge'} and 'water' not in kinds, sc   # the I/O extension is on the Wi-Fi
+    assert kinds['gas']['sync'] and kinds['gas']['mac'] == MOPEKA_MAC, kinds
     st, mb = res['mopeka_battery']
     assert st == 200 and mb['available'] and mb['volts'] == 2.5, mb
     st, sl = res['starlink']
@@ -365,7 +385,8 @@ def main():
     Root(bus, fridge_dev)
     SettingsTree(bus, '/Settings')
     adapter = Adapter(bus, '/org/bluez/hci0')
-    devices = {'mopeka': Device(bus, dev_path(MOPEKA_MAC)), 'esp': Device(bus, dev_path(ESP_MAC))}
+    devices = {'mopeka': Device(bus, dev_path(MOPEKA_MAC))}
+    io_host = fake_io_extension()
 
     W = tempfile.mkdtemp(prefix='venus_web_', dir=os.environ.get('TMPDIR', '/tmp'))
     web = {'dir': W, 'port': int(os.environ.get('WEB_PORT') or free_port()), 'password': 'pw-XYZ-123'}
@@ -375,12 +396,12 @@ def main():
     cfg = os.path.join(W, 'config.ini')
     with open(cfg, 'w') as f:
         f.write('[mopeka_standard]\ncapacity_l = 27\n'
-                '[esp32_hydro]\ndevice_id = 1\ntemperature_service = yes\n'
+                '[esp32_hydro]\nsensor_host = %s\ntemperature_service = yes\n'
                 '[fridge]\nmac = %s\npoll_interval = 10\n'
                 '[web]\nlogin = yes\npassword = %s\nopen_firewall = no\n'
                 '[starlink]\nhost = 127.0.0.1\nport = %d\ninterval = 2\nhistory_interval = 10\nicmp_interval = 5\n'
                 'icmp_targets = Local=127.0.0.1\ntest_server = http://127.0.0.1:%d\nwan_url = http://127.0.0.1:%d/cdn-cgi/trace\n'
-                % (FRIDGE_MAC, web['password'], dish_port, dish_port, dish_port))
+                % (io_host, FRIDGE_MAC, web['password'], dish_port, dish_port, dish_port))
     # folders the page looks at: services, logs, dbus-serialbattery, fake svc/svstat
     shutil.copytree(os.path.join(DRIVERS, '..', 'etc', 'init.d'), os.path.join(W, 'init.d'))
     for d in ('service', 'log/fridge', 'sb', 'bin'):
@@ -621,11 +642,11 @@ def main():
     assert z1['/Fridge/SupplyVoltage'] == 12.8 and z1['/Fridge/TargetTemperature'] == 3
     assert z2['/Temperature'] == -17 and z2['/TemperatureType'] == 6
     assert z2['/CustomName'] == 'Freezer'
-    # the fridge only connects when NO process scans: the Mopeka and ESP32
-    # drivers must have paused for it, and everyone resumed afterwards
+    # the fridge only connects when NO process scans: the Mopeka driver must have paused
+    # for it, and everyone resumed afterwards (the water driver reads over Wi-Fi: no scan)
     assert fridge_dev.disconnects >= 1 and fridge_dev.connects >= 1, fridge_dev.connects
-    assert adapter.stops >= 3, 'not all drivers paused discovery: %d' % adapter.stops
-    assert len(sessions_running) >= 3, 'discovery not resumed: %r' % sessions_running   # the three scanners (+ the page's own scan)
+    assert adapter.stops >= 2, 'not all drivers paused discovery: %d' % adapter.stops
+    assert len(sessions_running) >= 2, 'discovery not resumed: %r' % sessions_running   # the scanners (+ the page's own scan)
     # GUI control: the commands reached the fridge and its read-back status
     # shows the new values
     c = result.get('control')

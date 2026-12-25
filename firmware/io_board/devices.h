@@ -11,6 +11,7 @@
   void n##_begin(); void n##_poll(); bool n##_cmd(const String &cmd, String &rest); \
   String n##_json(); const char *n##_help();
 
+DEVICE(use)        // parts in use: every input, output and sensor can be "not used"
 DEVICE(power)      // battery voltage (VBAT)
 DEVICE(ebl)        // EBL 119: 12 V on/off pulses, "12 V on", mains
 DEVICE(fresh)      // fresh water: pressure sensor, filter, calibration, tanks
@@ -25,6 +26,14 @@ DEVICE(truma)      // Truma CP plus (LIN)
 DEVICE(led)        // status LED
 DEVICE(phone)      // the owner's iPhone over Bluetooth (alarm Auto mode)
 #undef DEVICE
+
+// ---- parts in use (dev_use.cpp)
+enum Part : uint8_t { P_EBL, P_OUT1, P_OUT2, P_USB, P_IN1, P_IN2, P_IN3, P_FRESH, P_GREY, P_WATER, P_CLIMATE, P_TILT, P_TRUMA,
+                      P_COUNT };
+bool used(uint8_t part);                         // false = "not used": left out of the system
+const char *use_key(uint8_t part);
+String use_unusedJson();                         // ["out2","in3"]
+void outputs_release(uint8_t i);                 // output i (0/1) is no longer used: switch it off
 
 // ---- what the Bluetooth broadcast and the page read from the devices
 // fresh
@@ -50,7 +59,6 @@ bool climate_ok();
 String climate_name();
 bool climate_setName(String name);
 // grey
-uint8_t grey_payloadByte();                      // byte 18 of the broadcast
 String grey_liveFields();                        // ,"g":..,"gf":..,"gr":..
 // truma
 String trumaJson();                              // "truma {...}"

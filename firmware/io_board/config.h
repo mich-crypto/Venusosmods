@@ -1,7 +1,7 @@
 // Settings of the I/O board firmware. Pins are in pins.h (checked against hardware/io-board by tests/test_firmware.py).
 #pragma once
 
-#define FW_VERSION           "5.23"
+#define FW_VERSION           "5.28"
 // where "fwcheck" and "fwget latest" look for releases (firmware/bin: VERSION and the update files)
 #define FW_RELEASE_URL       "https://raw.githubusercontent.com/mich-crypto/Venusosmods/master/firmware/bin/"
 
@@ -67,11 +67,8 @@
 
 // ---------------------------------------------------------------- battery voltage (ST1 blue)
 #define VBAT_RATIO           (122.0f / 22.0f)   // R1 100 k / R2 22 k
-#define VBAT_LOW_V           11.8f              // warning (the EBL cuts at 10.5 V)
 #define VBAT_PERIOD_MS       1000
 #define USB_RATIO            (122.0f / 22.0f)   // R130 100 k / R131 22 k (charger output to GPIO3)
-#define USB_LOW_V            12.8f              // charger off below this battery voltage ("usb low <V>"); LiFePO4 here
-#define USB_LOW_HYST_V       0.4f               // and on again above USB_LOW_V + this
 #define USB_HOT_C            70.0f              // charger off above this (SHT40 or ESP32 chip); on again 10 °C lower
 #define USB_GROUND_DROP_V    0.3f               // battery reading drops this much as the charger starts: loose J5 ground
 
@@ -82,7 +79,6 @@
 #define EBL_KEEP_RETRY_MS    15000  // 12 V off this long: switch it on again
 #define EBL_KEEP_TRIES       3      // ON pulses in a row that did nothing: then only every ...
 #define EBL_KEEP_BACKOFF_MS  600000 // ... 10 minutes
-#define EBL_KEEP_MIN_V       12.0f  // not below this battery voltage (the EBL cuts at 10.5 V on purpose)
 #define DEBOUNCE_MS          50
 // 5.19: change notices to the Pi (UDP) and the settle time of a two-way output after a flip
 #define NOTIFY_PORT_IO       41236
@@ -111,18 +107,16 @@
 #define LIN_BAUD             9600
 
 // ---------------------------------------------------------------- Bluetooth
-#define ADV_UPDATE_MS        2000
-#define ADV_UPDATE_FILL_MS   500
-#define ADV_INTERVAL_MS      500
-#define ADV_NAME             "VHT"  // the Pi looks for this name
-#define SERIAL_LOG           0      // status line every ADV_UPDATE_MS ("log" toggles it)
+#define ADV_NAME             "VHT"  // the Bluetooth device name (for the iPhone scan; nothing is advertised since 5.25)
+#define STATUS_LOG_MS        2000
+#define SERIAL_LOG           0      // status line every STATUS_LOG_MS ("log" toggles it)
 
 // ---------------------------------------------------------------- own Wi-Fi + page
 #define AP_SSID_PREFIX       "IOextension-" // + DEVICE_ID -> "IOextension-1"
 #define AP_PASSWORD_DEFAULT  "watertank"    // = sender_password default on the Pi
 #define AP_CHANNEL           6
 #define MDNS_NAME            "watertank"    // the Pi falls back to watertank.local
-#define WIFI_MODE_DEFAULT    "auto"
+#define WIFI_MODE_DEFAULT    "van"
 #define PI_SILENT_MS         (15UL * 60UL * 1000UL)
 #define PI_WIFI_SILENT_MS    (2UL * 60UL * 1000UL)
 #define BOOT_AP_MS           (10UL * 60UL * 1000UL)

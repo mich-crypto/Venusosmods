@@ -102,8 +102,6 @@ Never take a new board straight to the van. On the desk:
         vbat cal 14.00      (supply at 14.0 V)
 
 4. Settings you can make now:
-    * `usb low 12.8`: the charger switches off below this battery voltage. 12.8 V suits a LiFePO4
-     battery; use about 12.2 V for lead-acid.
     * `out 1 mode twoway` for an output that works with a wall switch (Part 3, step 7).
     * `in 1 name Gas alarm`.
 

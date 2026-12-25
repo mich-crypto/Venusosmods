@@ -32,7 +32,8 @@ from gi.repository import GLib  # noqa: E402
 import microsensor_link as ms  # noqa: E402
 from starlink_hub import run_async  # noqa: E402
 import venus_service  # noqa: E402
-from venus_service import DigitalInputDevice, TemperatureDevice, TEMPERATURE_TYPES  # noqa: E402
+from venus_service import (DigitalInputDevice, TemperatureDevice, TEMPERATURE_TYPES, read_unused,  # noqa: E402
+                           unused_changed)
 
 log = logging.getLogger('microsensor')
 TYPE_CO2_ALARM = 8                 # Venus OS digital input types
@@ -67,21 +68,25 @@ class Node(object):
         inst = c.getint('device_instance', 60)
         conn = 'Micro sensor (Wi-Fi)'
         uid = 'microsensor_%s' % self.id
+        self.uid = uid
+        self.on_restart = None       # set by Driver: the parts in use changed (firmware 1.0.21)
+        # parts set to "not used" on the sensor: co2, climate (air); presence, alarm (presence)
+        self.unused = read_unused(uid)
         self.temp = self.co2 = self.presence = None
-        if self.type == 'air':
+        if self.type == 'air' and not {'co2', 'climate'} <= self.unused:
             self.temp = TemperatureDevice(
                 bus, uid, product_name='Micro sensor CO₂ (SCD40)', connection=conn,
                 temperature_type=TEMPERATURE_TYPES.get(c.get('temperature_type', 'room'), TEMPERATURE_TYPES['room']),
                 default_instance=inst, custom_name=self.name, timeout_s=self.timeout,
                 extra_paths=('/Humidity', '/CO2', '/Microsensor/Level', '/Microsensor/Firmware'))
             self.devices.append(self.temp)
-            if self.co2_notify in ('warning', 'alarm'):
+            if self.co2_notify in ('warning', 'alarm') and 'co2' not in self.unused:
                 self.co2 = DigitalInputDevice(
                     bus, uid + '_co2', product_name='Micro sensor CO₂ alarm', connection=conn,
                     input_type=TYPE_CO2_ALARM, default_instance=inst + 1, custom_name=self.name + ' CO₂',
                     timeout_s=self.timeout)
                 self.devices.append(self.co2)
-        elif self.type == 'presence':
+        elif self.type == 'presence' and 'presence' not in self.unused:
             self.presence = DigitalInputDevice(
                 bus, uid, product_name='Micro sensor presence (LD2410C)', connection=conn,
                 default_instance=inst, custom_name=self.name, timeout_s=self.timeout,
@@ -150,16 +155,20 @@ class Node(object):
         self.record(d)
 
     def publish(self, d):
+        if unused_changed(self.uid, self.unused, d) and self.on_restart:
+            self.on_restart()
+            return
         if self.temp is not None:
             v = ms.air_values(d)
             if v is not None:
+                v = ms.drop_unused(v, self.unused)
                 self.temp.publish(v[0], extra=v[1])
             if self.co2 is not None and v is not None:
                 self.co2.publish(ms.co2_alarm_level(d, self.co2_notify))
         if self.presence is not None:
             v = ms.presence_values(d)
             if v is not None:
-                intrusion = bool(v['/Microsensor/Intrusion'])
+                intrusion = bool(v['/Microsensor/Intrusion']) and 'alarm' not in self.unused
                 self.presence.publish(2 if intrusion and self.intrusion_alarm else 0)
                 for path, value in v.items():
                     self.presence[path] = value
@@ -210,10 +219,17 @@ class Driver(object):
             if (c.get('enabled', 'yes') or 'yes').strip().lower() in ('no', 'false', '0', 'off'):
                 continue
             try:
-                self.nodes.append(Node(self.bus, section, c, web_port))
+                node = Node(self.bus, section, c, web_port)
+                node.on_restart = self.restart
+                self.nodes.append(node)
                 log.info('%s: %s sensor "%s"', section, c.get('type'), c.get('custom_name'))
             except Exception:
                 log.exception('%s: could not be set up', section)
+
+    def restart(self):
+        """Quit; supervise starts the driver again, with the services for the parts in use."""
+        log.info('Restarting: the parts in use of a sensor changed')
+        GLib.idle_add(lambda: (self.loop.quit(), False)[1])
 
     def tick(self):
         now = time.time()
@@ -235,7 +251,7 @@ class Driver(object):
             log.warning('no [microsensor_<id>] sections in config.ini: nothing to do')
         GLib.timeout_add_seconds(1, self.tick)
         GLib.timeout_add_seconds(10, self.check)
-        loop = GLib.MainLoop()
+        loop = self.loop = GLib.MainLoop()
         import signal
         for sig in (signal.SIGTERM, signal.SIGINT):
             GLib.unix_signal_add(GLib.PRIORITY_HIGH, sig, lambda: (loop.quit(), False)[1])

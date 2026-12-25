@@ -28,6 +28,9 @@ ever plugged back into an LT 100 by mistake, the 12 V reaches only the temperatu
 may break), never the pressure sensor; the LT 100's other four wires are measuring inputs without
 supply.
 
+
+![Fresh water schematic: board, cable, tank plug, sensors](io-board/fresh-water-schematic.png)
+
 ## What you need
 
 * Multimeter with a beep (continuity) setting

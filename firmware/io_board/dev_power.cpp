@@ -8,7 +8,6 @@ static float volts = NAN;
 // offset (BENCH-TEST.md: 11.0 V and 14.0 V). The charger is paused for each point.
 static float gain = 1.0f, offset = 0.0f;
 static float pRaw[2] = {NAN, NAN}, pReal[2] = {NAN, NAN};
-static bool low = false;
 
 float power_volts() { return volts; }
 
@@ -59,13 +58,12 @@ void power_poll() {
   last = millis();
   float v = readVolts();
   volts = isnan(volts) ? v : volts + 0.3f * (v - volts);
-  bool l = volts < VBAT_LOW_V ? true : volts > VBAT_LOW_V + 0.3f ? false : low;   // 0.3 V hysteresis
-  if (l != low) { low = l; dlog("battery %s: %.2f V", low ? "LOW" : "ok again", volts); }
 }
 
 String power_json() {
   int pts = isnan(pRaw[0]) ? 0 : isnan(pRaw[1]) ? 1 : 2;
-  return "{\"v\":" + jsonF(volts, 2) + ",\"low\":" + jb(low) + ",\"low_v\":" + jsonF(VBAT_LOW_V) + ",\"cal\":" + jsonF(gain, 4) +
+  return "{\"v\":" + jsonF(volts, 2) + ",\"low\":false,\"low_v\":null" +   // kept for older readers: the JK BMS protects the battery (5.27)
+    ",\"cal\":" + jsonF(gain, 4) +
          ",\"off\":" + jsonF(offset, 3) + ",\"pts\":" + String(pts) + "}";
 }
 
@@ -111,6 +109,6 @@ bool power_cmd(const String &cmd, String &rest) {
                 isnan(pRaw[0]) ? 0 : isnan(pRaw[1]) ? 1 : 2, isnan(pRaw[1]) ? "" : "s", volts);
     return true;
   }
-  out->printf("Battery %.2f V%s (warning below %.1f V)\n", volts, low ? " LOW" : "", VBAT_LOW_V);
+  out->printf("Battery %.2f V\n", volts);
   return true;
 }

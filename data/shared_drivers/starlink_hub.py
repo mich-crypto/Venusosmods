@@ -17,6 +17,7 @@ import time
 from gi.repository import GLib
 
 import netmon
+import notifier
 import starlink
 
 log = logging.getLogger('starlink')
@@ -124,7 +125,8 @@ class Hub(object):
                    'offline_min': _num(telegram.get('offline_min'), 5, 1),
                    'sensor_pct': _num(telegram.get('sensor_pct'), 20, 1, 100),
                    'kinds': dict((k, _bool(telegram.get('alert_' + k), True)) for k in
-                                 ('offline', 'drop', 'hardware', 'wan', 'test', 'sensor', 'health'))}
+                                 ('offline', 'drop', 'hardware', 'wan', 'test', 'sensor', 'health')),
+                   'mute': notifier.parse_mute(telegram.get('mute'))}      # kinds ticked off on the page
         # live state
         self.status = None
         self.time = None
@@ -453,6 +455,8 @@ class Hub(object):
                 self.alert('drop', 'Starlink packet loss is %.1f %%.' % drop, cooldown=1800)
 
     def alert(self, key, text, cooldown=1800):
+        if notifier.muted(key, self.tg.get('mute') or ()):
+            return False                                # this kind is ticked off on the page
         now = self.clock()
         if cooldown and now - self.alert_state.get(key, 0) < cooldown:
             return False

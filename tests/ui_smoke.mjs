@@ -92,6 +92,9 @@ try {
     await page.locator('.htile', { hasText: 'Outlook' }).waitFor();
     check(true, `${w}: Home has the Outlook tile`);
     check((await page.locator('.hsec', { has: page.locator('h3', { hasText: /^System$/ }) }).locator('.htile').count()) === 1, `${w}: Home has the system health tile`);
+    // the switches tile is a normal tile, never squashed by the on/off switch style (.sw)
+    const swBox = await page.locator('.hsec', { has: page.locator('h3', { hasText: 'Switches & inputs' }) }).locator('.htile').boundingBox();
+    check(swBox && swBox.width > 180 && swBox.height > 150, `${w}: Home switches tile has its full size (${swBox && Math.round(swBox.width)}x${swBox && Math.round(swBox.height)})`);
     for (const sec of ['Energy', 'Climate', 'Levels', 'Switches & inputs', 'Alarm'])
       check((await page.locator('.hsec h3', { hasText: sec }).count()) === 1, `${w}: Home has the ${sec} section`);
     for (const t of ['Fresh water', 'Grey water', 'Gas'])
@@ -114,6 +117,13 @@ try {
     await page.evaluate(() => selectTab('gas', 'settings'));
     await page.locator('#main h2', { hasText: 'Gas settings' }).waitFor();
     check(true, `${w}: Gas has a settings page`);
+    const said = await page.evaluate(() => {
+      const form = { fields: { dew_warning: { def: { type: 'bool', label: 'Condensation warning' } },
+                               dew_margin: { def: { type: 'float', label: 'Condensation margin', unit: '°C' } } } };
+      toast(savedText(form, { dew_warning: 'yes' })[0]);
+      return [document.querySelector('#toast').textContent, savedText(form, { dew_margin: '2' })[0]];
+    });
+    check(said[0] === '✓Condensation warning on' && said[1] === 'Condensation margin: 2 °C', `${w}: a save says what changed in words (${said})`);
     await section(page, 'Devices');
     check(await noHScroll(page), `${w}: Devices fits the width`);
     await shot(page, `${w}-03-devices`);
@@ -148,16 +158,22 @@ try {
     await shot(page, `${w}-05-history`);
 
     await section(page, 'Settings');
-    await card(page, 'Backup').waitFor();
-    check(true, `${w}: Settings has the backup card`);
+    await page.locator('.lrow', { hasText: 'Connectivity' }).first().waitFor();
+    check(await page.locator('.lrow', { hasText: 'Backup' }).count() >= 1 && await page.locator('.lrow', { hasText: 'iPhone app' }).count() === 1,
+      `${w}: Settings lists Connectivity, Backup and iPhone app`);
     check((await card(page, 'System health').count()) === 1, `${w}: Settings has the system health card`);
     check(await noHScroll(page), `${w}: Settings fits the width`);
+    await shot(page, `${w}-06-settings`);
+    await page.goto(base + '/#backup');
+    await card(page, 'Backup').waitFor();
+    check(true, `${w}: the Backup page has the backup card`);
+    await page.goto(base + '/#iphone');
     const iphone = page.locator('#iphone');
+    await iphone.waitFor();
     check(await iphone.getByRole('link', { name: 'Open via Tailscale' }).getAttribute('href') === 'http://100.79.242.32:8088/'
       && await iphone.getByRole('link', { name: 'Open in the van' }).getAttribute('href') === 'http://192.168.1.10:8088/',
       `${w}: the iPhone card opens the page via Tailscale and in the van`);
     check(await page.locator('#connchip').textContent() === 'Van Wi-Fi', `${w}: the header says the page is on the van network`);
-    await shot(page, `${w}-06-settings`);
 
     // a few pages behind the sections
     for (const [hash, text] of [['update', 'Venus OS mods'], ['heater', 'Heater'], ['battery/settings', 'recommended LiFePO4'], ['water', 'Fresh water'], ['pi', 'Raspberry Pi']]) {
@@ -177,13 +193,16 @@ try {
     await page.locator('dialog#ask').getByRole('button', { name: 'Cancel' }).click();
     check(await page.locator('dialog#ask[open]').count() === 0 && await page.locator('#prog-mods').count() === 0,
       `${w}: Cancel closes the question and starts nothing`);
-    await page.goto(base + '/#backupwifi');
+    await page.goto(base + '/#connect');
     await page.getByText('Hotspot password').first().waitFor();
     await page.locator('#bkdevices .lrow').nth(3).waitFor();
     check((await page.locator('#bkdevices .lrow').count()) >= 4 && (await page.locator('#bkdevices').getByText('Update firmware').count()) === 1,
       `${w}: Backup Wi-Fi lists the devices with their status`);
-    check(await noHScroll(page), `${w}: Backup Wi-Fi fits the width`);
-    await shot(page, `${w}-07b-backupwifi`);
+    check(await page.locator('.netrow').count() === 3 && await page.locator('.netrow.cur', { hasText: 'Starlink' }).count() === 1,
+      `${w}: Connectivity lists the Wi-Fi networks with the Pi's own`);
+    check(await page.locator('.card', { hasText: 'Venus OS access point' }).locator('.sw.on').count() === 1, `${w}: Connectivity shows the access point switch`);
+    check(await noHScroll(page), `${w}: Connectivity fits the width`);
+    await shot(page, `${w}-07b-connect`);
     check(page.errors.length === 0, `${w}: no errors on the unlocked pages: ` + page.errors.join(' | '));
     await page.context().close();
   }
@@ -226,10 +245,13 @@ try {
   const io = { io: 1, fw: '5.10', power: { v: 12.74, low: false, low_v: 11.8, cal: 1 }, ebl: { on: true, mains: true, busy: false, result: 'on' },
     fresh: { mm: 412, l: 28.9, cap: 100, pct: 28.9 }, water: { present: true, c: 9.4, name: 'Water temperature' }, grey: { rods: 4, mask: 3, wet: 2, fault: false },
     out: [{ n: 1, name: 'Light', on: true, relay: false, load: true, mode: 'twoway' }, { n: 2, name: 'Output 2', on: false, relay: false, load: false, mode: 'direct' }],
-    in: [{ n: 1, name: 'Gas alarm', v: true, active: true, when: 'high' }, { n: 2, name: 'Door', v: false, active: false, when: 'high' }],
+    in: [{ n: 1, name: 'Input 1', v: true, active: true, when: 'high' }, { n: 2, name: 'Door', v: false, active: false, when: 'high' }],
     usb: { on: false }, tilt: { ok: true, pitch: 1.2, roll: -0.6, moving: false, raise: 91, wheels: [0, 28, 72, 91] },
-    climate: { ok: true, c: 14, rh: 85, dew: 12.5, off: 0, name: 'Living area' }, truma: {}, lin: {}, fw_ota: { rolled_back: false, trial: false } };
+    climate: { ok: true, c: 14, rh: 85, dew: 12.5, off: 0, name: 'Living area' }, truma: {}, lin: {}, fw_ota: { rolled_back: false, trial: false },
+    unused: ['out2'], use: ['ebl', 'out1', 'out2', 'usb', 'in1', 'in2', 'in3', 'fresh', 'grey', 'water', 'climate', 'tilt', 'truma'].map(k => ({ k, l: k, used: k !== 'out2' })) };
+  io.out[1].used = false;
   const ioStatus = { version: '5.10', fw_latest: '5.22', fw_check: '', fw_checked_s: 300, ap_on: true, pi_ago_s: 5, sta_ip: '192.168.1.40', sta_ssid: 'Van', io,
+    known: ['Van', 'Camping'], join: { ssid: 'Camping', st: 'failed', msg: "Wrong password for 'Camping'. Back on 'Van'." },
     grey: { rods: 4, mask: 3, wet: 2, mv: [900, 850, 120, 100], pins: [4, 5, 6, 7], thr: 500 },
     truma: { lin: 'ok', heat: 1, set: 21, room: 19.5, water: 'off', wt: 18, fan: 'eco', op: 'on', tr: { id: 3, age: 9000, st: [900, 2100, 2300, 4100], res: 'ok', code: 0, offers: 1, merged: 0 } }, tanks: [{ n: 1, name: 'Fresh 100', cap: 100 }], tank: 1, zero_mm: 2 };
   const msStatus = { id: 'd4e5f6', type: 'presence', name: 'Van presence', fw: '1.0.3', up: 7300, detect: 'LD2410', led_on: true,
@@ -240,7 +262,7 @@ try {
   const msConfig = { fields: [{ g: 'Radar', k: 'move_sens', l: 'Moving sensitivity', t: 'g', v: [50, 50, 40, 40, 40, 40, 30, 30, 30] },
     { g: 'LED', k: 'led_mode', l: 'LED', t: 'e', v: 'auto', o: 'off:Off|auto:Auto|on:On' }, { g: 'General', k: 'name', l: 'Name', t: 's', v: 'Van presence' }] };
   const fwPages = [
-    ['io', ioHtml, ioStatus, {}, ['overview', 'power', 'ebl', 'fresh', 'grey', 'outputs', 'inputs', 'usb', 'tilt', 'climate', 'truma', 'system'], 'Light'],
+    ['io', ioHtml, ioStatus, {}, ['overview', 'ebl', 'fresh', 'grey', 'outputs', 'inputs', 'usb', 'tilt', 'climate', 'truma', 'system'], 'Light'],
     ['ms', msHtml, msStatus, msConfig, ['Status', 'Wi-Fi', 'Settings', 'System'], 'Van presence']];
   for (const [name, html, status, config, tabs, marker] of fwPages) {
     for (const w of WIDTHS) {
@@ -250,7 +272,7 @@ try {
         if (path === '/') return route.fulfill({ contentType: 'text/html', body: html });
         if (path === '/api/status') return route.fulfill({ json: status });
         if (path === '/api/config') return route.fulfill({ json: config });
-        if (path === '/api/wifiscan') return route.fulfill({ json: [] });
+        if (path === '/api/wifiscan') return route.fulfill({ json: name === 'io' ? [{ s: 'Van', r: -50, o: false, k: true }, { s: 'Cafe', r: -75, o: true, k: false }] : [] });
         return route.fulfill({ json: {} });
       });
       await page.goto('http://fw.test/');
@@ -269,6 +291,23 @@ try {
         // a newer firmware on GitHub shows on every tab with one Install button, and in System → Firmware (first card)
         check(await page.locator('#fwban').isVisible() && /5\.22 available/.test(await page.locator('#fwban').innerText()), 'io firmware page: a newer version shows a banner with Install');
         check(await page.evaluate(() => document.querySelector('#t-system .card h2').textContent) === 'Firmware', 'io firmware page: Firmware is the first card under System');
+        // parts in use (5.26): one switch per part; a part that is not used is left off the page
+        check(await page.locator('#use .sw').count() === 13 && await page.locator('#use .sw.on').count() === 12, 'io firmware page: System → Parts in use has a switch per part');
+        check(!(await page.locator('#ov').innerText()).includes('Output 2'), 'io firmware page: an output that is not used is left off the Overview');
+        // Outputs and Inputs: one list each, every item with its name, an In use tick and its settings next to it
+        await page.evaluate(() => show('outputs'));
+        check(await page.locator('#outs .io').count() === 2 && await page.locator('#outs .io input[type=checkbox]:checked').count() === 1 &&
+          await page.locator('#outs .io.off select').count() === 0 && await page.locator('#outs .io:not(.off) select').count() === 1, 'io firmware page: Outputs list both outputs, the unused one with just its tick');
+        await page.evaluate(() => show('inputs'));
+        check(await page.locator('#ins .io').count() === 2 && await page.locator('#ins .io input.nmx').count() === 2, 'io firmware page: Inputs list every input with its name');
+        await page.evaluate(() => show('ebl'));
+        check(await page.locator('#t-ebl .sw').count() === 1 && await page.locator('#ebl-k[type=checkbox]').count() === 1, 'io firmware page: 12 V is one switch and one start-up tick');
+        check(!(await page.evaluate(() => TABS.map(t => t[0]))).includes('power'), 'io firmware page: no Battery tab');
+        // Wi-Fi (5.28): saved networks, nearby networks, and how the last join went right under them
+        await page.evaluate(() => show('system')); await page.waitForTimeout(400);
+        check(await page.locator('#wf-known .net').count() === 2 && await page.locator('#wf-known').innerText().then(t => /connected/.test(t)), 'io firmware page: Wi-Fi lists the saved networks, the current one connected');
+        check(await page.locator('#wf-nets .net').count() === 2 && /saved/.test(await page.locator('#wf-nets').innerText()), 'io firmware page: Wi-Fi lists the networks nearby, saved ones marked');
+        check(/Wrong password/.test(await page.locator('#wf-msg').innerText()) && await page.locator('#wf-msg.err').count() === 1, 'io firmware page: a wrong password shows right under the list');
       }
       check(wordy.length === 0, `${name} firmware page at ${w}: at most ${WORD_BUDGET} words of explanation per tab` + (wordy.length ? ': ' + wordy.join('; ') : ''));
       await shot(page, `${w}-fw-${name}`);
@@ -335,6 +374,10 @@ try {
       check(await page.locator('#dial.hpend').count() === 1, 'dashboard: a set point on its way rings the dial');
       await page.click('[data-act=hstep][data-v="21"]'); await page.waitForTimeout(200);
       check(await page.locator('[data-act=hstep][data-v="21"].hpend').count() === 1, 'dashboard: a tapped heater step carries the ring');
+      // several taps in a row (they go out as one command): only the control tapped last carries a ring
+      await page.click('[data-act=hstep][data-v="off"]'); await page.click('[data-act=fan][data-v="high"]'); await page.waitForTimeout(200);
+      const rings = await page.locator('#page .hpend, #page .hdone, #page .hbad').count();
+      check(rings === 1 && await page.locator('[data-act=fan][data-v="high"].hpend').count() === 1, `dashboard: after several taps only the last tapped control rings (${rings})`);
       check(!/Sending|Waiting for|CP plus/.test(await page.locator('#page').innerText()), 'dashboard: no step text while the heater takes a change');
     }
     // a refresh with the same content leaves the page alone (nothing blinks); the next open shows the last answer at once

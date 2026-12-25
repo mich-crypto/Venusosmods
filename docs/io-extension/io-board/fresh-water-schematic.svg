@@ -1,0 +1,173 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2100" height="1300" viewBox="0 0 2100 1300" font-family="Inter, Arial, Helvetica, sans-serif">
+<rect width="2100" height="1300" fill="#fff"/>
+<text x="40" y="58" font-size="38" font-weight="800" fill="#111" text-anchor="start">Fresh water: level and temperature sensor, end to end</text>
+<text x="40" y="94" font-size="21" font-weight="400" fill="#555" text-anchor="start">I/O board rev 0.5 (ST2) → old fresh water cable (5 wires) → round 6-way tank plug → QDY30A pressure sensor and DS18B20 probe</text>
+<rect x="30" y="130" width="870" height="1140" rx="18" fill="#f3f7f3" stroke="#2e7d32" stroke-width="3" stroke-dasharray="10 6"/>
+<text x="54" y="170" font-size="24" font-weight="800" fill="#2e7d32" text-anchor="start">I/O board (inside the box)</text>
+<text x="950" y="168" font-size="24" font-weight="800" fill="#555" text-anchor="start">Fresh water cable</text>
+<text x="950" y="196" font-size="18" font-weight="400" fill="#777" text-anchor="start">the old LT 100 rod cable, re-used</text>
+<rect x="1350" y="300" width="80" height="680" rx="14" fill="#222"/>
+<text x="1390" y="286" font-size="20" font-weight="800" fill="#111" text-anchor="middle">tank plug</text>
+<rect x="874" y="300" width="52" height="680" rx="10" fill="#222"/>
+<text x="900" y="286" font-size="22" font-weight="800" fill="#111" text-anchor="middle">ST2</text>
+<line x1="900" y1="360" x2="1390" y2="360" stroke="#666" stroke-width="12" stroke-linecap="round"/>
+<line x1="900" y1="360" x2="1390" y2="360" stroke="#a8acb1" stroke-width="8" stroke-linecap="round"/>
+<text x="1165.0" y="346" font-size="20" font-weight="700" fill="#333" text-anchor="middle">grey</text>
+<circle cx="900" cy="360" r="11" fill="#fff" stroke="#111" stroke-width="3"/>
+<text x="900" y="367" font-size="16" font-weight="700" fill="#111" text-anchor="middle">1</text>
+<circle cx="1390" cy="360" r="14" fill="#fff" stroke="#111" stroke-width="3"/>
+<text x="1390" y="367" font-size="18" font-weight="800" fill="#111" text-anchor="middle">e</text>
+<line x1="900" y1="530" x2="1390" y2="530" stroke="#8a7400" stroke-width="12" stroke-linecap="round"/>
+<line x1="900" y1="530" x2="1390" y2="530" stroke="#e6c31c" stroke-width="8" stroke-linecap="round"/>
+<text x="1165.0" y="516" font-size="20" font-weight="700" fill="#333" text-anchor="middle">yellow</text>
+<circle cx="900" cy="530" r="11" fill="#fff" stroke="#111" stroke-width="3"/>
+<text x="900" y="537" font-size="16" font-weight="700" fill="#111" text-anchor="middle">2</text>
+<circle cx="1390" cy="530" r="14" fill="#fff" stroke="#111" stroke-width="3"/>
+<text x="1390" y="537" font-size="18" font-weight="800" fill="#111" text-anchor="middle">f</text>
+<line x1="900" y1="690" x2="1390" y2="690" stroke="#1f6b26" stroke-width="12" stroke-linecap="round"/>
+<line x1="900" y1="690" x2="1390" y2="690" stroke="#3fae49" stroke-width="8" stroke-linecap="round"/>
+<text x="1165.0" y="676" font-size="20" font-weight="700" fill="#333" text-anchor="middle">green</text>
+<circle cx="900" cy="690" r="11" fill="#fff" stroke="#111" stroke-width="3"/>
+<text x="900" y="697" font-size="16" font-weight="700" fill="#111" text-anchor="middle">3</text>
+<circle cx="1390" cy="690" r="14" fill="#fff" stroke="#111" stroke-width="3"/>
+<text x="1390" y="697" font-size="18" font-weight="800" fill="#111" text-anchor="middle">a</text>
+<line x1="900" y1="810" x2="1390" y2="810" stroke="#4d3014" stroke-width="12" stroke-linecap="round"/>
+<line x1="900" y1="810" x2="1390" y2="810" stroke="#8b5a2b" stroke-width="8" stroke-linecap="round"/>
+<text x="1165.0" y="796" font-size="20" font-weight="700" fill="#333" text-anchor="middle">brown</text>
+<circle cx="900" cy="810" r="11" fill="#fff" stroke="#111" stroke-width="3"/>
+<text x="900" y="817" font-size="16" font-weight="700" fill="#111" text-anchor="middle">4</text>
+<circle cx="1390" cy="810" r="14" fill="#fff" stroke="#111" stroke-width="3"/>
+<text x="1390" y="817" font-size="18" font-weight="800" fill="#111" text-anchor="middle">b</text>
+<line x1="900" y1="930" x2="1390" y2="930" stroke="#666" stroke-width="12" stroke-linecap="round"/>
+<line x1="900" y1="930" x2="1390" y2="930" stroke="#ffffff" stroke-width="8" stroke-linecap="round"/>
+<text x="1165.0" y="916" font-size="20" font-weight="700" fill="#333" text-anchor="middle">white</text>
+<circle cx="900" cy="930" r="11" fill="#fff" stroke="#111" stroke-width="3"/>
+<text x="900" y="937" font-size="16" font-weight="700" fill="#111" text-anchor="middle">5</text>
+<circle cx="1390" cy="930" r="14" fill="#fff" stroke="#111" stroke-width="3"/>
+<text x="1390" y="937" font-size="18" font-weight="800" fill="#111" text-anchor="middle">c</text>
+<text x="940" y="1010" font-size="17" font-weight="400" fill="#777" text-anchor="start">pin 6: spare</text>
+<text x="1390" y="1010" font-size="17" font-weight="400" fill="#777" text-anchor="middle">hole d: empty</text>
+<line x1="80" y1="360" x2="900" y2="360" stroke="#111" stroke-width="3" stroke-linecap="round"/>
+<text x="70" y="367" font-size="22" font-weight="800" fill="#0b4f8a" text-anchor="start">GPIO5</text>
+<rect x="60" y="338" width="110" height="40" rx="6" fill="#e7f0fa" stroke="#0b4f8a" stroke-width="2"/>
+<text x="115" y="367" font-size="22" font-weight="800" fill="#0b4f8a" text-anchor="middle">GPIO5</text>
+<line x1="170" y1="360" x2="300" y2="360" stroke="#111" stroke-width="3" stroke-linecap="round"/>
+<circle cx="300" cy="360" r="6" fill="#111"/>
+<line x1="300" y1="360" x2="300" y2="300" stroke="#111" stroke-width="3" stroke-linecap="round"/>
+<rect x="288" y="232" width="24" height="68" fill="#fff" stroke="#111" stroke-width="3"/>
+<text x="322" y="260" font-size="18" font-weight="400" fill="#555" text-anchor="start">R24</text>
+<text x="322" y="286" font-size="20" font-weight="700" fill="#111" text-anchor="start">4.7k</text>
+<line x1="300" y1="232" x2="300" y2="220" stroke="#111" stroke-width="3" stroke-linecap="round"/>
+<line x1="282" y1="220" x2="318" y2="220" stroke="#111" stroke-width="4" stroke-linecap="round"/>
+<text x="300" y="210" font-size="20" font-weight="700" fill="#111" text-anchor="middle">+3V3</text>
+<rect x="444" y="348" width="72" height="24" fill="#fff" stroke="#111" stroke-width="3"/>
+<text x="480" y="338" font-size="18" font-weight="400" fill="#555" text-anchor="middle">R23</text>
+<text x="480" y="400" font-size="20" font-weight="700" fill="#111" text-anchor="middle">100</text>
+<circle cx="660" cy="360" r="6" fill="#111"/>
+<line x1="660" y1="360" x2="660" y2="386" stroke="#111" stroke-width="3" stroke-linecap="round"/>
+<polygon points="646,416 674,416 660,390" fill="none" stroke="#111" stroke-width="3"/>
+<line x1="644" y1="388" x2="676" y2="388" stroke="#111" stroke-width="3" stroke-linecap="round"/>
+<line x1="644" y1="388" x2="638" y2="382" stroke="#111" stroke-width="3" stroke-linecap="round"/>
+<line x1="676" y1="388" x2="682" y2="394" stroke="#111" stroke-width="3" stroke-linecap="round"/>
+<line x1="660" y1="416" x2="660" y2="438" stroke="#111" stroke-width="3" stroke-linecap="round"/>
+<text x="638" y="410" font-size="18" font-weight="400" fill="#555" text-anchor="end">D21 ESD 5V</text>
+<line x1="660" y1="438" x2="660" y2="452" stroke="#111" stroke-width="3" stroke-linecap="round"/>
+<line x1="644.0" y1="452" x2="676.0" y2="452" stroke="#111" stroke-width="3" stroke-linecap="round"/>
+<line x1="650.0" y1="460" x2="670.0" y2="460" stroke="#111" stroke-width="3" stroke-linecap="round"/>
+<line x1="656.0" y1="468" x2="664.0" y2="468" stroke="#111" stroke-width="3" stroke-linecap="round"/>
+<text x="170" y="422" font-size="19" font-weight="400" fill="#2e7d32" text-anchor="start">DS18B20 1-Wire data</text>
+<line x1="170" y1="530" x2="900" y2="530" stroke="#111" stroke-width="3" stroke-linecap="round"/>
+<rect x="60" y="508" width="110" height="40" rx="6" fill="#e7f0fa" stroke="#0b4f8a" stroke-width="2"/>
+<text x="115" y="537" font-size="22" font-weight="800" fill="#0b4f8a" text-anchor="middle">GPIO4</text>
+<circle cx="230" cy="530" r="6" fill="#111"/>
+<line x1="230" y1="530" x2="230" y2="564" stroke="#111" stroke-width="3" stroke-linecap="round"/>
+<line x1="210" y1="564" x2="250" y2="564" stroke="#111" stroke-width="4" stroke-linecap="round"/>
+<line x1="210" y1="576" x2="250" y2="576" stroke="#111" stroke-width="4" stroke-linecap="round"/>
+<line x1="230" y1="576" x2="230" y2="610" stroke="#111" stroke-width="3" stroke-linecap="round"/>
+<text x="258" y="566" font-size="18" font-weight="400" fill="#555" text-anchor="start">C20</text>
+<text x="258" y="590" font-size="20" font-weight="700" fill="#111" text-anchor="start">100n</text>
+<line x1="230" y1="610" x2="230" y2="624" stroke="#111" stroke-width="3" stroke-linecap="round"/>
+<line x1="214.0" y1="624" x2="246.0" y2="624" stroke="#111" stroke-width="3" stroke-linecap="round"/>
+<line x1="220.0" y1="632" x2="240.0" y2="632" stroke="#111" stroke-width="3" stroke-linecap="round"/>
+<line x1="226.0" y1="640" x2="234.0" y2="640" stroke="#111" stroke-width="3" stroke-linecap="round"/>
+<circle cx="360" cy="530" r="6" fill="#111"/>
+<line x1="360" y1="530" x2="360" y2="550" stroke="#111" stroke-width="3" stroke-linecap="round"/>
+<rect x="348" y="550" width="24" height="68" fill="#fff" stroke="#111" stroke-width="3"/>
+<text x="382" y="578" font-size="18" font-weight="400" fill="#555" text-anchor="start">R22</text>
+<text x="382" y="604" font-size="20" font-weight="700" fill="#111" text-anchor="start">1M</text>
+<line x1="360" y1="618" x2="360" y2="630" stroke="#111" stroke-width="3" stroke-linecap="round"/>
+<line x1="360" y1="630" x2="360" y2="644" stroke="#111" stroke-width="3" stroke-linecap="round"/>
+<line x1="344.0" y1="644" x2="376.0" y2="644" stroke="#111" stroke-width="3" stroke-linecap="round"/>
+<line x1="350.0" y1="652" x2="370.0" y2="652" stroke="#111" stroke-width="3" stroke-linecap="round"/>
+<line x1="356.0" y1="660" x2="364.0" y2="660" stroke="#111" stroke-width="3" stroke-linecap="round"/>
+<rect x="464" y="518" width="72" height="24" fill="#fff" stroke="#111" stroke-width="3"/>
+<text x="500" y="508" font-size="18" font-weight="400" fill="#555" text-anchor="middle">R21</text>
+<text x="500" y="570" font-size="20" font-weight="700" fill="#111" text-anchor="middle">10k</text>
+<circle cx="660" cy="530" r="6" fill="#111"/>
+<line x1="660" y1="530" x2="660" y2="556" stroke="#111" stroke-width="3" stroke-linecap="round"/>
+<polygon points="646,586 674,586 660,560" fill="none" stroke="#111" stroke-width="3"/>
+<line x1="644" y1="558" x2="676" y2="558" stroke="#111" stroke-width="3" stroke-linecap="round"/>
+<line x1="644" y1="558" x2="638" y2="552" stroke="#111" stroke-width="3" stroke-linecap="round"/>
+<line x1="676" y1="558" x2="682" y2="564" stroke="#111" stroke-width="3" stroke-linecap="round"/>
+<line x1="660" y1="586" x2="660" y2="608" stroke="#111" stroke-width="3" stroke-linecap="round"/>
+<text x="638" y="580" font-size="18" font-weight="400" fill="#555" text-anchor="end">D20 ESD 5V</text>
+<line x1="660" y1="608" x2="660" y2="622" stroke="#111" stroke-width="3" stroke-linecap="round"/>
+<line x1="644.0" y1="622" x2="676.0" y2="622" stroke="#111" stroke-width="3" stroke-linecap="round"/>
+<line x1="650.0" y1="630" x2="670.0" y2="630" stroke="#111" stroke-width="3" stroke-linecap="round"/>
+<line x1="656.0" y1="638" x2="664.0" y2="638" stroke="#111" stroke-width="3" stroke-linecap="round"/>
+<text x="450" y="480" font-size="19" font-weight="400" fill="#2e7d32" text-anchor="middle">pressure signal 0–3.3 V (ADC)</text>
+<line x1="760" y1="690" x2="900" y2="690" stroke="#111" stroke-width="3" stroke-linecap="round"/>
+<circle cx="760" cy="690" r="6" fill="#111"/>
+<line x1="760" y1="690" x2="760" y2="704" stroke="#111" stroke-width="3" stroke-linecap="round"/>
+<line x1="744.0" y1="704" x2="776.0" y2="704" stroke="#111" stroke-width="3" stroke-linecap="round"/>
+<line x1="750.0" y1="712" x2="770.0" y2="712" stroke="#111" stroke-width="3" stroke-linecap="round"/>
+<line x1="756.0" y1="720" x2="764.0" y2="720" stroke="#111" stroke-width="3" stroke-linecap="round"/>
+<text x="600" y="697" font-size="20" font-weight="700" fill="#111" text-anchor="end">board GND</text>
+<line x1="102" y1="810" x2="138" y2="810" stroke="#111" stroke-width="4" stroke-linecap="round"/>
+<text x="120" y="800" font-size="20" font-weight="700" fill="#111" text-anchor="middle">+5V</text>
+<line x1="120" y1="810" x2="120" y2="810" stroke="#111" stroke-width="3" stroke-linecap="round"/>
+<line x1="120" y1="810" x2="900" y2="810" stroke="#111" stroke-width="3" stroke-linecap="round"/>
+<rect x="384" y="798" width="72" height="24" fill="#fff" stroke="#111" stroke-width="3"/>
+<line x1="390" y1="828" x2="450" y2="792" stroke="#111" stroke-width="3" stroke-linecap="round"/>
+<text x="420" y="786" font-size="18" font-weight="400" fill="#555" text-anchor="middle">F3</text>
+<text x="420" y="852" font-size="20" font-weight="700" fill="#111" text-anchor="middle">50 mA PTC</text>
+<text x="600" y="794" font-size="19" font-weight="400" fill="#2e7d32" text-anchor="start">sensor supply</text>
+<line x1="102" y1="930" x2="138" y2="930" stroke="#111" stroke-width="4" stroke-linecap="round"/>
+<text x="120" y="920" font-size="20" font-weight="700" fill="#111" text-anchor="middle">+3V3</text>
+<line x1="120" y1="930" x2="900" y2="930" stroke="#111" stroke-width="3" stroke-linecap="round"/>
+<rect x="384" y="918" width="72" height="24" fill="#fff" stroke="#111" stroke-width="3"/>
+<text x="420" y="908" font-size="18" font-weight="400" fill="#555" text-anchor="middle">R20</text>
+<text x="420" y="970" font-size="20" font-weight="700" fill="#111" text-anchor="middle">100</text>
+<text x="600" y="914" font-size="19" font-weight="400" fill="#2e7d32" text-anchor="start">probe supply</text>
+<text x="60" y="1060" font-size="19" font-weight="400" fill="#444" text-anchor="start">Why white carries only 3.3 V: plugged into an LT 100 by mistake, its 12 V lands on</text>
+<text x="60" y="1088" font-size="19" font-weight="400" fill="#444" text-anchor="start">white = the probe (through R20); the pressure sensor never sees 12 V.</text>
+<text x="60" y="1130" font-size="19" font-weight="400" fill="#444" text-anchor="start">R21 + C20: noise filter. R22: an open wire reads 0 V (sensor fault).</text>
+<text x="60" y="1158" font-size="19" font-weight="400" fill="#444" text-anchor="start">D20 / D21: ESD protection at the plug. F3: the 5 V supply is short-circuit safe.</text>
+<text x="60" y="1200" font-size="19" font-weight="700" fill="#2e7d32" text-anchor="start">Firmware: GPIO4 0–3.3 V → water height (2 m range) → litres; GPIO5 → water temperature.</text>
+<text x="1720" y="304" font-size="26" font-weight="800" fill="#111" text-anchor="start">DS18B20 probe</text>
+<text x="1720" y="330" font-size="17" font-weight="400" fill="#666" text-anchor="start">water temperature, 1-Wire</text>
+<path d="M1404 360 H 1720" stroke="#8a7400" stroke-width="12" fill="none" stroke-linejoin="round"/><path d="M1404 360 H 1720" stroke="#e6c31c" stroke-width="8" fill="none" stroke-linejoin="round"/>
+<path d="M1404 930 H 1560 V 410 H 1720" stroke="#7f1d1d" stroke-width="12" fill="none" stroke-linejoin="round"/><path d="M1404 930 H 1560 V 410 H 1720" stroke="#d32f2f" stroke-width="8" fill="none" stroke-linejoin="round"/>
+<path d="M1720 460 H 1620 V 690" stroke="#000" stroke-width="12" fill="none" stroke-linejoin="round"/><path d="M1720 460 H 1620 V 690" stroke="#222" stroke-width="8" fill="none" stroke-linejoin="round"/>
+<rect x="1720" y="336" width="330" height="150" rx="14" fill="#f6f7f9" stroke="#333" stroke-width="3"/>
+<text x="1738" y="367" font-size="20" font-weight="700" fill="#111" text-anchor="start">DQ · yellow</text>
+<text x="1738" y="417" font-size="20" font-weight="700" fill="#111" text-anchor="start">VDD · red</text>
+<text x="1738" y="467" font-size="20" font-weight="700" fill="#111" text-anchor="start">GND · black</text>
+<path d="M1404 530 H 1670 V 640 H 1720" stroke="#8a7400" stroke-width="12" fill="none" stroke-linejoin="round"/><path d="M1404 530 H 1670 V 640 H 1720" stroke="#e6c31c" stroke-width="8" fill="none" stroke-linejoin="round"/>
+<path d="M1404 690 H 1720" stroke="#1f6b26" stroke-width="12" fill="none" stroke-linejoin="round"/><path d="M1404 690 H 1720" stroke="#3fae49" stroke-width="8" fill="none" stroke-linejoin="round"/>
+<path d="M1404 810 H 1720" stroke="#7f1d1d" stroke-width="12" fill="none" stroke-linejoin="round"/><path d="M1404 810 H 1720" stroke="#d32f2f" stroke-width="8" fill="none" stroke-linejoin="round"/>
+<circle cx="1620" cy="690" r="6" fill="#111"/>
+<rect x="1720" y="610" width="330" height="300" rx="14" fill="#f6f7f9" stroke="#333" stroke-width="3"/>
+<text x="1738" y="647" font-size="20" font-weight="700" fill="#111" text-anchor="start">OUT · yellow</text>
+<text x="1738" y="697" font-size="20" font-weight="700" fill="#111" text-anchor="start">GND · green</text>
+<text x="1738" y="817" font-size="20" font-weight="700" fill="#111" text-anchor="start">+5V · red</text>
+<text x="1738" y="870" font-size="26" font-weight="800" fill="#111" text-anchor="start">QDY30A</text>
+<text x="1738" y="896" font-size="17" font-weight="400" fill="#666" text-anchor="start">pressure sensor, 0–3.3 V out</text>
+<text x="1738" y="722" font-size="16" font-weight="400" fill="#555" text-anchor="start">probe black joins here,</text>
+<text x="1738" y="742" font-size="16" font-weight="400" fill="#555" text-anchor="start">in the tank plug</text>
+<path d="M2010 910 C 2010 970, 2070 970, 2070 1040" stroke="#4a90d9" stroke-width="10" fill="none"/>
+<text x="2080" y="1075" font-size="18" font-weight="700" fill="#1f5fa8" text-anchor="end">vent tube → open air</text>
+<text x="1500" y="1130" font-size="19" font-weight="400" fill="#444" text-anchor="start">At the tank: make the joint in a small dry box;</text>
+<text x="1500" y="1158" font-size="19" font-weight="400" fill="#444" text-anchor="start">keep the vent tube open.</text>
+<text x="1500" y="1200" font-size="19" font-weight="700" fill="#b3261e" text-anchor="start">Check every wire with the beep test before closing.</text>
+</svg>

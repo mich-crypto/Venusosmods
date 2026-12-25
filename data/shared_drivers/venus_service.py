@@ -17,6 +17,7 @@ connection, so two services in one process must not share a connection.
 import argparse
 import configparser
 import glob
+import json
 import logging
 import os
 import time
@@ -172,7 +173,58 @@ class VenusDevice(object):
             self.service['/DeviceInstance'] = int(new.split(':')[1])
 
 
-# ------------------------------------------------------------------ tanks
+# ------------------------------------------------------------------ parts "not used" (I/O board 5.26, micro sensor 1.0.21)
+# A device can mark each input, output and sensor "not used". The driver then leaves it out of Venus OS. The set is
+# kept in state/<uid>.unused.json; the services are built from it at the start, and when the device reports a
+# different set the driver restarts (supervise starts it again) so the services follow without juggling D-Bus names.
+
+UNUSED_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'state')
+
+
+def unused_of(d):
+    """The device's "unused" list as a frozenset, or None when it does not report one (older firmware)."""
+    if not isinstance(d, dict):
+        return None
+    u = d.get('unused')
+    if u is None and isinstance(d.get('io'), dict):
+        u = d['io'].get('unused')
+    if not isinstance(u, list):
+        return None
+    return frozenset(str(x) for x in u if isinstance(x, str))
+
+
+def read_unused(uid, folder=None):
+    try:
+        with open(os.path.join(folder or UNUSED_DIR, '%s.unused.json' % uid)) as f:
+            return frozenset(str(x) for x in json.load(f))
+    except (OSError, ValueError, TypeError):
+        return frozenset()
+
+
+def save_unused(uid, unused, folder=None):
+    folder = folder or UNUSED_DIR
+    try:
+        os.makedirs(folder, exist_ok=True)
+        tmp = os.path.join(folder, '.%s.unused.tmp' % uid)
+        with open(tmp, 'w') as f:
+            json.dump(sorted(unused), f)
+        os.rename(tmp, os.path.join(folder, '%s.unused.json' % uid))
+        return True
+    except OSError:
+        return False
+
+
+def unused_changed(uid, known, d, folder=None):
+    """True when the answer `d` reports another set than `known` (it is saved then: the caller restarts)."""
+    u = unused_of(d)
+    if u is None or u == known:
+        return False
+    log.warning('%s: parts not used are now %s (were %s): restarting to follow',
+                uid, ', '.join(sorted(u)) or 'none', ', '.join(sorted(known)) or 'none')
+    save_unused(uid, u, folder)
+    return True
+
+
 
 # Venus OS tank /FluidType (same as NMEA 2000)
 FLUID_FUEL = 0
@@ -410,6 +462,11 @@ class BleDriver(object):
         for d in self.devices:
             d.check_timeout()
         return True
+
+    def restart(self):
+        """Quit; supervise starts the driver again (used when the parts in use changed)."""
+        log.info('Restarting')
+        GLib.idle_add(self._on_signal)
 
     def _on_signal(self):
         log.info('Stopping')

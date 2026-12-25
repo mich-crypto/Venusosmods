@@ -195,6 +195,18 @@ def air_values(status):
                         '/Microsensor/Level': a.get('level'), '/Microsensor/Firmware': status.get('fw')}
 
 
+def drop_unused(values, unused):
+    """air_values() without the parts set to "not used" on the sensor (firmware 1.0.21): 'climate' -> no
+    temperature and humidity, 'co2' -> no CO2 and level."""
+    t, extra = values
+    extra = dict(extra)
+    if 'climate' in unused:
+        t, extra['/Humidity'] = None, None
+    if 'co2' in unused:
+        extra['/CO2'], extra['/Microsensor/Level'] = None, None
+    return t, extra
+
+
 def co2_alarm_level(status, mode):
     """The CO2 input's /Alarm: mode 'off' -> 0, 'warning' -> 1 while red, 'alarm' -> 2 while red."""
     a = (status or {}).get('air') or {}

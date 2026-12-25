@@ -64,6 +64,7 @@ The answer is JSON. The Pi reads exactly these fields (`microsensor_link.air_val
 | `radar.moving` / `radar.mv_cm`, `radar.still` / `radar.st_cm` | The distance of a moving or still target, in cm |
 | `alarm.armed`, `alarm.intrusion` | The sensor's own alarm, following the van alarm |
 | `alarm.state` | `disarmed` / `exit_delay` / `armed` / `intrusion` |
+| `unused` | 1.0.21+: the parts set to *not used* in the settings (group *In use*): `co2`, `climate` (air), `presence`, `alarm` (presence). The Pi leaves them out of Venus OS; no `co2` event while CO₂ is not used, and the alarm never arms while it is not used |
 
 A sensor that has not answered for 60 s is shown as disconnected (`/Connected = 0`).
 
