@@ -71,6 +71,10 @@ class UpdateRoutes(object):
         info, installed = self.update_info or {}, self.installed_version()
         return bool(installed and info.get('latest') and installed != info['latest'])
 
+    def any_update_running(self):
+        return bool(self.update_all_running() or self.update_running() or self.sender_update_running()
+                    or self.ms_update_running())
+
     def ms_update_running(self):
         return bool((self.ms_fw_view() or {}).get('running'))
 
@@ -86,6 +90,8 @@ class UpdateRoutes(object):
     def update_blocked(self, kind):
         if self.update_all_running() and not self._upd_all_from_run:
             return 'Update all is running.'
+        if self.join_running():
+            return 'The Wi-Fi is being changed: wait until that is done.'
         running = ('Venus OS mods' if self.update_running() else 'The I/O extension' if self.sender_update_running()
                    else 'A micro sensor' if self.ms_update_running() else None)
         io_waiting = False
@@ -151,6 +157,7 @@ class UpdateRoutes(object):
         if time.time() - r.get('started', 0) > MAX_AGE_S or r.get('step') not in ('mods', 'check'):
             self._upd_end('failed', 'Interrupted. Press Update all to go on.')
             return
+        r['at'] = time.time()                              # a slow download does not count for MODS_WAIT_S
         GLib.timeout_add_seconds(TICK_S, self.update_all_tick)
 
     def update_all_tick(self, now=None):

@@ -1,0 +1,1 @@
+Shows your Venus OS mods micro sensors in Homey: CO₂, temperature and humidity from the air sensors, and presence (with distance) from the radar sensors. Homey finds them on your Wi-Fi by itself. It only reads them, so they stay paired with Venus OS.

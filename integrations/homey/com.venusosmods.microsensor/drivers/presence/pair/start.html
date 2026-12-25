@@ -1,0 +1,35 @@
+<style>
+  .ms p { margin: 0 0 1em; line-height: 1.4; }
+  .ms .row { display: flex; gap: .5em; margin-top: .5em; }
+  .ms input { flex: 1; }
+  .ms .err { color: #d33; min-height: 1.4em; margin-top: .6em; }
+  .ms .hint { opacity: .7; font-size: .9em; }
+</style>
+<div class="ms">
+  <p>Homey finds micro sensors on its own Wi-Fi by itself. Make sure the sensor is on and connected to the same network.</p>
+  <button class="homey-button-primary-full" id="search">Search the network</button>
+  <p style="margin-top:2em">Not found? Enter its address. You'll find it on the sensor's page, under Wi-Fi.</p>
+  <div class="row">
+    <input class="homey-form-input" id="addr" type="text" placeholder="192.168.1.50 or microsensor-a1b2c3.local" autocapitalize="off" autocorrect="off">
+  </div>
+  <button class="homey-button-secondary-full" id="add" style="margin-top:.6em">Add by address</button>
+  <div class="err" id="err"></div>
+  <p class="hint">Homey only reads the sensor. It stays paired with Venus OS on the Pi.</p>
+</div>
+<script>
+  document.getElementById('search').addEventListener('click', () => Homey.showView('list_devices'));
+  document.getElementById('add').addEventListener('click', async () => {
+    const err = document.getElementById('err');
+    err.textContent = '';
+    Homey.showLoadingOverlay();
+    try {
+      const device = await Homey.emit('manual', { address: document.getElementById('addr').value });
+      await Homey.createDevice(device);
+      Homey.done();
+    } catch (e) {
+      err.textContent = (e && e.message) || String(e);
+    } finally {
+      Homey.hideLoadingOverlay();
+    }
+  });
+</script>

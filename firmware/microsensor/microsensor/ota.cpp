@@ -67,6 +67,7 @@ static bool secureClient(NetworkClientSecure &c) {
 #if defined(ESP_ARDUINO_VERSION_MAJOR) && ESP_ARDUINO_VERSION_MAJOR >= 4
   c.useBuiltinCACertBundle();
   c.setTimeout(20);
+  c.setHandshakeTimeout(15);       // default 120 s: a camp site's login page would stop the sensor that long
   return true;
 #else
   (void)c;

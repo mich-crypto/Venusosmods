@@ -34,6 +34,62 @@ class OrderTests(unittest.TestCase):
         self.assertIn('one at a time', ru.blocked('mods', 'The I/O extension', True, False))
 
 
+class JoinWithDevicesTests(AppTestCase):
+    """A join that takes the devices along: they must be reachable on the new network, or everyone goes back."""
+    def setUp(self):
+        super(JoinWithDevicesTests, self).setUp()
+        import routes_wifi
+        p = mock.patch.object(routes_wifi.GLib, 'timeout_add', lambda *a: None, create=True)
+        p.start()
+        self.addCleanup(p.stop)
+        app = self.app
+        self.on, self.dev, self.told, self.connect, self.files = 'Van', {'io': 'Van', 'ms_a1': 'Van'}, [], [], []
+        app.wifi_services = lambda: [{'name': n, 'state': 'online' if n == self.on else 'idle', 'security': ['psk'], 'id': n}
+                                     for n in ('Van', 'Camp')]
+        app.backup_devices = lambda: [{'key': k, 'name': n, 'kind': 'io' if k == 'io' else 'ms', 'ok': self.dev[k] is not None,
+                                       'ssid': self.dev[k] or 'Van', 'known': ['Van'], 'add': True}
+                                      for k, n in (('io', 'I/O extension'), ('ms_a1', 'Air'))]
+        app.device_wifi = lambda d, word, ssid, pw: self.told.append((d['key'], word, ssid)) or True
+        app.backup_connect = self.connect.append
+        app.backup_scan = lambda: None
+        app.net_join_file = self.files.append
+        app.joined_networks = lambda: []
+        app.join_start('Camp', 'secret-pw', False, False, True, now=1000)
+        self.dev = {'io': None, 'ms_a1': None}
+        app.join_tick(1006)
+        self.on = 'Camp'
+        app.join_tick(1010)
+        self.connect[:] = []
+        self.assertTrue(app.join_running())
+
+    def test_all_there(self):
+        self.dev = {'io': 'Camp', 'ms_a1': 'Camp'}
+        self.app.join_tick(1040)
+        self.assertEqual((self.app._join['st'], self.connect), ('ok', []))
+
+    def test_a_network_that_keeps_devices_apart(self):
+        self.app.join_tick(1100)
+        self.assertEqual(self.connect, [])
+        self.app.join_tick(1215)
+        self.app.join_tick(1222)
+        self.assertEqual((self.app._join['st'], self.connect, self.files[-1]), ('failed', ['Van'], None))
+        self.assertIn('Back on', self.app._join['msg'])
+
+    def test_without_the_io_extension_the_sensors_go_back_too(self):
+        self.dev = {'io': None, 'ms_a1': 'Camp'}
+        self.app.join_tick(1215)
+        self.assertEqual(self.told[-1], ('ms_a1', 'try', 'Van'))
+        self.assertEqual(self.connect, [])                 # the sensor hears it before the Pi leaves
+        self.app.join_tick(1222)
+        self.assertEqual(self.connect, ['Van'])
+
+    def test_only_a_sensor_missing_stays(self):
+        self.dev = {'io': 'Camp', 'ms_a1': None}
+        self.app.join_tick(1215)
+        self.assertEqual((self.app._join['st'], self.connect), ('ok', []))
+        self.assertIn('Not reachable: Air', self.app._join['msg'])
+
+
 class UpdateAllTests(AppTestCase):
     def setUp(self):
         super(UpdateAllTests, self).setUp()
@@ -54,7 +110,7 @@ class UpdateAllTests(AppTestCase):
         self.io = ('5.28', '5.29', True)
         app.io_state = lambda: self.io
         app.ms_configured = lambda: {'a1': {'custom_name': 'Air'}, 'b2': {'custom_name': 'Radar'}}
-        app.ms_fw_info = {'latest': '1.0.23'}
+        app.ms_fw_info = {'latest': '1.0.24'}
         self.near = ['a1', 'b2']
 
         def start(kind):
@@ -158,6 +214,24 @@ class UpdateAllTests(AppTestCase):
         self.app._upd_save()
         self.app.update_all_resume()
         self.assertFalse(self.app.update_all_running())
+
+    def test_not_while_the_wifi_changes_and_the_other_way_round(self):
+        self.app._join = {'st': 'trying', 'ssid': 'Camp', 'start': self.now}
+        self.assertIn('Wi-Fi', self.app.update_blocked('io'))
+        self.assertEqual(self.post('/api/update_all', {}).status, 409)
+        self.app._join = None
+        self.busy['io'] = True
+        self.assertEqual(self.post('/api/network', {'do': 'join', 'ssid': 'Camp', 'password': 'secret-pw'}).status, 409)
+
+    def test_a_slow_download_does_not_count_as_a_failed_update(self):
+        self.post('/api/update_all', {})
+        self.tick()
+        self.app._upd_all['at'] -= 1000                    # 17 minutes for the download
+        self.app._upd_save()
+        self.busy['mods'] = False
+        self.app.update_all_resume()
+        self.tick()
+        self.assertTrue(self.app.update_all_running())
 
     def test_needs_the_pin(self):
         self.assertEqual(self.post('/api/update_all', {}, auth=False).status, 401)

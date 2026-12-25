@@ -11,7 +11,7 @@ Pure functions; routes_wifi.py runs them every TICK_S in the page's GLib loop.
     themselves (firmware wifi_backup.h).
 
 One Wi-Fi for the whole van (2.38): every network typed in here stays saved on the Pi, and the devices (I/O extension
-5.29+, micro sensors 1.0.23+) are told about it too ("wifi add"), so they find their way when the van changes network.
+5.29+, micro sensors 1.0.24+) are told about it too ("wifi add"), so they find their way when the van changes network.
 A join can take the devices along ("wifi try"): they go first, and come back by themselves when the Pi does not follow.
 """
 
@@ -98,6 +98,7 @@ def join_put(nets, ssid, password, hidden=False):
 
 
 JOIN_TIMEOUT_S = 45
+DEVICES_WAIT_S = 200     # after a join: the devices that went first must be reachable by then (they give up after 300 s)
 JOIN_CONNECT_S = 10      # ask connman to connect this often while it does not try by itself
 
 

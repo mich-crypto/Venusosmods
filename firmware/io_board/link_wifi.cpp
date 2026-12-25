@@ -408,8 +408,10 @@ static void fwCheck() {
   fwChecking = true;
   NetworkClientSecure client;
   client.useBuiltinCACertBundle();
+  client.setHandshakeTimeout(8);            // default 120 s: a camp site's login page would stop the board that long
   HTTPClient http;
-  http.setTimeout(10000);
+  http.setConnectTimeout(5000);
+  http.setTimeout(8000);
   http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
   if (!http.begin(client, String(FW_RELEASE_URL) + "VERSION")) {
     fwCheckErr = "could not start the request";
@@ -448,7 +450,7 @@ static void fwGet() {
     NetworkClient plain;
     NetworkClientSecure secure;                    // https (GitHub): checked against the built-in root certificates
     bool tls = fwUrl.startsWith("https://");
-    if (tls) secure.useBuiltinCACertBundle();
+    if (tls) { secure.useBuiltinCACertBundle(); secure.setHandshakeTimeout(20); }
     NetworkClient &client = tls ? (NetworkClient &)secure : plain;
     httpUpdate.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
     httpUpdate.rebootOnUpdate(true);

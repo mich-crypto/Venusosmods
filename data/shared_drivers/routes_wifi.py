@@ -271,6 +271,7 @@ class WifiRoutes(object):
             for d in self.backup_devices():
                 if d.get('add') and d.get('ok') and (pw is not None or ssid in d['known']) and self.device_wifi(d, 'try', ssid, pw):
                     job['devices'].append(d['name'])
+                    job.setdefault('keys', []).append(d['key'])
             if job['devices']:
                 job['start'] = now + 6                     # their answer first, then the Pi leaves
                 job['msg'] = 'The devices go first…'
@@ -294,6 +295,8 @@ class WifiRoutes(object):
         job = self._join
         if not job or job['st'] != 'trying':
             return False
+        if job.get('until'):
+            return self._join_devices(job, now)
         if now >= job['start'] and job.get('file') is not None:
             self.net_join_file(job.pop('file'))            # connman reads the password from it
             self.backup_scan()
@@ -310,8 +313,39 @@ class WifiRoutes(object):
                 job['msg'] += ' Back on “%s”.' % job['prev']
             log.info('Wi-Fi page: %s', job['msg'])
         elif job['st'] == 'ok' and job['devices']:
-            job['msg'] += ' The devices follow within a few minutes: %s.' % ', '.join(job['devices'])
+            job.update(st='trying', until=now + bw.DEVICES_WAIT_S, msg='Connected. Waiting for: %s…' % ', '.join(job['devices']))
         return job['st'] == 'trying'
+
+    def _join_devices(self, job, now):
+        """The Pi is on the new network: are the devices that went there reachable? Many camp sites keep their guests'
+        devices apart. Without the I/O extension, or without any device, the Pi goes back; the devices do so by themselves."""
+        there = {d['key']: d for d in self.backup_devices() if d['ok'] and d['ssid'] == job['ssid']}
+        missing = [n for k, n in zip(job['keys'], job['devices']) if k not in there]
+        if job.get('leave'):                               # the devices were told to go back: now the Pi
+            if now < job['leave']:
+                return True
+            if not job['saved']:
+                self.net_join_file(bw.join_text(job['before']))
+            self.backup_connect(job['prev'])
+            job.update(st='failed', msg='“%s” keeps the devices apart (not reachable: %s). Back on “%s”.'
+                       % (job['ssid'], ', '.join(missing) or 'I/O extension', job['prev']))
+            log.info('Wi-Fi page: %s', job['msg'])
+            return False
+        if not missing:
+            job.update(st='ok', msg='Connected to “%s”, with %s.' % (job['ssid'], ', '.join(job['devices'])))
+            return False
+        if now < job['until']:
+            job['msg'] = 'Connected. Waiting for: %s…' % ', '.join(missing)
+            return True
+        back = job['prev'] and job['prev'] != job['ssid']
+        if back and (not there or ('io' in job['keys'] and 'io' not in there)):
+            for d in there.values():
+                self.device_wifi(d, 'try', job['prev'], None)
+            job['leave'] = now + 6
+            job['msg'] = 'Not reachable here: %s. Going back to “%s”…' % (', '.join(missing), job['prev'])
+            return True
+        job.update(st='ok', msg='Connected to “%s”. Not reachable: %s.' % (job['ssid'], ', '.join(missing)))
+        return False
 
     # ------------------------------------------------------------- the page
     def api_backup_wifi(self, req):
@@ -392,6 +426,8 @@ class WifiRoutes(object):
                 return jsonr({'ok': False, 'error': err}, 400)
             if self.join_running():
                 return jsonr({'ok': False, 'error': 'Still connecting to “%s”.' % self._join['ssid']}, 409)
+            if self.any_update_running():
+                return jsonr({'ok': False, 'error': 'An update is running: change the Wi-Fi when it is done.'}, 409)
             self.join_start(ssid, pw, saved, f.get('hidden') == '1', f.get('devices') == '1')
             return jsonr({'ok': True, 'message': 'Connecting to “%s”' % ssid})
         if what == 'forget':

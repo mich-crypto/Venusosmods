@@ -41,6 +41,14 @@ else
 fi
 echo "Downloaded in $(( $(date +%s) - T0 )) s"
 
+# a full disk would leave half-copied drivers behind: stop here, everything still runs the old version
+FREE=$(df -Pk /data 2>/dev/null | awk 'NR==2 {print $4}') || FREE=
+if [ -n "$FREE" ] && [ "$FREE" -lt 8192 ]; then
+    echo "Not enough space on /data ($FREE kB free, 8192 needed): nothing was changed"
+    rm -rf "$TMP"
+    exit 1
+fi
+
 # the settings are not in the download, but keep a copy next to them in case anything goes wrong
 [ -f /data/shared_drivers/config.ini ] && cp -p /data/shared_drivers/config.ini /data/shared_drivers/config.ini.pre-update
 
@@ -48,6 +56,7 @@ cp -r "$SRC/data/shared_drivers" "$SRC/data/etc" /data/
 [ -f /data/shared_drivers/config.ini ] || { [ -f /data/shared_drivers/config.ini.pre-update ] && cp -p /data/shared_drivers/config.ini.pre-update /data/shared_drivers/config.ini; }
 chmod +x /data/shared_drivers/*.sh /data/shared_drivers/*.py \
          /data/shared_drivers/diagnostics/*.py /data/etc/init.d/*/run /data/etc/init.d/*/log/run
+sync                                           # on the card before anything restarts (power cut)
 rm -rf "$TMP"
 echo "Files updated in /data/shared_drivers and /data/etc/init.d"
 

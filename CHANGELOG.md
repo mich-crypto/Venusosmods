@@ -7,7 +7,10 @@ The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van
 ## 2.38.0 – not released yet
 - **Updates in the right order.** Settings → Updates has **Update all**: Venus OS mods, then the I/O extension, then the
   sensors one by one. The next starts only when the one before works again; it stops when one fails. The buttons per device
-  keep the same order and never run two updates at once.
+  keep the same order and never run two updates at once. An update and a Wi-Fi change wait for each other.
+- **Safer on the road.** When a new Wi-Fi keeps the devices apart (many camp sites do), the Pi and the devices go back to
+  the old one instead of losing each other. A Wi-Fi with a login page no longer stops the I/O extension or a sensor
+  for up to two minutes. An update stops before changing anything when the disk is nearly full.
 - **One Wi-Fi for the whole van** (Settings → Wi-Fi, was Connectivity). One list with every device, the network it
   is on and a link to its page; under it the saved and nearby networks, and *Other network…* for a hidden one.
   - *Take the other devices along* (on by default): the I/O extension and the micro sensors go to the new network
@@ -16,7 +19,7 @@ The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van
   - A wrong password is not kept, and the Pi goes back to the network it was on.
   - The devices learn the networks the Pi knows, and pick another known one when theirs is out of range.
   - The I/O extension is found again when its address changes, also with an old address in `config.ini`.
-  - Needs I/O extension 5.29 and micro sensor 1.0.23; older ones keep working, but do not come along.
+  - Needs I/O extension 5.29 and micro sensor 1.0.24; older ones keep working, but do not come along.
 - **Fewer settings, each in one place.** Frost alarm and condensation: only under Automations. Calibrate: on the
   Fresh water page. Everything of the I/O extension: on its own page (Devices → I/O extension). PIN and Backup are
   one page; the Raspberry Pi page also has the drivers. Heater response times and the LIN bus log: under Debug.

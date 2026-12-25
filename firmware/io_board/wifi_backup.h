@@ -59,7 +59,7 @@ static inline BackupAction backup_scanned(BackupState &s, uint32_t now, bool van
   return BK_STAY;
 }
 
-// ---- several remembered networks (I/O 5.29, micro sensor 1.0.23)
+// ---- several remembered networks (I/O 5.29, micro sensor 1.0.24)
 // The network in use is out of range and we are not connected, but another remembered one is there: use that.
 // (On the backup the way back is backup_scanned's: call it with vanSeen || otherSeen.)
 static inline bool wifi_roam(const BackupState &s, bool vanSeen, bool otherSeen, bool up) {

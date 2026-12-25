@@ -5210,6 +5210,7 @@ function netJoin(n, devices) {
     devices.length ? h('div', { class: 'field' }, h('label', { class: 'switch' }, along, h('span', {}, 'Take the other devices along')),
       h('div', { class: 'muted', style: 'margin-top:4px' }, devices.map(d => d.name).join(', '))) : null,
     h('div', { class: 'muted' }, 'This page may stop: open it again on “' + (n ? n.name : 'the new network') + '”.'),
+    h('div', { class: 'muted' }, 'On a camp site Wi-Fi other guests may open these pages.'),
     nav(plain('Cancel', w.close), primary('Connect', go)));
   setTimeout(() => (n ? pw : name).focus(), 50);
 }

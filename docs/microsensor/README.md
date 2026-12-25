@@ -16,6 +16,8 @@ firmware/microsensor/    the unified Arduino firmware, its setup page, host test
 hardware/microsensor/    parts list, assembly, enclosure/printing, design notes, case CAD (cad/), drawings, renders
 docs/microsensor/        this page, the spec list per sensor, the Venus OS integration
 docs/protocols/microsensor.md   the contract between the sensor and the Pi
+integrations/homey/      the Homey Pro app (optional: Homey also works without it, see docs/microsensor/homey.md)
+hardware/microsensor/board/   the carrier PCB (12 V in, solder-it-yourself) and its bolted case
 ```
 
 ## Quick start
@@ -31,6 +33,9 @@ docs/protocols/microsensor.md   the contract between the sensor and the Pi
    - The top caps are translucent resin; the bases and LED bridges are white.
    - Each part is one watertight piece, with no walls under 0.95 mm.
 5. **Add it in Venus Mods:** a "New micro sensor found" popup appears; press Add. See [docs/venus-os.md](venus-os.md).
+6. **Optional, Homey Pro:** the sensors can also work in Homey (CO₂, temperature, humidity, presence), next to
+   Venus OS: without an app (the sensor pushes to Homey's webhook, firmware 1.0.23+) or with the Homey app.
+   See [homey.md](homey.md).
 
 All values, settings, LED states and defaults: [docs/specs.md](specs.md).
 

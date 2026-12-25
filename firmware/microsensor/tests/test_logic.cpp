@@ -279,8 +279,23 @@ static void testPersist() {
   CHECK(strstr(wifiFailText(WF_PASSWORD), "password") != nullptr);
 }
 
+static void testHomey() {
+  char b[64];
+  homeySlug("Van air", b, sizeof b); CHECK(!strcmp(b, "van_air"));
+  homeySlug("  CO\xE2\x82\x82 -- Bed room!  ", b, sizeof b); CHECK(!strcmp(b, "co_bed_room"));
+  homeySlug("", b, sizeof b); CHECK(!strcmp(b, "microsensor"));
+  homeySlug("!!!", b, sizeof b); CHECK(!strcmp(b, "microsensor"));
+  homeySlug(nullptr, b, sizeof b); CHECK(!strcmp(b, "microsensor"));
+  homeySlug("a very long sensor name that goes on", b, sizeof b); CHECK(strlen(b) <= 24 && !strncmp(b, "a_very_long_sensor_name", 23));
+  char s[6]; homeySlug("abcdefgh", s, sizeof s); CHECK(!strcmp(s, "abcde"));
+  CHECK(homeyPath(2023, "van_air_co2", "640", b, sizeof b) && !strcmp(b, "/webhook?event=van_air_co2&tag=640"));
+  CHECK(homeyPath(2019, "van_air_co2", "21.4", b, sizeof b) && !strcmp(b, "/api/manager/logic/webhook/van_air_co2?tag=21.4"));
+  CHECK(homeyPath(2023, "x", "a b&c", b, sizeof b) && !strcmp(b, "/webhook?event=x&tag=a%20b%26c"));
+  char t[20]; CHECK(!homeyPath(2023, "van_air_co2", "640", t, sizeof t));
+}
+
 int main() {
-  testHistory(); testPersist();
+  testHistory(); testPersist(); testHomey();
   testCo2(); testLed(); testReset(); testAlarm(); testLdParser(); testVersion(); testNames(); testPressure();
   std::printf("%d checks, %d failed\n", checks, fails);
   return fails ? 1 : 0;
