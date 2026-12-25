@@ -125,11 +125,6 @@ void scd_setAltitude(int m) {
 }
 Co2Level scd_level() { return scd_fault() ? CO2_NONE : level; }
 int scd_co2() { return scd_fault() || isnan(co2) ? 0 : (int)co2; }
-bool scd_reading(int &c, float &t, float &h) {
-  if (scd_fault() || !lastRead || isnan(co2)) return false;
-  c = (int)co2; t = temp; h = rh;
-  return true;
-}
 
 String scd_json() {
   bool ok = !scd_fault() && lastRead;

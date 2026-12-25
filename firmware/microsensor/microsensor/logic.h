@@ -2,7 +2,6 @@
 // the presence alarm. Tested on a PC (firmware/tests/test_logic.cpp).
 #pragma once
 #include <stdint.h>
-#include <stddef.h>
 
 enum NodeType : uint8_t { NODE_UNKNOWN = 0, NODE_PRESENCE = 1, NODE_AIR = 2 };
 const char *nodeTypeName(NodeType t);            // "unknown" | "presence" | "air"
@@ -137,12 +136,3 @@ bool clockTake(ClockSrc have, ClockSrc offered, uint32_t epoch);
 enum WifiFail : uint8_t { WF_OTHER = 0, WF_PASSWORD = 1, WF_NOT_FOUND = 2, WF_WEAK = 3, WF_SECURITY = 4 };
 WifiFail wifiFailKind(int reason);
 const char *wifiFailText(WifiFail k);       // a sentence for the page
-
-// ------------------------------------------------------------------ Homey (built-in webhook, no app)
-// The event names: the sensor's name as a webhook event, lower case a-z 0-9 and '_', at most 24 characters
-// ("Van air" -> "van_air"); an empty result becomes "microsensor".
-void homeySlug(const char *name, char *out, size_t n);
-// The request path for a webhook event with a tag, URL-encoded. model 2023 (Homey Pro 2023 and mini):
-// /webhook?event=E&tag=T; model 2019 (Homey Pro 2016-2019): /api/manager/logic/webhook/E?tag=T.
-// Returns false when it doesn't fit.
-bool homeyPath(int model, const char *event, const char *tag, char *out, size_t n);

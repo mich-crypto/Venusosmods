@@ -68,32 +68,6 @@ The answer is JSON. The Pi reads exactly these fields (`microsensor_link.air_val
 
 A sensor that has not answered for 60 s is shown as disconnected (`/Connected = 0`).
 
-### Homey without an app (firmware 1.0.23+)
-
-With the *Homey address* setting filled in, the sensor pushes to the Homey Pro's built-in webhook (no Pi needed):
-`GET http://<homey>/webhook?event=<e>&tag=<v>` (Homey Pro 2023 / mini) or
-`GET http://<homey>/api/manager/logic/webhook/<e>?tag=<v>` (2016–2019, setting *Homey model*). `<e>` is the
-*Event name* setting or the sensor's name, lower case with `_` (`logic.cpp` `homeySlug`), plus:
-
-| Event | Tag | When |
-|---|---|---|
-| `_co2`, `_temperature`, `_humidity` | ppm, °C (1 decimal), % | air: every *Send values every* (60 s) |
-| `_co2_alarm` | `on` / `off` | air: CO₂ into / out of red |
-| `_presence` | `on` / `off` | presence: at once; `off` after 3 s without anyone |
-| `_intrusion` | `on` / `off` | presence: the sensor's alarm goes off / ends |
-| `_test` | `ok` | the `homey test` command (*Test Homey* button) |
-
-Up to 3 tries per event, 5 s apart; up to 8 waiting. `/api/status` has
-`homey: {on, event, queued, ok_ago_s, last, err}`.
-
-### Other readers (Homey app)
-
-`GET /api/status` without `pi=1` needs no key and changes nothing, so other systems can read a sensor that is
-paired with the Pi. The Homey app (`integrations/homey/com.venusosmods.microsensor`, `lib/parse.js`) does this:
-it finds the sensors through the mDNS service `_microsensor._tcp` (TXT `type`, `id`, `fw`) and reads `id`, `type`,
-`name`, `fw`, `air.{ok,co2,t,rh,level}` and `radar.{ok,present,moving,mv_cm,still,st_cm}`. Keep the mDNS service and
-these fields like the Pi's.
-
 ## 4. Events (sensor → Pi)
 
 `POST http://<pi>:8088/api/microsensor` with the body fields `id`, `token`, `event` and `value`.

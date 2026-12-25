@@ -1,5 +1,0 @@
-{
-  "type": "mdns-sd",
-  "mdns-sd": { "name": "microsensor", "protocol": "tcp" },
-  "id": "{{txt.id}}"
-}
