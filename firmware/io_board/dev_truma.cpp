@@ -111,9 +111,9 @@ static uint8_t energyCode(const String &e) { return e == "electricity" ? 2 : e =
 
 // the heater's raw status -> truma.* (strings for the page and the Pi)
 static void applyStatus() {
-  TrumaHeaterRaw h; TrumaTimerRaw t; TrumaPanelRaw pr; int8_t ch, cm; uint32_t lf;
+  TrumaHeaterRaw h; TrumaTimerRaw t; TrumaPanelRaw pr; int32_t clk; uint32_t lf;
   portENTER_CRITICAL(&linMux);
-  h = L.heater; t = L.timer; pr = L.panel; ch = L.clockH; cm = L.clockM; lf = L.lastFrameMs;
+  h = L.heater; t = L.timer; pr = L.panel; clk = truma_lin_clock(L, millis()); lf = L.lastFrameMs;
   portEXIT_CRITICAL(&linMux);
   if (lf) truma.lastFrame = lf;
   if (h.have) {
@@ -146,7 +146,7 @@ static void applyStatus() {
     uint8_t v = pr.vent;
     truma.vent = v == 0 ? "Off" : v == 0xB ? "Eco" : v == 0xD ? "High" : v <= 10 ? "Vent " + String(v) : "";
   }
-  if (ch >= 0) { char b[8]; snprintf(b, sizeof b, "%02u:%02u", (unsigned)(ch % 24), (unsigned)(cm % 60)); truma.clock = b; }
+  if (clk >= 0) { char b[8]; snprintf(b, sizeof b, "%02u:%02u", (unsigned)(clk / 3600 % 24), (unsigned)(clk / 60 % 60)); truma.clock = b; }
 }
 
 static void clearWanted() {
@@ -227,7 +227,7 @@ static void drainEvents() {
       case EV_NAD: dlog("Truma: node address %02X -> %02X", e.a, e.b); break;
       case EV_INIT_ASKED: dlog("Truma: asked the CP plus for the full status (init)"); break;
       case EV_INIT_DONE: dlog("Truma: status received, the board can change settings now"); break;
-      case EV_UPD_SENT: dlog("Truma: %s update fetched by the CP plus", e.a == 0x32 ? "heater" : "timer"); break;
+      case EV_UPD_SENT: dlog("Truma: %s update fetched by the CP plus", e.a == 0x32 ? "heater" : e.a == 0x14 ? "clock" : "timer"); break;
       case EV_ACK_OK: dlog("Truma: the CP plus took the update"); break;
       case EV_ACK_FAIL: dlog("Truma: the CP plus REFUSED the update (code %u)", e.a); break;
       case EV_DEVICE: dlog("Truma: device %u of %u on the bus, type %02X", e.a + 1, e.b, e.c); break;
@@ -353,7 +353,8 @@ String trumaJson() {
   j += ",\"burn\":\"" + String(truma.burnGas ? (truma.burnEl ? "mix" : "gas") : truma.burnEl ? "el" : "") + "\"";
   j += ",\"tmr\":{\"on\":" + String(truma.timerOn ? 1 : 0) + ",\"start\":\"" + truma.timerStart + "\",\"stop\":\"" + truma.timerStop;
   j += "\",\"room\":" + jsonF(truma.timerRoom) + ",\"water\":\"" + truma.timerWater + "\"}";
-  j += ",\"clock\":\"" + truma.clock + "\"";
+  static const char *const clkRes[] = {"", "wait", "ok", "refused", "none"};
+  j += ",\"clock\":\"" + truma.clock + "\",\"clkset\":\"" + clkRes[truma.sim ? CLK_NONE : L.clockRes] + "\"";
   bool pending;
   portENTER_CRITICAL(&linMux);
   pending = L.heaterPending || L.timerPending || L.updSent;
@@ -500,7 +501,7 @@ void truma_poll() {
   // what the pages show (on/off, set point, water, fan, state, error, a change on its way): the Pi hears at once
   const TrumaHeaterRaw &h = L.heater;
   const uint32_t parts[] = {h.roomSet, h.mode, h.waterSet, h.op, h.errLo, h.errHi, h.elA,
-                            L.heaterPending, L.timerPending, L.timer.active, L.updSent, L.trace.id, L.trace.result,
+                            L.heaterPending, L.timerPending, L.timer.active, L.clockRes, L.updSent, L.trace.id, L.trace.result,
                             L.trace.step[TR_ASKED] != 0, L.trace.step[TR_FETCHED] != 0, L.trace.step[TR_CONFIRMED] != 0};
   uint32_t sig = 2166136261u;
   for (uint32_t v : parts) sig = (sig ^ v) * 16777619u;
@@ -518,6 +519,7 @@ const char *truma_help() {
     "  truma set heat=on|off room=5..30 fan=eco|high water=off|eco|hot|boost\n"
     "            energy=gas|electricity|mix power=0|900|1800 (Combi E), timer=on|off tstart=HH:MM\n"
     "            tstop=HH:MM troom=5..30 twater=off|eco|hot|boost\n"
+    "  truma clock HH:MM[:SS]  set the CP plus's clock\n"
     "  truma lin           LIN frames seen on the bus (by frame ID)\n"
     "  truma trace         the last changes step by step (ms) and how often the CP plus asks\n"
     "  truma log on | off  write each new or changed LIN frame to the debug log\n"
@@ -530,6 +532,19 @@ bool truma_cmd(const String &cmd, String &rest) {
   if (cmd != "truma") return false;
   if (rest.startsWith("set") && !used(P_TRUMA)) out->print("error truma: not used (use truma on)");
   else if (rest.startsWith("set")) { trumaSimSince = millis(); out->print(trumaSet(rest.substring(3))); }
+  else if (rest.startsWith("clock")) {
+    String a = rest.substring(5); a.trim();
+    int h = -1, m = -1, s = 0, end = 0;
+    int got = sscanf(a.c_str(), "%2d:%2d%n:%2d%n", &h, &m, &end, &s, &end);
+    if (got < 2 || end != (int)a.length() || h < 0 || h > 23 || m < 0 || m > 59 || s < 0 || s > 59) out->print("error truma: clock HH:MM or HH:MM:SS");
+    else if (!used(P_TRUMA)) out->print("error truma: not used (use truma on)");
+    else if (truma.sim) { out->print("error truma: simulation is on"); }
+    else if (!answerOn || !L.initDone) out->print("error truma: the CP plus is not connected (Control the heater, PR SET)");
+    else {
+      portENTER_CRITICAL(&linMux); truma_lin_set_clock(L, h * 3600UL + m * 60 + s, millis()); portEXIT_CRITICAL(&linMux);
+      out->printf("ok truma clock %02d:%02d:%02d, waiting for the CP plus to fetch it", h, m, s);
+    }
+  }
   else if (rest.startsWith("sim")) out->print(trumaSim(rest.substring(3)));
   else if (rest == "trace") {
     String j = "trace {\"poll\":" + pollJson() + ",\"last\":[";

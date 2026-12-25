@@ -389,6 +389,27 @@ try {
       await page.evaluate(() => window.scrollTo(0, 0));
       await page.setViewportSize(vp);
     }
+    // the van level is read about every second while its page is open
+    {
+      let live = 0;
+      const count = r => { if (/\/api\/dashboard\?page=tilt$/.test(r.url())) live++; };
+      page.on('request', count);
+      await page.evaluate(() => { S.page = 'tilt'; render(); });
+      await page.waitForTimeout(3500);
+      page.off('request', count);
+      check(live >= 2 && live <= 5, 'dashboard: Van level refreshes every second while it is open: ' + live + ' in 3.5 s');
+    }
+    // the CP plus's clock on the Heater page
+    {
+      const mods = await ctx.newPage();
+      mods.on('pageerror', e => errors.push(e.message));
+      await mods.goto(base + '/#heater');
+      const card = mods.locator('.card', { hasText: 'CP plus clock' }).last();
+      await card.waitFor();
+      check(/06:02/.test(await card.innerText()) && await card.locator('button').isEnabled(), 'mods page: the Heater page shows the CP plus clock and can set it');
+      await shot(mods, 'mods-390-heater-clock');
+      await mods.close();
+    }
     const heaterHead = await page.evaluate(() => { S.page = 'heater'; render(); return document.querySelector('.ph .r').textContent; });
     check(heaterHead === '', 'dashboard: the heater page shows the room temperature once (in the dial)');
     // the dial: only the knob turns it (a finger in the middle or elsewhere on the ring scrolls past and changes

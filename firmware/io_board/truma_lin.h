@@ -31,6 +31,7 @@ struct LinEvent { uint8_t type, a, b, c; };
 // The response-time tool on the pages shows these.
 enum : uint8_t { TR_ASKED, TR_FETCHED, TR_ACCEPTED, TR_CONFIRMED, TR_STEPS };
 enum : uint8_t { TR_WAIT, TR_OK, TR_REFUSED, TR_NO_ANSWER };
+enum : uint8_t { CLK_NONE, CLK_WAIT, CLK_OK, CLK_REFUSED, CLK_NO_ANSWER };
 struct TrumaTrace {
   uint32_t id, startMs, step[TR_STEPS];
   uint8_t result, code, offers, merged;   // merged: later changes that joined it before the CP plus fetched it
@@ -48,7 +49,13 @@ struct TrumaLin {
   TrumaHeaterRaw heater;
   TrumaTimerRaw timer;
   TrumaPanelRaw panel;
-  int8_t clockH, clockM;
+  int8_t clockH, clockM;                // the CP plus's clock as it last sent it (-1 = never), at clockAt
+  uint8_t clockS, clockMode;
+  uint32_t clockAt;
+  // setting it: the time is put in when the CP plus fetches it, so waiting does not make it late
+  bool clockPending;
+  uint32_t clockSetS, clockSetAt;       // seconds of the day, and when that was
+  uint8_t clockOffers, clockRes;        // CLK_*
   // registration
   uint8_t nad, counter;
   bool initDone;
@@ -56,7 +63,7 @@ struct TrumaLin {
   // updates waiting for the CP plus to fetch them
   uint8_t heaterUpd[12], timerUpd[17];
   bool heaterPending, timerPending, updSent;
-  uint8_t updType;                      // the buffer type sent: 0x32 heater, 0x3C timer
+  uint8_t updType;                      // the buffer type sent: 0x32 heater, 0x3C timer, 0x14 clock
   uint32_t updSentAt;                   // when the CP plus fetched it (no answer for 10 s: offered again once)
   TrumaTrace trace;                     // the last change (id 0: none yet)
   TrumaPollStats poll;
@@ -85,6 +92,10 @@ bool truma_lin_event(TrumaLin &L, LinEvent &e);
 // queue a heater (0x32, 12 bytes) or timer (0x3C, 17 bytes) update for the CP plus to fetch; a change that is
 // still waiting is replaced (the trace keeps its start). Returns the trace id.
 uint32_t truma_lin_queue(TrumaLin &L, uint8_t type, const uint8_t *buf, uint32_t nowMs);
+// set the CP plus's clock (seconds of the day, now)
+void truma_lin_set_clock(TrumaLin &L, uint32_t secOfDay, uint32_t nowMs);
+// its clock now, in seconds of the day (what it last sent, counted on), or -1
+int32_t truma_lin_clock(const TrumaLin &L, uint32_t nowMs);
 // true while an update waits or is on its way (queued, or fetched and not yet answered)
 bool truma_lin_busy(const TrumaLin &L);
 // from loop(): an update the CP plus fetched but never answered is offered once more after 10 s, then dropped

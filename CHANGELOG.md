@@ -25,6 +25,8 @@ The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van
   - Changing the temperature no longer drops a BOOST fan chosen on the CP plus.
   - Codes get the letter of Truma's list, so a warning such as W 42 is never shown as an error. Codes 21 and 41 added.
   - "Cooling down" instead of "Starting" after switching off. The fan level asks for the heating to be on.
+- **Van level follows within about 2 seconds** while its page is open (was up to 17), on the phone, tablet and in Venus OS.
+- **The clock of the CP plus sets itself** when it is more than 2 minutes off (checked against the internet). Also by hand on the Heater page, or on the I/O extension's own page (needs I/O extension 5.29).
 - **Fewer settings, each in one place.** Frost alarm and condensation: only under Automations. Calibrate: on the
   Fresh water page. Everything of the I/O extension: on its own page (Devices → I/O extension). PIN and Backup are
   one page; the Raspberry Pi page also has the drivers. Heater response times and the LIN bus log: under Debug.

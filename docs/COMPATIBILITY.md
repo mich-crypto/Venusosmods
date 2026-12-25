@@ -50,6 +50,7 @@ So a firmware or protocol change only adds fields: new mods must keep working wi
 | The I/O extension checks GitHub by itself and shows a new version on every tab | – | 5.22 (`fw_checked_s`) | – | – |
 | The I/O extension keeps the EBL's 12 V system on (after a start and when it went off) | – | 5.23 (`ebl keep`, `io.ebl.keep`) | – | – |
 | Wi-Fi joining the same everywhere: saved and nearby networks, connecting / connected / wrong password under the list; Device pages card with links to every device | 2.37.4 | 5.28 (`join`, `jn`; older boards: no message, the rest works) | firmware 1.0.22 (page only) | – |
+| Set the CP plus's clock (Heater page) | 2.38.0 | 5.29 (`truma clock`) | – | – |
 | Update all in a fixed order (mods, I/O extension, sensors one by one) | 2.38.0 | 5.0 (from 5.29 its page inside the mods leaves installing to Updates) | 1.0.1 | – |
 | One Wi-Fi for the whole van: devices learn the networks of the Pi, come along to a new one, change to another known one by themselves | 2.38.0 | 5.29 (`wifi add`, `wifi try`, `wa`, hello; older boards stay on their network) | firmware 1.0.24 (`add`, `try`; older sensors stay) | – |
 | Micro sensors in Homey Pro without an app: readings pushed to Homey's built-in webhook (*Homey* settings, *Test Homey*) | – | – | firmware 1.0.23 (`homey_*` settings, `homey test`, `homey` in the status) | – |

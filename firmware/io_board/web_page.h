@@ -153,6 +153,7 @@ table{border-collapse:collapse;width:100%;font-size:13px}td,th{text-align:left;p
  <div class="row"><span class="mut">Heater</span><span class="seg" id="tr-hs"></span></div>
  <div class="row"><span class="mut">Hot water</span><span class="seg" id="tr-wat"></span></div>
  <div class="row"><span class="mut">Fan</span><span class="seg" id="tr-fan"></span></div>
+ <div class="row"><span class="mut">CP plus clock <b id="tr-clk"></b></span><button id="tr-clkb" onclick="cmd('truma clock '+new Date().toTimeString().slice(0,8))">Set to this device's time</button></div>
  <button class="alloff" id="tr-off" onclick="tset({heat:'off',water:'off'},'all')">⏻ All off</button>
  </div><details class="card"><summary>Debug</summary><div class="row swr"><span class="mut">Simulation</span><button class="sw" id="tr-sim" role="switch" aria-label="Simulation" onclick="swCmd(this,'truma sim on','truma sim off')"></button></div>
  <h3>LIN bus</h3><div class="mut" id="lin-sum"></div>
@@ -404,6 +405,7 @@ function render(){const s=S,io=s.io||{},pw=io.power||{},e=io.ebl||{},fr=io.fresh
  $('tr-hs').innerHTML=[['off','Off']].concat(THS.map(n=>[String(n),n+'°'])).map(([x,n])=>`<button class="${hs===x?'on':''}${mk(m&&m.src==='step:'+x)}" onclick="tset(${x==='off'?"{heat:'off'}":"{heat:'on',room:"+x+"}"},'step:${x}')">${n}</button>`).join('');
  tseg('tr-wat','water',tr.water||'',TWAT,m&&mk(1)?m:null);tseg('tr-fan','fan',tr.fan||'',TFAN,m&&mk(1)?m:null);$('tr-off').className='alloff'+mk(m&&m.src==='all');
  $('tr-step').textContent=m&&m.why?m.why:'';
+ $('tr-clk').textContent=(tr.clock||'–')+({wait:' · setting…',ok:' · set',refused:' · refused',none:' · no answer'}[tr.clkset]||'');$('tr-clkb').disabled=!live||tr.clkset==='wait';
  $('tr-water').textContent=(tr.water||'–')+' · '+f(tr.wt,0,' °C');$('tr-op').textContent=(tr.op||'–')+(tr.burn?' · '+tr.burn:'');
  if(tr.err&&typeof tcode==='function'){const c=tcode(tr);$('tr-err').innerHTML=`<p class="bad-txt">${esc(c.title)}</p><p class="mut">${esc(c.help)}</p><p class="mut">${esc(c.ack)}</p>`}else $('tr-err').innerHTML='';
  setSw('tr-ans',lin.answer);

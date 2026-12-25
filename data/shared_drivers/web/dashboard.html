@@ -566,13 +566,14 @@ async function api(path, form, auth) {
 }
 async function refresh() {
   S.lastRefresh = Date.now();
-  const r = await api('/api/dashboard');
+  const r = await api('/api/dashboard' + (S.page === 'tilt' ? '?page=tilt' : ''));   // the van level is read faster while it is open
   S.link = r.ok;
   if (r.status === 401) { S.link = true; askPassword(); }
   if (r.ok) {
     // the Pi was updated (new mods version): load the new dashboard page
     if (r.data.version && S.version && r.data.version !== S.version) { location.reload(); return; }
     S.version = r.data.version || S.version;
+    if (S.page === 'tilt' && S.down) return;       // do not redraw a button under a finger
     if (S.dragging) return;                       // do not redraw under a finger on the dial
     S.data = r.data;
     snapSave(r.data);
@@ -1698,11 +1699,13 @@ S.link = !!S.data;                 // until the first answer says otherwise: no 
 render();
 refresh();
 // the regular refresh: every 3 s, every 10 s while the Pi pushes changes; every second while a change is on its way
+// and on the Van level page
 setInterval(() => {
   if (document.hidden || S.busy) return;
-  const every = wanting() ? 1000 : S.push ? 10000 : 3000;
+  const every = wanting() || S.page === 'tilt' ? 1000 : S.push ? 10000 : 3000;
   if (Date.now() - (S.lastRefresh || 0) >= every - 100) refreshSoon(0);
 }, 1000);
+for (const [e, v] of [['pointerdown', true], ['pointerup', false], ['pointercancel', false]]) document.addEventListener(e, () => { S.down = v; }, true);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshSoon(0); });
 setTimeout(listen, 1500);
 setInterval(() => { const c = $('clock'); if (c) c.textContent = clock(); document.querySelectorAll('.ph .dt').forEach(e => { e.textContent = dateTime(); }); }, 10000);

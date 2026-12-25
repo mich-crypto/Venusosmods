@@ -260,6 +260,32 @@ int main() {
   CHECK(!truma_lin_busy(L) && L.trace.result == TR_OK && L.trace.offers == 1);
   while (truma_lin_event(L, e)) {}
 
+  // ---- the clock: the time of the moment it is fetched, kept apart from the heater's trace
+  uint32_t traceId = L.trace.id;
+  truma_lin_set_clock(L, 23 * 3600 + 59 * 60 + 50, nowMs);
+  CHECK(truma_lin_busy(L) && header(0x18)[0] == 0xFF);
+  uint32_t before = nowMs;
+  tick(20000);
+  masterMessage(hex("BA.00.1F.00.1E.00.00.22.FF.FF.FF"));
+  u = slaveMessage();
+  CHECK(u.size() == 27 && u[13] == 10 && u[14] == 0x14 && bufferChecksumOk(u));
+  uint32_t sec = u[17] * 3600 + u[18] * 60 + u[19], late = (nowMs - before) / 1000 - 10;
+  CHECK(u[17] == 0 && u[18] == 0 && sec <= late && sec + 1 >= late);     // past midnight
+  CHECK(u[20] == 1 && u[21] == 1 && u[23] == 0);                         // display bytes, 24 h kept
+  masterMessage(ok);
+  slaveMessage();
+  CHECK(L.clockRes == CLK_OK && !truma_lin_busy(L) && L.trace.id == traceId);
+  CHECK(truma_lin_clock(L, nowMs + 3600000) / 3600 == 1);                // counted on
+  truma_lin_set_clock(L, 100, nowMs);                                    // never answered: twice, then given up
+  for (int k = 0; k < 2; k++) {
+    masterMessage(hex("BA.00.1F.00.1E.00.00.22.FF.FF.FF"));
+    CHECK(slaveMessage().size() == 27);
+    tick(TRUMA_ACK_TIMEOUT_MS + 1);
+    truma_lin_tick(L, nowMs);
+  }
+  CHECK(L.clockRes == CLK_NO_ANSWER && !truma_lin_busy(L));
+  while (truma_lin_event(L, e)) {}
+
   // ---- panel frames, bad checksums, listening only
   masterFrame(0x22, hex("80 F0 11 04 00 00 00 00"));
   CHECK(L.panel.have22 && L.panel.volts10 == 0x80);

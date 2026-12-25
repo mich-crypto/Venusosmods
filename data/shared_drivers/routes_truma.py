@@ -20,12 +20,14 @@ import time
 from gi.repository import GLib
 
 import truma_job as tj
+from starlink_hub import run_async
 from web_core import jsonr
 
 ROUTES = {
     'GET /api/truma_schedules': 'api_truma_schedules',
     'POST /api/truma_schedules': 'api_truma_schedules_save',
     'POST /api/truma': 'api_truma',
+    'POST /api/truma_clock': 'api_truma_clock',
     'GET /api/truma_timing': 'api_truma_timing',
 }
 TIMING_KEEP = 50
@@ -33,6 +35,10 @@ JOB_TICK_MS = 250
 
 MAX_SCHEDULES = 8
 TICK_S = 30
+CLOCK_OFF_MIN = 2       # the CP plus's clock is set when it is more than this off
+CLOCK_URL = 'https://raw.githubusercontent.com/'   # only the time in its answer is used
+CLOCK_RETRY_S = 1800    # and not more often than this
+MONTHS = ('Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec')
 SCHED_TRIES = 5        # a schedule's change the heater did not take is sent again this often
 HHMM = re.compile(r'^([01]\d|2[0-3]):([0-5]\d)$')
 
@@ -86,6 +92,27 @@ def active_schedule(schedules, weekday, minute):
     return None
 
 
+def clock_off(hhmm, now_min):
+    """Minutes between the CP plus's clock 'HH:MM' and now (minutes of the day), over midnight too; None = not known."""
+    m = minutes(hhmm)
+    if m is None:
+        return None
+    d = abs(m - now_min) % 1440
+    return min(d, 1440 - d)
+
+
+def http_date(head):
+    """The time in a web server's answer ("Date: ..."), in seconds since 1970, or None."""
+    m = re.search(r'^date: *\w+, (\d+) (\w{3}) (\d{4}) (\d\d):(\d\d):(\d\d) GMT', head or '', re.I | re.M)
+    if not m or m.group(2).title() not in MONTHS:
+        return None
+    day, year, mon = int(m.group(1)), int(m.group(3)), MONTHS.index(m.group(2).title()) + 1
+    # days since 1970, by hand: Venus OS may lack the calendar and email modules
+    y = year - (mon < 3)
+    days = 365 * y + y // 4 - y // 100 + y // 400 + (153 * ((mon + 9) % 12) + 2) // 5 + day - 1 - 719468
+    return days * 86400 + int(m.group(4)) * 3600 + int(m.group(5)) * 60 + int(m.group(6))
+
+
 def schedule_key(s):
     return None if s is None else '%s-%s-%s-%s' % (s['start'], s['end'], s['room'], ''.join(map(str, s['days'])))
 
@@ -135,13 +162,51 @@ class TrumaRoutes(object):
                     self._sch_running, self._sch_job = None, (job, running)
         except Exception:                                   # noqa: BLE001 - the timer must keep running
             pass
+        try:
+            self.truma_clock_tick()
+        except Exception:                                   # noqa: BLE001
+            pass
         return True
+
+    def truma_clock_auto(self):
+        """'' when the CP plus's clock can be set by itself, else why not."""
+        if os.environ.get('TZ', 'UTC') in ('UTC', 'Etc/UTC'):
+            return 'set the time zone in Venus OS first'
+        return self._clock_why
+
+    def _clock_wrong(self, now):
+        """The CP plus takes a new time and its clock is off from `now` (seconds since 1970)."""
+        d = self.truma_status()
+        t = time.localtime(now)
+        off = clock_off(d.get('clock'), t.tm_hour * 60 + t.tm_min)
+        return (d.get('lin') == 'ok' and not d.get('sim') and d.get('clkset') not in (None, 'wait')
+                and off is not None and off > CLOCK_OFF_MIN)
+
+    def truma_clock_tick(self, mono=None):
+        """The CP plus's clock is off: set it, to the time of the internet. A Pi has no clock of its own: after a restart
+        without internet it can be hours behind, and must not spoil a clock that was right."""
+        mono = time.monotonic() if mono is None else mono
+        if self._tjob and not self._tjob.finished():
+            return                                          # a heater change first
+        if ((self._clock_at is not None and mono - self._clock_at < CLOCK_RETRY_S)
+                or os.environ.get('TZ', 'UTC') in ('UTC', 'Etc/UTC') or not self._clock_wrong(time.time())):
+            return
+        self._clock_at = mono
+
+        def got(rc, out):
+            now = http_date((out or b'').decode('latin-1')) if rc == 0 else None
+            self._clock_why = '' if now else 'no internet to check the time with'
+            if now and self._clock_wrong(now) and not (self._tjob and not self._tjob.finished()):
+                self.send_sender_command(time.strftime('truma clock %H:%M:%S', time.localtime(now)))
+        run_async(['curl', '-sI', '-m', '10', CLOCK_URL], got, timeout=12)
 
     # ------------------------------------------------------------ the heater job (truma_job.py)
     _tjob = None
     _tjob_timer = None
     _sch_job = None                 # a schedule's change on its way: (job, what was running before it)
     _sch_tries = 0
+    _clock_at = None                # when the CP plus's clock was last checked
+    _clock_why = ''
 
     def truma_service(self):
         sec = self.sender_section() or {}
@@ -270,6 +335,18 @@ class TrumaRoutes(object):
             return jsonr({'ok': False, 'error': job.why, 'want': self.truma_want()}, 502)
         return jsonr({'ok': True, 'want': self.truma_want()})
 
+    def api_truma_clock(self, req):
+        """Set the CP plus's clock to the Pi's local time (it only runs the CP plus's own timer)."""
+        d = self.truma_status()
+        if d.get('lin') != 'ok':
+            return jsonr({'ok': False, 'error': 'the heater is not connected'}, 409)
+        if 'clkset' not in d:
+            return jsonr({'ok': False, 'error': 'needs I/O extension 5.29 or newer (Settings → Updates)'}, 409)
+        if time.gmtime().tm_year < 2025:
+            return jsonr({'ok': False, 'error': 'the Raspberry Pi does not know the time yet'}, 409)
+        ok, error, status = self.send_sender_command(time.strftime('truma clock %H:%M:%S'))
+        return jsonr({'ok': True} if ok else {'ok': False, 'error': error}, status)
+
     def api_truma_timing(self, req):
         rows = self.truma_timing()
         return jsonr({'ok': True, 'rows': rows, 'summary': tj.summary([r for r in rows if r.get('result') == 'ok']),
@@ -277,7 +354,8 @@ class TrumaRoutes(object):
                       'want': self.truma_want()})
 
     def api_truma_schedules(self, req):
-        return jsonr({'ok': True, 'schedules': self.truma_schedules(), 'active': self.truma_sched_view()})
+        return jsonr({'ok': True, 'schedules': self.truma_schedules(), 'active': self.truma_sched_view(),
+                      'clock_auto': self.truma_clock_auto()})
 
     def api_truma_schedules_save(self, req):
         try:

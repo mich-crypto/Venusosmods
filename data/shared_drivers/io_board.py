@@ -184,6 +184,7 @@ class IoBoardDriver(BleDriver):
         self._client = None
         self._collector = None
         self._sent = []              # (cmd, channel) of the running exchange
+        self._live_until = None      # reading faster until then (live)
         self._again = False          # the board said something changed while an exchange was running
 
         self.switch = SwitchDevice(
@@ -236,6 +237,7 @@ class IoBoardDriver(BleDriver):
 
     # ------------------------------------------------------------ switch pane
     def _add_controls(self, svc):
+        svc.add_path('/IoBoard/Live', 0, writeable=True, onchangecallback=self.live)
         for ch, name in self.channels:
             so = lambda p, ch=ch: self.SO % (ch, p)
             svc.add_path(so('Name'), name)
@@ -281,6 +283,23 @@ class IoBoardDriver(BleDriver):
     def held(self):
         """Channels with a command that hasn't reached the board yet."""
         return set(q[1] for q in self._queue if q[1])
+
+    LIVE_S, LIVE_MS = 12, 700
+
+    def live(self, path=None, value=None):
+        """A page with the van level is open (it writes /IoBoard/Live now and then): read the board faster meanwhile."""
+        running = self._live_until is not None
+        self._live_until = time.monotonic() + self.LIVE_S
+        if not running:
+            GLib.timeout_add(self.LIVE_MS, self._live_tick)
+        return True
+
+    def _live_tick(self):
+        if time.monotonic() > self._live_until:
+            self._live_until = None
+            return False
+        self._tick()
+        return True
 
     def on_notice(self):
         """The board says something changed (firmware 5.19+): read it now."""

@@ -54,6 +54,7 @@ VBAT → 12 V, no 1 kΩ master pull-up (see [wiring.md](wiring.md#testing-on-a-d
 |---|---|
 | `truma` | `truma {"en":0/1,"lin":"…","ago":s,"room":°C,"set":°C,"heat":0/1,"water":"off/eco/hot/boost","wt":°C,"err":code,"pend":0/1}` |
 | `truma set heat=on room=21 fan=eco water=eco` | any of them; `ok truma …`. Kept until the LIN part sends it; a newer change replaces one the CP plus has not fetched yet. |
+| `truma clock HH:MM[:SS]` | sets the CP plus's clock (`ok truma clock …`); then `clkset` in the `truma` answer: `wait`, `ok`, `refused`, `none` (5.29) |
 | `truma trace` | `trace {"poll":{…},"last":[…]}`: the last 10 changes, step by step (5.20) |
 
 `lin` says how far it is: `off` (module not built in), `no LIN data yet …`, `LIN silent`, `ok`.
@@ -118,6 +119,9 @@ Rules of the CP plus: heating on/off, room temperature and fan are taken togethe
 pages and the switch pane always send all three); energy and power together; a change is
 taken over when the CP plus next asks (up to about a minute). All of this works now in the
 simulation; the LIN part will map it onto the frames.
+
+**Clock.** The Pi sets the CP plus's clock (Venus OS time zone) when it is more than 2 minutes off, at most every 30 minutes,
+to the time of a web server's answer: without internet it is left alone, because a Pi can be hours behind after a restart. By hand: Heater page → *Set the time*.
 
 ### Checked against published sources (December 2026)
 

@@ -109,6 +109,22 @@ class HelperTests(unittest.TestCase):
 
 
 class DriverTests(unittest.TestCase):
+    def test_reads_faster_while_the_van_level_page_is_open(self):
+        d = IoBoardDriver('io_board', section(''))
+        ticks, timers, clock = [], [], [100.0]
+        d._tick = lambda: ticks.append(1)
+        with mock.patch.object(io_board.GLib, 'timeout_add', lambda ms, f: timers.append((ms, f))), \
+                mock.patch.object(io_board.time, 'monotonic', lambda: clock[0]):
+            self.assertTrue(d.live('/IoBoard/Live', 1))
+            d.live('/IoBoard/Live', 2)
+            self.assertEqual([ms for ms, _ in timers], [d.LIVE_MS])           # one timer, however often it is asked
+            self.assertTrue(timers[0][1]())
+            clock[0] += d.LIVE_S + 1                                           # the page is closed
+            self.assertFalse(timers[0][1]())
+            self.assertEqual(len(ticks), 1)
+            d.live('/IoBoard/Live', 3)                                         # and opened again
+            self.assertEqual(len(timers), 2)
+
     def test_publishes_everything(self):
         d = IoBoardDriver('io_board', section('in2_mode = status\nin2_name = Door\nmovement_alarm = yes\n'))
         with mock.patch.object(io_board, 'read_armed', return_value=True):

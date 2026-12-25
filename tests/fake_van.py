@@ -156,7 +156,7 @@ class DemoVan(object):
         return {'lin': 'ok', 'room': round(self.room, 1), 'set': h['set'], 'heat': h['heat'], 'water': h['water'],
                 'wt': 52.0 if h['water'] != 'off' else 18.0, 'fan': h['fan'], 'err': 0, 'ecls': '', 'sim': 0,
                 'pend': int(bool(t and t['res'] == 'wait')), 'energy': 'gas', 'burn': 'gas' if burn else '',
-                'op': 'on' if h['heat'] else 'off', 'v': self.volts(), 'ago': 3, 'tr': tr,
+                'op': 'on' if h['heat'] else 'off', 'v': self.volts(), 'ago': 3, 'tr': tr, 'clock': '06:02', 'clkset': '',
                 'poll': {'avg': 950, 'max': 1900, 'ba': 4800, 'bamax': 9000, 'ago': 300}}
 
     # ------------------------------------------------------------ Venus OS services

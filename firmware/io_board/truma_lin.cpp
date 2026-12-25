@@ -92,11 +92,27 @@ uint32_t truma_lin_queue(TrumaLin &L, uint8_t type, const uint8_t *buf, uint32_t
   return id;
 }
 
-bool truma_lin_busy(const TrumaLin &L) { return L.heaterPending || L.timerPending || L.updSent; }
+void truma_lin_set_clock(TrumaLin &L, uint32_t secOfDay, uint32_t nowMs) {
+  L.clockSetS = secOfDay % 86400; L.clockSetAt = nowMs;
+  L.clockPending = true; L.clockOffers = 0; L.clockRes = CLK_WAIT;
+}
+
+int32_t truma_lin_clock(const TrumaLin &L, uint32_t nowMs) {
+  if (L.clockH < 0) return -1;
+  return (L.clockH * 3600UL + L.clockM * 60UL + L.clockS + (nowMs - L.clockAt) / 1000) % 86400;
+}
+
+bool truma_lin_busy(const TrumaLin &L) { return L.heaterPending || L.timerPending || L.clockPending || L.updSent; }
 
 void truma_lin_tick(TrumaLin &L, uint32_t nowMs) {
   if (!L.updSent || nowMs - L.updSentAt < TRUMA_ACK_TIMEOUT_MS) return;
   L.updSent = false;
+  if (L.updType == 0x14) {                                                // the clock: once more too, then given up
+    if (L.clockPending) return;                                           // (a newer time is waiting already)
+    if (L.clockOffers < 2) { L.clockPending = true; ev(L, EV_REOFFER, L.updType); }
+    else { L.clockRes = CLK_NO_ANSWER; ev(L, EV_ACK_NONE, L.updType); }
+    return;
+  }
   if (L.trace.offers < 2) {                                               // offer it once more
     if (L.updType == 0x32) L.heaterPending = true; else L.timerPending = true;
     L.updAskAt = 0xFFFFFFFF;
@@ -148,6 +164,7 @@ static void sendBuffer(TrumaLin &L, const uint8_t *hdr10, uint8_t type, const ui
 
 // the CP plus took an update: the status shows the new settings at once (its own status follows later)
 static void applyTaken(TrumaLin &L) {
+  if (L.updType == 0x14) return;
   const uint8_t *u = L.updType == 0x32 ? L.heaterUpd : L.timerUpd;
   if (L.updType == 0x32 && L.heater.have) {
     TrumaHeaterRaw &h = L.heater;
@@ -170,6 +187,15 @@ static void handleBuffer(TrumaLin &L, const uint8_t *m, uint16_t len, uint32_t n
     if (L.updSent) return;                                                // one at a time: the last is not answered yet
     if (L.heaterPending) { sendBuffer(L, m + 1, 0x32, L.heaterUpd, 12); L.heaterPending = false; L.updType = 0x32; }
     else if (L.timerPending) { sendBuffer(L, m + 1, 0x3C, L.timerUpd, 17); L.timerPending = false; L.updType = 0x3C; }
+    else if (L.clockPending) {                                            // hour, minute, second, 1, 1, 0, 24/12 h, 0, 0, 0
+      uint32_t s = (L.clockSetS + (nowMs - L.clockSetAt) / 1000) % 86400;
+      uint8_t p[10] = { (uint8_t)(s / 3600), (uint8_t)(s / 60 % 60), (uint8_t)(s % 60), 1, 1, 0, L.clockMode, 0, 0, 0 };
+      sendBuffer(L, m + 1, 0x14, p, 10);
+      L.clockPending = false; L.updType = 0x14; L.clockOffers++;
+      L.updSent = true; L.updSentAt = nowMs;
+      ev(L, EV_UPD_SENT, L.updType);
+      return;
+    }
     else return;
     L.updSent = true; L.updSentAt = nowMs; L.trace.offers++;
     traceStep(L, TR_FETCHED, nowMs);
@@ -206,7 +232,8 @@ static void handleBuffer(TrumaLin &L, const uint8_t *m, uint16_t len, uint32_t n
       traceStep(L, TR_CONFIRMED, nowMs); ev(L, EV_CONFIRMED);
     }
   } else if (type == 0x15 && plen >= 2) {                                 // clock
-    L.clockH = p[0]; L.clockM = p[1];
+    L.clockH = p[0] % 24; L.clockM = p[1] % 60; L.clockS = plen > 2 ? p[2] % 60 : 0; L.clockAt = nowMs;
+    if (plen > 6) L.clockMode = p[6] & 1;
   } else if (type == 0x0B && plen >= 12) {                                // one frame per device on the bus
     ev(L, EV_DEVICE, p[1], p[0], p[7]);                                   // id, count, device type
     if (p[1] >= 1 && p[1] + 1 >= p[0] && !L.initDone) { L.initDone = true; ev(L, EV_INIT_DONE); }
@@ -214,7 +241,13 @@ static void handleBuffer(TrumaLin &L, const uint8_t *m, uint16_t len, uint32_t n
     if (L.updSent) {
       L.updSent = false;
       ev(L, p[0] == 0 ? EV_ACK_OK : EV_ACK_FAIL, p[0]);
-      if (p[0] == 0) {
+      if (L.updType == 0x14) {                                            // the clock: not part of the heater's trace
+        if (!L.clockPending) L.clockRes = p[0] == 0 ? CLK_OK : CLK_REFUSED;
+        if (p[0] == 0) {
+          uint32_t s = (L.clockSetS + (nowMs - L.clockSetAt) / 1000) % 86400;
+          L.clockH = s / 3600; L.clockM = s / 60 % 60; L.clockS = s % 60; L.clockAt = nowMs;
+        }
+      } else if (p[0] == 0) {
         traceStep(L, TR_ACCEPTED, nowMs);
         if (L.trace.result == TR_WAIT) L.trace.result = TR_OK;
         applyTaken(L);                                                    // show it now, not at the next status
@@ -271,9 +304,9 @@ static bool answer(TrumaLin &L, uint8_t pid, uint8_t *f, uint32_t nowMs) {
   if (pid == TRUMA_PID_ALIVE) {
     bool ask = L.txCount > 0;
     if (!L.initDone && (L.initAskAt == 0xFFFFFFFF || nowMs - L.initAskAt > 5000)) { L.initAskAt = nowMs; ask = true; }
-    if (L.initDone && (L.heaterPending || L.timerPending) && !L.updSent) {    // at every poll until it is fetched
+    if (L.initDone && (L.heaterPending || L.timerPending || L.clockPending) && !L.updSent) {    // at every poll until it is fetched
       L.updAskAt = nowMs; ask = true;
-      traceStep(L, TR_ASKED, nowMs);
+      if (L.heaterPending || L.timerPending) traceStep(L, TR_ASKED, nowMs);
     }
     memset(f, 0xFF, 8);
     f[0] = ask ? 0xFF : 0xFE;

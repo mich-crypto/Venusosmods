@@ -86,6 +86,61 @@ class Ticks(unittest.TestCase):
         self.app.truma_sched_tick()                                          # not for ever
         self.assertEqual(len(self.sent), 6)
 
+    def test_clock_is_set_to_the_local_time(self):
+        class Req(object):
+            form = {}
+        got = []
+        old, rt.jsonr = rt.jsonr, lambda d, status=200: got.append((d, status))
+        try:
+            self.app.api_truma_clock(Req())                                  # older firmware
+            self.assertEqual((got[-1][0]['ok'], got[-1][1], self.sent), (False, 409, []))
+            self.app.dbus_dump = lambda name: {'/Hydro/Truma': '{"lin": "ok", "clkset": ""}'}
+            self.app.api_truma_clock(Req())
+            self.assertTrue(got[-1][0]['ok'])
+            self.assertRegex(self.sent[-1], r'^truma clock \d\d:\d\d:\d\d$')
+        finally:
+            rt.jsonr = old
+
+    def test_clock_sets_itself_when_it_is_off(self):
+        from unittest import mock
+        self.assertEqual(rt.clock_off('23:59', 1), 2)                        # over midnight
+        self.assertIsNone(rt.clock_off('', 1))
+        st = {'lin': 'ok', 'clkset': '', 'clock': '07:00'}
+        self.app.dbus_dump = lambda name: {'/Hydro/Truma': json.dumps(st)}
+        self.assertEqual(rt.http_date('HTTP/2 301\r\ndate: Fri, 25 Dec 2026 06:02:30 GMT\r\nx: y\r\n'), 1798178550)
+        self.assertIsNone(rt.http_date('HTTP/2 301\r\n'))
+        web = b'HTTP/2 301\r\nDate: Fri, 25 Dec 2026 06:02:30 GMT\r\n'          # 07:02:30 in Amsterdam
+        answer = [0, web]
+        asked = []
+
+        def run(argv, done, **kw):
+            asked.append(argv)
+            done(*answer)
+        with mock.patch.dict(os.environ, TZ='Europe/Amsterdam'), mock.patch.object(rt, 'run_async', run), \
+                mock.patch.object(rt.time, 'time', lambda: pi):
+            time.tzset()
+            pi = 1798178550
+            self.app.truma_clock_tick(0)                                     # 2 minutes: close enough
+            self.assertEqual((asked, self.sent), ([], []))
+            st['clock'] = '06:02'                                            # another hour (summer time, another country)
+            answer[:] = [6, b'']
+            self.app.truma_clock_tick(0)                                     # no internet: left alone, and says why
+            self.assertEqual((len(asked), self.sent), (1, []))
+            self.assertIn('no internet', self.app.truma_clock_auto())
+            answer[:] = [0, web]
+            self.app.truma_clock_tick(60)                                    # not every tick
+            self.assertEqual(len(asked), 1)
+            self.app.truma_clock_tick(2000)
+            self.assertEqual((self.sent, self.app.truma_clock_auto()), (['truma clock 07:02:30'], ''))
+            st['clock'] = '07:02'
+            pi -= 3 * 3600                                                   # the Pi is wrong, the CP plus right
+            self.app.truma_clock_tick(4000)
+            self.assertEqual((len(asked), len(self.sent)), (3, 1))
+            os.environ['TZ'] = 'UTC'
+            self.app.truma_clock_tick(9999)
+            self.assertEqual(len(asked), 3)
+        time.tzset()
+
     def test_no_retry_over_a_change_by_hand(self):
         self.app._sch_running = 'x'
         self.app.truma_sched_active = lambda now=None: None

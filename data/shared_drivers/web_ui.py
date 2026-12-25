@@ -1697,7 +1697,26 @@ class App(routes_updates.UpdateRoutes, routes_wifi.WifiRoutes, routes_system.Sys
             log.debug('status messages', exc_info=True)
             return []
 
+    LIVE_EVERY_S = 5
+
+    def van_level_live(self):
+        """The Van level page is open: the board and its values are read about every 0.5 s, not every 2 to 5 s."""
+        now = time.time()
+        if now - getattr(self, '_level_live', 0) < self.LIVE_EVERY_S:
+            return
+        self._level_live = now
+        for name in [n for n, hit in self._dumps.items() if hit and hit[1] and '/IoBoard/Live' in hit[1]]:
+            self.mark_hot(name, 2 * self.LIVE_EVERY_S)
+            try:
+                self.bus.get_object(name, '/IoBoard/Live', introspect=False).SetValue(
+                    dbus.Int32(int(now), variant_level=1), dbus_interface=BUS_ITEM, timeout=4,
+                    reply_handler=lambda *a: None, error_handler=lambda e: None)
+            except (dbus.exceptions.DBusException, AttributeError):
+                pass
+
     def api_dashboard(self, req):
+        if req.query.get('page') == 'tilt':
+            self.van_level_live()
         out = dashboard_data(self.dashboard_services(), self.relay_settings())
         if out.get('truma') is not None and not (out['truma'].get('sch') or {}).get('active'):
             out['truma']['sch'] = self.truma_sched_view()      # schedules run on the Pi (routes_truma)

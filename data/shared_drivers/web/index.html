@@ -2502,6 +2502,13 @@ async function tabHeater(main) {
     status ? h('div', { class: 'muted', style: 'margin-top:10px;text-align:center' }, status) : null));
   if (!onSettings()) {
     const side = h('div', {}, await heaterPlanCard(t, live));
+    if (live && t.clkset != null) side.append(h('div', { class: 'card', style: 'margin-top:10px' }, h('div', { class: 'row', style: 'justify-content:space-between;align-items:center;margin:0' },
+      h('span', {}, h('b', {}, 'CP plus clock'), ' ' + (t.clock || '–') + ({ wait: ' · setting…', ok: ' · set', refused: ' · refused', none: ' · no answer' }[t.clkset] || '')),
+      h('button', { type: 'button', class: 'btn small', disabled: !canEdit() || t.clkset === 'wait', onclick: async () => {
+        const x = await api('/api/truma_clock', {});
+        toast(x.ok ? 'Time sent: the CP plus takes it within half a minute' : x.data.error || 'Not sent', !x.ok);
+      } }, 'Set the time')),
+      h('div', { class: 'muted' }, S.clockAuto ? 'Not automatic now: ' + S.clockAuto + '.' : 'Sets itself when it is off.')));
     side.append(h('button', { type: 'button', class: 'card lrow', style: 'margin-top:10px;padding:14px 18px', onclick: () => selectTab('auto') },
       h('span', { class: 'lic' }, ico('snow')), h('span', { class: 'lt' }, h('b', {}, 'Frost guard'), h('small', {}, 'Heats when the room gets too cold: in Automations')), h('span', { class: 'lgo' }, '›')));
     heatGrid.append(side);
@@ -2595,6 +2602,7 @@ async function heaterPlanCard(t, live) {
   const card = h('div', { class: 'card' });
   const r = await api('/api/truma_schedules');
   const list = r.ok ? r.data.schedules : [];
+  S.clockAuto = r.ok ? r.data.clock_auto : '';
   const act = r.ok ? r.data.active || {} : {};
   const save = async (next, label) => {
     S.heatGen = (S.heatGen || 0) + 1;                 // a redraw already on its way has the old list: dropped
