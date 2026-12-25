@@ -64,6 +64,9 @@ public class SettingsActivity extends Activity {
     private EditText address, pin;
     private Spinner rotationBox, nightBox, flipBox, driveBox;
     private String rotation;
+    private boolean car, turned;                            // the choice on the screen; a phone position was picked
+    private final List<View> wallOnly = new ArrayList<>();
+    static final String[] PLACE_LABELS = { "Display on the wall (phone)", "Car radio (Android)" };
     // the choices of the dropdowns
     static final String[] ROTATIONS = { "right", "left", "auto" };
     static final String[] ROTATION_LABELS = { "Camera on the right", "Camera on the left", "Turn with the phone" };
@@ -85,6 +88,7 @@ public class SettingsActivity extends Activity {
         super.onCreate(b);
         setup = getIntent().getBooleanExtra("setup", false);
         rotation = Prefs.rotation(this);
+        car = Prefs.car(this) && !Kiosk.isOwner(this);
 
         // fixed top bar: title, Cancel and Save always visible
         LinearLayout head = row();
@@ -102,11 +106,12 @@ public class SettingsActivity extends Activity {
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
         page.setPadding(dp(16), 0, dp(16), dp(16));
+        if (!Kiosk.isOwner(this)) page.addView(placeCard());   // a dedicated phone is always the wall display
         page.addView(venusCard());
         page.addView(wifiCard());
-        page.addView(screenCard());
-        page.addView(securityCard());
-        if (!setup) page.addView(backupCard());
+        wall(page, screenCard());
+        wall(page, securityCard());
+        if (!setup) wall(page, backupCard());
         if (!setup) page.addView(phoneCard());
 
         ScrollView sv = new ScrollView(this);
@@ -118,7 +123,9 @@ public class SettingsActivity extends Activity {
         root.setBackgroundColor(BG);
         root.addView(head);
         root.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
+        root.setFitsSystemWindows(car);
         setContentView(root);
+        showPlace();
     }
 
     @Override
@@ -129,8 +136,27 @@ public class SettingsActivity extends Activity {
         testVenus(currentAddress(), false);
     }
 
+    private void wall(LinearLayout page, View card) { wallOnly.add(card); page.addView(card); }
+
+    /** Where this screen is: the choice decides which other cards there are. */
+    private View placeCard() {
+        LinearLayout c = card("Where is this screen?");
+        c.addView(dropdown(PLACE_LABELS, car ? 1 : 0, i -> { car = i == 1; showPlace(); applyRotation(); }));
+        c.addView(hint("Car radio: large buttons, opens only when you tap the icon."));
+        return c;
+    }
+
+    private void showPlace() {
+        for (View v : wallOnly) v.setVisibility(car ? View.GONE : View.VISIBLE);
+    }
+
     /** The settings keep the dashboard's position instead of turning with the phone. */
     private void applyRotation() {
+        if (car) { setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED); return; }
+        if (setup && !turned && !Kiosk.isOwner(this)) {       // not known yet: never upside down on a radio
+            setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+            return;
+        }
         setRequestedOrientation("right".equals(rotation) ? ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE
             : "left".equals(rotation) ? ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE : ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
     }
@@ -215,7 +241,7 @@ public class SettingsActivity extends Activity {
         c.addView(hint("Phone position (where the front camera is)"));
         int ri = 0;
         for (int i = 0; i < ROTATIONS.length; i++) if (ROTATIONS[i].equals(rotation)) ri = i;
-        rotationBox = dropdown(ROTATION_LABELS, ri, i -> { rotation = ROTATIONS[i]; applyRotation(); });
+        rotationBox = dropdown(ROTATION_LABELS, ri, i -> { if (!ROTATIONS[i].equals(rotation)) { rotation = ROTATIONS[i]; turned = true; } applyRotation(); });
         c.addView(rotationBox);
 
         c.addView(hint("Black screen at night (after sunset; a touch or the lights wake it) · light now: "
@@ -295,8 +321,8 @@ public class SettingsActivity extends Activity {
     }
 
     private View phoneCard() {
-        LinearLayout c = card("Phone");
-        c.addView(hint("Dashboard " + version() + (Kiosk.isOwner(this) ? " · dedicated phone (kiosk)" : " · normal app")));
+        LinearLayout c = card(car ? "This radio" : "Phone");
+        c.addView(hint("Dashboard " + version() + (Kiosk.isOwner(this) ? " · dedicated phone (kiosk)" : car ? " · car radio" : " · normal app")));
         LinearLayout r = row();
         TextView upd = button("Check for update", false, null);
         upd.setOnClickListener(v -> { busy(upd, "Checking"); Updater.check(this, true, () -> done(upd)); });
@@ -645,13 +671,19 @@ public class SettingsActivity extends Activity {
         if (!p.isEmpty() && p.length() < 4) { toast("A PIN needs at least 4 digits (or leave it empty: no PIN)."); return; }
         int night = nightBox.getSelectedItemPosition();
         android.content.SharedPreferences.Editor ed = Prefs.of(this).edit().putString("address", a).putString("pin", p)
-            .putBoolean("sleep", night > 0).putBoolean("photo_flip", flipBox.getSelectedItemPosition() == 1).putString("rotation", rotation)
+            .putBoolean("sleep", night > 0).putBoolean("photo_flip", flipBox.getSelectedItemPosition() == 1).putString("rotation", rotation).putBoolean("car", car)
             .putBoolean("drive_view", driveBox.getSelectedItemPosition() == 0);
         if (night > 0) ed.putFloat("dark_lux", NIGHT_LUX[night]);
         ed.apply();
         toast(setup ? "Starting the dashboard …" : "Saved");
         MainActivity.reloadNext = true;                   // Save always loads the dashboard again (e.g. after a Pi update)
-        startActivity(new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP));
+        boolean moved = car != Prefs.of(this).getBoolean("screen_car", false);
+        if (moved) {                                       // the other screen from now on, with its own task
+            Prefs.of(this).edit().putBoolean("screen_car", car).apply();
+            CarActivity.use(this, car);
+        }
+        startActivity(new Intent(this, CarActivity.screen(this))
+            .addFlags(moved ? Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK : Intent.FLAG_ACTIVITY_CLEAR_TOP));
         finish();
     }
 

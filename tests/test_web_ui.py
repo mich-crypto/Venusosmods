@@ -41,6 +41,13 @@ def body_of(resp):
     return json.loads(resp.body.decode())
 
 
+class WheelsTests(unittest.TestCase):
+    def test_wheels(self):
+        self.assertEqual(web_ui.wheels_mm('[0, 28, 72, 91]'), [0, 28, 72, 91])
+        for bad in (None, '', '[]', '[1, 2, null, 4]', '5'):
+            self.assertIsNone(web_ui.wheels_mm(bad))
+
+
 class HelperTests(unittest.TestCase):
     def test_hang_watchdog_restarts_a_stuck_page(self):
         calls, timers = [], []
@@ -2261,7 +2268,7 @@ class DashboardDataTests(unittest.TestCase):
         self.assertEqual([(x['group'], x['name'], x['state'], x['on']) for x in d['inputs']],
                          [('I/O extension', 'Mains', 'on', True), ('I/O extension', 'Gas alarm', 'off', False),
                           ('Venus OS', 'Shore cable', 'closed', True)])
-        self.assertEqual(d['level'], {'pitch': 0.8, 'roll': -1.2, 'raise_mm': 38, 'moving': False})
+        self.assertEqual(d['level'], {'pitch': 0.8, 'roll': -1.2, 'raise_mm': 38, 'wheels': None, 'moving': False})
         self.assertIsNone(web_ui.dashboard_data([])['level'])
 
     def test_climate_row(self):

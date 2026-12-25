@@ -191,7 +191,7 @@ class IoBoardDriver(BleDriver):
             self.bus, self.uid, product_name='I/O board', connection=conn, default_instance=inst,
             custom_name=self.name, timeout_s=self.timeout, setup=self._add_controls,
             extra_paths=('/IoBoard/BatteryVoltage', '/IoBoard/BatteryLow', '/IoBoard/Mains', '/IoBoard/Pitch',
-                         '/IoBoard/Roll', '/IoBoard/Moving', '/IoBoard/RaiseMm', '/IoBoard/UsbCharger',
+                         '/IoBoard/Roll', '/IoBoard/Moving', '/IoBoard/RaiseMm', '/IoBoard/Wheels', '/IoBoard/UsbCharger',
                          '/IoBoard/Firmware', '/IoBoard/LastResult', '/IoBoard/Out1Load', '/IoBoard/Out2Load',
                          '/IoBoard/Unused'))     # the parts set to "not used" on the board, as a JSON list (5.26+)
         self.devices = [self.switch]
@@ -472,6 +472,8 @@ class IoBoardDriver(BleDriver):
         s['/IoBoard/Roll'] = tl.get('roll')
         s['/IoBoard/Moving'] = None if 'tilt' in un else int(bool(tl.get('moving')))
         s['/IoBoard/RaiseMm'] = tl.get('raise')
+        wh = tl.get('wheels')                 # mm to raise: front left, front right, rear left, rear right
+        s['/IoBoard/Wheels'] = json.dumps(wh) if isinstance(wh, list) and len(wh) == 4 and None not in wh else None
         s['/IoBoard/UsbCharger'] = None if 'usb' in un else usb_text(usb)
         loads = output_loads(d)
         for k in ('out1', 'out2'):

@@ -70,17 +70,25 @@ public class MainActivity extends Activity implements SensorEventListener {
     private Button hotspotBtn;
     private android.widget.TextView statusLine;  // Wi-Fi · Pi · backup hotspot, always on screen (Settings can hide it)                   // the van Wi-Fi is gone and the app can't switch the hotspot itself
 
+    private boolean shown;                       // between onStart and onStop
+
+    /** On a car radio (CarActivity): an ordinary app. No kiosk, sleep, camera, hotspot or status line. */
+    protected boolean car() { return false; }
+
     @SuppressLint({"SetJavaScriptEnabled", "ClickableViewAccessibility"})
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        Kiosk.applyPolicies(this);
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        if (Build.VERSION.SDK_INT >= 28) {
+        if (!car()) {
+            Kiosk.applyPolicies(this);
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        }
+        if (!car() && Build.VERSION.SDK_INT >= 28) {
             getWindow().getAttributes().layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
         }
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.BLACK);
+        root.setFitsSystemWindows(car());                  // the radio keeps its own bars
 
         web = new WebView(this);
         WebSettings s = web.getSettings();
@@ -167,6 +175,7 @@ public class MainActivity extends Activity implements SensorEventListener {
         statusLine.setPadding(dp(8), dp(3), dp(8), dp(3));
         statusLine.setClickable(false);
         statusLine.setFocusable(false);
+        if (car()) statusLine.setVisibility(View.GONE);
         root.addView(statusLine, new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL));
 
         // sleep: black (AMOLED pixels off), a touch wakes it
@@ -176,6 +185,7 @@ public class MainActivity extends Activity implements SensorEventListener {
         root.addView(black, new FrameLayout.LayoutParams(-1, -1));
 
         setContentView(root);
+        if (car()) return;                                 // the rest is for the display on the wall
         SensorManager sm = (SensorManager) getSystemService(Context.SENSOR_SERVICE);
         Sensor light = sm.getDefaultSensor(Sensor.TYPE_LIGHT);
         if (light != null) sm.registerListener(this, light, SensorManager.SENSOR_DELAY_NORMAL);
@@ -208,6 +218,36 @@ public class MainActivity extends Activity implements SensorEventListener {
     @Override
     protected void onResume() {
         super.onResume();
+        String url = Prefs.dashboardUrl(this);
+        if (url == null) {
+            if (Kiosk.isOwner(this)) mount();
+            startActivity(new Intent(this, SettingsActivity.class).putExtra("setup", true));
+            return;
+        }
+        if (!car()) mount();
+        if (!url.equals(dashboard) || reloadNext) { reloadNext = false; dashboard = url; load(); }
+    }
+
+    /** The radio shows another app: no refreshing meanwhile; back again: at once a fresh answer. */
+    @Override
+    protected void onStart() {
+        super.onStart();
+        shown = true;
+        if (car()) {
+            web.onResume();
+            if (loadFailed && dashboard != null) load();
+        }
+    }
+
+    @Override
+    protected void onStop() {
+        shown = false;
+        if (car()) web.onPause();
+        super.onStop();
+    }
+
+    /** The wall display: its position, full screen, and the only app on a dedicated phone. */
+    private void mount() {
         String r = Prefs.rotation(this);
         setRequestedOrientation("right".equals(r) ? ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE
             : "left".equals(r) ? ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE : ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
@@ -218,12 +258,6 @@ public class MainActivity extends Activity implements SensorEventListener {
                 try { startLockTask(); } catch (IllegalStateException | SecurityException ignored) { }
             }
         }
-        String url = Prefs.dashboardUrl(this);
-        if (url == null) {
-            startActivity(new Intent(this, SettingsActivity.class).putExtra("setup", true));
-            return;
-        }
-        if (!url.equals(dashboard) || reloadNext) { reloadNext = false; dashboard = url; load(); }
     }
 
     @Override
@@ -234,6 +268,7 @@ public class MainActivity extends Activity implements SensorEventListener {
 
     /** No status bar, no navigation bar; a swipe shows them only for a moment. */
     private void immersive() {
+        if (car()) return;
         if (Build.VERSION.SDK_INT >= 30) {
             WindowInsetsController c = getWindow().getInsetsController();
             if (c != null) {
@@ -264,21 +299,21 @@ public class MainActivity extends Activity implements SensorEventListener {
 
     /** The Pi does not answer (yet): a quiet page, and try again every 10 seconds. */
     private void waitForPi() {
-        boolean on = Hotspot.isOn(this), up = Fallback.wifiUp(this);
+        boolean on = !car() && Hotspot.isOn(this), up = Fallback.wifiUp(this);
         String ssid = up ? Fallback.ssid(this) : null;
-        String wifi = on ? "This phone's hotspot is on" : !up ? "No Wi-Fi" : ssid != null ? "Wi-Fi: " + ssid : "Wi-Fi connected (name hidden: allow location in Settings)";
+        String wifi = on ? "This phone's hotspot is on" : !up ? "No Wi-Fi" : ssid != null ? "Wi-Fi: " + ssid : car() ? "Wi-Fi connected" : "Wi-Fi connected (name hidden: allow location in Settings)";
         web.loadDataWithBaseURL(null, "<body style='background:#000;color:#777;font:16px sans-serif;display:flex;height:80vh;"
             + "align-items:center;justify-content:center;text-align:center;-webkit-user-select:none;user-select:none'><div>"
             + "Waiting for Venus OS at " + TextUtils.htmlEncode(Prefs.address(this)) + " …"
             + "<div style='margin-top:14px;color:#bbb'>" + TextUtils.htmlEncode(wifi) + "</div>"
-            + (Fallback.status.isEmpty() ? "" : "<div style='margin-top:4px;color:#f59e0b;font-size:14px'>" + TextUtils.htmlEncode(Fallback.status) + "</div>")
+            + (car() || Fallback.status.isEmpty() ? "" : "<div style='margin-top:4px;color:#f59e0b;font-size:14px'>" + TextUtils.htmlEncode(Fallback.status) + "</div>")
             + "</div></body>", "text/html", "utf-8", null);
         offlineSettings.setVisibility(View.VISIBLE);
         ui.removeCallbacks(retry);                     // one retry pending at a time, however many errors came in
         ui.postDelayed(retry, 10_000);
     }
 
-    private final Runnable retry = this::load;
+    private final Runnable retry = () -> { if (shown || !car()) load(); };       // a radio showing another app: onStart does it
 
     /** The status line, every 3 s: the Wi-Fi now, the Pi, the backup hotspot and how old the last check is. */
     private final Runnable status = new Runnable() {
@@ -406,16 +441,22 @@ public class MainActivity extends Activity implements SensorEventListener {
 
     @Override
     public void onBackPressed() {
-        if (back.getVisibility() == View.VISIBLE) load();      // otherwise nowhere to go back to
+        if (back.getVisibility() == View.VISIBLE) { load(); return; }
+        if (!car()) return;                                // the wall display: nowhere to go back to
+        // one page back; from the page with the large buttons (or without the Pi) back to the radio
+        web.evaluateJavascript("typeof carBack === 'function' && carBack()", handled -> {
+            if (!"true".equals(handled)) moveTaskToBack(true);
+        });
     }
 
     @Override
     protected void onDestroy() {
-        ((SensorManager) getSystemService(Context.SENSOR_SERVICE)).unregisterListener(this);
-        camera.close();
+        if (!car()) ((SensorManager) getSystemService(Context.SENSOR_SERVICE)).unregisterListener(this);
+        if (camera != null) camera.close();
         if (fallback != null) fallback.stop();
         ui.removeCallbacks(status);
         ui.removeCallbacksAndMessages(null);
+        if (car()) web.destroy();
         super.onDestroy();
     }
 
@@ -425,6 +466,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     class Bridge {
         @JavascriptInterface
         public String battery() {
+            if (car()) return "{}";                        // the USB socket follows the wall phone's battery only
             Intent b = registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
             if (b == null) return "{}";
             int level = b.getIntExtra(BatteryManager.EXTRA_LEVEL, -1), scale = b.getIntExtra(BatteryManager.EXTRA_SCALE, 100);
@@ -440,12 +482,13 @@ public class MainActivity extends Activity implements SensorEventListener {
         /** The driving view is on (the engine runs): keep the screen on, also at night; wake it if it sleeps. */
         @JavascriptInterface
         public void setDriving(boolean on) {
+            if (car()) return;
             driving = on;
             if (on) ui.post(() -> { if (asleep) wake(); });
         }
 
         @JavascriptInterface
-        public void sleep() { ui.post(() -> MainActivity.this.sleep(true)); }
+        public void sleep() { if (!car()) ui.post(() -> MainActivity.this.sleep(true)); }
 
         @JavascriptInterface
         public void setSun(double rise, double set) { sunRise = (long) (rise * 1000); sunSet = (long) (set * 1000); }
@@ -456,6 +499,7 @@ public class MainActivity extends Activity implements SensorEventListener {
         /** The alarm: the front camera watches while armed (the Pi keeps the armed switch). */
         @JavascriptInterface
         public void setAlarm(boolean on) {
+            if (car()) return;
             if (on && !CameraWatch.permitted(MainActivity.this) && !Kiosk.isOwner(MainActivity.this)) {
                 ui.post(() -> requestPermissions(new String[] {android.Manifest.permission.CAMERA}, 1));
             }
@@ -465,22 +509,29 @@ public class MainActivity extends Activity implements SensorEventListener {
         /** "Take photo" from the dashboard (also from far away, through the Pi). */
         @JavascriptInterface
         public void snapshot(String requestId) {
+            if (car()) return;
             if (!CameraWatch.permitted(MainActivity.this) && !Kiosk.isOwner(MainActivity.this)) {
                 ui.post(() -> requestPermissions(new String[] {android.Manifest.permission.CAMERA}, 1));
             }
             camera.snapshot(requestId);
         }
 
+        /** The car page's Settings button; on the wall the hidden corner (and its PIN) is the only way. */
+        @JavascriptInterface
+        public void openSettings() {
+            if (car()) ui.post(() -> startActivity(new Intent(MainActivity.this, SettingsActivity.class)));
+        }
+
         /** What the camera is doing, shown on the dashboard's Alarm camera section. */
         @JavascriptInterface
-        public String cameraStatus() { return camera.status; }
+        public String cameraStatus() { return car() ? "" : camera.status; }
 
         /** The login the dashboard uses, for sending the photos to the Pi. */
         @JavascriptInterface
         public void setAuth(String auth) { piAuth = auth; }
 
         @JavascriptInterface
-        public boolean hasCamera() { return CameraWatch.permitted(MainActivity.this); }
+        public boolean hasCamera() { return !car() && CameraWatch.permitted(MainActivity.this); }
 
         @JavascriptInterface
         public String version() {

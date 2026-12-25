@@ -26,6 +26,10 @@ The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van
   - Codes get the letter of Truma's list, so a warning such as W 42 is never shown as an error. Codes 21 and 41 added.
   - "Cooling down" instead of "Starting" after switching off. The fan level asks for the heating to be on.
 - **Van level follows within about 2 seconds** while its page is open (was up to 17), on the phone, tablet and in Venus OS.
+- **Car radio page** for an Android car radio: large buttons for the heater and hot water, the van level, battery and
+  tanks. `http://<pi>:8088/dashboard?view=car` in its browser, or *Car radio* in the Van Display app (1.5).
+- **Van level says how far to raise each wheel** (cm), and the bubble moves to the high side, also left and right (it went
+  the wrong way). *Set as level* now works inside the Android app too.
 - **The clock of the CP plus sets itself** when it is more than 2 minutes off (checked against the internet). Also by hand on the Heater page, or on the I/O extension's own page (needs I/O extension 5.29).
 - **Fewer settings, each in one place.** Frost alarm and condensation: only under Automations. Calibrate: on the
   Fresh water page. Everything of the I/O extension: on its own page (Devices → I/O extension). PIN and Backup are

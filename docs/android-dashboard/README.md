@@ -68,6 +68,20 @@ dashboard for 2 minutes. Off in the app: Settings → Screen → *While driving*
 Overview tiles or Battery. The app shows the chosen one within a few seconds; `dashboard?style=flow` previews one.
 
 
+### Car radio (app 1.5, mods 2.38.0)
+
+An Android car radio (e.g. a DUDU 7) shows a page with large buttons: heater On 21° / Off, hot water, van level with cm per
+wheel, battery and tanks. The main 12 V switch is not on it. In any browser: `http://<pi>:8088/dashboard?view=car`.
+
+With the app, choose *Car radio* at **Where is this screen?** when it starts for the first time. It is then an ordinary
+app (`CarActivity`): it opens only by its icon, is no home screen, does not start by itself, and leaves the hotspot,
+camera, brightness and the phone-charging socket alone. Back goes one page back, then to the radio. The cog opens the
+app's settings. A dedicated phone (kiosk) does not offer the choice.
+
+* The radio must be on the van Wi-Fi. Without it the page says so and the buttons are off.
+* With the engine running (the Orion XS charges) *All pages* is hidden. The van level stays: you may be on the ramps.
+* Until *Car radio* is chosen the app still counts as a home screen, so do the set-up in one go.
+
 ### Alarm camera (app 1.1 and newer)
 
 While the alarm is **armed** (dashboard → Switches → *Alarm*: Off / Auto / On, or the mods page → *Geofence &

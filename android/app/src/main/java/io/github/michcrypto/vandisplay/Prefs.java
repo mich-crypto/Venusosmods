@@ -21,6 +21,8 @@ final class Prefs {
         String p = of(c).getString("pin", DEFAULT_PIN);
         return "1234".equals(p) ? "" : p;
     }
+    /** This device is a car radio (CarActivity), not the display on the wall. */
+    static boolean car(Context c) { return of(c).getBoolean("car", false); }
     /** "right" = camera on the right (reverse landscape), "left", or "auto". */
     static String rotation(Context c) { return of(c).getString("rotation", "right"); }
     static boolean sleepOn(Context c) { return of(c).getBoolean("sleep", true); }
@@ -38,6 +40,6 @@ final class Prefs {
         if (a.isEmpty()) return null;
         if (a.equalsIgnoreCase("demo")) return null;          // the old built-in demo (gone): set up a Pi
         if (!a.contains(":")) a = a + ":8088";
-        return "http://" + a + "/dashboard";
+        return "http://" + a + "/dashboard" + (car(c) ? "?view=car" : "");
     }
 }

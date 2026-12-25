@@ -399,6 +399,54 @@ try {
       page.off('request', count);
       check(live >= 2 && live <= 5, 'dashboard: Van level refreshes every second while it is open: ' + live + ' in 3.5 s');
     }
+    // car radio (?view=car): fits a wide, a split and an upright screen; large targets; On and Off are separate
+    {
+      const car = await ctx.newPage(), sent = [];
+      car.on('pageerror', e => errors.push(e.message));
+      await car.addInitScript(() => { window.asked = []; window.VanApp = { version: () => '1.5.0', battery: () => '{"level":50,"charging":true}', setAuth() {}, setSun() {},
+        setAlarm: () => asked.push('alarm'), snapshot: () => asked.push('photo'), sleep: () => asked.push('sleep'), openSettings: () => asked.push('settings'), drivingView: () => false, setDriving() {} }; });
+      car.on('request', r => { if (r.method() === 'POST') sent.push(new URL(r.url()).pathname + ' ' + r.postData()); });
+      await car.goto(base + '/dashboard?view=car');
+      await car.waitForFunction(() => S.data && S.link && S.page === 'car' && document.querySelector('.car'));
+      const bad = [];
+      for (const [w, h] of [[1333, 800], [1000, 600], [1024, 600], [640, 360], [500, 600], [600, 1000]]) {
+        await car.setViewportSize({ width: w, height: h });
+        await car.waitForTimeout(80);
+        const r = await car.evaluate(() => {
+          const W = innerWidth, H = innerHeight, out = [];
+          for (const e of document.querySelectorAll('.car button, .car .cp > *, .cfoot div')) { const b = e.getBoundingClientRect(), p = (e.closest('.cp') || document.body).getBoundingClientRect();
+            if (b.right > W + 1 || b.bottom > Math.min(H, p.bottom) + 1 || b.left < -1) out.push('cut ' + (e.id || e.className.baseVal || e.className || e.textContent)); }
+          if (document.querySelector('.clev').getBoundingClientRect().height < (H < 700 && W < H ? 60 : 120)) out.push('van drawing too small');
+          for (const e of document.querySelectorAll('.car button')) { const b = e.getBoundingClientRect(); if (b.height < 44) out.push('low ' + e.textContent); }
+          for (const e of document.querySelectorAll('.cb, .cfoot div')) if (e.scrollWidth > e.clientWidth + 1) out.push('text ' + e.textContent);
+          return out;
+        });
+        if (r.length) bad.push(w + 'x' + h + ': ' + r.join(', '));
+        await shot(car, `car-${w}x${h}`);
+      }
+      check(!bad.length, 'car page: everything fits and is large enough' + (bad.length ? ': ' + bad.join(' | ') : ''));
+      await car.setViewportSize({ width: 1000, height: 600 });
+      check(await car.locator('#car-level').innerText() === 'Raise rear left 9 cm' && await car.locator('.clev .wh').count() === 4, 'car page: which wheel to raise, and cm per wheel');
+      check(!/12 V/.test(await car.locator('.car').innerText()), 'car page: no 12 V switch');
+      await car.locator('[data-act=carheat][data-v=off]').click();
+      await car.locator('[data-act=carheat][data-v=on]').click();
+      const st = await car.locator('#car-heat').innerText();
+      await car.waitForTimeout(400);
+      check(st === 'Starting…' && sent.some(x => /^\/api\/truma /.test(x) && /heat=on/.test(x) && /room=21/.test(x)), 'car page: On sends 21 °C and shows Starting…: ' + st);
+      await car.locator('[data-act=appset]').click();
+      await car.evaluate(() => reportPhone());
+      check((await car.evaluate(() => asked.join())) === 'settings' && !sent.some(x => x.startsWith('/api/phone')), 'car page: opens the app settings, never the camera, the sleep screen or the phone battery');
+      await car.locator('.cp[data-page=tilt]').click();
+      await car.locator('[data-act=tiltzero]').click();
+      const asks = await car.locator('#confirm.on').count();
+      check(asks === 1 && !sent.some(x => /tilt/.test(x)), 'Van level: Set as level asks on the page itself');
+      check(await car.evaluate(() => carBack() && S.page === 'tilt' && carBack() && S.page === 'car' && carBack() === false), 'car page: Back closes the question, then the page, then the app');
+      await car.evaluate(() => { S.data.sources = [{ kind: 'alternator', charging: true, a: 20, service: 'x', name: 'Orion' }]; S.page = 'energy'; driveCheck(S.data); S.driveOn = Date.now() - 11000; driveCheck(S.data); render(); });
+      check(await car.evaluate(() => S.page === 'car' && !document.querySelector('.car [data-page=home]') && !document.querySelector('.drive')), 'car page: with the engine running only the large buttons');
+      await car.evaluate(() => { S.link = false; render(); });
+      check(await car.locator('.cb:not([disabled])').count() === 0 && /No connection to the van/.test(await car.locator('.car').innerText()), 'car page: without the van nothing can be tapped');
+      await car.close();
+    }
     // the CP plus's clock on the Heater page
     {
       const mods = await ctx.newPage();

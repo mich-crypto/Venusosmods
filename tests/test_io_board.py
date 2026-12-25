@@ -137,6 +137,7 @@ class DriverTests(unittest.TestCase):
         self.assertEqual(s['/IoBoard/BatteryVoltage'], 12.74)
         self.assertEqual(s['/IoBoard/Mains'], 1)
         self.assertEqual(s['/IoBoard/RaiseMm'], 91)
+        self.assertEqual(json.loads(s['/IoBoard/Wheels']), [0, 28, 72, 91])
         self.assertEqual(s['/IoBoard/UsbCharger'], '')                 # firmware before 5.8: no state
         self.assertEqual(s['/Connected'], 1)
         n1, n2, n3 = d.inputs

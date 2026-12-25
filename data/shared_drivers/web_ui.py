@@ -178,6 +178,15 @@ def fresh_unused(v):
         return False
 
 
+def wheels_mm(text):
+    """/IoBoard/Wheels: mm to raise the front left, front right, rear left and rear right wheel, or None."""
+    try:
+        w = [_num(x) for x in json.loads(text or '[]')]
+    except (TypeError, ValueError):
+        return None
+    return w if len(w) == 4 and None not in w else None
+
+
 def dashboard_data(services, relays=None):
     """[(service, values)] from D-Bus -> what the dashboard page shows. Pure, so it is tested without D-Bus.
     relays: {n: {'function': int, 'name': str}} of the GX relays (from localsettings), or None."""
@@ -346,7 +355,8 @@ def dashboard_data(services, relays=None):
     van_level = None
     if 'tilt' not in io_unused and _num(io.get('/IoBoard/Pitch')) is not None and _num(io.get('/IoBoard/Roll')) is not None:
         van_level = {'pitch': _num(io.get('/IoBoard/Pitch')), 'roll': _num(io.get('/IoBoard/Roll')),
-                 'raise_mm': _num(io.get('/IoBoard/RaiseMm')), 'moving': bool(io.get('/IoBoard/Moving'))}
+                 'raise_mm': _num(io.get('/IoBoard/RaiseMm')), 'wheels': wheels_mm(io.get('/IoBoard/Wheels')),
+                 'moving': bool(io.get('/IoBoard/Moving'))}
 
     # alarms: digital inputs (gas alarm...) and the /Alarms/* of every device
     alarms = []
