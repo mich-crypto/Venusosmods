@@ -67,6 +67,14 @@ The answer is JSON. The Pi reads exactly these fields (`microsensor_link.air_val
 
 A sensor that has not answered for 60 s is shown as disconnected (`/Connected = 0`).
 
+### Other readers (Homey)
+
+`GET /api/status` without `pi=1` needs no key and changes nothing, so other systems can read a sensor that is
+paired with the Pi. The Homey app (`integrations/homey/com.venusosmods.microsensor`, `lib/parse.js`) does this:
+it finds the sensors through the mDNS service `_microsensor._tcp` (TXT `type`, `id`, `fw`) and reads `id`, `type`,
+`name`, `fw`, `air.{ok,co2,t,rh,level}` and `radar.{ok,present,moving,mv_cm,still,st_cm}`. Keep the mDNS service and
+these fields like the Pi's.
+
 ## 4. Events (sensor → Pi)
 
 `POST http://<pi>:8088/api/microsensor` with the body fields `id`, `token`, `event` and `value`.

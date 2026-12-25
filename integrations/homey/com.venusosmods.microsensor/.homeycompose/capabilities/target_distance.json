@@ -1,0 +1,13 @@
+{
+  "type": "number",
+  "title": { "en": "Distance" },
+  "units": { "en": "cm" },
+  "decimals": 0,
+  "min": 0,
+  "max": 800,
+  "getable": true,
+  "setable": false,
+  "insights": true,
+  "uiComponent": "sensor",
+  "icon": "/assets/distance.svg"
+}
