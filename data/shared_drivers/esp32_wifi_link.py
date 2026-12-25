@@ -240,6 +240,7 @@ class NoticeListener(object):
     def __init__(self, port, kind, host_of, on_notice):
         self.port, self.kind = port, kind
         self.host_of, self.on_notice = host_of, on_notice
+        self.on_hello = None            # called with the address of a board that says hello (firmware 5.29+)
         self.sock = None
 
     def start(self, glib):
@@ -274,6 +275,10 @@ class NoticeListener(object):
                 break
             except OSError:
                 break
+            if data.strip() == b'vom-io hello':
+                if self.on_hello is not None:
+                    self.on_hello(addr[0])
+                continue
             wanted = self.accept(data, addr) or wanted
         if wanted:
             self.on_notice()

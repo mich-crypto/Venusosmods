@@ -205,7 +205,7 @@ class DemoVan(object):
                     '/Temperature': 9.5, '/FirmwareVersion': '5.8', '/Hydro/HeightMm': int(height),
                     '/Hydro/Temperature2': round(self.outside, 1), '/Hydro/Transport': 'wifi', '/Hydro/LinkStatus': 'ok',
                     '/Hydro/ReadTime': int(now) - 2, '/Hydro/LinkTime': int(now) - 2, '/Hydro/WifiIp': '192.168.1.41',
-                    '/Hydro/WifiSsid': 'Van', '/Hydro/WifiMode': 'van', '/Hydro/AccessPoint': 0, '/Hydro/Fault': 0,
+                    '/Hydro/WifiSsid': 'Starlink', '/Hydro/WifiKnown': '["Starlink"]', '/Hydro/WifiAdd': 1, '/Hydro/WifiMode': 'van', '/Hydro/AccessPoint': 0, '/Hydro/Fault': 0,
                     '/Hydro/Live': self.state[FRESH]['/Hydro/Live'], '/Hydro/Truma': json.dumps(self.truma()),
                     '/Hydro/CommandResult': self.result, '/Hydro/WifiBackup': self.wifi_backup, '/Hydro/WifiOnBackup': 0}
         mask = (1 << self.grey_rods) - 1
@@ -532,7 +532,7 @@ def seed(app, now=None):
             f.write('\n[microsensor_%s]\ntype = %s\nname = %s\ncustom_name = %s\nhost = %s\n' % (nid, kind, name, name, ip))
     app.CONNMAN_DIRS = (os.path.join(app.state_dir, 'connman'),)
     os.makedirs(app.CONNMAN_DIRS[0], exist_ok=True)
-    # Settings -> Connectivity: what connman and Venus OS would say
+    # Settings -> Wi-Fi: what connman and Venus OS would say
     app.wifi_services = lambda: [
         {'name': 'Starlink', 'id': 'wifi_a', 'path': '/net/connman/service/wifi_a', 'state': 'online', 'strength': 72, 'saved': True, 'security': ['psk']},
         {'name': BACKUP_SSID, 'id': 'wifi_b', 'path': '/net/connman/service/wifi_b', 'state': 'idle', 'strength': 55, 'saved': False, 'security': ['psk']},

@@ -1,4 +1,4 @@
-# Ready-made firmware: I/O extension 5.28
+# Ready-made firmware: I/O extension 5.29
 
 Built from `firmware/io_board`, esp32 core 3.3.13, board *ESP32S3 Dev Module*, USB CDC On Boot
 enabled, PSRAM disabled. Device id 1, own Wi-Fi `IOextension-1` / password `watertank`.
@@ -15,6 +15,7 @@ right update file by itself (the board reports which hardware it is; firmware 4.
 * First flash in the browser: https://espressif.github.io/esptool-js/ (Chrome/Edge on a computer).
 * Board's own page: join `IOextension-1` (or `Watertank-1` while it still runs 4.x), open
   http://192.168.4.1, *Firmware update* (System → Firmware in 5.0), upload the `WEBPAGE-UPDATE-ONLY_…` file.
+* 5.29: Wi-Fi has its own tab; remembers networks from Venus OS, changes to another known one by itself, moves along with the Pi.
 * 5.28: Wi-Fi: saved and nearby networks, and connecting / connected / wrong password right under the list.
 * 5.27: no low-voltage protection on the board (the JK BMS does it); simpler Outputs, Inputs and 12 V tabs, no Battery tab; one ring on the Truma page after several taps; the level as a picture on the Tilt tab.
 * 5.26: any input, output or sensor can be set to *not used* (System → Parts in use).

@@ -463,6 +463,9 @@ class WifiTransportTests(unittest.TestCase):
         import threading
         test = self
         self.cmds, self.uploads = [], []
+        saved = os.path.join(HERE, '..', 'data', 'shared_drivers', 'state', 'esp32_hydro.ip')
+        if os.path.exists(saved):                # an address another test's sensor reported
+            os.remove(saved)
 
         class H(http.server.BaseHTTPRequestHandler):
             def log_message(self, *a):
@@ -490,7 +493,7 @@ class WifiTransportTests(unittest.TestCase):
                 import urllib.parse
                 c = urllib.parse.parse_qs(body.decode())['c'][0]
                 test.cmds.append(c)
-                self._send('{"fw":"4.12","mode":"van","ip":"127.0.0.1","ssid":"Moss","up":5,"bt":0}' if c == 'info'
+                self._send('{"fw":"4.12","mode":"van","ip":"' + test.host + '","ssid":"Moss","up":5,"bt":0}' if c == 'info'
                            else 'dlog new' if c == 'dlog new' else 'ok ' + c)
 
         self.server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), H)

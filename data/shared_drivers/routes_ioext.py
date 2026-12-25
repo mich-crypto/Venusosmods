@@ -41,17 +41,15 @@ def note_page(text):
 
 
 def board_host(section, state_dir):
-    """The board's address: [esp32] sensor_host, or the one the water driver learned (state/<service>.ip)."""
+    """The board's address: the one the water driver learned (state/<service>.ip), else [esp32] sensor_host."""
     if not section:
         return ''
-    host = (section.get('sensor_host') or '').strip()
-    if host:
-        return host
     try:
         with open(os.path.join(state_dir, '%s.ip' % (section.get('service') or 'esp32_hydro'))) as f:
-            return f.read().strip()
+            ip = f.read().strip()
     except OSError:
-        return ''
+        ip = ''
+    return ip or (section.get('sensor_host') or '').strip()
 
 
 def board_path(path):

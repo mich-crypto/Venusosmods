@@ -4,6 +4,23 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
+## 2.38.0 – not released yet
+- **One Wi-Fi for the whole van** (Settings → Wi-Fi, was Connectivity). One list with every device, the network it
+  is on and a link to its page; under it the saved and nearby networks, and *Other network…* for a hidden one.
+  - *Take the other devices along* (on by default): the I/O extension and the micro sensors go to the new network
+    first, then the Pi. A device that does not hear the Pi there within 5 minutes goes back by itself.
+  - Every network you type in stays saved. Before, joining a second one by hand lost the password of the first.
+  - A wrong password is not kept, and the Pi goes back to the network it was on.
+  - The devices learn the networks the Pi knows, and pick another known one when theirs is out of range.
+  - The I/O extension is found again when its address changes, also with an old address in `config.ini`.
+  - Needs I/O extension 5.29 and micro sensor 1.0.23; older ones keep working, but do not come along.
+- **Fewer settings, each in one place.** Frost alarm and condensation: only under Automations. Calibrate: on the
+  Fresh water page. Everything of the I/O extension: on its own page (Devices → I/O extension). PIN and Backup are
+  one page; the Raspberry Pi page also has the drivers. Heater response times and the LIN bus log: under Debug.
+  Starlink: the seldom-used settings are under Advanced. Raw setting names are gone from Energy.
+- **Telegram**: the groups are closed and say how many are on; the setup steps go away once it is connected.
+- Chart dates no longer overlap on a phone. Code and styles that nothing used are removed.
+
 ## Van Display 1.4.5 – 2026-12-22
 - **Wi-Fi joins like the other devices** (on the dedicated phone): *Saved* networks with Connect and Forget,
   *Nearby* with a "saved" tag (tap a saved one: no password again), a *Show password* tick, and a line that says

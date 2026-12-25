@@ -58,3 +58,26 @@ static inline BackupAction backup_scanned(BackupState &s, uint32_t now, bool van
   }
   return BK_STAY;
 }
+
+// ---- several remembered networks (I/O 5.29, micro sensor 1.0.23)
+// The network in use is out of range and we are not connected, but another remembered one is there: use that.
+// (On the backup the way back is backup_scanned's: call it with vanSeen || otherSeen.)
+static inline bool wifi_roam(const BackupState &s, bool vanSeen, bool otherSeen, bool up) {
+  return !up && !s.onBackup && !vanSeen && otherSeen;
+}
+
+// ---- "take the devices along" (wifi try): Venus OS moves every device to a new network at once. A device that
+// never hears from Venus OS there goes back, so a move that failed on the Pi cannot leave it stranded.
+#define WIFI_TRY_MS 300000UL
+struct WifiTry { bool on = false; uint32_t at = 0; };
+static inline void wifi_tryStart(WifiTry &t, uint32_t now) { t.on = true; t.at = now; }
+// heardAgo: ms since Venus OS last asked (anything >= the time since the start counts as "not on this network").
+// Returns true once, when it is time to go back.
+static inline bool wifi_tryPoll(WifiTry &t, uint32_t now, bool up, bool heard, uint32_t heardAgo) {
+  if (!t.on) return false;
+  uint32_t age = now - t.at;
+  if (up && heard && heardAgo + 5000 < age) { t.on = false; return false; }   // Venus OS found us: it stays
+  if (age < WIFI_TRY_MS) return false;
+  t.on = false;
+  return true;
+}

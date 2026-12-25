@@ -27,6 +27,35 @@ class ConnmanFileTests(unittest.TestCase):
         self.assertIsNone(bw.connman_config('x' * 33, 'secret123'))
 
 
+class JoinTests(unittest.TestCase):
+    def test_file_round_trip(self):
+        nets = bw.join_put([], 'Camp', 'secret-pw')
+        nets = bw.join_put(nets, 'Free Wi-Fi', '', hidden=True)
+        self.assertEqual(bw.join_read(bw.join_text(nets)), nets)
+        self.assertEqual([n['ssid'] for n in bw.join_put(nets, 'Camp', 'newer-pw')], ['Camp', 'Free Wi-Fi'])
+        self.assertIsNone(bw.join_text([]))
+        old = '[global]\nName = x\n\n[service_vanmods_join]\nType = wifi\nName = Old\nPassphrase = a = b = c\n'
+        self.assertEqual(bw.join_read(old), [{'ssid': 'Old', 'password': 'a = b = c', 'hidden': False}])
+
+    def test_steps(self):
+        j = {'ssid': 'Camp', 'start': 100}
+        self.assertEqual(bw.join_step(j, 95, None)[0], 'trying')
+        self.assertEqual(bw.join_step(j, 100, {'state': 'idle'})[2], True)          # ask connman
+        self.assertEqual(bw.join_step(j, 104, {'state': 'idle'})[2], False)         # not every look
+        self.assertEqual(bw.join_step(j, 104, {'state': 'failure', 'error': 'invalid-key'})[0], 'trying')   # from before
+        self.assertEqual(bw.join_step(j, 106, {'state': 'association'})[0], 'trying')
+        self.assertIn('Wrong password', bw.join_step(j, 107, {'state': 'failure', 'error': 'invalid-key'})[1])
+        self.assertEqual(bw.join_step(j, 110, {'state': 'online'})[0], 'ok')
+        self.assertIn('out of range', bw.join_step({'ssid': 'x', 'start': 0}, 60, None)[1])
+        self.assertEqual(bw.join_step({'ssid': 'x', 'start': 0}, 60, {'state': 'configuration'})[0], 'failed')
+
+    def test_share(self):
+        nets = [('A', 'p'), ('Phone', 'p'), ('B', 'q')]
+        self.assertEqual(bw.share_next(['A'], nets, 'Phone', {}, 5000), ('B', 'q'))
+        self.assertIsNone(bw.share_next(['A'], nets, 'Phone', {'B': 4900}, 5000))
+        self.assertIsNone(bw.share_next(['A', 'B'], nets, 'Phone', {}, 5000))
+
+
 class PiStepTests(unittest.TestCase):
     def test_gone_and_back_report(self):
         s = bw.new_state()

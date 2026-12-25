@@ -7,7 +7,8 @@
 //   GET  /api/status       everything the node knows (?pi=1 + X-Token: a poll from Venus Mods, &armed=0|1,
 //                          &alt=<m>, &t=<Unix s>; the page sends t= too: the clock for the history)
 //   GET  /api/config       settings with ranges and help        POST /api/config  change them
-//   GET  /api/wifiscan     networks nearby (202 while scanning)                     POST /api/wifi    ssid, pass: join
+//   GET  /api/wifiscan     networks nearby (202 while scanning)                     POST /api/wifi    ssid, pass: join; add=1: only
+//                          remember it; try=1: join, back when Venus OS is not heard there in 5 min
 //   POST /api/cmd  c=      arm | disarm | reboot | factory-reset | calibrate [s] | frc <ppm> | fwget <url>
 //                          | github-check | github-install | led on|off | unpair
 //                          | backup (+ ssid, pass: the phone hotspot while the van Wi-Fi is gone; empty ssid = none)
@@ -40,6 +41,7 @@ static String joinSsid, joinState = "", joinMsg, prevSsid, prevPass;   // joinSt
 static bool joinFresh = false;          // typed in on the page just now: a wrong password takes it back
 static uint8_t joinBad = 0;             // wrong-password answers in a row
 static uint32_t joinAt = 0;
+static WifiTry joinTry;                 // try=1: back to the old network when Venus OS does not follow (1.0.23)
 static String scanSsid[20];             // the last scan, for "the signal is weak" in the message
 static int8_t scanRssi[20];
 static int scanN = 0;
@@ -90,6 +92,20 @@ static void remember(const String &s, const String &p) {
   knownSsid[0] = s; knownPass[0] = p;
 }
 
+static int knownAt(const String &s) {
+  for (int i = 0; i < MAX_KNOWN; i++) if (s.length() && knownSsid[i] == s) return i;
+  return -1;
+}
+
+// Remember a network without joining it (add=1, from Venus OS): behind the one used last
+static void addKnown(const String &s, const String &p) {
+  int at = knownAt(s);
+  if (at >= 0) { knownPass[at] = p; return; }
+  int to = knownSsid[0].length() ? 1 : 0;
+  for (int i = MAX_KNOWN - 1; i > to; i--) { knownSsid[i] = knownSsid[i - 1]; knownPass[i] = knownPass[i - 1]; }
+  knownSsid[to] = s; knownPass[to] = p;
+}
+
 // ------------------------------------------------------------------ Wi-Fi state, every second
 static const char *apWhy = "";
 
@@ -114,13 +130,28 @@ static void backupCheck(uint32_t now, bool wantSta) {
     bkScanOwn = false;
     if (n >= 0) {
       bool van = false, back = false;
-      for (int i = 0; i < n; i++) { String s = WiFi.SSID(i); if (s == ssid) van = true; if (s == bkSsid) back = true; }
+      int other = -1, best = -999;               // the strongest other remembered network
+      for (int i = 0; i < n; i++) {
+        String s = WiFi.SSID(i);
+        if (s == ssid) van = true;
+        else if (s == bkSsid) back = true;
+        else if (knownAt(s) >= 0 && WiFi.RSSI(i) > best) { best = WiFi.RSSI(i); other = knownAt(s); }
+      }
       WiFi.scanDelete();
-      backupApply(backup_scanned(bk, now, van, back, net_staUp()));
+      bool roam = wifi_roam(bk, van, other >= 0, net_staUp());
+      BackupAction a = roam ? BK_STAY : backup_scanned(bk, now, van || other >= 0, back, net_staUp());
+      if ((roam || a == BK_TO_VAN) && !van && other >= 0) {
+        String s = knownSsid[other], p = knownPass[other];
+        dlog("Wi-Fi '%s' not in range: using the remembered '%s'", ssid.c_str(), s.c_str());
+        ssid = s; pass = p; remember(s, p); saveWifi();
+        bk = BackupState(); staDirty = true;
+      } else backupApply(a);
     }
     return;
   }
-  bool have = wantSta && staOn && bkSsid.length() && bkSsid != ssid;
+  bool others = false;
+  for (int i = 0; i < MAX_KNOWN; i++) if (knownSsid[i].length() && knownSsid[i] != ssid) others = true;
+  bool have = wantSta && staOn && (others || (bkSsid.length() && bkSsid != ssid));
   BackupAction a = backup_tick(bk, now, net_staUp(), have);
   if (a == BK_SCAN) { WiFi.scanNetworks(true); bkScanOwn = true; }
   else backupApply(a);
@@ -232,6 +263,13 @@ static void updateWifi() {
     } else dlog("Wi-Fi lost");
   }
   joinCheck(now);
+  if (wifi_tryPoll(joinTry, now, net_staUp() && WiFi.SSID() == joinSsid, link_paired(), link_silentMs()) &&
+      ssid == joinSsid && prevSsid.length() && prevSsid != joinSsid) {
+    dlog("Wi-Fi '%s': Venus OS did not follow, back to '%s'", joinSsid.c_str(), prevSsid.c_str());
+    joinState = "failed"; joinMsg = "Venus OS is not on '" + joinSsid + "'. Back on '" + prevSsid + "'.";
+    ssid = prevSsid; pass = prevPass; saveWifi();
+    bk = BackupState(); staDirty = true;
+  }
   backupCheck(now, wantSta);
 }
 
@@ -242,7 +280,7 @@ String net_json() {
   j += ",\"ap\":" + String(jb(apOn)) + ",\"ap_name\":\"" + jsonEsc(apName()) + "\",\"ap_open\":" + jb(cfg.apPass.length() < 8);
   j += ",\"ap_mode\":\"" + jsonEsc(cfg.wifiMode) + "\",\"ap_why\":\"" + String(apWhy) + "\"";
   j += ",\"join\":{\"ssid\":\"" + jsonEsc(joinSsid) + "\",\"st\":\"" + joinState + "\",\"msg\":\"" + jsonEsc(joinMsg) + "\"}";
-  j += ",\"host\":\"microsensor-" + nodeId + ".local\",\"known\":[";
+  j += ",\"host\":\"microsensor-" + nodeId + ".local\",\"add\":true,\"known\":[";
   for (int i = 0, k = 0; i < MAX_KNOWN; i++) if (knownSsid[i].length()) { if (k++) j += ','; j += "\"" + jsonEsc(knownSsid[i]) + "\""; }
   return j + "]}";
 }
@@ -312,12 +350,21 @@ static void handleWifi() {
   String s = server.arg("ssid"), p = server.arg("pass");
   s.trim();
   if (!s.length() || s.length() > 32 || p.length() > 63) { server.send(400, "text/plain", "Network name 1-32 characters, password up to 63."); return; }
+  if (server.hasArg("add")) {                       // remember it, stay where we are
+    addKnown(s, p);
+    if (s == ssid && p != pass) { pass = p; staDirty = true; bk = BackupState(); }
+    saveWifi();
+    server.send(200, "text/plain", "Remembered '" + s + "'.");
+    return;
+  }
   if (!server.hasArg("pass")) for (int i = 0; i < MAX_KNOWN; i++) if (knownSsid[i] == s) p = knownPass[i];
   if (s != ssid) { prevSsid = ssid; prevPass = pass; } else { prevSsid = ""; prevPass = ""; }
   ssid = s; pass = p;
   bk = BackupState();
   remember(s, p);
   joinSsid = s; joinState = "trying"; joinMsg = "Joining '" + s + "' …"; joinFresh = true; joinBad = 0; joinAt = millis();
+  joinTry.on = false;
+  if (server.hasArg("try")) wifi_tryStart(joinTry, millis());
   saveWifi();
   staDirty = true;
   server.send(200, "text/plain", "Joining '" + s + "' …");

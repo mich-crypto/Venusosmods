@@ -91,7 +91,9 @@ No PIN: the request is checked against the sensor's key. Wrong keys count toward
 - **Settings:** `GET|POST /api/config`. It is a schema with the types `i f b s p g e`; `e` is a choice whose
   options in `o` are written `key:Label|…`. The mods page builds its settings dialog from it, leaving out the
   `Wi-Fi` group and folding `Advanced`. A new setting therefore needs no change on the Pi.
-- **Also:** `GET /api/wifiscan`, `POST /api/wifi`, `POST /api/wifi/forget`, `GET /api/log`.
+- **Also:** `GET /api/wifiscan`, `POST /api/wifi` (`ssid`, `pass`; since 1.0.23 `add=1`: only
+  remember it, `try=1`: join, and go back when Venus OS is not heard there within 5 minutes; `net.add` in the status tells
+  that the sensor knows both), `POST /api/wifi/forget`, `GET /api/log`.
   - `GET /api/wifiscan` (1.0.19+) scans in the background: `202` while it scans (the first call starts it), then
     `200` with the list once, or `503` when it failed. Ask again every second. Before 1.0.19 it answered `200` at
     once, after a blocking scan.

@@ -49,6 +49,7 @@ class FakeClient(object):
     """WifiClient stand-in: answers each command frame, records them."""
     def __init__(self, on_notify, answers):
         self.on_notify, self.answers, self.sent, self.busy = on_notify, answers, [], False
+        self.host = ""
 
     def exchange(self, frames, done):
         for f in frames:

@@ -55,6 +55,7 @@ static uint32_t joinAt = 0;                  // millis() of the last "wifi join"
 // taken back: the board returns to the network it was on, and the saved password of that name stays as it was.
 static String joinSsid, joinState, joinMsg, prevSsid, prevPass, prevKnownPass;
 static bool joinTyped = false, prevKnown = false;
+static WifiTry joinTry;                       // "wifi try": back to the old network when Venus OS does not follow (5.29)
 static String staErr() { const char *t = staReason ? wifi_reason_text(staReason) : nullptr; return t ? String(t) : String(); }
 
 bool staConnected() { return staOn && WiFi.status() == WL_CONNECTED; }
@@ -85,6 +86,27 @@ static void rememberNetwork(const String &ssid, const String &pass) {
   for (int i = from; i > 0; i--) { knownSsid[i] = knownSsid[i - 1]; knownPass[i] = knownPass[i - 1]; }
   knownSsid[0] = ssid; knownPass[0] = pass;
   saveKnown();
+}
+
+// Remember a network without joining it ("wifi add", from Venus OS): behind the one used last
+static void addNetwork(const String &ssid, const String &pass) {
+  int at = knownIndex(ssid);
+  if (at >= 0) {
+    if (knownPass[at] == pass) return;
+    knownPass[at] = pass;
+  } else {
+    int to = knownSsid[0].length() ? 1 : 0;
+    for (int i = MAX_KNOWN - 1; i > to; i--) { knownSsid[i] = knownSsid[i - 1]; knownPass[i] = knownPass[i - 1]; }
+    knownSsid[to] = ssid; knownPass[to] = pass;
+  }
+  saveKnown();
+}
+
+static void useNetwork(const String &ssid, const String &pass) {
+  staSsid = ssid; staPass = pass;
+  saveWifiSetting("ssid", ssid); saveWifiSetting("pass", pass);
+  bk = BackupState();
+  staDirty = true;
 }
 
 static bool forgetNetwork(const String &ssid) {
@@ -131,7 +153,7 @@ String infoJson() {
   j += ",\"pi_ago\":" + String(lastPiHeard ? (long)((millis() - lastPiHeard) / 1000) : -1L);
   j += ",\"sta_err\":\"" + jsonEsc(staErr()) + "\"";
   j += ",\"fw_err\":\"" + jsonEsc(fwError) + "\",\"bt\":" + String(btEnabled ? 1 : 0);
-  j += ",\"kn\":" + knownJson();
+  j += ",\"kn\":" + knownJson() + ",\"wa\":1";      // wa: knows "wifi add" and "wifi try" (5.29)
   if (joinAt && millis() - joinAt < 180000)        // the last "wifi join": trying | ok | failed, in words (5.28)
     j += ",\"jn\":{\"s\":\"" + jsonEsc(joinSsid) + "\",\"st\":\"" + joinState + "\",\"m\":\"" + jsonEsc(joinMsg) + "\"}";
   j += ",\"bk\":\"" + jsonEsc(bkSsid) + "\",\"onbk\":" + String(bk.onBackup ? 1 : 0);
@@ -169,6 +191,17 @@ static void notifySend() {
   if (what & NOTIFY_WATER) {
     notifyUdp.beginPacket(piAddr, NOTIFY_PORT_WATER); notifyUdp.print("vom-io water"); notifyUdp.endPacket();
   }
+}
+
+// Venus OS is not asking (it moved, or this board got another address): say where we are, once every 15 s.
+// The Pi's water driver takes the address when the one it knows does not answer.
+static void helloPoll() {
+  static uint32_t last = 0;
+  if (!staConnected() || (lastPiWifi && millis() - lastPiWifi < 30000) || millis() - last < 15000) return;
+  last = millis();
+  notifyUdp.beginPacket(WiFi.broadcastIP(), NOTIFY_PORT_WATER);
+  notifyUdp.print("vom-io hello");
+  notifyUdp.endPacket();
 }
 
 static void webSeen() {
@@ -473,13 +506,28 @@ static void backupCheck(uint32_t now, bool wantSta) {
     bkScanOwn = false;
     if (n >= 0) {
       bool van = false, back = false;
-      for (int i = 0; i < n; i++) { String s = WiFi.SSID(i); if (s == staSsid) van = true; if (s == bkSsid) back = true; }
+      int other = -1, best = -999;               // the strongest other remembered network
+      for (int i = 0; i < n; i++) {
+        String s = WiFi.SSID(i);
+        if (s == staSsid) van = true;
+        else if (s == bkSsid) back = true;
+        else if (knownIndex(s) >= 0 && WiFi.RSSI(i) > best) { best = WiFi.RSSI(i); other = knownIndex(s); }
+      }
       WiFi.scanDelete();
-      backupApply(backup_scanned(bk, now, van, back, staConnected()));
+      bool roam = wifi_roam(bk, van, other >= 0, staConnected());
+      BackupAction a = roam ? BK_STAY : backup_scanned(bk, now, van || other >= 0, back, staConnected());
+      if ((roam || a == BK_TO_VAN) && !van && other >= 0) {
+        String s = knownSsid[other], p = knownPass[other];
+        dlog("Wi-Fi '%s' not in range: using the remembered '%s'", staSsid.c_str(), s.c_str());
+        useNetwork(s, p);
+        rememberNetwork(s, p);
+      } else backupApply(a);
     }
     return;
   }
-  bool have = wantSta && staOn && bkSsid.length() && bkSsid != staSsid;
+  bool others = false;
+  for (uint8_t i = 0; i < MAX_KNOWN; i++) if (knownSsid[i].length() && knownSsid[i] != staSsid) others = true;
+  bool have = wantSta && staOn && (others || (bkSsid.length() && bkSsid != staSsid));
   BackupAction a = backup_tick(bk, now, staConnected(), have);
   if (a == BK_SCAN) { WiFi.scanNetworks(true); bkScanOwn = true; }
   else backupApply(a);
@@ -580,6 +628,13 @@ static void fwAutoCheck() {
 
 // how the last "wifi join" went (the page shows it under the Connect button)
 static void joinPoll() {
+  if (wifi_tryPoll(joinTry, millis(), staConnected() && WiFi.SSID() == joinSsid, lastPiWifi != 0, millis() - lastPiWifi) &&
+      staSsid == joinSsid && prevSsid.length() && prevSsid != joinSsid) {
+    dlog("Wi-Fi '%s': Venus OS did not follow, back to '%s'", joinSsid.c_str(), prevSsid.c_str());
+    joinState = "failed"; joinMsg = "Venus OS is not on '" + joinSsid + "'. Back on '" + prevSsid + "'.";
+    useNetwork(prevSsid, prevPass);
+    return;
+  }
   if (joinState != "trying") return;
   uint32_t age = millis() - joinAt;
   if (staConnected() && WiFi.SSID() == joinSsid) {
@@ -594,6 +649,7 @@ static void joinPoll() {
     int k = knownIndex(joinSsid);
     if (prevKnown && k >= 0) { knownPass[k] = prevKnownPass; saveKnown(); }
     else if (!prevKnown) forgetNetwork(joinSsid);
+    joinTry.on = false;
     staSsid = prevSsid; staPass = prevPass;
     saveWifiSetting("ssid", staSsid); saveWifiSetting("pass", staPass);
     if (staSsid.length()) joinMsg += " Back on '" + staSsid + "'.";
@@ -616,6 +672,7 @@ void wifi_poll() {
   if (apOn) dns.processNextRequest();
   server.handleClient();
   notifySend();
+  helloPoll();
 }
 
 bool wifi_cmd(const String &cmd, String &rest) {
@@ -676,7 +733,18 @@ bool wifi_cmd(const String &cmd, String &rest) {
       if (arg != staPass) { staPass = arg; saveWifiSetting("pass", arg); staDirty = true; }
       rememberNetwork(staSsid, staPass);
       out->println("ok wifi pass");
-    } else if (sub == "join") {
+    } else if (sub == "add") {
+      // wifi add <name>[TAB<password>]: remember it, stay where we are (Venus OS passes on the networks it knows)
+      int t = arg.indexOf('\t');
+      String ssid = t < 0 ? arg : arg.substring(0, t);
+      String pass = t < 0 ? String() : arg.substring(t + 1);
+      ssid.trim();
+      if (!ssid.length() || ssid.length() > 32 || pass.length() > 63) { out->println("Usage: wifi add <name>[TAB<password>]"); return true; }
+      addNetwork(ssid, pass);
+      if (ssid == staSsid && pass != staPass) useNetwork(ssid, pass);
+      out->printf("ok wifi add '%s'\n", ssid.c_str());
+    } else if (sub == "join" || sub == "try") {
+      // try = join, but back to the old network when Venus OS is not heard on the new one within 5 minutes
       int t = arg.indexOf('\t');
       String ssid = t < 0 ? arg : arg.substring(0, t);
       String pass = t < 0 ? String() : arg.substring(t + 1);
@@ -693,6 +761,8 @@ bool wifi_cmd(const String &cmd, String &rest) {
       if (wifiMode != "van") { wifiMode = "van"; saveWifiSetting("mode", "van"); }
       staDirty = true;
       staReason = 0; joinAt = nonZero(millis());
+      joinTry.on = false;
+      if (sub == "try") wifi_tryStart(joinTry, millis());
       out->printf("ok joining '%s'\n", ssid.c_str());
     } else if (sub == "backup") {
       // wifi backup <name>[TAB<password>] | wifi backup -   the phone hotspot, used only while the van Wi-Fi is gone

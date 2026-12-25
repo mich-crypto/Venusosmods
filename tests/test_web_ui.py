@@ -13,6 +13,7 @@ import tempfile
 import time
 import types
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -2682,7 +2683,7 @@ class BackupWifiTests(AppTestCase):
 
 
 class ConnectivityTests(AppTestCase):
-    """Settings -> Connectivity (routes_wifi.py): the Pi's Wi-Fi, the Venus OS access point."""
+    """Settings -> Wi-Fi (routes_wifi.py): the Pi's Wi-Fi, the Venus OS access point."""
 
     def setUp(self):
         super(ConnectivityTests, self).setUp()
@@ -2699,6 +2700,18 @@ class ConnectivityTests(AppTestCase):
         self.app._connman = lambda path, iface, method: self.calls.append((path, method))
         self.app.backup_scan = lambda: self.calls.append(('scan',))
         self.app.backup_connect = lambda name: self.calls.append(('connect', name))
+        self.app.backup_devices = lambda: []
+        timer = mock.patch.object(web_ui.routes_wifi.GLib, 'timeout_add', lambda ms, f: None, create=True)
+        timer.start()
+        self.addCleanup(timer.stop)
+
+    def joined(self):
+        return [n['ssid'] for n in self.app.joined_networks()]
+
+    def join(self, **form):
+        r = self.post('/api/network', dict({'do': 'join'}, **form))
+        self.assertEqual(r.status, 200, r.body)
+        return self.app._join
 
     def test_lists_networks_without_passwords(self):
         d = body_of(self.get('/api/network'))
@@ -2716,6 +2729,49 @@ class ConnectivityTests(AppTestCase):
         self.assertIn(('connect', 'Camp'), self.calls)
         self.assertNotIn('secret-pw', r.body.decode())
         self.assertEqual(self.post('/api/network', {'do': 'join', 'ssid': 'Camp', 'password': 'short'}).status, 400)
+
+    def test_every_joined_network_stays_saved(self):
+        t = self.join(ssid='Camp', password='secret-pw')['start']
+        self.nets[1].update(state='ready')
+        self.app.join_tick(t + 5)
+        self.assertEqual(body_of(self.get('/api/network'))['join'], {'ssid': 'Camp', 'st': 'ok', 'msg': 'Connected to “Camp”.'})
+        self.join(ssid='Harbour', password='harbour-pw', hidden='1')
+        self.assertEqual(self.joined(), ['Harbour', 'Camp'])
+        self.assertEqual(self.post('/api/network', {'do': 'forget', 'ssid': 'Camp'}).status, 200)
+        self.assertEqual(self.joined(), ['Harbour'])
+
+    def test_wrong_password_goes_back(self):
+        self.app.net_join_file(web_ui.backup_wifi.join_text([{'ssid': 'Camp', 'password': 'the-good-one', 'hidden': False}]))
+        t = self.join(ssid='Camp', password='wrong-one')['start']
+        self.assertEqual(self.post('/api/network', {'do': 'join', 'ssid': 'Other', 'password': ''}).status, 409)   # one at a time
+        self.nets[1].update(state='failure', error='invalid-key')
+        self.app.join_tick(t + 8)
+        j = body_of(self.get('/api/network'))['join']
+        self.assertEqual((j['st'], j['msg']), ('failed', 'Wrong password for “Camp”. Back on “Starlink”.'))
+        self.assertEqual(self.app.joined_networks()[0]['password'], 'the-good-one')
+        self.assertEqual(self.calls[-1], ('connect', 'Starlink'))
+
+    def test_the_devices_go_first(self):
+        cmds, jobs = [], []
+        self.app.send_sender_command = lambda c: cmds.append(c) or (True, None, 200)
+        self.app.ms_job = lambda nid, method, path, data=None, token=None, then=None, label='': jobs.append((nid, path, data))
+        dev = {'reported': '', 'on': False, 'ssid': 'Starlink', 'known': ['Starlink'], 'ok': True, 'add': True}
+        self.app.backup_devices = lambda: [
+            dict(dev, key='io', name='I/O extension', kind='io'), dict(dev, key='ms_a', name='Air', kind='ms', nid='a', token='t'),
+            dict(dev, key='ms_b', name='Old', kind='ms', nid='b', token='t', add=False)]
+        j = self.join(ssid='Camp', password='secret-pw', devices='1')
+        self.assertEqual(cmds, ['wifi try Camp\tsecret-pw'])
+        self.assertEqual(jobs, [('a', '/api/wifi', 'ssid=Camp&try=1&pass=secret-pw')])
+        self.assertEqual((j['devices'], self.joined()), (['I/O extension', 'Air'], []))      # the Pi waits for them
+        self.app.join_tick(j['start'])
+        self.assertEqual(self.joined(), ['Camp'])
+        # the devices learn what the Pi knows, one network each at a time, not again within 10 minutes
+        j['st'] = 'ok'
+        del cmds[:], jobs[:]
+        self.app.backup_tick(now=1000)
+        self.app.backup_tick(now=1030)
+        self.assertEqual(cmds, ['wifi add Camp\tsecret-pw'])
+        self.assertEqual(jobs, [('a', '/api/wifi', 'ssid=Camp&add=1&pass=secret-pw')])
 
     def test_forget_keeps_one_way_in(self):
         self.ap[0] = 0

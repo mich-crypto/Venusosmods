@@ -17,7 +17,7 @@ protocol-compatible). This driver publishes the rest:
 
 Connection (Wi-Fi network only; the Bluetooth link was dropped in 2.37):
   GET /api/io?pi=1 every `interval` s, commands as POST /api/cmd?pi=1 (esp32_wifi_link).
-  The address: sensor_host, else the one the water driver found (state/<water_service>.ip), else watertank.local.
+  The address: the one the water driver found (state/<water_service>.ip), else sensor_host, else watertank.local.
 Changes need the board's PIN (firmware 5.1): the [web] pin of config.ini, sent as X-Pin.
 """
 
@@ -162,7 +162,7 @@ class IoBoardDriver(BleDriver):
         self.transport = 'wifi'
         if (c.get('connection', 'wifi') or 'wifi').strip().lower() != 'wifi':
             log.info('connection = %s: the board is read over Wi-Fi only now', c.get('connection'))
-        self.host = (c.get('sensor_host', '').strip() or saved_host(c.get('water_service', 'esp32_hydro'))
+        self.host = (saved_host(c.get('water_service', 'esp32_hydro')) or c.get('sensor_host', '').strip()
                      or 'watertank.local')
         self.interval = max(1, c.getint('interval', 2))
         self.timeout = c.getint('timeout', 60)
@@ -341,9 +341,9 @@ class IoBoardDriver(BleDriver):
             GLib.idle_add(self._tick_once)              # a command or a change came in meanwhile: at once
 
     def _follow_host(self):
-        """Wi-Fi, no fixed address: the water driver learns the board's new address (e.g. on the phone
+        """The water driver learns the board's new address (e.g. on the phone
         hotspot) and saves it; use it too."""
-        if self._client is None or self.cfg.get('sensor_host', '').strip():
+        if self._client is None:
             return
         host = saved_host(self.cfg.get('water_service', 'esp32_hydro'))
         if host and host != self._client.host:

@@ -29,7 +29,6 @@ body { background:var(--bg); color:var(--ink); font-family:var(--font); font-siz
   font-variant-numeric:tabular-nums; user-select:none; -webkit-user-select:none; }
 button { font:inherit; color:inherit; border:0; background:none; cursor:pointer; padding:0; }
 button:disabled { opacity:.35; cursor:default; }
-
 .app { display:grid; grid-template-columns:236px 1fr 64px; height:100vh; height:100dvh; gap:8px;
   padding:8px 0 8px 8px; padding-left:max(8px, env(safe-area-inset-left)); padding-top:max(8px, env(safe-area-inset-top)); transition:transform 2s; }
 /* pages that need the room (Energy, Levels, Heater, Fridge, Battery) hide the left column */
@@ -81,7 +80,6 @@ button:disabled { opacity:.35; cursor:default; }
 .calm-home .qs svg { width:20px; height:20px; }
 .calm-home .qs.on { background:var(--blue); color:#fff; }
 .calm-home .qs.more { background:none; box-shadow:inset 0 0 0 1px var(--line); }
-
 /* Home styles: Brief (hb-), Energy flow (hf-), Overview tiles (ht-), Battery (hd-) */
 .calm-home .hb-main, .calm-home .hf-main, .calm-home .ht-grid, .calm-home .hd-main { flex:1; min-height:0; }
 .hb-main { display:grid; grid-template-columns:1fr minmax(180px, .9fr) 1fr; gap:10px; }
@@ -177,7 +175,6 @@ button:disabled { opacity:.35; cursor:default; }
   .hb-ring { height:240px; } .hf-main { height:420px; flex:none; } .ht-card, .hd-card { min-height:150px; }
 }
 .heater { height:calc(100% - 42px) !important; }
-
 /* ------------------------------------------------ left column */
 .side { display:flex; flex-direction:column; gap:6px; min-height:0; }
 .status { display:flex; align-items:center; gap:8px; padding:0 4px; height:22px; }
@@ -185,15 +182,12 @@ button:disabled { opacity:.35; cursor:default; }
 .status .dot { width:8px; height:8px; border-radius:50%; background:var(--ink-3); }
 .status .dot.ok { background:var(--green); } .status .dot.bad { background:var(--red); }
 .status .sp { flex:1; }
-.batt { background:var(--panel); border-radius:14px; padding:6px 10px 8px; display:flex; align-items:center; gap:8px; }
 .ring { position:relative; width:112px; height:112px; flex:none; }
 .ring svg { width:100%; height:100%; display:block; }
 .ring .c { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; }
 .ring .soc { font-size:2.1rem; font-weight:300; line-height:1; }
 .ring .soc small { font-size:.85rem; color:var(--ink-2); }
 .ring .st { font-size:.62rem; letter-spacing:.1em; text-transform:uppercase; margin-top:3px; }
-.batt .nums { display:flex; flex-direction:column; gap:3px; font-size:.85rem; color:var(--ink-2); }
-.batt .nums b { color:var(--ink); font-weight:500; font-size:1rem; }
 .srcs { background:var(--panel); border-radius:14px; padding:4px 10px; }
 .src { display:flex; align-items:center; gap:8px; height:30px; }
 .src + .src { border-top:1px solid var(--panel-2); }
@@ -202,16 +196,6 @@ button:disabled { opacity:.35; cursor:default; }
 .src .a { font-size:.95rem; min-width:52px; text-align:right; }
 .src .w { font-size:.75rem; color:var(--ink-3); min-width:42px; text-align:right; }
 .src.off { opacity:.45; }
-.env { display:grid; grid-template-columns:1fr 1fr 1fr; gap:6px; }
-.env > div { background:var(--panel); border-radius:12px; padding:6px 8px; min-width:0; }
-.env .k { font-size:.62rem; color:var(--ink-3); letter-spacing:.08em; text-transform:uppercase; display:flex; gap:5px; align-items:center; }
-.env .k svg { width:13px; height:13px; }
-.env .v { font-size:1.15rem; white-space:nowrap; }
-.env .v small { font-size:.72rem; color:var(--ink-2); }
-.sl { background:var(--panel); border-radius:12px; padding:6px 10px; display:flex; align-items:center; gap:8px; font-size:.78rem; color:var(--ink-2); white-space:nowrap; }
-.sl svg { width:16px; height:16px; flex:none; }
-.sl b { color:var(--ink); font-weight:500; }
-
 /* ------------------------------------------------ navigation rail */
 .rail { display:flex; flex-direction:column; gap:2px; padding-right:max(6px, env(safe-area-inset-right)); }
 .rail button { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; border-radius:12px;
@@ -221,7 +205,6 @@ button:disabled { opacity:.35; cursor:default; }
 .rail button[aria-selected=true] svg { color:var(--blue); }
 .rail .badge { position:absolute; top:6px; right:12px; width:8px; height:8px; border-radius:50%; background:var(--red); }
 .rail .gap { flex:.3; }
-
 /* ------------------------------------------------ pages */
 .page { min-width:0; min-height:0; overflow-y:auto; scrollbar-width:none; }
 .page::-webkit-scrollbar { display:none; }
@@ -233,10 +216,7 @@ button:disabled { opacity:.35; cursor:default; }
 .big { font-size:1.6rem; font-weight:400; white-space:nowrap; }
 .big small { font-size:.8rem; color:var(--ink-2); }
 .g2 { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
-.g3 { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
 .full { height:100%; }
-.ok-text { color:var(--green); } .warn-text { color:var(--orange); } .bad-text { color:var(--red); }
-
 /* buttons */
 .seg { display:flex; background:var(--panel-2); border-radius:11px; padding:3px; gap:3px; }
 .seg button { flex:1; height:40px; border-radius:8px; color:var(--ink-2); font-size:.82rem; }
@@ -262,12 +242,10 @@ button:disabled { opacity:.35; cursor:default; }
 .qb svg { width:22px; height:22px; }
 .qb.on { background:var(--orange-dim); color:var(--ink); box-shadow:inset 0 0 0 1.5px var(--orange); }
 .qb:active, .tog:active { transform:scale(.97); filter:brightness(1.25); }
-
 /* home: tanks, switches with the alarm, Truma, fridge */
 .home { display:grid; grid-template-columns:1fr 1fr 1.1fr; grid-template-rows:auto 1fr 1fr; gap:8px; height:100%; }
 .home > .ph { grid-column:1 / -1; margin-bottom:0; }
 .home .lv { grid-column:1 / 3; display:flex; flex-direction:column; min-height:0; }
-.home .sws { grid-row:2 / 4; grid-column:3; display:flex; flex-direction:column; gap:6px; min-height:0; }
 .home .tog { min-height:42px; padding:4px 10px; background:var(--panel-2); border-radius:11px; }
 .home .tog .t span { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .home .tog svg.i { width:20px; height:20px; }
@@ -296,39 +274,13 @@ button:disabled { opacity:.35; cursor:default; }
 .chart svg { width:100%; height:100%; min-height:0; display:block; }
 .chart .days { grid-column:2; display:grid; grid-template-columns:repeat(7,1fr); font-size:.62rem; color:var(--ink-3); text-align:center; }
 .chart-empty { margin:auto; }
-.vbars { flex:1; min-height:0; display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-top:6px; }
-.vbar { display:flex; gap:8px; align-items:flex-end; min-height:0; min-width:0; }
-.vbar > div:last-child { min-width:0; overflow:hidden; }
-.vbar .bar { position:relative; width:34px; height:100%; border-radius:9px; background:var(--panel-2); overflow:hidden; flex:none; }
-.vbar .bar i { position:absolute; left:0; right:0; bottom:0; transition:height .6s; }
-.vbar.alarm .bar { box-shadow:inset 0 0 0 2px var(--red); }
-.vbar .n { font-size:.62rem; color:var(--ink-3); letter-spacing:.06em; text-transform:uppercase; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.vbar .p { font-size:1.5rem; font-weight:300; }
-.vbar .p small { font-size:.75rem; color:var(--ink-2); }
-.vbar .l { font-size:.7rem; color:var(--ink-3); }
-.tru { display:flex; flex-direction:column; gap:6px; min-height:0; }
-.tru .step button { width:36px; height:36px; font-size:1.2rem; }
-.tru .step .v { font-size:1.6rem; font-weight:300; }
-.tru .tog { min-height:38px; }
-.frs { display:flex; flex-direction:column; }
-.frs .now { font-size:1.9rem; font-weight:300; margin-top:4px; }
-.frs .now small { font-size:.8rem; color:var(--ink-2); }
 .vos { display:flex; align-items:center; gap:6px; color:var(--ink-2); font-size:.78rem; letter-spacing:0; text-transform:none; }
 .vos i { width:9px; height:9px; border-radius:50%; background:var(--blue); box-shadow:0 0 6px var(--blue); }
 .vos.bad { color:var(--red); } .vos.bad i { background:var(--red); box-shadow:0 0 6px var(--red); }
-.hal { color:var(--orange); font-size:.78rem; display:flex; align-items:center; gap:5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.hal.e { color:var(--red); } .hal svg { width:14px; height:14px; flex:none; }
-.trow { display:grid; grid-template-columns:1fr auto auto; gap:2px 8px; margin:8px 0 4px; font-size:.85rem; align-items:baseline; }
-.trow .nm { color:var(--ink-2); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.trow .bar { grid-column:1 / -1; order:3; height:12px; border-radius:6px; background:var(--panel-2); overflow:hidden; }
-.trow .bar i { display:block; height:100%; border-radius:6px; }
-.trow .pc { font-size:1.05rem; }
-.trow .l { color:var(--ink-3); font-size:.74rem; min-width:42px; text-align:right; }
 .alarms { display:flex; flex-direction:column; gap:6px; }
 .al { border-radius:10px; padding:7px 10px; font-size:.8rem; display:flex; gap:8px; align-items:center; }
 .al svg { width:16px; height:16px; flex:none; }
 .al.e { background:var(--red-dim); color:#ffd7d6; } .al.w { background:var(--orange-dim); color:#ffe3c2; } .al.i { background:var(--panel-2); color:var(--ink-2); }
-
 /* energy */
 .energy { display:grid; grid-template-columns:1.1fr 1fr 1fr; grid-template-rows:1fr 1fr; gap:8px; height:calc(100% - 42px); }
 .energy .panel { display:flex; flex-direction:column; gap:4px; min-height:0; }
@@ -345,22 +297,17 @@ button:disabled { opacity:.35; cursor:default; }
 .cells { display:flex; gap:3px; align-items:flex-end; height:44px; margin-top:8px; }
 .cells i { flex:1; border-radius:3px 3px 0 0; background:var(--blue); min-height:4px; }
 .cells i.hi { background:var(--orange); } .cells i.lo { background:var(--cyan); }
-
 /* alarm camera */
 .cam { display:grid; grid-template-columns:220px 1fr; gap:10px; align-items:start; }
 .cam .photo { width:220px; aspect-ratio:4/3; border-radius:10px; background:var(--panel-2); object-fit:cover; display:grid; place-items:center;
   color:var(--ink-3); font-size:.75rem; text-align:center; overflow:hidden; }
 .cam .photo img { width:100%; height:100%; object-fit:cover; }
-.cam .btn2 { height:44px; padding:0 16px; border-radius:22px; background:var(--panel-2); display:inline-flex; align-items:center; gap:8px; }
-.cam .btn2 svg { width:18px; height:18px; }
-
 /* page header of the wide pages */
 .ph { display:flex; align-items:center; gap:10px; margin:0 2px 8px; position:sticky; top:0; z-index:4; background:var(--bg); padding:4px 0; }
 .ph h2 { margin:0; font-size:.8rem; font-weight:500; letter-spacing:.1em; text-transform:uppercase; color:var(--ink-2); }
 .ph .r { margin-left:auto; color:var(--ink-3); font-size:.8rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
 .back { height:44px; min-width:96px; padding:0 16px; border-radius:22px; touch-action:manipulation; background:var(--panel); color:var(--ink-2); font-size:.8rem; }
 .tap { cursor:pointer; } .tap .more { margin-left:auto; color:var(--blue); letter-spacing:0; text-transform:none; font-size:.75rem; }
-
 /* battery (BMS) page */
 .bcells { display:flex; gap:4px; align-items:flex-end; height:120px; }
 .bcells > div { flex:1; min-width:0; height:100%; display:flex; flex-direction:column; justify-content:flex-end; align-items:center; gap:2px; }
@@ -369,13 +316,11 @@ button:disabled { opacity:.35; cursor:default; }
 .bcells span { font-size:.58rem; color:var(--ink-3); }
 .bcells span.bal { color:var(--green); }
 .bgrid { display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:8px; margin-top:8px; }
-
 /* fridge page */
 .fz { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
 .fz .panel { display:flex; flex-direction:column; gap:8px; }
 .fz .now { font-size:3rem; font-weight:300; line-height:1; }
 .fz .now small { font-size:1rem; color:var(--ink-2); }
-
 /* levels */
 .levels { display:grid; grid-template-columns:1fr; gap:8px; height:calc(100% - 42px); }
 /* van level */
@@ -396,14 +341,6 @@ button:disabled { opacity:.35; cursor:default; }
 .tank .bar b { position:absolute; inset:0; display:grid; place-items:center; font-weight:500; text-shadow:0 1px 3px #000; }
 .tank .l { font-size:.74rem; color:var(--ink-3); }
 .tank.alarm .bar { box-shadow:inset 0 0 0 2px var(--red); }
-.temps { display:grid; grid-template-columns:1fr 1fr; gap:8px; height:100%; }
-.tg { background:var(--panel); border-radius:14px; padding:6px; display:flex; flex-direction:column; align-items:center; justify-content:center; min-height:0; }
-.tg .gw { position:relative; width:74px; height:66px; }
-.tg .gw svg { width:74px; height:74px; }
-.tg .gw b { position:absolute; inset:0; display:grid; place-items:center; font-weight:400; font-size:1rem; padding-top:6px; }
-.tg .n { font-size:.7rem; color:var(--ink-2); text-align:center; }
-.tg .h { font-size:.68rem; color:var(--cyan); }
-
 /* heater */
 .heater { display:grid; grid-template-columns:290px 1fr 1fr; gap:8px; height:100%; }
 .sched { display:flex; flex-direction:column; gap:6px; min-height:0; overflow:auto; }
@@ -456,23 +393,18 @@ button:disabled { opacity:.35; cursor:default; }
 @keyframes hfade { 0%, 55% { opacity:1; } 100% { opacity:0; } }
 @keyframes hshake { 20%, 60% { transform:translateX(-4px); } 40%, 80% { transform:translateX(4px); } }
 @media (prefers-reduced-motion: reduce) { .hpend::after { animation:none; background:var(--orange); } .hbad { animation:none; } }
-.sending { color:var(--orange); animation:sendblink 1.2s ease-in-out infinite; }
 /* progress of a requested action (a tap): a bar across the top, sent → accepted → confirmed; green / red at the end */
 #actbar { position:fixed; left:0; top:0; height:3px; width:0; z-index:60; background:var(--orange); opacity:0; pointer-events:none;
   transition:width .35s ease-out, opacity .4s, background-color .2s; }
 #actbar.on { opacity:1; } #actbar.ok { background:var(--green); } #actbar.bad { background:var(--red); }
 .actbar { height:4px; border-radius:2px; background:rgba(255,255,255,.12); overflow:hidden; margin-top:6px; }
 .actbar > i { display:block; height:100%; background:var(--orange); transition:width .35s ease-out; }
-
 @keyframes sendblink { 50% { opacity:.35; } }
 .power:active:not(:disabled), .step button:active:not(:disabled), .seg button:active:not(:disabled) { transform:scale(.95); filter:brightness(1.3); }
-
-
 /* venus os page */
 .venus { height:100%; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; text-align:center; }
 .venus .btn { background:var(--blue); color:#fff; border-radius:24px; padding:14px 28px; font-weight:500; display:flex; align-items:center; gap:10px; }
 .venus .btn svg { width:20px; height:20px; }
-
 /* sleep: a black screen (AMOLED pixels off); a tap wakes it */
 .sleep { position:fixed; inset:0; background:#000; z-index:20; display:none; align-items:flex-end; justify-content:flex-end; padding:16px 22px; }
 .sleep.on { display:flex; }
@@ -492,7 +424,6 @@ button:disabled { opacity:.35; cursor:default; }
 .keypad { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; margin-top:10px; }
 .keypad button { height:38px; border-radius:10px; background:var(--panel-2); font-size:1.1rem; }
 .codedots { height:26px; margin-top:8px; text-align:center; letter-spacing:.4em; font-size:1.3rem; }
-
 /* a phone held upright (not the van setup): stack the columns */
 @media (orientation:portrait) {
   .scpop { grid-template-columns:1fr; justify-items:center; }
@@ -504,7 +435,7 @@ button:disabled { opacity:.35; cursor:default; }
   .ph { top:env(safe-area-inset-top); }
   .page { overflow:visible; }                       /* the body scrolls here: a scroll box would stop the sticky heading */
   .rail { flex-direction:row; position:sticky; bottom:0; background:#000; order:3; }
-  .home, .heater, .temps { grid-template-columns:1fr; height:auto; }
+  .home, .heater { grid-template-columns:1fr; height:auto; }
   .calm-home .tiles { grid-template-columns:1fr 1fr; flex:none; grid-auto-rows:minmax(150px, 30vh); }
   .calm-home .tile .big { font-size:3.6rem; }
   .calm-home .foot { display:grid; grid-template-columns:1fr 1fr; }
@@ -598,7 +529,6 @@ const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).
 const FLUID = { fresh: ['--blue'], waste: ['--grey'], black: ['--brown'], lpg: ['--orange'], fuel: ['--orange'], raw: ['--cyan'] };
 const fluidColor = t => css((FLUID[t.fluid] || FLUID.fuel)[0]);
 const tankAlarm = t => ok(t.level) && (['waste', 'black'].includes(t.fluid) ? t.level >= 85 : t.level <= 15);
-const SRC = { solar: ['Solar', 'sun', '--green'], alternator: ['Alternator', 'car', '--blue'], shore: ['Shore', 'plug', '--orange'] };
 
 function arcPath(cx, cy, r, a0, a1) {
   const p = a => [cx + r * Math.sin(a * Math.PI / 180), cy - r * Math.cos(a * Math.PI / 180)];
@@ -681,7 +611,6 @@ if (APP) { setInterval(reportPhone, 60000); setTimeout(reportPhone, 5000); }
 // ------------------------------------------------------------------ render
 const PAGES = [['home', 'Home', 'home'], ['energy', 'Energy', 'energy'], ['levels', 'Levels', 'levels'], ['tilt', 'Level', 'tilt'], ['heater', 'Heater', 'flame'],
   ['fridge', 'Fridge', 'fridge'], ['switches', 'Switches', 'switches'], ['venus', 'Venus OS', 'venus']];
-const WIDE = ['energy', 'bms', 'climate', 'weather', 'levels', 'tilt', 'heater', 'fridge', 'switches', 'venus'];   // without the left column (only Home has it)
 const PARENT = { bms: 'energy', weather: 'home' };                                         // the rail item a sub-page belongs to
 
 // A redraw replaces the buttons: one that lands between finger down and up loses the tap.
@@ -741,32 +670,6 @@ function idleHome() {
 document.addEventListener('pointerdown', idleHome, true);
 idleHome();
 
-function renderSide(d) {
-  const b = d.battery || {}, a = b.a;
-  const chg = ok(a) && a > .3, dis = ok(a) && a < -.3;
-  const st = !d.battery ? 'No battery' : chg ? 'Charging' : dis ? 'Discharging' : 'Idle';
-  const srcRow = k => {
-    const l = d.sources.filter(s => s.kind === k), on = l.some(s => s.active);
-    const amps = l.reduce((s, x) => s + (ok(x.a) ? x.a : 0), 0), w = l.reduce((s, x) => s + (ok(x.w) ? x.w : 0), 0);
-    return '<div class="src' + (on ? '' : ' off') + '">' + icon(SRC[k][1], on ? css(SRC[k][2]) : null) + '<span class="n">' + SRC[k][0] + '</span>' +
-      '<span class="a">' + (!l.length ? '—' : amps ? f(amps) + ' A' : on ? 'on' : '0 A') + '</span><span class="w">' + (w ? Math.round(w) + ' W' : '') + '</span></div>';
-  };
-  const sl = d.starlink, slCol = !sl ? null : sl.state === 'online' ? css('--green') : sl.state === 'asleep' ? css('--blue') : css('--red');
-  $('side').innerHTML =
-    // the time on the right; a red dot only when the Pi does not answer
-    '<div class="status">' +
-      wxNow(d) + '<span class="sp"></span><span class="clock" id="clock">' + clock() + '</span></div>' +
-    '<div class="batt"><div class="ring">' + gauge(112, 10, b.soc / 100, socColor(b.soc)) + '<div class="c"><div class="soc">' + (ok(b.soc) ? Math.round(b.soc) : '–') +
-      '<small>%</small></div><div class="st" style="color:' + (chg ? css('--green') : css('--ink-3')) + '">' + st + '</div></div></div>' +
-      '<div class="nums"><span><b>' + f(b.v, 2) + '</b> V</span><span><b>' + signed(a) + '</b> A</span><span><b>' + (ok(b.w) ? Math.round(b.w) : '–') + '</b> W</span>' +
-      (dis && ttg(b.ttg) ? '<span>' + ttg(b.ttg) + '</span>' : ok(b.c) ? '<span>' + f(b.c) + ' °C</span>' : '') + '</div></div>' +
-    '<div class="srcs">' + ['solar', 'alternator', 'shore'].map(srcRow).join('') + '</div>' +
-    '<div class="env"><div><div class="k">' + icon('home', css('--orange')) + 'Inside</div><div class="v">' + (d.inside ? f(d.inside.c) : '–') + '<small>°C</small></div></div>' +
-      '<div><div class="k">' + icon('tree', css('--cyan')) + 'Outside</div><div class="v">' + (d.outside ? f(d.outside.c) : '–') + '<small>°C</small></div></div>' +
-      '<div><div class="k">' + icon('tap', css('--cyan')) + 'Humidity</div><div class="v">' + (d.inside && ok(d.inside.rh) ? Math.round(d.inside.rh) : '–') + '<small>%</small></div></div></div>' +
-    (sl ? '<div class="sl">' + icon('sat', slCol) + '<span><b style="color:' + slCol + '">Starlink ' + sl.state + '</b></span><span style="margin-left:auto">' +
-      (sl.state === 'online' ? Math.round(sl.latency_ms) + ' ms · ' + Math.round(sl.down_mbps) + ' Mb/s' : sl.state === 'asleep' ? 'until ' + esc(sl.wake || '') : '') + '</span></div>' : '');
-}
 
 // alarms and notices for the home page
 function alarms(d) {
@@ -786,7 +689,6 @@ function alarms(d) {
 // the three tanks of the van (fresh, grey, LPG); other tank services (e.g. Starlink's level) are left out
 const MAIN_FLUIDS = ['fresh', 'waste', 'lpg'];
 const mainTanks = d => { const t = d.tanks.filter(x => MAIN_FLUIDS.includes(x.fluid)); return (t.length ? t : d.tanks).sort((a, b) => MAIN_FLUIDS.indexOf(a.fluid) - MAIN_FLUIDS.indexOf(b.fluid)); };
-const fridgeTemp = d => (d.fridge && d.fridge.zones[0] && ok(d.fridge.zones[0].current)) ? d.fridge.zones[0].current : ((d.temps.find(t => t.kind === 'fridge' && ok(t.c)) || {}).c);
 // the 230 V sockets: the MultiPlus inverting (On / Inverter only) or not (Charger only / Off)
 const acOn = m => !!m && (m.mode === 3 || m.mode === 2);
 function acLine(m) {
@@ -795,7 +697,6 @@ function acLine(m) {
   return m.mode === 1 ? 'Off (charger only)' : 'MultiPlus off';
 }
 // the link to Venus OS (the Pi): blue while it answers, red when not
-const vosDot = () => '<span class="vos' + (S.link ? '' : ' bad') + '"><i></i>' + (S.link ? 'Venus OS' : 'Venus OS not connected') + '</span>';
 // Home: four tiles with one number each, a line only when something needs attention, quick switches.
 // Everything else is one tap away (the tile's page, or "All" for the switches).
 const QUICK = ['out1', 'ebl'];   // + the 230 V (MultiPlus) button
@@ -1134,11 +1035,6 @@ function chart(rows, lines, unit, dec) {
     lines.map(([c, col]) => '<path d="' + path(c) + '" fill="none" stroke="' + col + '" stroke-width="2" vector-effect="non-scaling-stroke"/>').join('') +
     '</svg><div class="days">' + days.map(t => '<span>' + t + '</span>').join('') + '</div></div>';
 }
-// air quality on Home (only with a micro sensor): "CO2 640 ppm" in its colour, tap for the 7-day graph
-function airTag(d) {
-  const a = (d.air || []).find(x => x.connected);
-  return a ? '<span class="r tap" data-page="climate" style="color:' + co2Color(a.co2) + '">CO₂ ' + Math.round(a.co2) + ' ppm</span>' : '';
-}
 // a running Truma schedule or timer (firmware 6.0 sends sch = {active, until, set}): "until 22:30" (the set point is shown big)
 function schedText(t) {
   const s = t && t.sch;
@@ -1174,7 +1070,6 @@ function pWeather(d) {
   $('page').innerHTML = pageHead('Weather', 'at the camper', 'home') + '<div class="wdays">' + w.days.slice(0, 4).map(day).join('') + '</div>';
 }
 // CO2 of a micro sensor: green below 800 ppm, yellow to 1200, red above (as the sensor's LED)
-function co2Color(p) { return p > 1200 ? css('--red') : p > 800 ? css('--orange') : css('--green'); }
 // dew point (Magnus formula)
 function dewPoint(c, rh) {
   if (!ok(c) || !ok(rh) || rh <= 0) return null;
@@ -1463,7 +1358,6 @@ function pBms(d) {
 // '/Info/MaxChargeVoltage' -> 'Max charge voltage', '/Dc/0/Current' -> 'Current'
 const pathLabel = p => { const parts = p.replace('MOSTemperature', 'MosfetTemperature').split('/').filter(x => x && !/^\d+$/.test(x) && x !== 'Dc' && x !== 'System' && x !== 'Info');
   const s = (parts.slice(-2).join(' ')).replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase(); return s.charAt(0).toUpperCase() + s.slice(1); };
-const batteryLine = d => { const b = d.battery || {}; return ok(b.soc) ? Math.round(b.soc) + ' % · ' + f(b.v, 2) + ' V · ' + signed(b.a) + ' A' : ''; };
 // a heading for the wide pages, with the battery state (the left column is hidden there)
 function pageHead(title, right, back) {
   back = back || PARENT[S.page] || 'home';
@@ -1681,7 +1575,6 @@ function actDraw() {
   clearTimeout(actTimer);
   if (run.length) actTimer = setTimeout(() => { for (const a of run) a.pct = Math.min(a.cap, a.pct + Math.max(0.3, (a.cap - a.pct) * 0.08)); actDraw(); }, 250);
 }
-const actBar = key => ACT[key] && ACT[key].state === 'run' ? '<div class="actbar" data-k="' + key + '"><i style="width:' + actPct(key) + '%"></i></div>' : '';
 
 // ------------------------------------------------------------------ what was asked for
 // A tap shows its result at once and keeps it until the device reports it, so a refresh never puts the old state

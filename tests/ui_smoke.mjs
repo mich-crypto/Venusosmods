@@ -158,9 +158,9 @@ try {
     await shot(page, `${w}-05-history`);
 
     await section(page, 'Settings');
-    await page.locator('.lrow', { hasText: 'Connectivity' }).first().waitFor();
-    check(await page.locator('.lrow', { hasText: 'Backup' }).count() >= 1 && await page.locator('.lrow', { hasText: 'iPhone app' }).count() === 1,
-      `${w}: Settings lists Connectivity, Backup and iPhone app`);
+    await page.locator('.lrow', { hasText: 'Wi-Fi' }).first().waitFor();
+    check(await page.locator('.lrow', { hasText: 'PIN & backup' }).count() === 1 && await page.locator('.lrow', { hasText: 'iPhone app' }).count() === 1,
+      `${w}: Settings lists Wi-Fi, Backup and iPhone app`);
     check((await card(page, 'System health').count()) === 1, `${w}: Settings has the system health card`);
     check(await noHScroll(page), `${w}: Settings fits the width`);
     await shot(page, `${w}-06-settings`);
@@ -194,14 +194,28 @@ try {
     check(await page.locator('dialog#ask[open]').count() === 0 && await page.locator('#prog-mods').count() === 0,
       `${w}: Cancel closes the question and starts nothing`);
     await page.goto(base + '/#connect');
-    await page.getByText('Hotspot password').first().waitFor();
-    await page.locator('#bkdevices .lrow').nth(3).waitFor();
-    check((await page.locator('#bkdevices .lrow').count()) >= 4 && (await page.locator('#bkdevices').getByText('Update firmware').count()) === 1,
-      `${w}: Backup Wi-Fi lists the devices with their status`);
+    await page.locator('#netdevs .lrow').nth(3).waitFor();
+    check(await page.locator('#netdevs .lrow').count() === 4 && await page.locator('#netdevs .lrow', { hasText: 'I/O extension' }).getByRole('link').count() === 1,
+      `${w}: Wi-Fi lists every device, the I/O extension with a link to its page`);
     check(await page.locator('.netrow').count() === 3 && await page.locator('.netrow.cur', { hasText: 'Starlink' }).count() === 1,
-      `${w}: Connectivity lists the Wi-Fi networks with the Pi's own`);
-    check(await page.locator('.card', { hasText: 'Venus OS access point' }).locator('.sw.on').count() === 1, `${w}: Connectivity shows the access point switch`);
-    check(await noHScroll(page), `${w}: Connectivity fits the width`);
+      `${w}: Wi-Fi lists the networks with the Pi's own`);
+    // joining: the password can be shown, the devices come along unless told not to; nothing is sent on Cancel
+    await page.getByRole('button', { name: 'Other network…' }).click();
+    const wiz = page.locator('#wiz');
+    check(await wiz.locator('input[type=password]').count() === 1 && await wiz.getByLabel('Take the other devices along').isChecked(), `${w}: Wi-Fi: Other network asks name and password, devices come along`);
+    await wiz.getByText('Show password').click();
+    check(await wiz.locator('input[type=password]').count() === 0, `${w}: Wi-Fi: the password can be shown`);
+    await wiz.getByRole('button', { name: 'Cancel' }).click();
+    if (w === 390) {                                  // one join at a time: the test van is shared
+    await page.locator('.netrow', { hasText: 'Campsite guest' }).getByRole('button', { name: 'Connect' }).click();
+    await wiz.getByRole('button', { name: 'Connect' }).click();
+    await page.locator('#joinmsg .wmsg').waitFor();
+    check(/Connecting|devices go first/.test(await page.locator('#joinmsg').innerText()), `${w}: Wi-Fi says what the join is doing`);
+    }
+    await page.getByText('When the van Wi-Fi is gone', { exact: true }).click();
+    check(await page.getByText('Hotspot password').isVisible() && await page.locator('.swline', { hasText: 'Venus OS access point' }).locator('.sw.on').count() === 1,
+      `${w}: Wi-Fi: the phone hotspot and the access point are in one fold`);
+    check(await noHScroll(page), `${w}: Wi-Fi fits the width`);
     await shot(page, `${w}-07b-connect`);
     check(page.errors.length === 0, `${w}: no errors on the unlocked pages: ` + page.errors.join(' | '));
     await page.context().close();
@@ -221,7 +235,7 @@ try {
       if (n > WORD_BUDGET) over.push(`#${id}${view}: ${n} words (${hits.join(' | ')})`);
     }
     check(over.length === 0, `every page has at most ${WORD_BUDGET} words of explanation` + (over.length ? ': ' + over.join('; ') : ''));
-    await page.goto(base + '/#water/settings');
+    await page.goto(base + '/#climate/settings');
     const tip = page.locator('.itip').first();
     await tip.waitFor();
     const help = page.locator('.field .help').first();
@@ -262,7 +276,7 @@ try {
   const msConfig = { fields: [{ g: 'Radar', k: 'move_sens', l: 'Moving sensitivity', t: 'g', v: [50, 50, 40, 40, 40, 40, 30, 30, 30] },
     { g: 'LED', k: 'led_mode', l: 'LED', t: 'e', v: 'auto', o: 'off:Off|auto:Auto|on:On' }, { g: 'General', k: 'name', l: 'Name', t: 's', v: 'Van presence' }] };
   const fwPages = [
-    ['io', ioHtml, ioStatus, {}, ['overview', 'ebl', 'fresh', 'grey', 'outputs', 'inputs', 'usb', 'tilt', 'climate', 'truma', 'system'], 'Light'],
+    ['io', ioHtml, ioStatus, {}, ['overview', 'ebl', 'fresh', 'grey', 'outputs', 'inputs', 'usb', 'tilt', 'climate', 'truma', 'wifi', 'system'], 'Light'],
     ['ms', msHtml, msStatus, msConfig, ['Status', 'Wi-Fi', 'Settings', 'System'], 'Van presence']];
   for (const [name, html, status, config, tabs, marker] of fwPages) {
     for (const w of WIDTHS) {
@@ -304,7 +318,7 @@ try {
         check(await page.locator('#t-ebl .sw').count() === 1 && await page.locator('#ebl-k[type=checkbox]').count() === 1, 'io firmware page: 12 V is one switch and one start-up tick');
         check(!(await page.evaluate(() => TABS.map(t => t[0]))).includes('power'), 'io firmware page: no Battery tab');
         // Wi-Fi (5.28): saved networks, nearby networks, and how the last join went right under them
-        await page.evaluate(() => show('system')); await page.waitForTimeout(400);
+        await page.evaluate(() => show('wifi')); await page.waitForTimeout(400);
         check(await page.locator('#wf-known .net').count() === 2 && await page.locator('#wf-known').innerText().then(t => /connected/.test(t)), 'io firmware page: Wi-Fi lists the saved networks, the current one connected');
         check(await page.locator('#wf-nets .net').count() === 2 && /saved/.test(await page.locator('#wf-nets').innerText()), 'io firmware page: Wi-Fi lists the networks nearby, saved ones marked');
         check(/Wrong password/.test(await page.locator('#wf-msg').innerText()) && await page.locator('#wf-msg.err').count() === 1, 'io firmware page: a wrong password shows right under the list');

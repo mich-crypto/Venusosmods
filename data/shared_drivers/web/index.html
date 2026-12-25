@@ -171,14 +171,10 @@ details.fold .card { border:0; padding:0; margin:0; background:none; }   /* a ca
 .lpill { display:inline-flex; align-items:center; gap:5px; border:1px solid var(--line); border-radius:99px; padding:2px 9px; font-size:.72rem; letter-spacing:0; text-transform:none; font-weight:500; color:var(--muted); white-space:nowrap; max-width:180px; overflow:hidden; text-overflow:ellipsis; }
 .ldot { width:8px; height:8px; border-radius:50%; flex:none; }
 .ldot.br { animation:breathe 2.4s ease-in-out infinite; } @keyframes breathe { 0%,100% { opacity:.25; } 50% { opacity:1; } }
-.nlist { border:1px solid var(--line); border-radius:4px; margin:6px 0; }
 .tgk { display:flex; align-items:center; gap:10px; padding:7px 0; cursor:pointer; } .tgk input { width:20px; height:20px; margin:0; flex:none; }
 .wmsg { margin:8px 0; font-weight:600; } .wmsg.ok { color:var(--ok); } .wmsg.bad { color:var(--bad); } .wmsg.busy { color:var(--accent, #387dc5); }
 .wmsg.busy::before { content:''; display:inline-block; width:.8em; height:.8em; margin-right:6px; border:2px solid currentColor; border-right-color:transparent; border-radius:50%; animation:wspin 1s linear infinite; vertical-align:-1px; }
 @keyframes wspin { to { transform:rotate(360deg); } }
-.nitem { display:flex; align-items:center; gap:8px; padding:7px 10px; border-bottom:1px solid var(--line-soft); flex-wrap:wrap; }
-.nitem:last-child { border-bottom:0; } .nitem .nm { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.nitem.pick { cursor:pointer; }
 .chipbtn { cursor:pointer; background:transparent; font-family:inherit; }
 details.msmenu { position:relative; } details.msmenu > summary { list-style:none; } details.msmenu > summary::-webkit-details-marker { display:none; }
 details.msmenu .lockmenu { display:flex; flex-direction:column; gap:4px; min-width:170px; } details.msmenu .lockmenu .btn { text-align:left; width:100%; }
@@ -216,7 +212,6 @@ details.group > .body { padding:0 16px 8px; }
   border-top:1px solid var(--line); padding:10px 16px calc(10px + env(safe-area-inset-bottom)); z-index:6; }
 .savebar .in { max-width:1100px; margin:0 auto; display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
 .banner { border:1px solid var(--line); border-left:3px solid var(--muted); border-radius:3px; padding:12px 14px; margin:0 0 14px; background:var(--card); }
-.upd-dot { display:inline-block; width:7px; height:7px; border-radius:50%; background:var(--warn); margin-left:6px; vertical-align:middle; }
 #updbanner, #busybanner { padding:0 16px; }
 #updbanner .upd-banner, #busybanner .upd-banner { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin:14px 0 0; }
 .banner.warn { border-left-color:var(--warn); } .banner.ok { border-left-color:var(--ok); } .banner.bad { border-left-color:var(--bad); }
@@ -290,7 +285,6 @@ dialog pre { background:var(--code); border:1px solid var(--line-soft); border-r
 #actbar.on { opacity:1; } #actbar.ok { background:var(--ok); } #actbar.bad { background:var(--bad); }
 .actbar { height:4px; border-radius:2px; background:rgba(255,255,255,.12); overflow:hidden; margin-top:6px; }
 .actbar > i { display:block; height:100%; background:#e8590c; transition:width .35s ease-out; }
-
 .btn:active:not(:disabled), .segbtn:active:not(:disabled) { transform:scale(.95); filter:brightness(1.3); }
 .find { display:flex; gap:10px; align-items:flex-start; padding:8px 0; border-bottom:1px solid var(--line-soft); }
 .find:last-child { border-bottom:0; } .dot { flex:none; width:9px; height:9px; border-radius:50%; margin-top:7px; background:var(--muted); }
@@ -323,7 +317,6 @@ table.kv td:first-child { color:var(--muted); width:55%; } table.kv code { font-
 .hz-strip { height:34px; margin:8px 0 4px; } .hz-strip svg { display:block; } .hz-sub { color:var(--muted); font-size:.74rem; }
 .keyrow { display:flex; flex-wrap:wrap; gap:4px 16px; margin-top:6px; font-size:.74rem; color:var(--muted); }
 .keyrow i { display:inline-block; width:10px; height:10px; margin-right:6px; vertical-align:-1px; border:1px solid var(--line); }
-
 .seg { display:inline-flex; border:1px solid var(--line); border-radius:3px; overflow:hidden; }
 .seg button { background:none; border:0; border-right:1px solid var(--line); padding:9px 22px; cursor:pointer; min-width:70px; }
 .seg button:last-child { border-right:0; } .seg button[aria-pressed=true] { background:var(--ink); color:#000; font-weight:700; }
@@ -352,7 +345,6 @@ dialog#wiz { max-width:min(680px,96vw); max-height:92vh; padding:0; overflow:hid
 .bigval { font-size:2.2rem; font-weight:600; font-variant-numeric:tabular-nums; min-width:5ch; text-align:center; }
 .livebox { text-align:center; border:1px solid var(--line); border-radius:4px; padding:12px; margin:0 0 12px; }
 .okbox { border:1px solid var(--ok); border-radius:4px; padding:14px 16px; margin:0 0 12px; } .okbox .big { color:var(--ok); }
-
 /* geofence map: tiles from OpenStreetMap (dark by filter), circle and markers drawn on top */
 .fmap { position:relative; height:min(62vh,380px); min-height:260px; overflow:hidden; background:#0b0b0b; border:1px solid var(--line); border-radius:4px; touch-action:none; cursor:grab; user-select:none; }
 .fmap.picking { cursor:crosshair; outline:2px solid var(--ink); }
@@ -382,13 +374,12 @@ dialog#wiz { max-width:min(680px,96vw); max-height:92vh; padding:0; overflow:hid
 .devmenu::before{content:'';position:absolute;left:0;right:0;top:-8px;height:8px}
 .dstat{display:flex;align-items:center;font-size:.85rem;color:var(--muted);white-space:nowrap}.dstat.bad{color:var(--bad)}
 .devdot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--water);margin-right:7px;vertical-align:1px;flex:none}.devdot.bad{background:var(--bad)}
-.ovgrid { columns:320px; column-gap:12px; } .ovgrid > .ovg { break-inside:avoid; margin:0 0 12px; } .ovg { padding:6px 0 8px; } .ovg .ovh, .ovg .ovr { display:flex; align-items:center; gap:8px; width:100%; background:none; border:0; color:inherit; font:inherit; cursor:pointer; text-align:left; } .ovg .ovh { padding:10px 16px 8px; } .ovg .ovt { font-size:.72rem; letter-spacing:.16em; text-transform:uppercase; font-weight:600; color:var(--muted); } .ovg .ovr { justify-content:space-between; padding:9px 16px; border-top:1px solid var(--line-soft); } .ovg .ovr:hover, .ovg .ovh:hover { background:var(--soft); } .ovg .ovl { color:var(--muted); } .ovg .ovv { font-weight:600; font-size:1.05rem; font-variant-numeric:tabular-nums; text-align:right; } .ovg .ovv small { font-weight:400; color:var(--muted); font-size:.8rem; } .devmenu{min-width:270px}.devrow.pick{cursor:pointer;border-radius:3px}.devrow.pick:hover{background:var(--soft)}.devrow{display:flex;align-items:center;gap:4px;padding:6px 6px;font-size:.85rem}.devrow .devname{flex:1}.devrow .muted{font-size:.75rem;white-space:nowrap}
+.ovgrid { columns:320px; column-gap:12px; } .ovgrid > .ovg { break-inside:avoid; margin:0 0 12px; } .ovg { padding:6px 0 8px; } .ovg .ovh, .ovg .ovr { display:flex; align-items:center; gap:8px; width:100%; background:none; border:0; color:inherit; font:inherit; cursor:pointer; text-align:left; } .ovg .ovh { padding:10px 16px 8px; } .ovg .ovt { font-size:.72rem; letter-spacing:.16em; text-transform:uppercase; font-weight:600; color:var(--muted); } .ovg .ovr { justify-content:space-between; padding:9px 16px; border-top:1px solid var(--line-soft); } .ovg .ovr:hover, .ovg .ovh:hover { background:var(--soft); } .ovg .ovv { font-weight:600; font-size:1.05rem; font-variant-numeric:tabular-nums; text-align:right; } .ovg .ovv small { font-weight:400; color:var(--muted); font-size:.8rem; } .devmenu{min-width:270px}.devrow.pick{cursor:pointer;border-radius:3px}.devrow.pick:hover{background:var(--soft)}.devrow{display:flex;align-items:center;gap:4px;padding:6px 6px;font-size:.85rem}.devrow .devname{flex:1}.devrow .muted{font-size:.75rem;white-space:nowrap}
 .banner.msfound{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.banner.msfound .nm{flex:1;min-width:200px}
-
 /* ------------------------------------------------ the dashboard look: panels without borders, round corners,
    light big numbers, blue switches and pill buttons */
 body { font-variant-numeric:tabular-nums; }
-.card, details.group, .banner, dialog, .choice, .scanrow, .livebox, .nlist, .scheddraft { border:0; border-radius:18px; }
+.card, details.group, .banner, dialog, .choice, .scanrow, .livebox, .scheddraft { border:0; border-radius:18px; }
 .card { padding:16px 18px; background:var(--card); }
 .card h3, .chart h3 { font-size:.68rem; letter-spacing:.14em; color:var(--faint); font-weight:500; }
 h2 { color:var(--faint); font-weight:500; letter-spacing:.14em; }
@@ -415,9 +406,9 @@ input.changed, select.changed, textarea.changed { border-color:var(--accent); bo
 .sw { position:relative; width:46px; height:28px; flex:none; padding:0; border:0; border-radius:14px; background:#2b2f34; cursor:pointer; transition:background .2s; }
 .sw::after { content:""; position:absolute; top:3px; left:3px; width:22px; height:22px; border-radius:50%; background:#8d8f92; transition:left .2s, background .2s; }
 .sw.on { background:var(--accent); } .sw.on::after { left:21px; background:#fff; } .sw:disabled { opacity:.4; cursor:default; }
-.seg, .viewsw, .pills { border:0; background:var(--soft); border-radius:20px; padding:3px; gap:3px; overflow:visible; }
-.seg button, .segbtn, .pills button, .viewsw button { border:0 !important; border-radius:17px; background:none; color:var(--muted); }
-.seg button[aria-pressed=true], .segbtn.on, .pills button[aria-pressed=true], .viewsw button[aria-pressed=true] { background:var(--accent); color:#fff; font-weight:500; }
+.seg, .pills { border:0; background:var(--soft); border-radius:20px; padding:3px; gap:3px; overflow:visible; }
+.seg button, .segbtn, .pills button { border:0 !important; border-radius:17px; background:none; color:var(--muted); }
+.seg button[aria-pressed=true], .segbtn.on, .pills button[aria-pressed=true] { background:var(--accent); color:#fff; font-weight:500; }
 .seg.hseg { display:flex; width:100%; flex-wrap:nowrap; margin:4px 0 0; } .seg.hseg button { flex:1; min-width:0; padding:9px 2px; }
 .hero { border:0; gap:10px; } .hero .metric { background:var(--soft); border:0 !important; border-radius:14px; }
 .tiles, .stats, .hzgrid { border:0; gap:8px; } .tile, .stat, .hz { border:0; background:var(--soft); border-radius:14px; }
@@ -432,7 +423,6 @@ dialog { background:var(--card); } dialog::backdrop { background:rgba(0,0,0,.72)
 td, th { border-bottom-color:var(--line-soft); }
 tbody tr:hover td { background:transparent; }
 .ovg { padding:6px 0 8px; } .ovg .ovr { border-top-color:var(--soft); } .ovg .ovv { font-weight:400; }
-
 /* Home: the tiles of the dashboard */
 .hgrid { display:grid; grid-template-columns:repeat(auto-fill, minmax(230px, 1fr)); gap:10px; grid-auto-flow:dense; }
 /* Home in sections: each takes as many columns as it has tiles (Energy and Levels 3, Alarm 1 …); small ones fill the gaps */
@@ -474,7 +464,6 @@ button.htile { cursor:pointer; } button.htile:hover { background:#161a1e; }
 .hfoot { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
 .halert { display:inline-flex; align-items:center; gap:8px; border-radius:20px; padding:9px 16px; font-size:.9rem; color:var(--warn); background:var(--warn-bg); }
 .halert.e { color:var(--bad); background:var(--bad-bg); }
-
 /* lists of rows with an icon: Settings, Automations */
 .lrow { display:flex; align-items:center; gap:14px; width:100%; padding:12px 0; border:0; border-top:1px solid var(--soft); background:none; color:var(--ink);
   font:inherit; text-align:left; }
@@ -530,20 +519,20 @@ const S = { auth: null, tab: 'home', state: null, driver: null, sb: null, forms:
 const TABS = [['home', 'Home', 'home', false], ['geofence', 'Alarm', 'geofence', true], ['auto', 'Automations', 'auto', false],
   ['history', 'History', 'history', false], ['devices', 'Devices', 'devices', false], ['system', 'Settings', 'system', false],
   // Home: what the van does (a tile each: data, controls, the settings of that function)
-  ['water', 'Fresh water', 'home', true], ['grey', 'Grey water', 'home', true], ['climate', 'Climate', 'home', true],
+  ['water', 'Fresh water', 'home', false], ['grey', 'Grey water', 'home', true], ['climate', 'Climate', 'home', true],
   ['heater', 'Heater', 'home', true], ['fridge', 'Fridge', 'home', true], ['gas', 'Gas', 'home', true],
   ['starlink', 'Starlink', 'home', true], ['battery', 'Energy', 'home', true],
   ['io', 'Switches & inputs', 'home', true],
   // Automations: what the van does by itself, and the messages it sends
   ['notify', 'Telegram messages', 'auto', false],
   // Devices: the hardware (connection, Wi-Fi, restart, logs, change the device, its own settings)
-  ['ioext', 'I/O extension', 'devices', true], ['fridgedev', 'Fridge', 'devices', true],
-  ['gasdev', 'Gas sensor', 'devices', true], ['sensors', 'Micro sensors', 'devices', false], ['venus', 'Venus OS mods', 'devices', false],
+  ['ioext', 'I/O extension', 'devices', false], ['fridgedev', 'Fridge', 'devices', false],
+  ['gasdev', 'Gas sensor', 'devices', false], ['sensors', 'Micro sensors', 'devices', false],
   ['bms', 'JK BMS', 'devices', false],
   // Settings: the Pi and this page itself; every firmware update
-  ['update', 'Updates', 'system', false], ['settings', 'Android display', 'system', false], ['pin', 'PIN', 'system', false],
-  ['connect', 'Connectivity', 'system', false], ['pi', 'Raspberry Pi', 'system', false], ['debug', 'Debug', 'system', false],
-  ['backup', 'Backup', 'system', false], ['iphone', 'iPhone app', 'system', false]];
+  ['update', 'Updates', 'system', false], ['connect', 'Wi-Fi', 'system', false], ['settings', 'Android display', 'system', false],
+  ['iphone', 'iPhone app', 'system', false], ['pin', 'PIN & backup', 'system', false], ['pi', 'Raspberry Pi', 'system', false],
+  ['debug', 'Debug', 'system', false]];
 const SECTIONS = ['home', 'geofence', 'auto', 'history', 'devices', 'system'];
 // line icons (24 × 24, drawn with the text colour)
 const ICONS = {
@@ -878,7 +867,6 @@ function actDraw() {
   clearTimeout(actTimer);
   if (run.length) actTimer = setTimeout(() => { for (const a of run) a.pct = Math.min(a.cap, a.pct + Math.max(0.3, (a.cap - a.pct) * 0.08)); actDraw(); }, 250);
 }
-const actBar = key => ACT[key] && ACT[key].state === 'run' ? '<div class="actbar" data-k="' + key + '"><i style="width:' + actPct(key) + '%"></i></div>' : '';
 
 // ------------------------------------------------------- what was asked for
 // A tap shows its result at once and keeps it until the device reports it, so a refresh never puts the old state
@@ -963,7 +951,7 @@ function writeHash() {
 }
 function readHash() {
   const [tab, view] = location.hash.replace(/^#/, '').split('/');
-  const id = { overview: 'devices', ioboard: 'ioext', backupwifi: 'connect' }[tab] || tab;          // links from before the new layout
+  const id = { overview: 'devices', ioboard: 'ioext', backupwifi: 'connect', venus: 'pi', backup: 'pin' }[tab] || tab;   // links from before the new layout
   if (TABS.some(t => t[0] === id)) { S.tab = id; S.view = view === 'settings' ? 'settings' : 'info'; }
 }
 
@@ -1086,9 +1074,9 @@ async function renderTab() {
   const f = { home: tabHome, devices: tabDevices, auto: tabAuto, history: tabHistory, system: tabSystem, fridge: el => tabDevice('fridge', el, onSettings() ? 'device' : 'control'), fridgedev: el => tabDevice('fridge', el, 'device'),
               gas: el => tabDevice('mopeka', el, onSettings() ? 'device' : 'level'), gasdev: el => tabDevice('mopeka', el, 'device'), ioext: tabIoExt,
               water: el => tabDevice('esp32', el, 'fresh'), grey: el => tabDevice('esp32', el, 'grey'), climate: tabClimate,
-              heater: tabHeater, io: tabIo, sensors: tabSensors, battery: tabBattery, bms: tabBms, venus: tabVenus, pi: async el => { el.append(await systemCard(S.state)); },
+              heater: tabHeater, io: tabIo, sensors: tabSensors, battery: tabBattery, bms: tabBms, pi: tabPi,
               starlink: tabStarlink, geofence: tabGeofence, settings: tabSettings, pin: tabPin, notify: tabNotify, connect: tabConnect, debug: tabDebug,
-              backup: m => m.append(backupCard()), iphone: m => m.append(iphoneCard()), update: tabUpdate }[S.tab];
+              iphone: m => m.append(iphoneCard()), update: tabUpdate }[S.tab];
   // a tab that waits for the Pi (battery history, logs) says so instead of staying blank
   // Each draw gets its own box: a tab that is still waiting for the Pi when you switch away then fills its old,
   // detached box, and nothing of it lands on the tab you are on now.
@@ -1100,55 +1088,13 @@ async function renderTab() {
 }
 
 // ------------------------------------------------------- I/O board (io_board.py): 12 V, outputs, USB, inputs, climate, tilt
-const IOB_GROUPS = [];   // the address and passwords are found by themselves (2.37.4): nothing to set here
 // on Systems → Inputs & outputs, Settings: the names of the I/O extension's outputs and what its inputs do
 const IOB_NAMES = [['Outputs', ['ebl_name', 'out1_name', 'out2_name', 'usb_name']],
   ['Inputs', ['in1_mode', 'in1_name', 'in2_mode', 'in2_name', 'in3_mode', 'in3_name']]];
 // on Systems → Climate: the board's climate sensor and the dew warning; and the I/O extension's temperature probes
-const IOB_CLIMATE = ['climate_service', 'climate_name', 'dew_warning', 'dew_margin'];
+const IOB_CLIMATE = ['climate_service', 'climate_name'];
 const ESP32_CLIMATE = ['temperature_service', 'temperature_name', 'temperature2_service', 'temperature2_name'];
 
-// Devices → I/O extension: the board's own status (12 V, climate, tilt, firmware), refreshed every 3 s
-function ioBoardControls() {
-  clearInterval(S.ioTimer);
-  const tab = S.tab;
-  const card = h('div', { class: 'card' }, h('h3', {}, 'I/O extension'));
-  const body = h('div', {}), status = h('div', { class: 'muted', style: 'min-height:1.4em;margin-top:6px' });
-  card.append(body, status);
-  let busy = false;
-  const fix = (v, d, u) => v == null ? '–' : Number(v).toFixed(d) + (u || '');
-  async function draw() {
-    if (S.tab !== tab || busy) return;
-    busy = true;
-    const r = await api('/api/ioboard');
-    busy = false;
-    if (S.tab !== tab) return;
-    if (!r.ok && body.firstChild) return;
-    clear(body);
-    if (!r.ok) { body.append(h('div', { class: 'muted' }, r.data.error || 'Could not read the I/O extension')); return; }
-    const d = r.data;
-    if (!d.available) {
-      body.append(h('div', { class: 'muted' }, 'The I/O extension\'s switch driver is not running yet (the board needs firmware 5.0 and the same Wi-Fi as the Pi).'),
-        h('div', { class: 'row', style: 'margin-top:10px' }, primary('Set up the switches', async () => {
-          const r = await api('/api/ioboard_add', {});
-          if (!r.ok) { toast(r.data.error || 'Not set up', true); return; }
-          toast(r.data.message); await renderTab();
-        }, !canEdit())));
-      return;
-    }
-    const io = d.io || {}, cl = d.climate || {};
-    card.querySelector('h3').replaceChildren('Switches, climate, tilt', ' ', h('span', { class: 'chip ' + (d.connected === 1 ? 'ok' : 'bad') }, d.connected === 1 ? 'connected' : 'not connected'));
-    body.append(h('div', { class: 'hero', style: 'grid-template-columns:repeat(3,1fr);margin:8px 0 0' },
-      metric('Battery', fix(io.BatteryVoltage, 2), 'V', '12 V system'),
-      (d.unused || []).includes('climate') ? null : metric(cl.name || 'Living area', fix(cl.c, 1), '°C', cl.rh == null ? '' : fix(cl.rh, 0, ' %') + ' · dew point ' + fix(cl.dew, 1, ' °C')),
-      (d.unused || []).includes('tilt') ? null : metric('Tilt', fix(io.Pitch, 1) + ' / ' + fix(io.Roll, 1), '°', io.Moving ? 'moving' : (io.RaiseMm == null ? '' : 'raise up to ' + fix(io.RaiseMm, 0, ' mm')))));
-    body.append(h('div', { class: 'muted', style: 'margin-top:8px' }, ['Firmware ' + (io.Firmware || '–'),
-      io.UsbCharger ? 'USB charger ' + io.UsbCharger : '', io.LastResult ? 'last: ' + io.LastResult : ''].filter(Boolean).join(' · ')));
-  }
-  draw();
-  S.ioTimer = setInterval(() => { if (!document.hidden && S.tab === tab && !$('#dlg').open) draw(); }, 3000);
-  return card;
-}
 
 // Systems → Inputs & outputs: every on/off output and every input, with where it comes from (the I/O extension, or
 // Venus OS: switch pane devices and GX relays set to manual). Outputs switch from here; Settings names them.
@@ -1216,14 +1162,10 @@ async function tabIo(main) {
 }
 
 // Devices → I/O extension: one board, two drivers (esp32_hydro_tank.py: the tanks; io_board.py: switches, climate, tilt)
-// (2.37.4) The info view shows the board's own page, as when you open it on the board; the settings view keeps the
-// Pi's settings for it. Live readings are on the board's page (System → debug).
+// (2.37.4) The board's own page, as when you open it on the board, with all of its settings (Wi-Fi too).
 async function tabIoExt(main) {
   await tabDevice('esp32', main, 'device');
-  if (!onSettings()) { main.append(ioextFrame()); return; }
-  const forms = S.forms;
-  await tabIoBoard(main);
-  S.forms = Object.assign(forms, S.forms);
+  main.append(ioextFrame());
 }
 // The I/O extension's own page, relayed by the Pi (/ioext/, routes_ioext.py): also over Tailscale. It gets this
 // page's PIN (the board has the same one), so it does not ask again.
@@ -1255,27 +1197,6 @@ function ioextFrame() {
   };
   return h('div', { class: 'card' }, h('div', { class: 'row', style: 'align-items:center' }, h('h3', { style: 'margin:0;flex:1' }, 'On the I/O extension'),
     ip ? h('a', { href: 'http://' + ip + '/', target: '_blank', rel: 'noopener', class: 'btn small' }, ip + ' ↗') : null), note, f);
-}
-async function tabIoBoard(main) {
-  S.forms = {};
-  if (!onSettings()) { main.append(ioBoardControls()); return; }
-  clearInterval(S.ioTimer);
-  const r = await loadDriver();
-  if (!r.ok) { main.append(h('div', { class: 'banner bad' }, r.data.error || 'Could not read config.ini')); return; }
-  const section = S.driver.sections.find(x => x.kind === 'io_board');
-  if (!section) {
-    main.append(h('div', { class: 'card' }, h('h3', {}, 'Settings'),
-      h('div', { class: 'muted' }, 'Not set up yet: press "Set up the switches" on the Info screen.')));
-    return;
-  }
-  const form = { section, fields: {} };
-  S.forms[section.section] = form;
-  const byKey = {};
-  section.fields.forEach(f => { byKey[f.key] = f; });
-  const row = f => f.type === 'bool' ? toggleRow(form, f, section) : fieldRow(form, f, section);
-  const card = h('div', { class: 'card' });
-  for (const [title, keys] of IOB_GROUPS) card.append(h('h4', { class: 'group' }, title), ...keys.map(k => byKey[k]).filter(Boolean).map(row));
-  if (card.childElementCount) main.append(card);
 }
 
 
@@ -1523,9 +1444,8 @@ function deviceRows(st) {
   }
   const sl = st.starlink;
   if (sl && sl.enabled) rows.push({ icon: 'star', name: 'Starlink', ok: sl.state === 'Connected', status: (sl.state || 'offline').toLowerCase(), page: 'starlink' });
-  const svc = st.services || [], on = svc.filter(x => x.enabled), up = on.filter(x => x.state === 'up').length;
-  rows.push({ icon: 'devices', name: 'Venus OS mods', ok: up === on.length, status: up + ' of ' + on.length + ' drivers running', note: st.version ? 'version ' + st.version : '', page: 'venus' });
-  rows.push({ icon: 'chip', name: 'Raspberry Pi', ok: true, status: 'running', page: 'pi' });
+  const on = (st.services || []).filter(x => x.enabled), up = on.filter(x => x.state === 'up').length;
+  rows.push({ icon: 'chip', name: 'Raspberry Pi', ok: up === on.length, status: up === on.length ? 'running' : up + ' of ' + on.length + ' drivers running', note: st.version ? 'Mods ' + st.version : '', page: 'pi' });
   return rows;
 }
 async function tabDevices(main) {
@@ -1560,7 +1480,7 @@ async function tabAuto(main) {
   const frost = fields('esp32', ['heater_frost_guard', 'heater_frost_c']);
   topic('Heater', t ? rule('flame', 'Heater schedules', t.sch && t.sch.active ? 'Heating now' : '', null, () => selectTab('heater')) : null,
     frost.length ? rule('snow', 'Frost guard', 'the heater keeps the van above', frost) : null);
-  const fa = fields('esp32', ['frost_alarm', 'frost_alarm_c', 'frost_alarm_min_l']);
+  const fa = fields('esp32', ['frost_alarm', 'frost_alarm_c', 'frost_alarm_min_l', 'frost_alarm_probe']);
   topic('Water', fa.length ? rule('drop', 'Frost alarm', 'a message before the water freezes', fa) : null);
   const dew = fields('io_board', ['dew_warning', 'dew_margin']);
   topic('Climate', dew.length ? rule('air', 'Condensation', 'a warning before it gets damp', dew) : null);
@@ -1776,14 +1696,12 @@ async function tabSystem(main) {
   main.append(h('div', { class: 'hcols' },
     h('div', { class: 'card' },
       item('update', 'Updates', 'Mods ' + (st.version || ''), 'update', upd ? h('span', { class: 'chip warn' }, 'update') : null),
+      item('wifi', 'Wi-Fi', 'Networks and every device on it', 'connect', st.backup && st.backup.on ? h('span', { class: 'chip warn' }, 'hotspot') : null),
       item('phone', 'Android display', 'The look of the dashboard', 'settings'),
-      item('lock', 'PIN', 'Login: ' + login, 'pin'),
-      item('wifi', 'Connectivity', 'Wi-Fi, access point, phone hotspot' + (st.backup && st.backup.on ? ' · on the hotspot' : ''), 'connect',
-        st.backup && st.backup.on ? h('span', { class: 'chip warn' }, 'hotspot') : null),
-      item('chip', 'Raspberry Pi', 'Temperature, memory, storage, reboot', 'pi'),
-      item('bug', 'Debug', 'Logs and raw data of the devices', 'debug'),
-      item('backup', 'Backup', 'Download or restore all settings', 'backup'),
-      item('phone', 'iPhone app', 'Put this page on the home screen', 'iphone'))));
+      item('phone', 'iPhone app', 'Put this page on the home screen', 'iphone'),
+      item('lock', 'PIN & backup', 'Login: ' + login, 'pin'),
+      item('chip', 'Raspberry Pi', 'Status, drivers, reboot', 'pi'),
+      item('bug', 'Debug', 'Logs, raw data, config files', 'debug'))));
 }
 // every setting in one file: download, and put back (a new SD card, a Venus OS reinstall)
 function backupCard() {
@@ -1832,22 +1750,11 @@ function iphoneCard() {
     h('div', { class: 'muted', style: 'margin-top:10px' }, 'Open, then Share ⬆ → Add to Home Screen'));
 }
 
-// Devices: the "add more" card while the setup guide has not added everything
-async function addSetupCard(main) {
-  if (!S.setupAt || Date.now() - S.setupAt > 30000) {          // not on every refresh: it is only the "add more" card
-    const x = await api('/api/setup');
-    if (x.ok) { S.setup = x; S.setupAt = Date.now(); }
-  }
-  const su = S.setup || { ok: false };
-  const missing = su.ok ? ['gas', 'fridge', 'water'].filter(k => !su.data[k].configured) : [];
-  if (missing.length) main.append(h('div', { class: 'card', style: 'display:flex;gap:14px;align-items:center;flex-wrap:wrap' }, h('div', { style: 'flex:1;min-width:220px' },
-    h('h3', {}, su.data.first_run ? 'Welcome' : 'Add more devices'), h('div', {}, su.data.first_run ? '' : 'Not added yet: ' + missing.map(k => ({ gas: 'gas sensor', fridge: 'fridge', water: 'water tank' })[k]).join(', ') + '.')),
-    primary(su.data.first_run ? 'Start the setup guide' : 'Open the setup guide', () => openSetup())));
-}
 
-// Devices → Venus OS mods: the mods' drivers (the Pi itself: System → Raspberry Pi)
-async function tabVenus(main) {
+// Settings → Raspberry Pi: the Pi itself, and the mods' drivers on it
+async function tabPi(main) {
   const st = S.state;
+  main.append(await systemCard(st));
   main.append(h('h2', {}, 'Drivers'));
   const rows = (st.services || []).map(s => {
     const chip = s.state === 'up' && s.old_code ? h('span', { class: 'chip warn', title: 'It has been running since before the last update: restart it to use the new version' }, 'old version: restart')
@@ -1879,6 +1786,7 @@ async function tabPin(main) {
       canEdit() && st.login !== false ? plain(st.pin_login ? 'Change PIN' : 'Set a PIN', changePin) : null,
       canEdit() && st.login !== false && st.password_set ? plain('Turn the login off', loginOff) : null,
       canEdit() && S.auth ? plain('Lock this page', lock) : null)));
+  main.append(backupCard());
 }
 // System → Android display: the dashboard's look (the Van Display app and /dashboard)
 async function tabSettings(main) {
@@ -1911,7 +1819,7 @@ function climateRows(st, ms) {
   for (const d of st.devices || []) {
     const v = d.values;
     if (d.kind !== 'temperature' || v['/Temperature'] == null) continue;
-    const from = CLIMATE_FROM[v['/Mgmt/ProcessName']] || [v['/ProductName'] || 'Venus OS', 'venus'];
+    const from = CLIMATE_FROM[v['/Mgmt/ProcessName']] || [v['/ProductName'] || 'Venus OS', 'pi'];
     const node = /microsensor_/.test(d.service) && nodes.find(n => d.service.endsWith(n.id));
     const air = node && node.status && node.status.air;
     rows.push({ name: v['/CustomName'] || v['/ProductName'] || 'Temperature', from: from[0], page: from[1], c: v['/Temperature'],
@@ -1921,7 +1829,7 @@ function climateRows(st, ms) {
     const v = b.values;
     if (v['/Dc/0/Temperature'] != null) rows.push({ name: v['/CustomName'] || v['/ProductName'] || 'Battery', from: 'Battery (BMS)', page: 'bms', c: v['/Dc/0/Temperature'] });
   }
-  const order = { ioext: 0, sensors: 1, venus: 3, fridgedev: 4, gasdev: 5, bms: 6 };   // the air inside first
+  const order = { ioext: 0, sensors: 1, pi: 3, fridgedev: 4, gasdev: 5, bms: 6 };   // the air inside first
   return rows.map((x, i) => [order[x.page], i, x]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(x => x[2]);
 }
 
@@ -1953,7 +1861,7 @@ async function tabClimate(main) {
     const rows = keys.map(k => byKey[k]).filter(Boolean).map(f => f.type === 'bool' ? toggleRow(form, f, section) : fieldRow(form, f, section));
     if (rows.length) main.append(h('div', { class: 'card' }, h('h3', {}, title), ...rows));
   };
-  add('io_board', IOB_CLIMATE, 'I/O extension: climate sensor and dew warning');
+  add('io_board', IOB_CLIMATE, 'I/O extension: climate sensor');
   add('esp32', ESP32_CLIMATE, 'I/O extension: temperature probes');
   if (!Object.keys(S.forms).length) main.append(h('div', { class: 'muted' }, 'No climate sensor is set up yet.'));
 }
@@ -2055,8 +1963,6 @@ function refreshDeviceTop() {
   const box = $('#devlive');
   if (!box || !S.devTop || S.devTop.kind !== DEV_TABS[S.tab] || $('#dlg').open) return;
   swapIn(box, [devTopCard(S.devTop.kind, S.devTop.section, S.devTop.part)]);
-  const sw = $('#sensorwifi');
-  if (sw && !sw.contains(document.activeElement)) drawSensorWifi(sw);
   // the Firmware card (status, help banners) follows the I/O extension too, except while an update log runs in it
   const fc = $('#sendercard');
   if (fc && !S.fwWatching && !fc.contains(document.activeElement)) swapIn(fc, [senderCard()]);
@@ -2085,13 +1991,6 @@ async function showLog(name) {
   await load();
 }
 
-// ------------------------------------------------------------ driver forms
-function liveDevice(kind) {
-  const test = { mopeka: d => d.kind === 'tank' && '/Mopeka/DistanceMm' in d.values,
-                 esp32: d => (d.kind === 'tank' && '/Hydro/HeightMm' in d.values),
-                 fridge: d => d.kind === 'temperature' && '/Fridge/PoweredOn' in d.values }[kind];
-  return (S.state.devices || []).filter(test);
-}
 
 function control(f, value, secretSet, onchange) {
   const ro = !!f.readonly || !canEdit();
@@ -2139,7 +2038,7 @@ function fieldRow(form, f, section) {
 function formFor(section) {
   const form = { section, fields: {} };
   const normal = section.fields.filter(f => !f.advanced), adv = section.fields.filter(f => f.advanced);
-  const card = h('div', { class: 'card' }, h('h3', {}, section.title, ' ', h('span', { class: 'muted' }, '[' + section.section + ']')));
+  const card = h('div', { class: 'card' }, h('h3', {}, section.title));
   form.card = card;
   return { form, card, normal, adv };
 }
@@ -2615,8 +2514,6 @@ async function tabHeater(main) {
     const { byKey, row } = setup;
     main.append(...holder.childNodes);
   }
-  main.append(await trumaTimingCard());
-  if (live) main.append(await linLogCard());
 }
 
 // Heater → Settings: where the seconds go between a tap and the heater showing it (GET /api/truma_timing)
@@ -2762,11 +2659,7 @@ function foldCard(title, content, open, note) {
 const DEV = {
   mopeka: { title: 'Gas bottle', what: 'gas bottle sensor', add: flowGas, simple: ['temperature_service'] },
   esp32: { title: 'I/O extension', what: 'I/O extension', add: flowWater, simple: [],
-    // connection: the Wi-Fi network only (no Bluetooth link since 2.37)
-    groups: [['Wi-Fi', []],
-             ['Temperature sensors', ['temperature_service', 'temperature_name', 'temperature2_service', 'temperature2_name']],
-             ['Frost alarm', ['frost_alarm', 'frost_alarm_c', 'frost_alarm_min_l', 'frost_alarm_probe']],
-             ['Grey water tank', ['grey_tank', 'grey_name', 'grey_capacity_l', 'grey_alarm', 'grey_alarm_pct']]] },
+    groups: [['Grey water tank', ['grey_tank', 'grey_capacity_l', 'grey_alarm', 'grey_alarm_pct']]] },
   fridge: { title: 'Fridge', what: 'fridge', add: flowFridge, simple: ['poll_interval'] },
 };
 
@@ -2798,8 +2691,8 @@ function toggleRow(form, f, section) {
 
 function emptyDevice(spec) {
   return h('div', { class: 'card', style: 'text-align:center;padding:36px 18px' }, h('div', { class: 'big' }, 'Not set up yet'),
-    h('div', { class: 'muted', style: 'margin:8px 0 18px' }, 'No ' + spec.what + ' has been added. The setup guide ' + (spec.what === 'I/O extension' ? 'connects it over the Wi-Fi network' : 'finds it over Bluetooth') + ' and adds it to Venus OS.'),
-    h('button', { type: 'button', class: 'btn primary', disabled: !canEdit(), onclick: () => { const w = wizOpen(spec.title); spec.add(w); w.back = () => openSetup(); } }, 'Add the ' + spec.what));
+    h('div', { class: 'muted', style: 'margin:8px 0 18px' }, 'No ' + spec.what + ' has been added.'),
+    h('button', { type: 'button', class: 'btn primary', disabled: !canEdit(), onclick: () => { const w = wizOpen(spec.title); spec.add(w); w.back = w.close; } }, 'Add the ' + spec.what));
 }
 
 // Connection light: the Pi reaching the I/O extension over the Wi-Fi network, breathing green while it does,
@@ -2839,7 +2732,7 @@ function deviceHeader(kind, section) {
   const v = dev ? dev.values : {};
   const card = h('div', { class: 'card' });
   const actions = h('div', { class: 'row', style: 'margin-top:12px' });
-  const open = (fn, back) => () => { const w = wizOpen(spec.title); fn(w); w.back = () => openSetup(); };
+  const open = (fn, back) => () => { const w = wizOpen(spec.title); fn(w); w.back = w.close; };
   if (kind === 'mopeka') {
     card.append(h('h3', {}, 'Gas bottle ', dev ? statusChip(dev) : h('span', { class: 'chip' }, 'no data yet')),
       h('div', { class: 'row', style: 'align-items:baseline;gap:14px;margin:14px 0 2px;flex-wrap:wrap' },
@@ -2864,10 +2757,10 @@ function deviceHeader(kind, section) {
       zones.length ? h('div', { class: 'hero', style: 'grid-template-columns:repeat(' + Math.min(3, zones.length + 1) + ',1fr);margin:8px 0 0' },
         zones.map((z, i) => metric(i === 0 ? 'Fridge' : 'Freezer', z.values['/Temperature'] == null ? '–' : z.values['/Temperature'].toFixed(1), '°C', 'set to ' + (z.values['/Fridge/TargetTemperature'] == null ? '–' : z.values['/Fridge/TargetTemperature'].toFixed(0)) + ' °C')),
         metric('Supply', zones[0].values['/Fridge/SupplyVoltage'] == null ? '–' : zones[0].values['/Fridge/SupplyVoltage'].toFixed(1), 'V', zones[0].values['/Fridge/PoweredOn'] ? 'running' : 'off')) :
-        h('div', { class: 'muted' }, 'No reading yet. The first one can take a minute. If it never comes, close the phone app and use Devices → Fridge → Settings → Change the fridge.'));
+        h('div', { class: 'muted' }, 'No reading yet. The first one can take a minute. If it never comes, close the phone app and use Devices → Fridge → Change the fridge.'));
   }
   if (!dev && kind !== 'fridge') card.append(h('div', { class: 'muted', style: 'margin-top:8px' }, 'Waiting for the first reading.' +
-    (kind === 'mopeka' ? ' If nothing arrives within a minute: Devices → Gas sensor → Settings → Change / add gas sensor.' : '')));
+    (kind === 'mopeka' ? ' If nothing arrives within a minute: Devices → Gas sensor → Change or add a gas sensor under Devices → Gas sensor.' : '')));
   card.append(actions);
   return card;
 }
@@ -2901,7 +2794,7 @@ function gasSensorCard() {
       kv('Echo quality', v['/Mopeka/EchoQuality']),
       kv('Temperature', n(v['/Temperature'], 0) && n(v['/Temperature'], 0) + ' °C'),
       kv('Signal', v['/Rssi'] == null ? null : v['/Rssi'] + ' dBm')),
-    dev ? null : h('div', { class: 'muted', style: 'margin-top:8px' }, 'Waiting for the first reading. If nothing arrives within a minute: Settings → Change / add gas sensor.'));
+    dev ? null : h('div', { class: 'muted', style: 'margin-top:8px' }, 'Waiting for the first reading. If nothing arrives within a minute: Change or add a gas sensor under Devices → Gas sensor.'));
 }
 // Devices → Fridge: the fridge's connection and supply (the temperatures and switches: Systems → Fridge control)
 function fridgeDeviceCard() {
@@ -2912,11 +2805,11 @@ function fridgeDeviceCard() {
       kv('Supply', v['/Fridge/SupplyVoltage'] == null ? null : v['/Fridge/SupplyVoltage'].toFixed(1) + ' V'),
       kv('Compressor', z ? (v['/Fridge/PoweredOn'] ? 'running' : 'off') : null),
       kv('Zones', z ? (zones.length > 1 ? 'fridge and freezer' : 'one') : null)),
-    z ? null : h('div', { class: 'muted', style: 'margin-top:8px' }, 'No reading yet. The first one can take a minute. If it never comes, close the fridge\'s phone app and use Settings → Change the fridge.'));
+    z ? null : h('div', { class: 'muted', style: 'margin-top:8px' }, 'No reading yet. The first one can take a minute. If it never comes, close the fridge\'s phone app and use Change the fridge below.'));
 }
 
 // part: for the I/O extension (esp32) 'fresh' = Fresh water, 'grey' = Grey water, 'device' = the board; one config section
-const ESP32_GROUPS = { fresh: ['Frost alarm'], grey: ['Grey water tank'], device: ['Wi-Fi'] };
+const ESP32_GROUPS = { grey: ['Grey water tank'] };
 async function tabDevice(kind, main, part) {
   const spec = DEV[kind];
   S.forms = {};
@@ -2947,6 +2840,12 @@ async function tabDevice(kind, main, part) {
   if (kind === 'fridge' && part === 'control') main.append(fridgeControls());
   if (kind === 'mopeka' && part === 'level') add(await gasHistoryCard());
   if (kind === 'mopeka' && part === 'device') add(await mopekaBatteryCard());
+  if (kind === 'esp32' && part === 'fresh') main.append(h('div', { class: 'card' }, h('div', { class: 'row', style: 'margin:0' },
+    plain('Calibrate the level', () => flowWaterCalibrate()), plain('Frost alarm ›', () => selectTab('auto')))));
+  // another device: a new scan
+  const swap = { fridge: ['Change the fridge', flowFridge], mopeka: ['Change or add a gas sensor', flowGas], esp32: ['Change the I/O extension', flowWater] }[kind];
+  if (part === 'device') main.append(h('div', { class: 'card' }, h('div', { class: 'row', style: 'margin:0' },
+    plain(swap[0], () => { const w = wizOpen(spec.title); swap[1](w); w.back = w.close; }))));
   return;
   }
 
@@ -2956,27 +2855,17 @@ async function tabDevice(kind, main, part) {
   section.fields.forEach(f => { byKey[f.key] = f; });
   const simple = spec.simple.map(k => byKey[k]).filter(Boolean);
   const row = f => f.type === 'bool' ? toggleRow(form, f, section) : fieldRow(form, f, section);
-  const forget = kind === 'mopeka' ? h('div', { class: 'row' }, h('button', { class: 'btn small', disabled: !canEdit(), onclick: () =>
-    confirmThen('Forget the paired sensor? Then press the sync button on the sensor you want to use.', () => post('/api/pair_reset', { section: section.section })) }, 'Forget the paired sensor')) : null;
   // Everything else (names, VRM instance, Bluetooth adapter, timeouts) is set in Venus OS or in config.ini under Files & logs
   if (spec.groups) {
     const card = h('div', { class: 'card' }, h('h3', {}, 'Settings'));
     for (const [title, keys] of spec.groups.filter(([t]) => !part || ESP32_GROUPS[part].includes(t))) {
       const rows = keys.map(k => byKey[k]).filter(Boolean).map(row);
-      if (kind === 'esp32' && title === 'Wi-Fi') card.append(h('h4', { class: 'group' }, title), sensorWifiBlock());
-      else card.append(h('h4', { class: 'group' }, title), ...rows);
+      card.append(h('h4', { class: 'group' }, title), ...rows);
     }
-    if (kind === 'esp32' && part === 'fresh')                     // the tank only: the I/O extension itself is under Devices
-      card.append(h('h4', { class: 'group' }, 'Calibration'), h('div', { class: 'row' }, primary('Calibrate', () => flowWaterCalibrate(), !canEdit())));
     if (kind === 'esp32' && part === 'grey') card.append(greyThresholdRow());
     card.querySelector('h3').remove();
     main.append(card);
-  } else if (simple.length || forget) main.append(h('div', { class: 'card' }, simple.map(row), forget));
-  // change the device: a new scan in the setup guide
-  const swap = { fridge: ['Change the fridge', flowFridge], mopeka: ['Change / add gas sensor', flowGas],
-    esp32: ['Change the I/O extension', flowWater] }[kind];
-  if (swap && part === 'device') main.append(h('div', { class: 'card' }, h('div', { class: 'row', style: 'margin:0' },
-    h('button', { type: 'button', class: 'btn', disabled: !canEdit(), onclick: () => { const w = wizOpen(spec.title); swap[1](w); w.back = () => openSetup(); } }, swap[0]))));
+  } else if (simple.length) main.append(h('div', { class: 'card' }, simple.map(row)));
 }
 
 // inverse of the "fraction:percent" bottle curve (no curve = straight line): how far up the bottle a level is
@@ -2990,10 +2879,6 @@ function curveFraction(text, pct) {
   return null;
 }
 
-function setField(form, key, value) {
-  const f = form.fields[key]; if (!f) return;
-  f.input.value = value; f.input.dispatchEvent(new Event('input'));
-}
 
 // ============================================================ setup guide and popups
 // A popup (dialog) with a title, a body that a flow redraws step by step, and cleanups for its timers.
@@ -3078,29 +2963,6 @@ const VENUS_WHERE = {
   battery: 'Your JK BMS shows as a battery on the Overview page and in the Device list, as soon as dbus-serialbattery is connected to it.',
 };
 
-async function openSetup() {
-  const w = wizOpen('Set up your devices');
-  const draw = async () => {
-    const r = await api('/api/setup');
-    if (!r.ok) { w.show(h('div', { class: 'banner bad' }, r.data.error || 'Could not read the setup state')); return; }
-    const d = r.data;
-    const state = k => d[k].configured ? (d[k].connected ? ['working', 'ok'] : ['added, waiting for data', 'warn']) : ['not added', ''];
-    w.show(
-      !d.bluetooth ? h('div', { class: 'banner warn' }, 'No Bluetooth adapter found. Switch Bluetooth on in Venus OS (Settings → General) or connect a USB Bluetooth adapter.') : null,
-      h('div', { class: 'choices' },
-        choice('Gas bottle level', 'Mopeka Check sensor under the bottle', () => flowGas(w), state('gas')),
-        choice('Fridge', 'Hyckes / Alpicool Bluetooth fridge', () => flowFridge(w), state('fridge')),
-        choice('I/O extension', 'Self-built ESP32: fresh and grey water tank, temperatures, heater', () => flowWater(w), state('water')),
-        choice('Micro sensors', 'Found by themselves', () => { w.close(); selectTab('sensors'); }),
-        choice('Starlink', 'Connection quality and speed', () => flowStarlink(w), d.starlink.reachable ? ['dish found', 'ok'] : ['not reached', '']),
-        choice('Battery (JK BMS)', 'Needs the dbus-serialbattery driver', () => flowBattery(w), d.battery.found ? ['found', 'ok'] : (d.battery.installed ? ['installed', 'warn'] : ['not installed', ''])),
-        choice('Where do I see it in Venus OS?', 'A short tour of the Remote Console', () => flowWhere(w))),
-      nav(plain('Close', w.close)));
-  };
-  await draw();
-  w.back = draw;
-  return w;
-}
 
 function backNav(w, ...extra) { return nav(plain('Back', () => w.back()), ...extra); }
 
@@ -3342,35 +3204,8 @@ async function flowWaterCalibrate(w) {
   home();
 }
 
-// -------------------------------------------------------------------- starlink
-async function flowStarlink(w) {
-  w.title('Starlink');
-  const r = await api('/api/starlink');
-  const d = r.ok ? r.data : {}, st = d.status;
-  w.show(st ? h('div', { class: 'okbox' }, h('div', { class: 'big' }, '✓ Dish found'), h('div', {}, 'Status: ' + st.state + ' · ' + (d.quality == null ? '' : 'connection quality ' + d.quality + ' % (' + d.quality_label + ')'))) :
-    h('div', { class: 'banner warn' }, 'The Pi cannot reach the dish at ' + (d.host || '192.168.100.1') + '. The Pi has to be on the Starlink network (the Starlink router, or a router that passes the dish address through).'),
-  h('div', { class: 'card' }, h('h3', {}, 'What you get'), h('div', {}, 'The Starlink tab shows speed, ping, packet loss, obstruction, alerts, energy and data use, and outages. A "Starlink connection" device shows the quality in Venus OS.')),
-  h('div', { class: 'card' }, h('h3', {}, 'Where you will see it'), h('div', {}, VENUS_WHERE.starlink)),
-  nav(plain('Back to the list', () => w.back()), plain('Close', w.close)));
-}
 
-async function flowBattery(w) {
-  w.title('Battery (JK BMS)');
-  const r = await api('/api/setup');
-  const b = r.ok ? r.data.battery : {};
-  w.show(b.found ? h('div', { class: 'okbox' }, h('div', { class: 'big' }, '✓ Battery found'), h('div', {}, 'Battery shows the cells and graphs; Devices → JK BMS the limits and settings.')) :
-    b.installed ? h('div', { class: 'banner warn' }, 'dbus-serialbattery is installed but no battery is connected yet. Open Home → Battery → Settings and add your BMS (the Bluetooth address of the JK BMS), then reboot.') :
-      h('div', { class: 'banner' }, 'The JK BMS is read by a separate, well-known driver: dbus-serialbattery (github.com/mr-manuel/venus-os_dbus-serialbattery). Install it by its own instructions, then come back: this page finds it and shows the cell data and all its settings.'),
-  h('div', { class: 'card' }, h('h3', {}, 'Where you will see it'), h('div', {}, VENUS_WHERE.battery)),
-  nav(plain('Back to the list', () => w.back()), plain('Close', w.close)));
-}
 
-function flowWhere(w) {
-  w.title('Where do I see it in Venus OS?');
-  w.show(h('div', { class: 'muted' }, 'Open the Remote Console of your Pi (or the screen) and look here:'),
-    ...['gas', 'fridge', 'water', 'starlink', 'battery'].map(k => h('div', { class: 'card' }, h('h3', {}, ({ gas: 'Gas bottle', fridge: 'Fridge', water: 'I/O extension', starlink: 'Starlink', battery: 'Battery' })[k]), h('div', {}, VENUS_WHERE[k]))),
-    nav(plain('Back to the list', () => w.back()), plain('Close', w.close)));
-}
 
 // -------------------------------------------------- dbus-serialbattery tab
 const BMS_TYPES = ['Jkbms_Ble', 'Kilovault_Ble', 'LiTime_Ble', 'LltJbd_Ble', 'Xdzn_Ble'];
@@ -3477,7 +3312,7 @@ function sbEntry(e, ro) {
   const reset = h('button', { type: 'button', class: 'link', hidden: true, onclick: () => { ctl.set(e.default); updateSbBar(); } }, 'Reset to default');
   const help = e.help ? h('pre', { hidden: true }, e.help) : null;
   const more = e.help ? h('button', { type: 'button', class: 'link', onclick: () => { help.hidden = !help.hidden; more.textContent = help.hidden ? 'About this setting' : 'Hide'; } }, 'About this setting') : null;
-  row.append(...[h('div', { class: 'top' }, h('span', { class: 'name' }, e.label), h('code', {}, e.key)), ctl.node,
+  row.append(...[h('div', { class: 'top' }, h('span', { class: 'name', title: e.key }, e.label)), ctl.node,
     h('div', { class: 'meta' }, h('span', {}, 'Default: ' + (e.secret ? '–' : (e.default === '' ? '(empty)' : e.default))), reset, more), help, err].filter(Boolean));
   S.sbCtl[e.key] = { entry: e, get: ctl.get, set: ctl.set, orig: sbEffective(e), row, reset, err };
   return row;
@@ -3610,7 +3445,7 @@ function timeChart(o) {
     const grid = svg('g', { class: 'grid' });
     yt.ticks.forEach(v => { grid.append(svg('line', { x1: L, x2: width - R, y1: Y(v), y2: Y(v) })); root.append(svg('text', { x: L - 6, y: Y(v) + 4, 'text-anchor': 'end' }, v.toFixed(yt.dec))); });
     root.prepend(grid);
-    const nx = o.nx ? (width < 420 ? Math.min(o.nx, 2) : o.nx) : (width < 420 ? 3 : 5);
+    const nx = Math.max(1, Math.min(o.nx || 5, Math.floor((width - L - R) / (span > 36 * 3600 ? 105 : 62))));   // as many labels as fit
     for (let k = 0; k <= nx; k++) {
       const tt = t0 + span * k / nx;
       root.append(svg('text', { x: X(tt), y: H - 6, 'text-anchor': k === 0 ? 'start' : (k === nx ? 'end' : 'middle') }, clock(tt, span < 600, span > 36 * 3600)));
@@ -4054,7 +3889,7 @@ async function tabBatteryLimits(box) {
   sb.data.view.groups.forEach(g => g.entries.forEach(e => { if (e.value !== null && e.value !== undefined) changed.push(e); }));
   box.append(foldCard('What you changed from the defaults',
     h('div', { style: 'overflow-x:auto' }, changed.length ? h('table', {}, h('thead', {}, h('tr', {}, ['Setting', 'Default', 'Yours', ''].map(x => h('th', {}, x)))),
-      h('tbody', {}, changed.map(e => h('tr', {}, h('td', {}, h('div', {}, e.label), h('code', {}, e.key)), h('td', {}, e.secret ? '–' : (e.default === '' ? '(empty)' : e.default)),
+      h('tbody', {}, changed.map(e => h('tr', {}, h('td', { title: e.key }, e.label), h('td', {}, e.secret ? '–' : (e.default === '' ? '(empty)' : e.default)),
         h('td', { style: 'font-weight:600' }, e.secret ? '••••' : (e.value === '' ? '(empty)' : e.value)), h('td', {}, link(e.key, 'edit')))))) : h('div', { class: 'muted' }, 'Nothing: all settings use the defaults of dbus-serialbattery.'),
     Object.keys(sb.data.view.unknown || {}).length ? h('div', { class: 'muted', style: 'margin-top:8px' }, 'Also in your config.ini, not known to this page: ' + Object.keys(sb.data.view.unknown).join(', ')) : null), false, changed.length + ' changed'));
 }
@@ -4493,8 +4328,9 @@ async function slSettings(box) {
     const section = r.data.sections.find(s => s.kind === kind) || r.data.optional.find(s => s.kind === kind);
     const { form, card, normal, adv } = formFor(section);
     S.forms[section.section] = form;
-    normal.forEach(x => card.append(fieldRow(form, x, section)));
-    if (adv.length) card.append(h('details', { class: 'adv' }, h('summary', {}, 'Advanced'), adv.map(x => fieldRow(form, x, section))));
+    const row = x => x.type === 'bool' ? toggleRow(form, x, section) : fieldRow(form, x, section);
+    normal.forEach(x => card.append(row(x)));
+    if (adv.length) card.append(h('details', { class: 'adv' }, h('summary', {}, 'Advanced'), adv.map(row)));
     out.append(card);
   }
 }
@@ -4527,13 +4363,6 @@ function senderInstalled() {
 function senderUpdate() {
   const inst = senderInstalled(), latest = S.senderFw && S.senderFw.latest;
   return !!(inst && latest && cmpVersion(latest, inst) > 0);
-}
-
-// Water tab below the level: live reading and firmware folded; the firmware fold opens by itself
-// when something needs attention (no data, link trouble, an update or one running)
-function waterFolds() {
-  const dev = deviceOf(S.state, 'water'), v = dev ? dev.values : {};
-  return [foldCard('Live reading', liveCard(), !!v['/Hydro/Live'], '')];   // on Devices → I/O extension, under its firmware
 }
 
 function senderCard() {
@@ -4582,199 +4411,12 @@ function rebootSensor(btn) {
   });
 }
 
-// ----- the I/O extension's Wi-Fi, set straight on the I/O extension (over Wi-Fi; no save, no driver restart)
-async function sensorCmd(c, label) {
-  const sw = S.sw;
-  sw.busy = label || 'Sending to the I/O extension…'; redrawSensorWifi();
-  let result = null;
-  const x = await api('/api/sender_cmd', { c });
-  if (!x.ok) toast(x.data.error, true);
-  else {
-    for (let i = 0; i < 60 && result == null; i++) {
-      await new Promise(r => setTimeout(r, 700));
-      const y = await api('/api/sender_cmd');
-      if (y.ok) result = y.data.result;
-    }
-    if (result == null) toast('No answer from the I/O extension.', true);
-    else if (/^(error|wrong|no answer|unknown|usage)/i.test(result)) toast('I/O extension: ' + result, true);
-  }
-  sw.busy = false; redrawSensorWifi();
-  // the driver reads the I/O extension's new Wi-Fi state a few seconds later
-  setTimeout(async () => { await refreshState(); redrawSensorWifi(); refreshDeviceTop(); }, 5000);
-  setTimeout(async () => { await refreshState(); redrawSensorWifi(); refreshDeviceTop(); }, 28000);
-  return result;
-}
-function redrawSensorWifi() {
-  const b = $('#sensorwifi');
-  if (!b) return;
-  const typing = b.contains(document.activeElement) && document.activeElement.tagName === 'INPUT';
-  drawSensorWifi(b);
-  if (typing) { const i = b.querySelector('input[type=password]'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }
-}
-function sensorWifiBlock() {
-  S.sw = S.sw || { scan: null, pick: null, busy: false, want: null };
-  const box = h('div', { id: 'sensorwifi' });
-  drawSensorWifi(box);
-  if (canEdit() && S.piWifi === undefined) {
-    S.piWifi = null;
-    api('/api/wifi_networks').then(r => { S.piWifi = r.ok ? r.data.pi : null; redrawSensorWifi(); });
-  }
-  return box;
-}
 // One look for every Wi-Fi join (I/O extension, micro sensors, the Pi): a spinner while it connects, green when
 // connected, red with the reason (wrong password, not found) when it did not work
 function wifiMsg(st, text) {
   if (!text) return null;
   return h('div', { class: 'wmsg ' + (st === 'ok' ? 'ok' : st === 'failed' ? 'bad' : 'busy'), role: 'status' }, text);
 }
-function drawSensorWifi(box) {
-  const sw = S.sw, dev = deviceOf(S.state, 'water'), v = dev ? dev.values : {};
-  const mode = v['/Hydro/WifiMode'], ssid = v['/Hydro/WifiSsid'] || '', ip = v['/Hydro/WifiIp'];
-  if (sw.want && (sw.want.mode === mode || Date.now() - sw.want.t > 60000)) sw.want = null;
-  // 'auto' / 'off' (Bluetooth only, before firmware 5.25) count as the Wi-Fi network: the Pi reaches it that way
-  const cur = sw.want ? sw.want.mode : mode === 'ap' ? 'ap' : 'van';
-  let known = [];
-  try { known = JSON.parse(v['/Hydro/WifiKnown'] || '[]'); } catch (e) { known = []; }
-  const off = !canEdit() || !!sw.busy || !dev;
-  const setMode = m => {
-    if (m === 'van' && !ssid) { sw.want = { mode: 'van', t: Date.now(), local: true }; redrawSensorWifi(); return; }
-    if (m === 'ap' && cur !== 'ap' && !confirm('AP only: the I/O extension leaves the van Wi-Fi. Venus OS mods, the dashboard and Venus OS lose it ' +
-      '(tanks, switches, heater) until you join its own Wi-Fi “IOextension-1” and switch it back. Continue?')) return;
-    sw.want = { mode: m, t: Date.now() };
-    sensorCmd('wifi mode ' + m, 'Switching the I/O extension…');
-  };
-  const join = (name, pw) => { sw.pick = null; sw.pw = ''; sw.want = { mode: 'van', t: Date.now() }; sw.join = { ssid: name, t: Date.now() };
-    sensorCmd('wifi join ' + name + (pw == null ? '' : '\t' + pw), 'Connecting the I/O extension to “' + name + '”…'); };
-  // how the join goes, right under the list (the board reports it: trying / ok / failed with the reason)
-  let jn = {};
-  try { jn = JSON.parse(v['/Hydro/WifiJoin'] || '{}'); } catch (e) { jn = {}; }
-  const joinMsg = () => {
-    const mine = sw.join && Date.now() - sw.join.t < 90000 ? sw.join : null;
-    if (jn.st && (!mine || jn.s === mine.ssid)) return wifiMsg(jn.st, jn.m);
-    if (mine && ip && ssid === mine.ssid) return wifiMsg('ok', 'Connected to “' + ssid + '”: ' + ip);
-    if (mine) return wifiMsg('trying', 'Connecting to “' + mine.ssid + '”… (the I/O extension can be away for up to half a minute)');
-    return null;
-  };
-  const items = [];
-  items.push(h('div', { class: 'seg', role: 'radiogroup', 'aria-label': 'I/O extension Wi-Fi', style: 'display:flex;flex-wrap:nowrap' },
-    [['van', 'Wi-Fi network'], ['ap', 'AP only']].map(([m, l]) =>
-      h('button', { type: 'button', role: 'radio', 'aria-checked': cur === m, class: 'segbtn' + (cur === m ? ' on' : ''), style: 'flex:1;padding:8px 6px', disabled: off, onclick: () => setMode(m) }, l))));
-  if (cur === 'van') {
-    items.push(h('div', { class: 'muted', style: 'margin-top:6px' }, 'Known networks'));
-    items.push(known.length ? h('div', { class: 'nlist' }, known.map(n => {
-      const sel = n === ssid && mode === 'van';
-      return h('div', { class: 'nitem' }, h('span', { class: 'nm' }, n),
-        sel ? (ip ? h('b', { style: 'color:var(--ok)' }, 'Connected') : h('span', { class: 'muted' }, 'joining…'))
-          : h('button', { type: 'button', class: 'btn small primary', disabled: off, onclick: () => join(n) }, 'Connect'),
-        h('button', { type: 'button', class: 'btn small', disabled: off, title: 'Forget', 'aria-label': 'Forget ' + n,
-          onclick: () => confirmThen('Forget “' + n + '” on the I/O extension?', () => sensorCmd('wifi forget ' + n)) }, '✕'));
-    })) : h('div', { class: 'muted' }, mode ? 'No networks saved' : 'Not known yet'));
-    items.push(joinMsg());
-    items.push(h('div', { class: 'row', style: 'margin-top:6px' },
-      h('button', { type: 'button', class: 'btn small', disabled: off, onclick: async () => {
-        const r = await sensorCmd('wifi scan', 'The I/O extension looks for networks… (about 10 s)');
-        try { sw.scan = JSON.parse(r); } catch (e) { sw.scan = sw.scan || null; }
-        sw.pick = null; redrawSensorWifi();
-      } }, sw.scan ? 'Scan again' : 'Scan for networks'),
-      S.piWifi && known.indexOf(S.piWifi) < 0 ? h('button', { type: 'button', class: 'btn small', disabled: off, onclick: async () => {
-        const x = await api('/api/sender_use_pi_wifi', {});
-        if (!x.ok) { toast(x.data.error, true); return; }
-        sw.want = { mode: 'van', t: Date.now() };
-        toast(x.data.message);
-        setTimeout(async () => { await refreshState(); redrawSensorWifi(); refreshDeviceTop(); }, 8000);
-      } }, 'Use the Pi\'s Wi-Fi (' + S.piWifi + ')') : null));
-    if (sw.scan) {
-      const other = sw.scan.filter(x => known.indexOf(x.s) < 0);
-      items.push(!other.length ? h('div', { class: 'muted' }, sw.scan.length ? 'Only known networks around.' : 'No networks found.')
-        : h('div', { class: 'nlist' }, other.map(x => {
-          const picked = sw.pick === x.s;
-          const pw = h('input', { type: 'password', placeholder: 'password (empty if open)', autocomplete: 'off', style: 'flex:1;min-width:0' });
-          pw.value = sw.pw || '';                            // survives the redraws every few seconds
-          pw.addEventListener('input', () => { sw.pw = pw.value; });
-          pw.addEventListener('click', e => e.stopPropagation());
-          pw.addEventListener('keydown', e => { if (e.key === 'Enter') join(x.s, pw.value); });
-          const row = h('div', { class: 'nitem pick' }, h('span', { class: 'nm' }, x.s),
-            h('span', { class: 'muted' }, (x.r > -60 ? 'strong' : x.r > -75 ? 'good' : 'weak') + ' · ' + x.r + ' dBm' + (picked ? '' : ' ›')),
-            picked ? h('div', { class: 'row', style: 'width:100%;margin:4px 0 0' }, pw,
-              h('button', { type: 'button', class: 'btn small primary', disabled: off, onclick: e => { e.stopPropagation(); join(x.s, pw.value); } }, 'Connect')) : null);
-          row.addEventListener('click', () => { if (sw.pick !== x.s) { sw.pick = x.s; sw.pw = ''; redrawSensorWifi(); const i = $('#sensorwifi input[type=password]'); if (i) i.focus(); } });
-          return row;
-        })));
-    }
-  }
-  items.push(sensorBtSwitch(v, off));
-  items.push(h('div', { class: 'muted', style: 'margin:6px 0 12px' }, sw.busy ? sw.busy
-    : !mode ? 'The I/O extension\'s Wi-Fi is not known yet.'
-    : (ip ? 'On “' + ssid + '”: ' + ip + '. ' : cur === 'van' && ssid ? 'Joining “' + ssid + '”… ' : '') + 'Own network (AP) ' + (v['/Hydro/AccessPoint'] ? 'on.' : 'off.')));
-  box.replaceChildren(...items.filter(Boolean));
-}
-
-// The I/O extension's own Bluetooth (only for the iPhone presence and the alarm, not for the Pi) as one switch;
-// the I/O extension restarts to apply it, so the wanted state is shown until it reports back.
-function sensorBtSwitch(v, off) {
-  const sw = S.sw, known = v['/Hydro/Bluetooth'];
-  if (sw.btWant && (known === sw.btWant.on || Date.now() - sw.btWant.t > 60000)) sw.btWant = null;
-  const on = sw.btWant ? sw.btWant.on : known !== 0;
-  const box = h('input', { type: 'checkbox', role: 'switch', checked: on, 'aria-label': 'I/O extension Bluetooth for the iPhone',
-    disabled: off || !!sw.busy || known == null });
-  box.addEventListener('change', async () => {
-    const want = box.checked ? 1 : 0;
-    const r = await sensorCmd(want ? 'bt on' : 'bt off', 'Switching the I/O extension\'s Bluetooth ' + (want ? 'on' : 'off') + ' (it restarts)…');
-    if (r != null && !/^(error|unknown)/i.test(r)) { sw.btWant = { on: want, t: Date.now() }; redrawSensorWifi(); }
-  });
-  return h('div', { class: 'field', style: 'margin:10px 0 0' }, h('label', { class: 'switch' }, box, h('span', {}, 'Bluetooth for the iPhone')),
-    sw.btWant ? h('div', { class: 'help' }, 'I/O extension restarting…') : null);
-}
-
-// Live view: the Pi switches the sender's smoothing off and reads the raw signal twice a second
-function liveCard() {
-  const dev = deviceOf(S.state, 'water'), v = dev ? dev.values : {};
-  // the state can be a few seconds old: right after a switch, what was asked counts
-  const want = S.liveWant && Date.now() - S.liveWant.t < 15000 ? S.liveWant.on : null;
-  const on = want == null ? !!v['/Hydro/Live'] : want;
-  const vals = h('div', { class: 'stats' });
-  const note = h('div', { class: 'muted', style: 'margin-top:6px' });
-  // a switch: on polls the board twice a second, so it ends after 15 min
-  const box = h('input', { type: 'checkbox', checked: on, disabled: !canEdit() || !dev });
-  box.addEventListener('change', async () => {
-    box.disabled = true;
-    const x = await api('/api/sender_live', { on: box.checked ? '1' : '0' });
-    if (!x.ok) { toast(x.data.error, true); box.checked = on; box.disabled = false; return; }
-    S.liveWant = { on: box.checked, t: Date.now() };
-    card.replaceWith(liveCard());           // only this card, the rest of the page stays
-  });
-  const btn = h('label', { class: 'switch' }, box, h('span', {}, 'Live reading'));
-  // the last reading stays on screen between updates; the note says how old it is
-  const draw = (val, now) => {
-    const age = val['/Hydro/LiveTime'] ? (now || Date.now() / 1000) - val['/Hydro/LiveTime'] : null;
-    const have = val['/Hydro/LiveTime'] != null;
-    const n = (x, d) => x == null ? '–' : Number(x).toFixed(d);
-    clear(vals).append(
-      stat('Sensor signal', have ? n(val['/Hydro/Signal'], 3) + ' ' + (val['/Hydro/SignalUnit'] || 'V') : '–', ''),
-      stat('Height', have ? n(val['/Hydro/RawHeightMm'], 1) + ' mm' : '–', ''),
-      stat('Litres', have ? n(val['/Hydro/LiveLitres'], 1) + ' L' : '–', have ? 'height ' + n(val['/Hydro/LiveHeightMm'], 1) + ' mm' : ''));
-    note.textContent = !val['/Hydro/Live'] ? (have ? 'Last reading ' + ago(Math.round(age)) + ' ago' : '')
-      : !have ? 'Connecting…'
-      : age < 3 ? 'Updated ' + Math.max(0, age).toFixed(1) + ' s ago'
-      : 'Waiting for the I/O extension (' + age.toFixed(0) + ' s)…';
-  };
-  draw(v);
-  if (on) {
-    const tick = async () => {
-      if (S.tab !== 'water' || !document.body.contains(vals)) return;
-      const r = await api('/api/sender_live');
-      if (!document.body.contains(vals)) return;
-      if (r.ok) draw(r.data.values, r.data.now);
-      if (!r.ok || r.data.values['/Hydro/Live']) setTimeout(tick, 500);
-      else { S.liveWant = { on: false, t: Date.now() }; if (document.body.contains(card)) card.replaceWith(liveCard()); }   // ended (15 min)
-    };
-    setTimeout(tick, 300);
-  }
-  const card = h('div', { class: 'card' }, h('div', { class: 'row', style: 'justify-content:space-between;margin:0 0 6px' },
-    on ? h('span', { class: 'chip warn' }, 'live') : h('span'), btn), vals, note);
-  return card;
-}
-
 // Ask GitHub now (otherwise every 6 h) and say what it found
 async function checkSenderFw(btn) {
   if (btn) { btn.disabled = true; btn.textContent = 'Checking…'; }
@@ -5442,9 +5084,10 @@ async function movementCard() {
 // -------------------------------------------------------------- debug: raw data, files and logs
 async function tabDebug(main) {
   S.dbgView = S.dbgView || 'raw';
-  main.append(h('div', { class: 'pills', role: 'group' }, [['raw', 'Raw data'], ['files', 'Files & logs']].map(([id, label]) =>
+  main.append(h('div', { class: 'pills', role: 'group' }, [['raw', 'Raw data'], ['heater', 'Heater'], ['files', 'Files & logs']].map(([id, label]) =>
     h('button', { type: 'button', 'aria-pressed': S.dbgView === id, onclick: () => { S.dbgView = id; renderTab(); } }, label))));
-  await (S.dbgView === 'raw' ? tabRaw : tabFiles)(main);
+  if (S.dbgView === 'heater') main.append(await trumaTimingCard(), await linLogCard());      // response times and the LIN bus
+  else await (S.dbgView === 'raw' ? tabRaw : tabFiles)(main);
 }
 
 // ------------------------------------------------------------------ notifications
@@ -5464,12 +5107,11 @@ async function tabNotify(main) {
   const rule = (title, keys, ...extra) => h('div', { class: 'card' }, h('h3', {}, title), keys.map(row), extra);
   const note = text => h('div', { class: 'muted', style: 'margin:6px 0' }, text);
 
-  main.append(ready ? h('div', { class: 'banner' }, 'Connected')
-    : h('div', { class: 'banner warn' }, 'Not connected'));
+  if (!ready) main.append(h('div', { class: 'banner warn' }, 'Not connected'));
 
   const token = byKey.token;
   const conn = h('div', { class: 'card' }, h('h3', {}, 'Telegram'),
-    h('ol', { class: 'steps' },
+    ready ? null : h('ol', { class: 'steps' },
       h('li', {}, 'In Telegram, open ', h('b', {}, '@BotFather'), ', send ', h('code', {}, '/newbot'), ' and copy the token it gives you.'),
       h('li', {}, 'Send any message to your new bot.'),
       h('li', {}, 'Paste the token below and open the link that appears: your chat ID is the number after ', h('code', {}, '"chat":{"id":'), '.')),
@@ -5495,6 +5137,7 @@ async function tabNotify(main) {
   muteIn.value = section.values.mute || '';
   form.fields.mute = { input: muteIn, orig: muteIn.value, err: h('div'), def: muteDef };
   const muteSet = new Set(muteIn.value.split(',').map(x => x.trim()).filter(Boolean));
+  const count = {};                                    // how many of a group are on, in its heading
   const tick = k => {
     let on, set;
     if (k.field && byKey[k.field]) {
@@ -5508,12 +5151,16 @@ async function tabNotify(main) {
       set = v => { if (v) muteSet.delete(k.id); else muteSet.add(k.id); muteIn.value = [...muteSet].sort().join(','); };
     }
     const box = h('input', { type: 'checkbox', checked: on, disabled: !canEdit() });
-    box.addEventListener('change', () => { set(box.checked); updateFormBar(); });
+    const c = count[k.group] || (count[k.group] = { on: 0, n: 0, el: h('span', { class: 'muted', style: 'margin-left:8px;font-weight:400' }) });
+    const tell = () => { c.el.textContent = c.on === c.n ? 'all on' : c.on ? c.on + ' of ' + c.n + ' on' : 'off'; };
+    c.n++; c.on += on ? 1 : 0; tell();
+    box.addEventListener('change', () => { set(box.checked); c.on += box.checked ? 1 : -1; tell(); updateFormBar(); });
     return h('label', { class: 'tgk' }, box, h('span', {}, k.label));
   };
   const groups = [...new Set(kinds.map(k => k.group))];
   main.append(h('div', { class: 'card' }, h('h3', {}, 'What to send'),
-    groups.map(g => h('details', { class: 'group', open: true }, h('summary', {}, g), h('div', { class: 'body' }, kinds.filter(k => k.group === g).map(tick)))),
+    groups.map(g => { const rows = kinds.filter(k => k.group === g).map(tick);
+      return h('details', { class: 'group' }, h('summary', {}, g, count[g].el), h('div', { class: 'body' }, rows)); }),
     h('details', { class: 'group' }, h('summary', {}, 'Limits'), h('div', { class: 'body' },
       ['battery_warn_pct', 'battery_alarm_pct', 'sensor_pct', 'offline_min', 'drop_pct'].filter(k => byKey[k]).map(row))),
     note((live.active_alarms || []).length ? 'Active alarms now: ' + live.active_alarms.join(', ') : 'No alarm active')));
@@ -5524,11 +5171,7 @@ async function tabNotify(main) {
     : h('div', { class: 'muted' }, 'Nothing sent yet.')));
 }
 
-// ------------------------------------------------------------------ backup Wi-Fi (routes_wifi.py)
-// The dashboard phone's hotspot: everything joins it by itself while the van Wi-Fi is gone.
-const BK_STATUS = { ready: ['✓ Ready', ''], on: ['On the hotspot', 'warn'], old: ['Update firmware', 'warn'], wait: ['Sending…', ''], off: ['–', ''] };
-
-// Settings -> Connectivity: the Pi's Wi-Fi, the Venus OS access point, the phone hotspot, the devices' Wi-Fi
+// ------------------------------------------------------------------ Wi-Fi (routes_wifi.py)
 const wifiBars = st => h('span', { class: 'wbars', title: st + ' %' }, [20, 45, 70].map((lim, i) =>
   h('i', { class: st >= lim ? 'on' : '', style: 'height:' + (5 + i * 4) + 'px' })));
 async function netDo(form, after) {
@@ -5537,117 +5180,102 @@ async function netDo(form, after) {
   if (r.ok && after) setTimeout(after, 1500);
   return r.ok;
 }
-function netJoin(n) {
-  const w = wizOpen('Join “' + n.name + '”');
-  const pw = h('input', { type: 'password', autocomplete: 'off', placeholder: 'Wi-Fi password', style: 'width:100%' });
-  const go = () => { w.close(); piJoin(n.name, { password: pw.value }); };
-  pw.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
-  w.show(n.secure ? pw : h('div', { class: 'muted' }, 'An open network: no password.'),
-    h('div', { class: 'muted', style: 'margin-top:10px' }, 'The Pi moves to this network. Venus OS mods then has a new address: open it again on that network if this page stops answering.'),
-    nav(plain('Cancel', w.close), primary('Join', go)));
-  if (n.secure) setTimeout(() => pw.focus(), 50);
-}
-// joining a network: the Pi tells how it goes (connman state and error), shown in the networks card
-async function piJoin(name, extra) {
-  S.piJoin = { name, t: Date.now(), st: 'trying', msg: 'Connecting to “' + name + '”…' };
-  if (S.tab === 'connect') renderTab();
-  const r = await api('/api/network', Object.assign({ do: 'join', ssid: name }, extra));
-  if (!r.ok) { S.piJoin = Object.assign(S.piJoin, { st: 'failed', msg: r.data.error || 'Not joined' }); if (S.tab === 'connect') renderTab(); return; }
-  const watch = async () => {
-    const j = S.piJoin;
-    if (!j || j.name !== name || j.st !== 'trying') return;
-    const x = await api('/api/network').catch(() => null);
-    const net = x && x.ok ? (x.data.networks || []).find(y => y.name === name) : null;
-    if (net && (net.state === 'ready' || net.state === 'online')) Object.assign(j, { st: 'ok', msg: 'Connected to “' + name + '”' });
-    else if (net && net.state === 'failure') Object.assign(j, { st: 'failed', msg: net.error === 'invalid-key' ? 'Wrong password for “' + name + '”.' : 'Could not connect to “' + name + '”' + (net.error ? ' (' + net.error + ')' : '') + '.' });
-    else if (Date.now() - j.t > 45000) Object.assign(j, { st: 'failed', msg: 'No connection to “' + name + '” after 45 s. Check the password and the signal.' });
-    else if (!x || !x.ok) j.msg = 'Connecting to “' + name + '”… (the page may stop answering if the Pi moves to another network)';
-    if (S.tab === 'connect') renderTab();
-    if (j.st === 'trying') setTimeout(watch, 2000);
+// The one join form: a network from the list, or (without one) its name typed in
+function netJoin(n, devices) {
+  const w = wizOpen(n ? 'Join “' + n.name + '”' : 'Other network');
+  const name = h('input', { type: 'text', autocomplete: 'off', autocapitalize: 'none', maxlength: 32, placeholder: 'network name', style: 'width:100%' });
+  const pw = h('input', { type: 'password', autocomplete: 'off', placeholder: n ? 'password' : 'password (empty if open)', style: 'width:100%' });
+  const show = h('input', { type: 'checkbox', onchange: () => { pw.type = show.checked ? 'text' : 'password'; } });
+  const along = h('input', { type: 'checkbox', checked: true });
+  const go = () => {
+    const ssid = n ? n.name : name.value.trim();
+    if (!ssid) { name.focus(); return; }
+    w.close(); piJoin(ssid, Object.assign(n && n.saved ? { saved: '1' } : { password: pw.value, hidden: n ? '0' : '1' }, { devices: devices.length && along.checked ? '1' : '0' }));
   };
-  setTimeout(watch, 2000);
+  [name, pw].forEach(el => el.addEventListener('keydown', e => { if (e.key === 'Enter') go(); }));
+  w.show(n ? null : h('div', { class: 'field' }, name),
+    n && (n.saved || !n.secure) ? null : h('div', { class: 'field' }, pw, h('label', { class: 'switch', style: 'margin-top:8px' }, show, h('span', {}, 'Show password'))),
+    devices.length ? h('div', { class: 'field' }, h('label', { class: 'switch' }, along, h('span', {}, 'Take the other devices along')),
+      h('div', { class: 'muted', style: 'margin-top:4px' }, devices.map(d => d.name).join(', '))) : null,
+    h('div', { class: 'muted' }, 'This page may stop: open it again on “' + (n ? n.name : 'the new network') + '”.'),
+    nav(plain('Cancel', w.close), primary('Connect', go)));
+  setTimeout(() => (n ? pw : name).focus(), 50);
 }
-// Links to every device's own page: each opens in a new window (the I/O extension also through the Pi, which works
-// from anywhere this page works, e.g. over Tailscale)
-async function devicePagesCard() {
-  const ms = await api('/api/microsensors');
-  const io = deviceOf(S.state || {}, 'water'), iov = io ? io.values : {}, ioIp = iov['/Hydro/WifiIp'];
-  const link = (href, text) => h('a', { href, target: '_blank', rel: 'noopener', class: 'btn small' }, text);
-  const row = (icon, name, sub, ...links) => h('div', { class: 'lrow', style: 'cursor:default' }, h('span', { class: 'lic' }, ico(icon)),
-    h('span', { class: 'lt' }, h('b', {}, name), h('small', {}, sub)), ...links.filter(Boolean));
-  const rows = [row('chip', 'Raspberry Pi (Venus OS mods)', location.host, link('http://' + location.hostname + '/', 'Venus OS'))];
-  if (io) rows.push(row('wifi', 'I/O extension', ioIp || 'not on the Wi-Fi', link('/ioext/', 'Open'), ioIp ? link('http://' + ioIp + '/', ioIp) : null));
-  for (const m of ms.ok ? ms.data.nodes : []) {
-    const a = m.address || (m.status && m.status.ip);
-    rows.push(row('wifi', m.name, (a || 'address not known') + (m.online ? '' : ' · offline'), a ? link('http://' + a + '/', a) : null));
+// The Pi does the joining and tells how it goes (/api/network join): trying, connected, or why not. A network that
+// did not work is not kept, and the Pi goes back to the one it was on.
+async function piJoin(ssid, extra) {
+  S.piJoin = { ssid, st: 'trying', msg: 'Connecting to “' + ssid + '”…', t: Date.now() };
+  if (S.tab === 'connect') renderTab();
+  const r = await api('/api/network', Object.assign({ do: 'join', ssid }, extra));
+  if (!r.ok) Object.assign(S.piJoin, { st: 'failed', msg: r.data.error || 'Not joined' });
+  watchJoin();
+}
+async function watchJoin() {
+  const j = S.piJoin;
+  if (j && j.st === 'trying') {
+    const x = await api('/api/network').catch(() => null);
+    if (x && x.ok && x.data.join && x.data.join.ssid === j.ssid) Object.assign(j, x.data.join);
+    else if (Date.now() - j.t > 90000) Object.assign(j, { st: 'failed', msg: 'No answer from the Pi here: is it on “' + j.ssid + '” now?' });
+    if (j.st === 'trying') setTimeout(watchJoin, 2000);
   }
-  return h('div', { class: 'card' }, h('h3', {}, 'Device pages'), ...rows);
+  const box = $('#joinmsg');
+  if (S.tab === 'connect' && box) { if (j && j.st !== 'trying') renderTab(); else clear(box).append(wifiMsg(j.st, j.msg)); }
 }
+
+// Settings → Wi-Fi: every device with its network and a link to its page; the networks; what to do without them
 async function tabConnect(main) {
   const [nr, r, b] = await Promise.all([api('/api/network'), api('/api/driver_config'), api('/api/backup_wifi')]);
   if (S.tab !== 'connect') return;
-  const n = nr.ok ? nr.data : {}, ro = !canEdit();
-  main.append(await devicePagesCard());
-  // 1. this Pi
-  const now = n.pi ? 'Wi-Fi “' + n.pi.name + '”' + (n.cable ? ' and a cable' : '') : n.cable ? 'Network cable' : 'No network';
-  main.append(h('div', { class: 'card' }, h('h3', {}, 'Raspberry Pi'),
-    h('div', { class: 'lrow', style: 'cursor:default' }, h('span', { class: 'lic' }, ico(n.pi || !n.cable ? 'wifi' : 'chip')),
-      h('span', { class: 'lt' }, h('b', {}, now), h('small', {}, location.hostname)), n.pi ? wifiBars(n.pi.strength) : null)));
-  // 2. Wi-Fi networks
+  const n = nr.ok ? nr.data : {}, d = b.ok ? b.data : {}, ro = !canEdit();
+  if (ro) main.append(lockedNotice());
+  // 1. the devices
+  const cur = n.pi ? n.pi.name : null, devices = (d.devices || []).filter(x => x.kind);
+  const link = (href, text) => h('a', { href, target: '_blank', rel: 'noopener', class: 'btn small' }, text);
+  const row = (icon, name, sub, warn, ...kids) => h('div', { class: 'lrow', style: 'cursor:default' }, h('span', { class: 'lic' }, ico(icon)),
+    h('span', { class: 'lt' }, h('b', {}, name), h('small', { style: warn ? 'color:var(--warn)' : null }, sub)), kids.filter(Boolean));
+  main.append(h('div', { class: 'card', id: 'netdevs' }, h('h3', {}, 'Devices'),
+    d.on ? h('div', { class: 'banner warn' }, 'On the phone hotspot' + (d.van_seen ? ' · van Wi-Fi back' : '')) : null,
+    row('chip', 'Raspberry Pi', [cur, n.cable ? 'network cable' : null].filter(Boolean).join(' + ') || 'no network', !cur && !n.cable, n.pi ? wifiBars(n.pi.strength) : null, link('http://' + location.hostname + '/', 'Venus OS')),
+    devices.map(x => row('wifi', x.name, !x.ok ? 'not reachable' + (x.ssid ? ' · last on ' + x.ssid : '') : (x.ssid || 'connected') + (x.add ? '' : ' · firmware update needed'),
+      !x.ok || !x.add || (cur && x.ssid && x.ssid !== cur), x.kind === 'io' ? link('/ioext/', 'Open') : x.ip ? link('http://' + x.ip + '/', 'Open') : null))));
+  // 2. the networks: in use, saved, nearby
+  const along = devices.filter(x => x.ok && x.add);
   if (n.available) {
-    const list = h('div', {});
-    (n.networks || []).forEach(x => {
-      const cur = n.pi && n.pi.name === x.name;
-      list.append(h('div', { class: 'lrow netrow' + (cur ? ' cur' : ''), style: 'cursor:default' },
-        h('span', { class: 'lt' }, h('b', {}, x.name), h('small', {}, cur ? 'Connected' : x.name === n.backup ? 'Phone hotspot (backup)' : x.saved ? 'Saved' : x.secure ? 'Password' : 'Open')),
+    const list = n.networks || [], net = x => {
+      const on = x.name === cur;
+      return h('div', { class: 'lrow netrow' + (on ? ' cur' : ''), style: 'cursor:default' },
+        h('span', { class: 'lt' }, h('b', {}, x.name), h('small', {}, on ? 'Connected' : x.name === n.backup ? 'Phone hotspot' : x.saved ? 'Saved' : x.secure ? 'Password' : 'Open')),
         wifiBars(x.strength),
-        cur || x.saved ? h('button', { type: 'button', class: 'btn small', disabled: ro,
-          onclick: () => confirmThen('Forget “' + x.name + '” on the Pi?', () => netDo({ do: 'forget', ssid: x.name }, renderTab)) }, 'Forget') : null,
-        cur ? null : h('button', { type: 'button', class: 'btn small primary', disabled: ro, onclick: () => x.saved ? piJoin(x.name, { saved: '1' }) : netJoin(x) }, x.saved ? 'Connect' : 'Join')));
-    });
-    const pj = S.piJoin && Date.now() - S.piJoin.t < 120000 ? S.piJoin : null;
-    if (pj) list.prepend(wifiMsg(pj.st, pj.msg));
-    main.append(h('div', { class: 'card' }, h('div', { class: 'row', style: 'align-items:center' }, h('h3', { style: 'margin:0;flex:1' }, 'Wi-Fi networks'),
-      h('button', { type: 'button', class: 'btn small', disabled: ro, onclick: () => netDo({ do: 'scan' }, renderTab) }, 'Search again')),
-      (n.networks || []).length ? list : h('div', { class: 'muted' }, 'No networks in range.')));
-  } else {
-    main.append(h('div', { class: 'card' }, h('h3', {}, 'Wi-Fi networks'), h('div', { class: 'muted' }, 'This Pi has no Wi-Fi (or Venus OS does not show it).')));
-  }
-  // 3. the Venus OS access point
-  if (n.ap != null) {
-    main.append(h('div', { class: 'card' }, h('h3', {}, 'Access point'),
-      h('div', { class: 'swline' }, h('span', { class: 'lt' }, h('b', {}, 'Venus OS access point'),
-        h('small', { class: 'muted', style: 'display:block' }, 'A Wi-Fi of the Pi itself (venus-…), to reach it when no other network works.')),
-        swBtn(n.ap === 1, ro, v => {
-          if (v) return netDo({ do: 'ap', on: 1 });
-          ask('Switch the access point off? Keep another way in (Wi-Fi or a cable), or the Pi can only be reached on its screen.')
-            .then(ok => ok ? netDo({ do: 'ap', on: 0 }) : renderTab());
-        }))));
-  }
-  tabBackupWifi(main, r, b);
-}
-
-async function tabBackupWifi(main, r, b) {
-  if (!r) [r, b] = await Promise.all([api('/api/driver_config'), api('/api/backup_wifi')]);
-  if (S.tab !== 'connect') return;
-  if (!r.ok) { main.append(h('div', { class: 'banner bad' }, r.data.error || 'Could not read config.ini')); return; }
-  const section = r.data.sections.find(s => s.kind === 'backup_wifi') || r.data.optional.find(s => s.kind === 'backup_wifi');
-  const form = { section, fields: {} };
+        on || x.saved ? h('button', { type: 'button', class: 'btn small', disabled: ro,
+          onclick: () => confirmThen('Forget “' + x.name + '”?', () => netDo({ do: 'forget', ssid: x.name }, renderTab)) }, 'Forget') : null,
+        on ? null : h('button', { type: 'button', class: 'btn small primary', disabled: ro, onclick: () => netJoin(x, along) }, 'Connect'));
+    };
+    const saved = list.filter(x => x.saved || x.name === cur), near = list.filter(x => !saved.includes(x));
+    if (n.join && (!S.piJoin || n.join.st === 'trying')) S.piJoin = Object.assign({ t: Date.now() }, n.join);
+    const j = S.piJoin && Date.now() - S.piJoin.t < 180000 ? S.piJoin : null;
+    if (j && j.st === 'trying') setTimeout(watchJoin, 2000);
+    main.append(h('div', { class: 'card' }, h('h3', {}, 'Networks'), h('div', { id: 'joinmsg' }, j ? wifiMsg(j.st, j.msg) : null),
+      saved.length ? [h('h4', { class: 'group' }, 'Saved'), saved.map(net)] : null,
+      h('h4', { class: 'group' }, 'Nearby'), near.length ? near.map(net) : h('div', { class: 'muted' }, 'No other networks in range.'),
+      h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { type: 'button', class: 'btn small', disabled: ro, onclick: () => netDo({ do: 'scan' }, renderTab) }, 'Search again'),
+        h('button', { type: 'button', class: 'btn small', disabled: ro, onclick: () => netJoin(null, along) }, 'Other network…'))));
+  } else main.append(h('div', { class: 'card' }, h('h3', {}, 'Networks'), h('div', { class: 'muted' }, 'This Pi has no Wi-Fi (or Venus OS does not show it).')));
+  // 3. without the van Wi-Fi: the dashboard phone's hotspot (routes_wifi.py) and the Pi's own access point
+  if (!r.ok) return;
+  const section = r.data.sections.find(x => x.kind === 'backup_wifi') || r.data.optional.find(x => x.kind === 'backup_wifi');
+  const form = { section, fields: {} }, byKey = {};
   S.forms = { [section.section]: form };
-  const byKey = {};
   section.fields.forEach(f => { byKey[f.key] = f; });
-  const row = k => { const f = byKey[k]; return f.type === 'bool' ? toggleRow(form, f, section) : fieldRow(form, f, section); };
-  const d = b.ok ? b.data : {};
-  if (d.on) main.append(h('div', { class: 'banner warn' }, 'On the phone hotspot' + (d.van_seen ? ' · van Wi-Fi back' : '')));
-  main.append(h('div', { class: 'card' }, h('h3', {}, 'Phone hotspot (backup Wi-Fi)'), row('ssid'), row('password'), row('auto')));
-  main.append(h('div', { class: 'card', id: 'bkdevices' }, h('h3', {}, 'Devices on Wi-Fi'),
-    d.van ? h('div', { class: 'lrow', style: 'cursor:default' }, h('span', { class: 'lic' }, ico('wifi')),
-      h('span', { class: 'lt' }, h('b', {}, 'Van Wi-Fi'), h('small', {}, d.van))) : null,
-    (d.devices || []).map(x => {
-      const [text, cls] = BK_STATUS[x.status] || [x.status, ''];
-      return h('div', { class: 'lrow', style: 'cursor:default' }, h('span', { class: 'lic' }, ico(x.name === 'Raspberry Pi' ? 'chip' : 'wifi')),
-        h('span', { class: 'lt' }, h('b', {}, x.name)), h('span', { class: 'chip' + (cls ? ' ' + cls : '') }, text));
-    })));
+  const set = k => { const f = byKey[k]; return f.type === 'bool' ? toggleRow(form, f, section) : fieldRow(form, f, section); };
+  main.append(h('details', { class: 'card group', open: !!d.on }, h('summary', {}, 'When the van Wi-Fi is gone'), h('div', { class: 'body' },
+    h('h4', { class: 'group' }, 'Phone hotspot'), set('ssid'), set('password'), set('auto'),
+    n.ap == null ? null : h('div', { class: 'swline' }, h('span', { class: 'lt' }, h('b', {}, 'Venus OS access point'),
+      h('small', { class: 'muted', style: 'display:block' }, 'The Pi\'s own Wi-Fi (venus-…)')),
+      swBtn(n.ap === 1, ro, v => {
+        if (v) return netDo({ do: 'ap', on: 1 });
+        ask('Switch the access point off? Keep another way in (Wi-Fi or a cable), or the Pi can only be reached on its screen.')
+          .then(ok => ok ? netDo({ do: 'ap', on: 0 }) : renderTab());
+      })))));
 }
 
 // ============================================================ micro sensors (microsensor.py, microsensor_link.py)
@@ -6006,9 +5634,9 @@ async function tick() {
       await heaterRefresh();
     }
     if (S.tab === 'home') await homeRefresh();
-    if (['devices', 'venus', 'pi'].includes(S.tab) && !$('#dlg').open) {   // build off-screen and swap, so the page never goes blank
+    if (['devices', 'pi'].includes(S.tab) && !$('#dlg').open) {   // build off-screen and swap, so the page never goes blank
       const tab = S.tab, box = h('div', {}), next = h('div', {}, tabHead(), box);
-      await (tab === 'venus' ? tabVenus : tab === 'pi' ? async el => { el.append(await systemCard(S.state)); } : tabDevices)(box);
+      await (tab === 'pi' ? tabPi : tabDevices)(box);
       if (S.tab === tab && !$('#dlg').open) swapIn($('#main'), next.childNodes, true);
     }
   }

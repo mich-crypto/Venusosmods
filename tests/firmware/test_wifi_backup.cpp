@@ -77,6 +77,32 @@ int main() {
     for (int i = 0; i < 200 && a == BK_STAY; i++, t += 1000) a = backup_tick(s, t, false, true);
     CHECK(a == BK_SCAN);
   }
+  // several remembered networks: only when lost, not on the backup, ours gone and another one there
+  {
+    BackupState s;
+    CHECK(wifi_roam(s, false, true, false));
+    CHECK(!wifi_roam(s, true, true, false));     // ours is in range: connection trouble only
+    CHECK(!wifi_roam(s, false, true, true));     // connected
+    CHECK(!wifi_roam(s, false, false, false));
+    s.onBackup = true;
+    CHECK(!wifi_roam(s, false, true, false));    // the way back from the backup is backup_scanned's
+  }
+  // "wifi try": Venus OS heard on the new network -> stay; not heard within 5 min -> back, once
+  {
+    WifiTry t;
+    CHECK(!wifi_tryPoll(t, 999999, true, false, 0));              // not started
+    wifi_tryStart(t, 10000);
+    CHECK(!wifi_tryPoll(t, 14000, true, true, 3900)); CHECK(t.on);   // last heard before the move
+    CHECK(!wifi_tryPoll(t, 60000, true, true, 1000)); CHECK(!t.on);  // heard here: it stays
+    CHECK(!wifi_tryPoll(t, 10000 + WIFI_TRY_MS, true, true, 400000));
+    wifi_tryStart(t, 10000);
+    CHECK(!wifi_tryPoll(t, 9000 + WIFI_TRY_MS, true, false, 0));
+    CHECK(wifi_tryPoll(t, 10000 + WIFI_TRY_MS, true, false, 0));
+    CHECK(!wifi_tryPoll(t, 11000 + WIFI_TRY_MS, true, false, 0));
+    wifi_tryStart(t, 0xFFFFFF00u);                                // millis() wraps around
+    CHECK(!wifi_tryPoll(t, 1000, false, false, 0));
+    CHECK(wifi_tryPoll(t, WIFI_TRY_MS, false, false, 0));
+  }
   if (fails) { std::printf("%d failed\n", fails); return 1; }
   std::printf("wifi_backup ok\n");
   return 0;
