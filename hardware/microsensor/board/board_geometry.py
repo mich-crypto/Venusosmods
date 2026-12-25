@@ -51,10 +51,12 @@ U1_PIN1 = (10.2, 36.0)            # K7805-500R3 (R-78E footprint), pins 1 Vin, 2
 U1_TOP_Z = 10.2
 CAP_TOP_Z = 11.0                  # C1/C2: 5 mm electrolytics, 22 uF 35 V are 5 x 11 mm
 
-# LED: the WS2812B module is glued face up on the free spot below; its 3 wires go to J2
-LED_AREA = (29.4, 28.4, 42.4, 37.6)
+# LED: a 5 mm through-hole WS2812D-F5 (same chip as the WS2812B, GRB), soldered straight into the board.
+# Legs 1 DOUT, 2 VDD (longest), 3 GND, 4 DIN, on the wide-pin footprint (2.16 mm apart: easy to solder)
+LED_AREA = (29.4, 28.4, 42.4, 37.6)   # the free spot it stands in (kept clear of other parts)
 LED = ((LED_AREA[0] + LED_AREA[2]) / 2, (LED_AREA[1] + LED_AREA[3]) / 2)
-LED_TOP_Z = 3.2                   # module + LED above the PCB top
+LED_PIN1 = (LED[0] - 3.24, LED[1])    # pads along +x, the LED's centre between pads 2 and 3
+LED_TOP_Z = 9.6                   # 8.6 mm LED, its rim about 1 mm above the board
 
 PCB_T = 1.6
 TALLEST_Z = max(U1_TOP_Z, SCD_TOP_Z, J1_TOP_Z, CAP_TOP_Z)     # above the PCB top
