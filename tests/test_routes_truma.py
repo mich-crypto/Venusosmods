@@ -72,6 +72,30 @@ class Ticks(unittest.TestCase):
         self.assertEqual(len(self.sent), 2)
         self.assertEqual(self.app.truma_sched_view(), {'active': 0})
 
+    def test_end_is_sent_again_when_the_heater_did_not_take_it(self):
+        self.app._sch_running = 'x'
+        self.app.truma_sched_active = lambda now=None: None
+        self.app.truma_sched_tick()
+        self.assertEqual(len(self.sent), 1)
+        for n in (2, 3, 4, 5, 6):
+            self.app._tjob.fail(0, 'no answer')
+            self.app.truma_sched_tick()
+            self.assertEqual(self.sent[-1], 'truma set heat=off room=19 fan=eco')
+            self.assertEqual(len(self.sent), n)
+        self.app._tjob.fail(0, 'no answer')
+        self.app.truma_sched_tick()                                          # not for ever
+        self.assertEqual(len(self.sent), 6)
+
+    def test_no_retry_over_a_change_by_hand(self):
+        self.app._sch_running = 'x'
+        self.app.truma_sched_active = lambda now=None: None
+        self.app.truma_sched_tick()
+        self.app._tjob.fail(0, 'no answer')
+        self.app.truma_change({'heat': True}, send_now=True)
+        self.app.truma_sched_tick()
+        self.assertEqual(self.sent[-1], 'truma set heat=on room=19 fan=eco')
+        self.assertEqual(len(self.sent), 2)
+
 
 if __name__ == '__main__':
     unittest.main()

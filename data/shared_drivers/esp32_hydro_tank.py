@@ -784,7 +784,7 @@ class Esp32HydroDriver(BleDriver):
     def _truma_seen(self, d):
         """A heater status from the board: to D-Bus, to the heater service, and into the LIN log
         (when it changes, else once a minute)."""
-        d, self._truma_ok_at = truma_job.ride_gap(d, monotonic_s(), self._truma_ok_at)
+        d, self._truma_ok_at = truma_job.ride_gap(truma_heater.tidy(dict(d)), monotonic_s(), self._truma_ok_at)
         # the log line: without the ages, which change at every read
         quiet = dict(d, ago=None, tr=dict(d['tr'], age=None) if isinstance(d.get('tr'), dict) else d.get('tr'),
                      poll=dict(d['poll'], ago=None) if isinstance(d.get('poll'), dict) else d.get('poll'))

@@ -18,6 +18,7 @@ Without LIN traffic (heater not connected, USE_TRUMA off) the board answers {"li
 
 import json
 import logging
+import time
 
 from venus_service import DigitalInputDevice, SwitchDevice, TemperatureDevice, TEMPERATURE_TYPES
 
@@ -30,8 +31,10 @@ WATER_MODES = ('off', 'eco', 'hot', 'boost')
 BUILTIN_CODES = {
     'W17': 'Water overtemperature (hot water mode with an empty water container)',
     'W18': 'Air overtemperature: warm-air ducts not connected, outlets or recirculation intake blocked',
+    'W21': 'Room temperature sensor or its cable faulty',
     'W24': 'Imminent undervoltage: battery below 10.4 V',
     'E29': 'FrostControl heating element draws too much current',
+    'E41': 'Electronics blocked',
     'W42': 'Window above the flue open',
     'E43': 'Overvoltage: 12 V supply above 16.4 V',
     'E44': 'Undervoltage: battery below 10.0 V',
@@ -92,6 +95,21 @@ def parse(reply):
     return d if isinstance(d, dict) else None
 
 
+def tidy(d):
+    """The letter of the code from Truma's list (the LIN bus sends only the number, and the I/O extension can only
+    guess the letter from the operating status), and "cooling down" for a heater that starts with all of it off."""
+    err = d.get('err')
+    if err:
+        for cls, wrong, op in (('W', 'error', 'warning'), ('E', 'warning', 'error')):
+            if '%s%s' % (cls, err) in BUILTIN_CODES:
+                d['ecls'] = cls
+                if d.get('op') == wrong:
+                    d['op'] = op
+    if d.get('op') == 'starting' and not d.get('heat') and d.get('water') == 'off':
+        d['op'] = 'cooling down'
+    return d
+
+
 FAN_MODES = ('eco', 'high')                       # heating fan; Truma's "boost" is shown as High
 ENERGY = ('gas', 'electricity', 'mix')            # Combi E only
 EL_POWER = (0, 900, 1800)                         # W, Combi E only
@@ -127,6 +145,7 @@ def set_command(heat=None, room=None, water=None, fan=None, energy=None, power=N
 class TrumaHeater(object):
     SO = '/SwitchableOutput/%s/%s'
     TYPE_TOGGLE, TYPE_SETPOINT = 1, 3
+    FROST_RETRY_S = 300                       # heating not on after this: the frost guard asks again
 
     def __init__(self, bus, config, uid, connection, timeout, send):
         """send(command) hands a sensor command to the water driver."""
@@ -134,7 +153,7 @@ class TrumaHeater(object):
         self.state = None                     # last 'truma' answer
         self.frost_guard = config.getboolean('heater_frost_guard', False)
         self.frost_c = config.getfloat('heater_frost_c', 5.0)
-        self._frost_sent = False
+        self._frost_sent = None               # when the frost guard asked for heat; 0 = and the heating came on
         name = config.get('heater_name', 'Truma heater') or 'Truma heater'
         self.room = TemperatureDevice(
             bus, uid + '_truma_room', product_name='Truma Combi (room)', connection=connection,
@@ -239,14 +258,18 @@ class TrumaHeater(object):
         self.alarm.publish(level, ('%s: %s' % (self.name, text)) if text else self.name)
 
     def _frost(self, d):
-        """Frost guard: room too cold with the heating off -> switch it on, once per cold spell."""
+        """Frost guard: room too cold with the heating off -> switch it on, once per cold spell. Asked again until
+        the heating is seen on; switched off by hand after that, it stays off."""
         room = d.get('room')
         if not self.frost_guard or room is None:
             return
+        now = time.monotonic()
+        if d.get('heat') and not d.get('pend') and self._frost_sent:
+            self._frost_sent = 0
         if room < self.frost_c and not d.get('heat') and not d.get('pend'):
-            if not self._frost_sent:
-                self._frost_sent = True
+            if self._frost_sent is None or (self._frost_sent and now - self._frost_sent > self.FROST_RETRY_S):
+                self._frost_sent = now or 1
                 log.warning('frost guard: room %.1f C below %.1f C, heating on', room, self.frost_c)
                 self.request(heat=True, room=self.frost_c + 2)
         elif room >= self.frost_c + 1:
-            self._frost_sent = False
+            self._frost_sent = None

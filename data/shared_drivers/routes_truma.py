@@ -33,6 +33,7 @@ JOB_TICK_MS = 250
 
 MAX_SCHEDULES = 8
 TICK_S = 30
+SCHED_TRIES = 5        # a schedule's change the heater did not take is sent again this often
 HHMM = re.compile(r'^([01]\d|2[0-3]):([0-5]\d)$')
 
 
@@ -114,13 +115,24 @@ class TrumaRoutes(object):
         """Every TICK_S from the main loop: start or end the heater at a schedule's edges."""
         try:
             s = self.truma_sched_active()
+            job = self._sch_job
+            if job and job[0].finished():
+                self._sch_job = None
+                # the heater never took it: again, unless someone changed the heater since
+                if job[0].stage != 'failed' or self._tjob not in (None, job[0]):
+                    self._sch_tries = 0
+                elif self._sch_tries < SCHED_TRIES:
+                    self._sch_tries += 1
+                    self._sch_running = job[1]
             key, running = schedule_key(s), getattr(self, '_sch_running', None)
             if key and key != running:
-                if self.truma_change({'heat': True, 'room': s['room']}, send_now=True).stage != 'failed':
-                    self._sch_running = key
+                job = self.truma_change({'heat': True, 'room': s['room']}, send_now=True)
+                if job.stage != 'failed':
+                    self._sch_running, self._sch_job = key, (job, running)
             elif not key and running:
-                if self.truma_change({'heat': False}, send_now=True).stage != 'failed':
-                    self._sch_running = None
+                job = self.truma_change({'heat': False}, send_now=True)
+                if job.stage != 'failed':
+                    self._sch_running, self._sch_job = None, (job, running)
         except Exception:                                   # noqa: BLE001 - the timer must keep running
             pass
         return True
@@ -128,6 +140,8 @@ class TrumaRoutes(object):
     # ------------------------------------------------------------ the heater job (truma_job.py)
     _tjob = None
     _tjob_timer = None
+    _sch_job = None                 # a schedule's change on its way: (job, what was running before it)
+    _sch_tries = 0
 
     def truma_service(self):
         sec = self.sender_section() or {}
@@ -197,6 +211,13 @@ class TrumaRoutes(object):
         if job.stage != stage or self._tjob is None:
             self.notify_change(self.truma_service())
 
+    def truma_heat_on(self):
+        """Heating on, or on its way."""
+        job = self._tjob
+        if job and not job.finished() and 'heat' in job.want:
+            return job.want['heat']
+        return bool(self.truma_status().get('heat', True))     # not known: let it through
+
     def truma_want(self, now=None):
         """For the pages: the change on its way (or just finished), or None."""
         job = self._tjob
@@ -242,6 +263,8 @@ class TrumaRoutes(object):
                 values = tj.clean(req.form)
             except ValueError as e:
                 return jsonr({'ok': False, 'error': str(e)}, 400)
+            if set(values) == {'fan'} and not self.truma_heat_on():
+                return jsonr({'ok': False, 'error': 'the fan level needs the heating on: turn it on first'}, 409)
             job = self.truma_change(values)
         if job.stage == 'failed':
             return jsonr({'ok': False, 'error': job.why, 'want': self.truma_want()}, 502)

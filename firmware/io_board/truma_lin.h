@@ -94,4 +94,10 @@ void truma_lin_tick(TrumaLin &L, uint32_t nowMs);
 uint8_t truma_pid(uint8_t id);                         // ID with its two parity bits
 uint8_t truma_checksum(const uint8_t *d, int n, uint16_t start = 0);   // classic (start 0) or enhanced (start = PID)
 uint16_t truma_temp_code(float c);                     // (C + 273) * 10
+// what goes to the CP plus, as Truma's panel offers it:
+// the fan level for a set point (fan: 0 = keep, 1 = eco, 2 = high). BOOST chosen on the panel stays as long as the panel
+// would offer it (set point more than 10 C above the room), then it becomes high
+uint16_t truma_fan_mode(uint16_t mode, uint8_t fan, float setC, float roomC);
+// energy source and electric power together (mixWant 0 / powerWant -1 = not asked for): no "electricity with 0 W"
+void truma_energy(uint8_t mixWant, int powerWant, uint8_t &mix, uint16_t &el);
 float truma_code_temp(uint16_t v);                     // NAN for "not set"

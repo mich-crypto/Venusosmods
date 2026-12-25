@@ -21,6 +21,23 @@ uint8_t truma_checksum(const uint8_t *d, int n, uint16_t s) {
 uint16_t truma_temp_code(float c) { return (uint16_t)lroundf((c + 273.0f) * 10.0f); }
 float truma_code_temp(uint16_t v) { return v == 0 || v == 0xAAA || v == 0xAAAA ? NAN : v / 10.0f - 273.0f; }
 
+uint16_t truma_fan_mode(uint16_t mode, uint8_t fan, float setC, float roomC) {
+  if (fan == 1 || (fan == 0 && mode == 0)) return 0x01;
+  if (mode == 0x0B) return !isnan(roomC) && setC - roomC <= 10.0f ? 0x0A : 0x0B;
+  return fan == 2 ? 0x0A : mode;
+}
+
+void truma_energy(uint8_t mixWant, int powerWant, uint8_t &mix, uint16_t &el) {
+  if (!mix) mix = 1;
+  if (powerWant >= 0) el = (uint16_t)powerWant;
+  if (mixWant) {
+    mix = mixWant;
+    if (mix == 1) el = 0;
+    else if (!el) el = 900;
+  } else if (powerWant == 0) mix = 1;                                     // no electric power: gas
+  else if (powerWant > 0 && mix == 1) mix = 3;
+}
+
 static uint16_t le16(const uint8_t *p) { return p[0] | (p[1] << 8); }
 
 void truma_lin_reset(TrumaLin &L, bool answerOn) {

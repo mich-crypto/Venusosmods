@@ -404,6 +404,42 @@ class TrumaHeaterTests(unittest.TestCase):
         self.assertEqual(json.loads(d.tank.service['/Hydro/Truma'])['room'], 3.5)
         self.assertEqual(d._command, 'truma set heat=on room=7')          # frost guard: 3.5 C < 5 C, heating off
 
+    def test_frost_guard_asks_again_until_the_heating_is_on(self):
+        import truma_heater as th
+        from unittest import mock
+        h = self.driver().heater
+        sent = []
+        h.send = lambda c: sent.append(c) or True
+        cold = {'lin': 'ok', 'room': 3.5, 'set': 10, 'heat': 0, 'water': 'off', 'err': 0, 'pend': 0}
+        with mock.patch.object(th.time, 'monotonic', side_effect=lambda: clock[0]):
+            clock = [100.0]
+            h.apply(cold)
+            clock[0] += 60
+            h.apply(cold)
+            self.assertEqual(len(sent), 1)
+            clock[0] += 300                                                # the heater never took it: again
+            h.apply(cold)
+            self.assertEqual(len(sent), 2)
+            h.apply(dict(cold, heat=1))
+            clock[0] += 1000                                               # on, then switched off by hand: stays off
+            h.apply(cold)
+            self.assertEqual(len(sent), 2)
+            h.apply(dict(cold, room=8))
+            h.apply(cold)                                                  # the next cold spell
+            self.assertEqual(len(sent), 3)
+
+    def test_code_letter_and_cooling_down(self):
+        d = self.driver()
+        d._truma_seen({'lin': 'ok', 'heat': 1, 'water': 'off', 'err': 42, 'ecls': 'E', 'op': 'error'})
+        t = json.loads(d.tank['/Hydro/Truma'])
+        self.assertEqual((t['ecls'], t['op']), ('W', 'warning'))
+        self.assertEqual(d.heater.alarm.service['/Alarm'], 1)
+        d._truma_seen({'lin': 'ok', 'heat': 1, 'water': 'off', 'err': 112, 'ecls': 'W', 'op': 'warning'})
+        self.assertEqual(d.heater.alarm.service['/Alarm'], 2)
+        d._truma_seen({'lin': 'ok', 'heat': 0, 'water': 'off', 'err': 999, 'ecls': 'E', 'op': 'starting'})
+        t = json.loads(d.tank['/Hydro/Truma'])
+        self.assertEqual((t['ecls'], t['op']), ('E', 'cooling down'))      # not in the list: as the board says
+
     def test_no_lin_data_publishes_nothing_as_measured(self):
         d = self.driver()
         d.heater.apply({'en': 0, 'lin': 'off', 'room': None})
@@ -663,6 +699,11 @@ class AlarmTests(unittest.TestCase):
         table = page[page.index('const TRUMA_CODES = {'):page.index('};', page.index('const TRUMA_CODES = {'))]
         self.assertEqual(set(re.findall(r'^  ([WE]\d+): \[', table, re.M)), set(th.BUILTIN_CODES))
         self.assertIn('E517', th.BUILTIN_CODES)
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'firmware', 'io_board', 'web_page.h')) as f:
+            board = f.read()
+        table = board[board.index('const TCODES={'):board.index('const TACK=')]
+        self.assertEqual(set(re.findall(r'^(?:const TCODES=\{| )([WE]\d+):\[', table, re.M)), set(th.BUILTIN_CODES))
+        self.assertEqual(len({c[1:] for c in th.BUILTIN_CODES}), len(th.BUILTIN_CODES))    # one letter per number
         h.apply({'lin': 'ok', 'room': 18, 'set': 20, 'heat': 0, 'water': 'eco', 'err': 0, 'ecls': 'W'})
         self.assertEqual(h.alarm.service['/Alarm'], 0)
         self.assertEqual(truma_heater.code_text({'err': 517, 'ecls': 'E'}), 'E 517 H: Gas supply interrupted')

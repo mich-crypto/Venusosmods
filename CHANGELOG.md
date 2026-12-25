@@ -20,6 +20,11 @@ The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van
   - The devices learn the networks the Pi knows, and pick another known one when theirs is out of range.
   - The I/O extension is found again when its address changes, also with an old address in `config.ini`.
   - Needs I/O extension 5.29 and micro sensor 1.0.24; older ones keep working, but do not come along.
+- **Heater, checked against published Truma sources.** The communication was right; these were not:
+  - A schedule or the frost guard whose change the heater did not take is sent again (a schedule could leave the heating on).
+  - Changing the temperature no longer drops a BOOST fan chosen on the CP plus.
+  - Codes get the letter of Truma's list, so a warning such as W 42 is never shown as an error. Codes 21 and 41 added.
+  - "Cooling down" instead of "Starting" after switching off. The fan level asks for the heating to be on.
 - **Fewer settings, each in one place.** Frost alarm and condensation: only under Automations. Calibrate: on the
   Fresh water page. Everything of the I/O extension: on its own page (Devices → I/O extension). PIN and Backup are
   one page; the Raspberry Pi page also has the drivers. Heater response times and the LIN bus log: under Debug.

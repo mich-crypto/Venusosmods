@@ -61,6 +61,10 @@ class Pure(unittest.TestCase):
         self.assertEqual(s['steps']['pi']['median'], 1.0)
         self.assertAlmostEqual(s['steps']['fetched']['median'], 10.4 - j.at['asked'], places=1)
 
+    def test_no_fan_level_without_heating(self):
+        self.assertTrue(tj.shows({'heat': False, 'fan': 'high'}, {'heat': 0, 'fan': 'eco'}))
+        self.assertFalse(tj.shows({'heat': True, 'fan': 'high'}, {'heat': 1, 'fan': 'eco'}))
+
     def test_an_old_trace_is_not_this_change(self):
         j = tj.TrumaJob(0.0, HEATER)
         j.add({'room': 22}, 0.0)

@@ -72,7 +72,8 @@ for `truma` at every check-in and publishes:
 
 **Frost guard** (Heater tab → Automations): when the heater's room temperature is
 below the frost limit (default 5 °C) and the heating is off, the driver switches it
-on at 2 °C above the limit, once per cold spell.
+on at 2 °C above the limit, once per cold spell. It asks again every 5 minutes until the
+heating is on; switched off by hand after that, it stays off.
 
 ## The LIN part (I/O board firmware)
 
@@ -102,13 +103,13 @@ authors on a Combi 4 with an "inet ready" CP plus):
 | Setting | Values | Sensor command |
 |---|---|---|
 | Heating on/off + room temperature | off, 5–30 °C | `heat=on room=21` |
-| Heating fan (heating_mode) | Eco, High (Truma "boost") | `fan=eco` / `fan=high` |
+| Heating fan (heating_mode) | Eco, High (Truma's BOOST, chosen on the panel, shows as High) | `fan=eco` / `fan=high` |
 | Hot water | off, eco 40 °C, hot 60 °C, boost | `water=eco` |
 | Energy source (Combi E) | gas, electricity, mix | `energy=mix` |
 | Electric power (Combi E) | 0, 900, 1800 W | `power=900` |
 | Timer | on/off, start, stop, own room temp and hot water | `timer=on tstart=06:30 tstop=08:00 troom=19 twater=eco` |
 
-Reported: room and water temperature, operating status (off / starting / on / warning),
+Reported: room and water temperature, operating status (off / starting / cooling down / on / warning / error),
 error code, supply voltage at the heater, which source is working (gas / electric), the
 ventilation mode shown on the panel (Vent 1–10 can be read but not set over the bus), the
 clock and the timer.
@@ -117,6 +118,18 @@ Rules of the CP plus: heating on/off, room temperature and fan are taken togethe
 pages and the switch pane always send all three); energy and power together; a change is
 taken over when the CP plus next asks (up to about a minute). All of this works now in the
 simulation; the LIN part will map it onto the frames.
+
+### Checked against published sources (December 2026)
+
+Compared with inetbox.py, esphome-truma_inetbox and the CP plus manual:
+
+* **The same:** identity `17 46 00 1F`, node address 03, the 0x18 / 0x3C / 0x3D answers, both checksums, all message
+  layouts (heater, timer, clock, devices, acknowledgement), temperature codes, hot water 40 / 60 / boost.
+* **Panel rules followed:** BOOST for the fan only exists while the set point is more than 10 °C above the room: a BOOST
+  chosen on the panel survives a new set point within that rule, else it becomes High. No electric power = gas.
+  The fan level needs the heating on. Status 4 is "start or cool down".
+* **Not certain:** the letter of code 41 (Truma lists "#41 electronics blocked" without one; shown as E), and 29 / 43 / 44, which
+  are W in one manual and E in another. The CP plus's own display is right.
 
 ## Why a change takes a while, and how to see where
 
@@ -152,7 +165,7 @@ warning goes away by itself) or **E 517 H** (E = error: remove the cause, then
 acknowledge on the CP plus). The full list for the **gas Combi** (4, 6, 4 E, 6 E) from the
 troubleshooting guide of the Truma CP plus manual is built in (meanings: `BUILTIN_CODES` in
 `truma_heater.py`; meanings and what to do: `TRUMA_CODES` on the settings page, `TCODES` on the
-I/O board's own page; a test keeps the driver's and the settings page's lists equal):
+I/O board's own page; a test keeps all three lists equal):
 
 * Venus OS gets the short meaning as the warning/alarm name.
 * The Venus OS mods page and the sensor's page show the meaning, *What to do*, and for
@@ -161,10 +174,9 @@ I/O board's own page; a test keeps the driver's and the settings page's lists eq
   a flashing code means a lockout is running.
 * Codes outside the list are shown with their class and "contact Truma Service".
 
-**Receiving the codes from the heater** (LIN part, still to do): the CP plus sends the
+**Receiving the codes from the heater**: the CP plus sends the
 error code as a number in its status to the iNet box (`error_code` in the inetbox projects:
 byte[1] × 100 + byte[0]) together with the operating status (`WARNING`) and the display
 status (error / fatal error). The letter is not sent separately; for the gas Combi every
-number in the table belongs to one letter (W 42, E 517, …), so the sensor adds it from there
-(unknown numbers: E when the panel reports an error, else W). Until then the codes come
-from the simulation only.
+number in the table belongs to one letter (W 42, E 517, …), so the Pi and the board's page add it from there
+(unknown numbers: E when the panel reports an error, else W).

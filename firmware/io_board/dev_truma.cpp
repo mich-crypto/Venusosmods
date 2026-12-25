@@ -127,7 +127,7 @@ static void applyStatus() {
     truma.elPower = h.elA;
     truma.error = h.errHi * 100 + h.errLo;
     truma.errClass = h.op == 1 ? 'W' : 'E';          // operating status 1 = warning (heater runs on)
-    truma.op = h.op == 0 ? "off" : h.op == 1 ? "warning" : h.op == 4 ? "starting" : "on";
+    truma.op = h.op == 0 ? "off" : h.op == 1 ? "warning" : h.op == 4 ? (truma.heating || h.waterSet ? "starting" : "cooling down") : "on";   // 4 = start or cool-down
     if (truma.error && truma.errClass == 'E') truma.op = "error";
     bool work = h.op >= 5;
     truma.burnGas = work && h.mixA != 2;
@@ -177,24 +177,17 @@ static void prepareUpdates() {
   uint8_t hu[12], tu[17];
   if (heaterChange) {
     uint16_t room = h.roomSet, mode = h.mode, water = h.waterSet, el = h.elA;
-    uint8_t mix = h.mixA ? h.mixA : 1;
+    uint8_t mix = h.mixA;
     bool on = truma.wantHeat >= 0 ? truma.wantHeat == 1 : (mode != 0 && room != 0);
     float setC = !isnan(truma.wantRoom) ? truma.wantRoom : room ? codeTemp(room) : (isnan(truma.roomSet) ? 20.0f : truma.roomSet);
     if (on) {
       room = tempCode(constrain(setC, 5.0f, 30.0f));
-      if (truma.wantFan.length()) mode = truma.wantFan == "high" ? 0x0A : 0x01;
-      else if (mode == 0) mode = 0x01;
+      mode = truma_fan_mode(mode, truma.wantFan == "high" ? 2 : truma.wantFan == "eco" ? 1 : 0, setC, codeTemp(h.roomNow));
     } else {
       room = 0; mode = 0;
     }
     if (truma.wantWater.length()) water = waterCode(truma.wantWater);
-    if (truma.wantPower >= 0) el = truma.wantPower;
-    if (truma.wantEnergy.length()) {
-      mix = energyCode(truma.wantEnergy);
-      if (mix == 1) el = 0;
-      else if (el == 0) el = 900;
-    }
-    if (el && mix == 1) mix = 3;                     // electric power asked for: mix
+    truma_energy(truma.wantEnergy.length() ? energyCode(truma.wantEnergy) : 0, truma.wantPower, mix, el);
     put16(hu, room); put16(hu + 2, mode); put16(hu + 4, el); put16(hu + 6, water); put16(hu + 8, el);
     hu[10] = mix; hu[11] = mix;
   }

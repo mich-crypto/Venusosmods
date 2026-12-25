@@ -2328,8 +2328,10 @@ function heaterOn() {
 const TRUMA_CODES = {
   W17: ["Water overtemperature (hot water mode with an empty water container)", "Switch the heater off, let it cool down completely, fill the water container, then switch it on again."],
   W18: ["Air overtemperature: warm-air ducts not connected, outlets or recirculation intake blocked", "Connect all warm-air ducts and check them for kinks, clear the outlets and the recirculation intake, ventilate the installation space."],
+  W21: ["Room temperature sensor or its cable faulty", "Check the cable and connectors of the room temperature sensor; it reads about 12.6 kΩ at 20 °C; replace it if faulty."],
   W24: ["Imminent undervoltage: battery below 10.4 V", "Check with the engine running; charge the battery, check the contacts, replace an old battery."],
   E29: ["FrostControl heating element draws too much current", "The FrostControl heating element needs replacing."],
+  E41: ["Electronics blocked", "Acknowledge the fault. If it comes back: Truma Service."],
   W42: ["Window above the flue open", "Close and lock the window above or next to the flue cowl: its window switch stops the heater."],
   E43: ["Overvoltage: 12 V supply above 16.4 V", "Make sure the heater gets a proper 12 V under load; as a test, disconnect the charger and the solar charger."],
   E44: ["Undervoltage: battery below 10.0 V", "Charge the battery, check the contacts, replace an old battery."],
@@ -2473,7 +2475,7 @@ async function tabHeater(main) {
   const steps = [['off', 'Off', { heat: false }, 'step:off']].concat((ui.heat_steps || []).map(n =>
     [n, n + '°', { heat: true, room: n }, 'step:' + n]));
   const fan = (t && t.fan) || 'eco';
-  const status = t ? [{ off: 'Off', on: 'On', starting: 'Starting', warning: 'Warning', error: 'Error' }[t.op] || t.op,
+  const status = t ? [{ off: 'Off', on: 'On', starting: 'Starting', 'cooling down': 'Cooling down', warning: 'Warning', error: 'Error' }[t.op] || t.op,
     t.burn ? ({ el: 'heating electrically', mix: 'gas and electric' }[t.burn] || 'gas burning') : '', t.v != null ? Number(t.v).toFixed(1) + ' V' : '',
     t.ago >= 0 ? 'report ' + ago(t.ago) + ' ago' : ''].filter(Boolean).join(' · ') : '';
   const tm = (t && t.tmr) || {};

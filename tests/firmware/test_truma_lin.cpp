@@ -271,6 +271,21 @@ int main() {
   L.answerOn = false;
   CHECK(header(0x18).empty());
 
+  // ---- what goes to the CP plus
+  CHECK(truma_fan_mode(0, 0, 21, 18) == 0x01);              // heating on without a level: eco
+  CHECK(truma_fan_mode(0x0A, 0, 21, 18) == 0x0A && truma_fan_mode(0x0A, 1, 21, 18) == 0x01);
+  CHECK(truma_fan_mode(0x01, 2, 21, 5) == 0x0A);
+  CHECK(truma_fan_mode(0x0B, 2, 23, 5) == 0x0B);            // boost from the panel stays with another set point...
+  CHECK(truma_fan_mode(0x0B, 0, 15, 5) == 0x0A);            // ...as long as the panel offers it
+  CHECK(truma_fan_mode(0x0B, 1, 23, 5) == 0x01);
+  uint8_t mix = 2; uint16_t el = 900;
+  truma_energy(0, 0, mix, el);    CHECK(mix == 1 && el == 0);      // no electric power: gas
+  truma_energy(0, 1800, mix, el); CHECK(mix == 3 && el == 1800);
+  truma_energy(2, -1, mix, el);   CHECK(mix == 2 && el == 1800);
+  truma_energy(1, 900, mix, el);  CHECK(mix == 1 && el == 0);
+  truma_energy(3, 0, mix, el);    CHECK(mix == 3 && el == 900);
+  mix = 0; truma_energy(0, -1, mix, el); CHECK(mix == 1 && el == 900);   // only the source is filled in
+
   printf(fails ? "%d FAILED\n" : "all Truma LIN tests passed\n", fails);
   return fails ? 1 : 0;
 }

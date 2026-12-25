@@ -106,7 +106,8 @@ def shows(want, d):
         s = _num(d.get('set'))
         if s is None or int(round(s)) != want['room']:
             return False
-    return all(d.get(k) == want[k] for k in ('water', 'fan') if k in want)
+    # without heating there is no fan level (the CP plus drops it)
+    return all(d.get(k) == want[k] for k in ('water', 'fan') if k in want and (k != 'fan' or d.get('heat')))
 
 
 class TrumaJob(object):

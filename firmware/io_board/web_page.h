@@ -306,8 +306,10 @@ function wforget(n){if(confirm('Forget \''+n+'\'?'))cmd('wifi forget '+n)}
 async function appass(){alert(await pfetch('/api/password',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'p='+encodeURIComponent($('ap-p').value)}))}
 const TCODES={W17:["Water overtemperature (hot water mode with an empty water container)","Switch the heater off, let it cool down completely, fill the water container, then switch it on again."],
  W18:["Air overtemperature: warm-air ducts not connected, outlets or recirculation intake blocked","Connect all warm-air ducts and check them for kinks, clear the outlets and the recirculation intake, ventilate the installation space."],
+ W21:["Room temperature sensor or its cable faulty","Check the cable and connectors of the room temperature sensor; it reads about 12.6 kΩ at 20 °C; replace it if faulty."],
  W24:["Imminent undervoltage: battery below 10.4 V","Check with the engine running; charge the battery, check the contacts, replace an old battery."],
  E29:["FrostControl heating element draws too much current","The FrostControl heating element needs replacing."],
+ E41:["Electronics blocked","Acknowledge the fault. If it comes back: Truma Service."],
  W42:["Window above the flue open","Close and lock the window above or next to the flue cowl: its window switch stops the heater."],
  E43:["Overvoltage: 12 V supply above 16.4 V","Make sure the heater gets a proper 12 V under load; as a test, disconnect the charger and the solar charger."],
  E44:["Undervoltage: battery below 10.0 V","Charge the battery, check the contacts, replace an old battery."],
@@ -339,7 +341,8 @@ const TCODES={W17:["Water overtemperature (hot water mode with an empty water co
  E624:["Short circuit in the FrostControl heating element","The FrostControl heating element needs replacing."],
  E632:["230 V overheating protection tripped (Combi E)","Reset the 230 V overheating protection (reset button, see the Combi manual)."]};
 const TACK="Acknowledge on the CP plus: press the knob (from standby twice). Do not switch the CP plus off and on (it locks the heater for 15 minutes), and no more than 4 resets in 15 minutes (E 607 H). A flashing code: a 15-minute lockout is running, wait.";
-function tcode(t){const k=t.ecls+t.err,c=TCODES[k];
+// every number has one letter in Truma's list; the LIN bus sends only the number
+function tcode(t){t=Object.assign({},t,{ecls:TCODES['W'+t.err]?'W':TCODES['E'+t.err]?'E':t.ecls});const k=t.ecls+t.err,c=TCODES[k];
  return {title:t.ecls+' '+t.err+' H'+(c?': '+c[0]:''),help:(c?'What to do: '+c[1]:(t.ecls==='E'?'Error: the heater stops.':'Warning: the heater keeps running.')+' Not in Truma\'s published list for the gas Combi: note the code and contact Truma Service.'),ack:t.ecls==='E'?TACK:''}}
 const AX=['+x','-x','+y','-y','+z','-z'];
 $('ax-f').innerHTML=AX.map(a=>`<option>${a}</option>`).join('');$('ax-l').innerHTML=AX.map(a=>`<option>${a}</option>`).join('');$('ax-l').value='+y';
