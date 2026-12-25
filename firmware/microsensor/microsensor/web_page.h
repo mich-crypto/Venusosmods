@@ -163,7 +163,7 @@ details summary{cursor:pointer;color:var(--mut);font-size:14px;padding:4px 0}
     <h2>Update</h2>
     <div class="mut" id="s-gh">GitHub: not checked</div>
     <div class="row"><button onclick="cmd('github-check')">Check</button>
-      <button class="p hide" id="ghInstall" onclick="if(confirm('Install? The sensor restarts.'))cmd('github-install')">Install</button></div>
+      <button class="p hide" id="ghInstall" onclick="if(confirm('Update Venus OS mods and the I/O extension first. Install now? The sensor restarts.'))cmd('github-install')">Install</button></div>
     <div class="row"><input type="file" id="file" accept=".bin"><button onclick="upload()">Upload</button></div>
     <div class="msg" id="m-sys"></div>
   </div>

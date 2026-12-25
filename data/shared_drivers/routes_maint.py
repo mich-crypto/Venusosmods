@@ -258,6 +258,9 @@ class MaintRoutes(object):
         """Go back to the version saved before the last update (rollback.sh copies it back and restarts)."""
         if self.update_running():
             return jsonr({'ok': False, 'error': 'an update is already running'}, 409)
+        why = self.update_blocked('mods')
+        if why:
+            return jsonr({'ok': False, 'error': why}, 409)
         info = previous_info(self.prev_dir())
         if not info:
             return jsonr({'ok': False, 'error': 'no previous version is saved (one is kept from the next update on)'}, 409)

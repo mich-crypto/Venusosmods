@@ -57,6 +57,7 @@ import routes_truma  # noqa: E402
 import routes_ioext  # noqa: E402
 import truma_job  # noqa: E402
 import routes_wifi  # noqa: E402
+import routes_updates  # noqa: E402
 import backup_wifi  # noqa: E402
 from web_core import (  # noqa: E402,F401  re-exported: other modules and the tests use web_ui.<name>
     TAI64_OFFSET, json_str, to_json, _B64, b64decode, urldecode, parse_form, tai64n_to_epoch, decode_log, SVSTAT_RE, parse_svstat, Response, jsonr, Request, STATUS, build_response, BUS_ITEM,
@@ -575,7 +576,7 @@ def starlink_view(summary, stats):
 # ---------------------------------------------------------------- the app
 
 # Route groups living in their own modules (one per area); App inherits their methods.
-ROUTE_MODULES = (routes_system, routes_truma, routes_maint, routes_usage, routes_rules, routes_wifi)
+ROUTE_MODULES = (routes_system, routes_truma, routes_maint, routes_usage, routes_rules, routes_wifi, routes_updates)
 
 
 def tank_levels(ours):
@@ -617,7 +618,7 @@ def firmware_list(services, mods, io_latest, ms_nodes, ms_latest):
     return rows
 
 
-class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.TrumaRoutes, routes_maint.MaintRoutes, routes_usage.UsageRoutes,
+class App(routes_updates.UpdateRoutes, routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.TrumaRoutes, routes_maint.MaintRoutes, routes_usage.UsageRoutes,
           routes_rules.RulesRoutes, routes_ioext.IoextRoutes):
     def __init__(self, opts):
         self.driver_config = opts['driver_config']
@@ -2717,7 +2718,7 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
         return jsonr({'ok': True, 'installed': installed, 'latest': info.get('latest'), 'message': info.get('message'),
                       'date': info.get('date'), 'error': info.get('error'), 'checking': bool(info.get('checking')),
                       'available': bool(info.get('latest') and installed != info.get('latest')),
-                      'running': self.update_running(), 'previous': routes_maint.previous_info(self.prev_dir())})
+                      'running': self.update_running(), 'all': self.update_all_view(), 'waits': self.update_waits(), 'previous': routes_maint.previous_info(self.prev_dir())})
 
     UPDATE_LOG_NAME = 'update.log'       # in state/: kept over a reboot, so a stuck update can be looked at afterwards
 
@@ -2868,6 +2869,9 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
     def api_sender_update(self, req):
         if self.sender_update_running():
             return jsonr({'ok': False, 'error': 'an update is already running'}, 409)
+        why = self.update_blocked('io')
+        if why:
+            return jsonr({'ok': False, 'error': why}, 409)
         sec = self.sender_section()
         if not sec:
             return jsonr({'ok': False, 'error': 'no I/O extension set up'}, 400)
@@ -3167,6 +3171,9 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
         so the page never waits for the copy (a slow SD card) and starts following the log straight away."""
         if self.update_running():
             return jsonr({'ok': False, 'error': 'an update is already running'}, 409)
+        why = self.update_blocked('mods')         # it restarts the drivers: not while one sends firmware to a device
+        if why:
+            return jsonr({'ok': False, 'error': why}, 409)
         script = os.path.join(HERE, 'update.sh')
         if not os.path.isfile(script):
             return jsonr({'ok': False, 'error': 'update.sh not found'}, 400)
@@ -3498,6 +3505,9 @@ class App(routes_wifi.WifiRoutes, routes_system.SystemRoutes, routes_truma.Truma
             return jsonr({'ok': False, 'error': 'no sensor to update'}, 400)
         if self.ms_fw and self.ms_fw['state'] in ('downloading', 'offered') and time.time() - self.ms_fw['started'] < 600:
             return jsonr({'ok': False, 'error': 'an update is already running'}, 409)
+        why = self.update_blocked('ms')
+        if why:
+            return jsonr({'ok': False, 'error': why}, 409)
         ip = self.own_ip()
         if not ip:
             return jsonr({'ok': False, 'error': 'the Pi has no network address the sensors could download from'}, 409)
@@ -4327,6 +4337,7 @@ def main():
     GLib.timeout_add_seconds(60, app.record_usage)              # the energy outlook and the statistics
     GLib.timeout_add_seconds(60, app.health_tick)               # what needs attention (Home, Settings, Telegram)
     GLib.timeout_add_seconds(routes_rules.RULES_TICK_S, app.rules_tick)    # the "when ... then" rules
+    app.update_all_resume()                                             # "Update all" goes on after the mods' own restart
     GLib.timeout_add_seconds(backup_wifi.TICK_S, app.backup_tick)       # the phone hotspot while the van Wi-Fi is gone
     GLib.timeout_add_seconds(5, lambda: (app.backup_tick(), False)[1])
     GLib.timeout_add_seconds(15, app.notify_check)

@@ -4480,6 +4480,8 @@ async function watchSenderUpdate() {
     const card = $('#sendercard');                 // "Installed" shows the new version without a reload
     if (card) card.replaceChildren(senderBox());
     renderUpdateBanner();
+    const list = S.tab === 'update' && $('#updlist');
+    if (list) drawUpdates(list, false);            // the next one may go now
   }
 }
 async function watchUpdateLog() {
@@ -4528,8 +4530,8 @@ function updRow(o) {
     h('span', { class: 'lic' }, ico(o.icon)),
     h('span', { class: 'lt' }, h('b', {}, o.name), h('small', {}, (o.installed || '–') + (o.latest && o.state === 'update' ? ' → ' + o.latest : ''))),
     h('span', { class: 'chip ' + chip[0] }, chip[1]),
-    h('button', { type: 'button', class: 'btn small' + (o.state === 'update' ? ' primary' : ''), disabled: !canEdit() || !!o.busy || o.state === 'offline' || !o.go, onclick: o.go },
-      o.busy ? 'Updating…' : o.state === 'update' ? 'Update' : 'Reinstall'));
+    h('button', { type: 'button', class: 'btn small' + (o.state === 'update' ? ' primary' : ''), title: o.wait || null, disabled: !canEdit() || !!o.busy || !!o.wait || o.state === 'offline' || !o.go, onclick: o.go },
+      o.busy ? 'Updating…' : o.wait ? 'Waits' : o.state === 'update' ? 'Update' : 'Reinstall'));
 }
 
 async function drawUpdates(list, refresh) {
@@ -4539,6 +4541,8 @@ async function drawUpdates(list, refresh) {
   const rows = [], below = [];
   // the Venus OS mods (this page and the drivers)
   const d = m.ok ? m.data : {};
+  // Update all (routes_updates.py): mods, I/O extension, sensors; the buttons per device keep the same order
+  const all = d.all || {}, allOn = all.state === 'running', waits = d.waits || {};
   S.upd = d; if (d.running) S.updFailed = false;
   const modsGo = () => confirmThen('Download the latest Venus OS mods and restart the services?', async () => {
     progSet('mods', 'Starting the update…');
@@ -4550,7 +4554,7 @@ async function drawUpdates(list, refresh) {
     if (x) toast(x.data.message);
     watchUpdate();
   });
-  rows.push(h('div', { id: 'updbody' }, updRow({ name: 'Venus OS mods', icon: 'system', busy: d.running || S.updWatching,
+  rows.push(h('div', { id: 'updbody' }, updRow({ name: 'Venus OS mods', icon: 'system', wait: waits.mods, busy: d.running || S.updWatching,
     installed: (S.state.version || '') + (d.installed ? ' · ' + d.installed.slice(0, 7) : ''),
     latest: d.latest ? d.latest.slice(0, 7) + (d.date ? ' · ' + d.date.slice(0, 10) : '') : '',
     state: !m.ok ? 'unknown' : d.checking ? 'checking' : d.available ? 'update' : d.latest ? 'ok' : 'unknown', go: modsGo })));
@@ -4578,7 +4582,8 @@ async function drawUpdates(list, refresh) {
   if (msd.nodes.length) {
     const job = msd.fw_job;
     rows.push(h('div', { id: 'msfwcard' }, msd.nodes.map(n => updRow({ name: n.name, icon: n.type === 'presence' ? 'move' : 'air',
-      installed: n.fw, latest: msd.fw_latest, busy: !!(job && job.running),
+      wait: waits.ms,
+      installed: n.fw, latest: msd.fw_latest, busy: !!(job && job.running && (job.targets || []).includes(n.id)),
       state: !n.fw ? 'offline' : n.update ? 'update' : msd.fw_latest ? 'ok' : 'unknown',
       go: () => confirmThen('Update ' + n.name + ' to firmware ' + (msd.fw_latest || 'latest') + '? It restarts.', async () => {
         await post('/api/microsensor_update', { id: n.id }); setTimeout(() => drawUpdates(list, false), 3000);
@@ -4587,13 +4592,20 @@ async function drawUpdates(list, refresh) {
     if (msd.fw_error) below.push(h('div', { class: 'muted' }, 'Micro sensors: ' + msd.fw_error));
   }
   const checking = d.checking || (S.senderFw && S.senderFw.checking);
+  const any = (d.available && d.installed) || senderUpdate() || msd.nodes.some(n => n.update);
+  const head = !any && !all.state ? null : h('div', { class: 'row', id: 'updall', style: 'align-items:center;margin:0 0 8px' },
+    allOn ? h('button', { type: 'button', class: 'btn small', disabled: !canEdit(), onclick: () => post('/api/update_all_stop', {}).then(() => drawUpdates(list, false)) }, 'Stop')
+      : any ? h('button', { type: 'button', class: 'btn primary', disabled: !canEdit(), onclick: () => confirmThen('Update everything? One by one: Venus OS mods, the I/O extension, then the sensors. Each is away for a moment while it restarts.', async () => {
+        await post('/api/update_all', {}); drawUpdates(list, false); }) }, 'Update all') : null,
+    all.state ? h('div', { style: 'flex:1;min-width:0' }, wifiMsg(allOn ? 'trying' : all.state === 'done' ? 'ok' : 'failed', all.msg),
+      (all.done || []).length ? h('small', { class: 'muted' }, 'Done: ' + all.done.join(', ')) : null) : null);
   swapIn(list, [h('div', { class: 'uhead' }, h('h3', {}, 'Devices'),
       h('button', { type: 'button', class: 'btn small', disabled: !!checking, onclick: () => drawUpdates(list, true) }, checking ? 'Checking…' : 'Check for updates')),
-    ...rows, ...below,
+    head, ...rows, ...below,
     canEdit() ? null : h('div', { class: 'muted', style: 'margin-top:6px' }, ['Unlock the page to update. ', h('a', { href: '#', onclick: ev => { ev.preventDefault(); unlock(); } }, 'Unlock')])].filter(Boolean));
   if (d.running && !S.updWatching) watchUpdate();             // running (another tab, a reload): follow it
   const msRunning = !!(ms.ok && ms.data.fw_job && ms.data.fw_job.running);       // a sensor update: its log follows
-  if (checking || msRunning) setTimeout(() => { if (S.tab === 'update' && $('#updlist') === list) drawUpdates(list, false); }, 2000);
+  if (checking || msRunning || allOn) setTimeout(() => { if (S.tab === 'update' && $('#updlist') === list) drawUpdates(list, false); }, 2000);
 }
 
 // the I/O extension's row: the Pi sends the file over the Wi-Fi network
@@ -4608,7 +4620,7 @@ function ioUpdRow() {
     if (x.ok) watchSenderUpdate();
   });
   if (senderBusy() && !S.fwWatching) setTimeout(watchSenderUpdate, 0);   // running (another tab, a reload): follow it
-  return updRow({ name: 'I/O extension', icon: 'chip', installed: inst, latest, busy: S.fwWatching,
+  return updRow({ name: 'I/O extension', icon: 'chip', installed: inst, latest, wait: ((S.upd || {}).waits || {}).io, busy: S.fwWatching,
     state: noData ? 'offline' : S.senderFw && S.senderFw.checking ? 'checking' : newer ? 'update' : inst && latest ? 'ok' : 'unknown', go });
 }
 // the I/O extension's firmware box: the row on Updates, the card on Devices → I/O extension

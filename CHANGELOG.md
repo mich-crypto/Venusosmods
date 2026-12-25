@@ -5,6 +5,9 @@ The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van
 (`android/release/latest.json`).
 
 ## 2.38.0 – not released yet
+- **Updates in the right order.** Settings → Updates has **Update all**: Venus OS mods, then the I/O extension, then the
+  sensors one by one. The next starts only when the one before works again; it stops when one fails. The buttons per device
+  keep the same order and never run two updates at once.
 - **One Wi-Fi for the whole van** (Settings → Wi-Fi, was Connectivity). One list with every device, the network it
   is on and a link to its page; under it the saved and nearby networks, and *Other network…* for a hidden one.
   - *Take the other devices along* (on by default): the I/O extension and the micro sensors go to the new network

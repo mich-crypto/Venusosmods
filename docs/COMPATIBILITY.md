@@ -11,6 +11,16 @@ Venus OS mods has four parts with their own version numbers:
 
 The contracts between them are in [protocols/](protocols/README.md).
 
+## Update order
+
+Always: **Venus OS mods → I/O extension → micro sensors, one by one.** New mods work with older firmware, so nothing
+stops working while the devices still wait; new firmware may need the new mods. **Update all** on Settings → Updates
+does this by itself (`routes_updates.py`): the next one starts only when the one before runs its new version, a device
+that is not connected is skipped, and the run stops when an update fails. The buttons per device keep the same order (the
+server refuses one that is not next). The Van Display app shows the pages of the Pi and can be updated at any time.
+
+So a firmware or protocol change only adds fields: new mods must keep working with older firmware.
+
 ## Features that need a minimum version
 
 | Feature | Mods | I/O firmware | Micro sensor | App |
@@ -40,6 +50,7 @@ The contracts between them are in [protocols/](protocols/README.md).
 | The I/O extension checks GitHub by itself and shows a new version on every tab | – | 5.22 (`fw_checked_s`) | – | – |
 | The I/O extension keeps the EBL's 12 V system on (after a start and when it went off) | – | 5.23 (`ebl keep`, `io.ebl.keep`) | – | – |
 | Wi-Fi joining the same everywhere: saved and nearby networks, connecting / connected / wrong password under the list; Device pages card with links to every device | 2.37.4 | 5.28 (`join`, `jn`; older boards: no message, the rest works) | firmware 1.0.22 (page only) | – |
+| Update all in a fixed order (mods, I/O extension, sensors one by one) | 2.38.0 | 5.0 (from 5.29 its page inside the mods leaves installing to Updates) | 1.0.1 | – |
 | One Wi-Fi for the whole van: devices learn the networks of the Pi, come along to a new one, change to another known one by themselves | 2.38.0 | 5.29 (`wifi add`, `wifi try`, `wa`, hello; older boards stay on their network) | firmware 1.0.23 (`add`, `try`; older sensors stay) | – |
 | No low-voltage protection on the I/O extension (the JK BMS protects the battery); names of outputs and inputs kept the same on the board, in Venus OS and in Venus OS mods | 2.37.3 | 5.27 (older boards work: their LOW warning is simply not shown) | – | – |
 | Any input, output or sensor can be set to *not used*: left out of Venus OS, the pages and the alarms; names given on the I/O extension show in Venus OS | 2.37.2 | 5.26 (`use`, `unused`) | firmware 1.0.21 (`use_*` settings, `unused`) | – |

@@ -193,6 +193,31 @@ try {
     await page.locator('dialog#ask').getByRole('button', { name: 'Cancel' }).click();
     check(await page.locator('dialog#ask[open]').count() === 0 && await page.locator('#prog-mods').count() === 0,
       `${w}: Cancel closes the question and starts nothing`);
+    // the order: the server says who waits, Update all shows where it is
+    await page.route('**/api/update_check*', async r => {
+      const x = await r.fetch(), j = await x.json();
+      await r.fulfill({ json: { ...j, installed: 'a'.repeat(40), latest: 'b'.repeat(40), available: true,
+        waits: { mods: null, io: 'Update Venus OS mods first.', ms: 'Update Venus OS mods first.' }, all: null } });
+    });
+    await page.goto(base + '/#overview');
+    await page.goto(base + '/#update');
+    await page.locator('#updall').getByRole('button', { name: 'Update all' }).waitFor();
+    check(await page.locator('#sendercard button', { hasText: 'Waits' }).isDisabled()
+      && await page.locator('#msfwcard button', { hasText: 'Waits' }).count() === await page.locator('#msfwcard button').count(),
+      `${w}: the I/O extension and the sensors wait for the mods`);
+    await shot(page, `${w}-07b-update-order`);
+    await page.unroute('**/api/update_check*');
+    await page.route('**/api/update_check*', async r => {
+      const x = await r.fetch(), j = await x.json(), on = 'Update all is running.';
+      await r.fulfill({ json: { ...j, waits: { mods: on, io: on, ms: on }, all: { state: 'running', msg: 'I/O extension…', done: ['Venus OS mods'] } } });
+    });
+    await page.goto(base + '/#overview');
+    await page.goto(base + '/#update');
+    await page.locator('#updall').getByRole('button', { name: 'Stop' }).waitFor();
+    check(/I\/O extension….*Done: Venus OS mods/s.test(await page.locator('#updall').innerText())
+      && await page.locator('#updbody button', { hasText: 'Waits' }).isDisabled(), `${w}: Update all shows where it is`);
+    await shot(page, `${w}-07c-update-all`);
+    await page.unroute('**/api/update_check*');
     await page.goto(base + '/#connect');
     await page.locator('#netdevs .lrow').nth(3).waitFor();
     check(await page.locator('#netdevs .lrow').count() === 4 && await page.locator('#netdevs .lrow', { hasText: 'I/O extension' }).getByRole('link').count() === 1,

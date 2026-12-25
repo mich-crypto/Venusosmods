@@ -281,10 +281,12 @@ function fwShow(s){const n=s.fw_latest&&vnewer(s.fw_latest,s.version),net=!!s.st
   :!net?'To update from GitHub, join a Wi-Fi with internet (Wi-Fi tab). Or update from Venus OS mods: Settings → Updates.'
   :s.fw_check?'Could not check: '+s.fw_check:s.fw_latest?(n?'Version '+s.fw_latest+' is available.':'Up to date'+(s.fw_checked_s>=0?' (checked '+fwAgo(s.fw_checked_s)+').':'.')):'Not checked yet.';
  $('fwnew').className=s.fw_err||s.fw_check&&s.fw_check!=='checking'?'bad-txt':n?'':'mut';
- $('fwchk').disabled=!net||busy||s.fw_check==='checking';$('fwinst').style.display=n&&!busy&&net?'':'none';
- $('fwban').style.display=n&&net||busy?'flex':'none';$('fwban-t').textContent=busy?'Updating the firmware… the board restarts by itself.':'Firmware '+s.fw_latest+' available (this is '+s.version+')';
+ $('fwchk').disabled=!net||busy||s.fw_check==='checking';$('fwinst').style.display=n&&!busy&&net&&!inMods?'':'none';
+ $('fwban').style.display=n&&net&&!inMods||busy?'flex':'none';$('fwban-t').textContent=busy?'Updating the firmware… the board restarts by itself.':'Firmware '+s.fw_latest+' available (this is '+s.version+')';
  $('fwban-b').style.display=busy?'none':''}
-function fwInstall(){if(confirm('Download firmware '+((S&&S.fw_latest)||'')+' from GitHub and install it? The board restarts by itself (1–2 min). If anything fails it keeps this firmware.'))cmd('fwget latest',1)}
+// inside Venus OS mods its Updates page installs it, in the safe order (mods, this board, sensors) (5.29)
+const inMods=self!==top;
+function fwInstall(){if(confirm((S&&S.pi_ago_s>=0&&S.pi_ago_s<300?'Update Venus OS mods first, if it has an update.\n\n':'')+'Download firmware '+((S&&S.fw_latest)||'')+' from GitHub and install it? The board restarts by itself (1–2 min). If anything fails it keeps this firmware.'))cmd('fwget latest',1)}
 const KIND={a:'analog in',i:'digital in',o:'output',b:'bus / other'};
 async function pins(){try{const r=await fetch('/api/pins');const d=await r.json();
  $('pins-hw').textContent=d.devkit?'ESP32-S3 dev board build: only these pins are used.':'I/O board rev 0.5 build (pins.h).';
