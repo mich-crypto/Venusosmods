@@ -9,7 +9,7 @@
 //   GET  /api/config       settings with ranges and help        POST /api/config  change them
 //   GET  /api/wifiscan     networks nearby (202 while scanning)                     POST /api/wifi    ssid, pass: join
 //   POST /api/cmd  c=      arm | disarm | reboot | factory-reset | calibrate [s] | frc <ppm> | fwget <url>
-//                          | github-check | github-install | led on|off | unpair
+//                          | github-check | github-install | led on|off | homey test | unpair
 //                          | backup (+ ssid, pass: the phone hotspot while the van Wi-Fi is gone; empty ssid = none)
 //   POST /api/pair         token, port: Venus Mods adds the sensor
 //   GET  /api/log          debug log                            GET  /api/history  the page's graphs
@@ -266,7 +266,7 @@ static String statusJson() {
   j += ",\"name\":\"" + jsonEsc(cfg.name) + "\",\"up\":" + String(millis() / 1000);
   j += ",\"detect\":\"" + jsonEsc(detectNote) + "\",\"led\":[" + c.r + "," + c.g + "," + c.b + "]";
   j += ",\"locked\":" + String(jb(cfg.pagePass.length() > 0)) + ",\"heap\":" + String(ESP.getFreeHeap());
-  j += "," + net_json() + "," + link_json() + "," + ota_json() + "," + clock_json();
+  j += "," + net_json() + "," + link_json() + "," + homey_json() + "," + ota_json() + "," + clock_json();
   if (nodeType == NODE_PRESENCE) j += "," + radar_json();
   if (nodeType == NODE_AIR) j += "," + scd_json() + ",\"led_on\":" + jb(cfg.ledOn);
   // 1.0.21: parts that are not used (the Pi leaves them out of Venus OS and the alarms)
@@ -451,6 +451,8 @@ static void handleCmd() {
       if (s != bkSsid || p != bkPass) { bkSsid = s; bkPass = p; saveWifi(); if (bk.onBackup) staDirty = true; }
       r = "ok backup '" + bkSsid + "'";
     }
+  } else if (word == "homey" && rest == "test") {
+    r = homey_test(); if (r.length()) code = 409; else r = "Homey got the test event. In a Flow: Logic, Webhook event received.";
   } else if (word == "unpair") {
     link_unpair(); r = "Removed from Venus OS.";
   } else {

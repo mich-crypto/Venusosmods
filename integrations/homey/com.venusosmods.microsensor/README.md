@@ -1,5 +1,8 @@
 # Micro sensors in Homey
 
+> Don't want to install an app? Since firmware 1.0.23 the sensors can push to Homey's built-in webhook
+> instead: see [docs/microsensor/homey.md](../../../docs/microsensor/homey.md).
+
 A Homey Pro app that adds the micro sensors (`firmware/microsensor`) as Homey devices:
 
 | Device | Capabilities | Flow cards you get |

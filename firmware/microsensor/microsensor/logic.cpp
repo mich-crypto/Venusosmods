@@ -279,3 +279,46 @@ const char *wifiFailText(WifiFail k) {
     default: return "The sensor could not join.";
   }
 }
+
+// ------------------------------------------------------------------ Homey
+void homeySlug(const char *name, char *out, size_t n) {
+  if (!n) return;
+  size_t k = 0, max = n - 1 < 24 ? n - 1 : 24;
+  bool sep = false;
+  for (const char *p = name ? name : ""; *p && k < max; p++) {
+    char c = *p;
+    if (c >= 'A' && c <= 'Z') c = (char)(c - 'A' + 'a');
+    if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) {
+      if (sep && k && k < max - 1) out[k++] = '_';
+      sep = false;
+      out[k++] = c;
+    } else {
+      sep = true;                       // spaces, punctuation and UTF-8 bytes: one '_' between words
+    }
+  }
+  out[k] = 0;
+  if (!k) { strncpy(out, "microsensor", n - 1); out[n - 1] = 0; }
+}
+
+static bool urlPut(char *out, size_t n, size_t &k, const char *s, bool encode) {
+  static const char HEX[] = "0123456789ABCDEF";
+  for (; *s; s++) {
+    unsigned char c = (unsigned char)*s;
+    bool plain = !encode || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
+                 c == '-' || c == '_' || c == '.' || c == '~';
+    if (plain) { if (k + 1 >= n) return false; out[k++] = (char)c; }
+    else { if (k + 3 >= n) return false; out[k++] = '%'; out[k++] = HEX[c >> 4]; out[k++] = HEX[c & 15]; }
+  }
+  out[k] = 0;
+  return true;
+}
+
+bool homeyPath(int model, const char *event, const char *tag, char *out, size_t n) {
+  size_t k = 0;
+  if (!n) return false;
+  out[0] = 0;
+  bool ok = model == 2019
+    ? urlPut(out, n, k, "/api/manager/logic/webhook/", false) && urlPut(out, n, k, event, true) && urlPut(out, n, k, "?tag=", false)
+    : urlPut(out, n, k, "/webhook?event=", false) && urlPut(out, n, k, event, true) && urlPut(out, n, k, "&tag=", false);
+  return ok && urlPut(out, n, k, tag ? tag : "", true);
+}
