@@ -1,0 +1,368 @@
+(session "microsensor-board"
+  (base_design "microsensor-board")
+  (placement
+    (resolution um 10)
+    (component microsensor:LED
+      (place J2 262000 -288000 front 0)
+    )
+    (component "D_DO-35_SOD27_P7.62mm_Horizontal"
+      (place D2 290000 -266000 front 0)
+    )
+    (component R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal
+      (place R1 290000 -236000 front 0)
+    )
+    (component microsensor:SCD40_module
+      (place U4 479000 -289000 front 0)
+    )
+    (component "microsensor:HLK-LD2410C"
+      (place U3 446000 -84000 front 0)
+    )
+    (component "microsensor:ESP32-C3_SuperMini"
+      (place U2 233800 -21000 front 0)
+    )
+    (component "D_DO-41_SOD81_P7.62mm_Horizontal"
+      (place D3 278200 -372000 front 180)
+    )
+    (component CP_Radial_D5.0mm_P2.00mm
+      (place C2 205000 -265000 front 0)
+      (place C1 130000 -260000 front 0)
+    )
+    (component "Converter_DCDC_RECOM_R-78E-0.5_THT"
+      (place U1 102000 -360000 front 0)
+    )
+    (component "D_DO-41_SOD81_P7.62mm_Horizontal::1"
+      (place D1 185000 -211200 front 90)
+    )
+    (component "Fuse_Bourns_MF-RG300"
+      (place F1 115000 -90000 front 0)
+    )
+    (component "TerminalBlock_Phoenix_MKDS-1,5-2-5.08_1x02_P5.08mm_Horizontal"
+      (place J1 50000 -150000 front 270)
+    )
+    (component MountingHole_3.2mm_M3
+      (place H4 630000 -370000 front 0)
+      (place H3 30000 -370000 front 0)
+      (place H2 630000 -30000 front 0)
+      (place H1 30000 -30000 front 0)
+    )
+  )
+  (was_is
+  )
+  (routes 
+    (resolution um 10)
+    (parser
+      (host_cad "KiCad's Pcbnew")
+      (host_version "9.0.9-9.0.9~ubuntu24.04.1")
+    )
+    (library_out 
+      (padstack "Via[0-1]_800:400_um"
+        (shape
+          (circle F.Cu 8000 0 0)
+        )
+        (shape
+          (circle B.Cu 8000 0 0)
+        )
+        (attach off)
+      )
+      (padstack "Via[0-1]_1000:500_um"
+        (shape
+          (circle F.Cu 10000 0 0)
+        )
+        (shape
+          (circle B.Cu 10000 0 0)
+        )
+        (attach off)
+      )
+      (padstack "Via[0-1]_800:400_um"
+        (shape
+          (circle F.Cu 8000 0 0)
+        )
+        (shape
+          (circle B.Cu 8000 0 0)
+        )
+        (attach off)
+      )
+      (padstack "Via[0-1]_1000:500_um"
+        (shape
+          (circle F.Cu 10000 0 0)
+        )
+        (shape
+          (circle B.Cu 10000 0 0)
+        )
+        (attach off)
+      )
+    )
+    (network_out 
+      (net VBAT
+        (wire
+          (path B.Cu 6000
+            50000 -150000
+            55000 -150000
+            115000 -90000
+          )
+        )
+      )
+      (net VFUSE
+        (wire
+          (path F.Cu 6000
+            185000 -135000
+            166000 -116000
+            166000 -102000
+          )
+        )
+      )
+      (net VIN
+        (wire
+          (path B.Cu 6000
+            185000 -211200
+            178800 -211200
+            130000 -260000
+          )
+        )
+        (wire
+          (path F.Cu 6000
+            102000 -360000
+            102000 -288000
+            130000 -260000
+          )
+        )
+      )
+      (net V5REG
+        (wire
+          (path F.Cu 6000
+            202000 -372000
+            205000 -369000
+            205000 -265000
+          )
+        )
+        (wire
+          (path B.Cu 6000
+            152800 -360000
+            165817 -360000
+          )
+        )
+        (wire
+          (path B.Cu 6000
+            165817 -360000
+            177817 -372000
+            202000 -372000
+          )
+        )
+      )
+      (net +5V
+        (wire
+          (path B.Cu 6000
+            446000 -84000
+            469031 -107031
+            469031 -140278
+          )
+        )
+        (wire
+          (path F.Cu 6000
+            469031 -140278
+            469031 -182648
+            385679 -266000
+            366200 -266000
+          )
+        )
+        (via "Via[0-1]_1000:500_um" 469031 -140278
+        )
+        (wire
+          (path B.Cu 6000
+            446000 -84000
+            446000 -60864
+            392119 -6983
+            261834 -6983
+            247817 -21000
+          )
+        )
+        (wire
+          (path B.Cu 6000
+            233800 -21000
+            247817 -21000
+          )
+        )
+        (wire
+          (path F.Cu 6000
+            366200 -266000
+            366200 -284000
+            278200 -372000
+          )
+        )
+      )
+      (net GND
+        (wire
+          (path F.Cu 6000
+            479000 -289000
+            479000 -274983
+          )
+        )
+        (wire
+          (path F.Cu 6000
+            479000 -274983
+            479548 -274435
+            479548 -135920
+            453028 -109400
+            446000 -109400
+          )
+        )
+        (wire
+          (path F.Cu 6000
+            233800 -46400
+            219622 -60578
+            219622 -259622
+            225000 -265000
+          )
+        )
+        (wire
+          (path F.Cu 6000
+            262000 -313400
+            225000 -276400
+            225000 -265000
+          )
+        )
+        (wire
+          (path F.Cu 6000
+            50000 -200800
+            93583 -200800
+            150000 -257217
+            150000 -260000
+          )
+        )
+        (wire
+          (path B.Cu 6000
+            150000 -260000
+            168964 -278964
+            213501 -278964
+            225000 -267465
+            225000 -265000
+          )
+        )
+        (wire
+          (path F.Cu 6000
+            150000 -260000
+            150000 -337400
+            127400 -360000
+          )
+        )
+        (wire
+          (path B.Cu 6000
+            479000 -289000
+            286400 -289000
+            262000 -313400
+          )
+        )
+      )
+      (net VLED
+        (wire
+          (path B.Cu 6000
+            290000 -266000
+            284000 -266000
+            262000 -288000
+          )
+        )
+      )
+      (net +3V3
+        (wire
+          (path B.Cu 3000
+            504400 -289000
+            464782 -249382
+            258555 -249382
+            208724 -199551
+            208724 -96876
+            233800 -71800
+          )
+        )
+      )
+      (net RADAR_TX
+        (wire
+          (path F.Cu 3000
+            233800 -173400
+            246704 -160496
+            246704 -152341
+            339945 -59100
+            391899 -59100
+            399098 -66299
+            399098 -138698
+            446000 -185600
+          )
+        )
+      )
+      (net RADAR_RX
+        (wire
+          (path B.Cu 3000
+            233800 -148000
+            220710 -134910
+            220710 -117663
+            228473 -109900
+            391693 -109900
+            406969 -125176
+            406969 -126511
+            440658 -160200
+            446000 -160200
+          )
+        )
+      )
+      (net RADAR_OUT
+        (wire
+          (path F.Cu 3000
+            446000 -134800
+            415951 -104751
+            415951 -50751
+            386200 -21000
+          )
+        )
+      )
+      (net SDA
+        (wire
+          (path B.Cu 3000
+            555200 -289000
+            469217 -203017
+            445445 -203017
+            403128 -160700
+            380618 -160700
+            370574 -150656
+            370574 -149645
+            343529 -122600
+            233800 -122600
+          )
+        )
+      )
+      (net SCL
+        (wire
+          (path B.Cu 3000
+            233800 -97200
+            233011 -97200
+            214915 -115296
+            214915 -197940
+            237028 -220053
+            460853 -220053
+            529800 -289000
+          )
+        )
+      )
+      (net LED_IO
+        (wire
+          (path F.Cu 3000
+            290000 -236000
+            304350 -221650
+            365452 -221650
+            373301 -213801
+            373301 -84698
+            373302 -84698
+            386200 -71800
+          )
+        )
+      )
+      (net LED_DIN
+        (wire
+          (path F.Cu 3000
+            262000 -338800
+            364800 -236000
+            366200 -236000
+          )
+        )
+      )
+    )
+  )
+)
