@@ -19,6 +19,10 @@ static Phone ph[MAXP];
 static int16_t phRssi[MAXP];
 static uint32_t phSeen[MAXP];
 static bool phHeard[MAXP], phNear[MAXP];
+// The phone's identity address. Once a phone is bonded, the Bluetooth controller resolves its private addresses
+// itself and reports this fixed address instead: match on it too. Found again at each start from the bonds.
+static uint8_t phId[MAXP][6];
+static bool phIdOk[MAXP];
 static AddrCache cache;
 static portMUX_TYPE mux = portMUX_INITIALIZER_UNLOCKED;
 
@@ -80,7 +84,7 @@ static void savePhone(int i) {
 }
 
 // ------------------------------------------------------------------ scanning
-static volatile uint32_t nPkt = 0, nRpa = 0, nMatch = 0, nConn = 0;
+static volatile uint32_t nPkt = 0, nRpa = 0, nMatch = 0, nConn = 0, nId = 0;
 static volatile int8_t matchMode = -1;     // which byte order matched (0 = as the spec says), for the page
 
 // One phone against one address, in all four byte orders: the spec order first. The library's byte order
@@ -96,9 +100,25 @@ static int matchAny(const uint8_t irk[16], const uint8_t a[6]) {
   return -1;
 }
 
+static void hit(int who, int rssi) {
+  nMatch++;
+  portENTER_CRITICAL(&mux);
+  phRssi[who] = phHeard[who] ? (int16_t)((3 * phRssi[who] + rssi) / 4) : (int16_t)rssi;
+  phSeen[who] = millis();
+  phHeard[who] = true;
+  portEXIT_CRITICAL(&mux);
+}
+
 static void onAdv(const BLEAdvertisedDevice &d) {
   nPkt++;
   const uint8_t *a = d.getAddress().data();
+  for (int i = 0; i < MAXP; i++) {
+    bool same;
+    portENTER_CRITICAL(&mux);
+    same = ph[i].used && phIdOk[i] && !memcmp(phId[i], a, 6);
+    portEXIT_CRITICAL(&mux);
+    if (same) { nId++; hit(i, d.getRSSI()); return; }
+  }
   if (!isResolvableAddr(a) && (a[0] & 0xC0) != 0x40) return;   // not a private address in either order
   nRpa++;
   int8_t who;
@@ -124,13 +144,24 @@ static void onAdv(const BLEAdvertisedDevice &d) {
     portEXIT_CRITICAL(&mux);
   }
   if (who < 0) return;
-  nMatch++;
-  int rssi = d.getRSSI();
-  portENTER_CRITICAL(&mux);
-  phRssi[who] = phHeard[who] ? (int16_t)((3 * phRssi[who] + rssi) / 4) : (int16_t)rssi;
-  phSeen[who] = millis();
-  phHeard[who] = true;
-  portEXIT_CRITICAL(&mux);
+  hit(who, d.getRSSI());
+}
+
+// Each bond whose key belongs to one of our phones gives that phone's identity address.
+static void mapBonds() {
+  int found = 0;
+  for (const BTAddress &b : BLE.getSecurity().getBondedDevices()) {
+    uint8_t irk[16];
+    if (!BLE.getPeerIRK(b, irk)) continue;
+    for (int i = 0; i < MAXP; i++) {
+      if (!ph[i].used || memcmp(ph[i].irk, irk, 16)) continue;
+      portENTER_CRITICAL(&mux);
+      memcpy(phId[i], b.data(), 6); phIdOk[i] = true;
+      portEXIT_CRITICAL(&mux);
+      found++;
+    }
+  }
+  dlog("Bluetooth: %d paired phone(s) found in the bonds", found);
 }
 
 // ------------------------------------------------------------------ pairing server
@@ -206,6 +237,7 @@ static void afterAuth() {
   if (!got) { setMsg("The phone paired but did not hand over its Bluetooth identity. Try again."); dlog("pair: no IRK"); }
   else {
     int r = addPhone(irk);
+    if (r >= 0) { portENTER_CRITICAL(&mux); memcpy(phId[r], authAddr.data(), 6); phIdOk[r] = true; portEXIT_CRITICAL(&mux); }
     if (r >= 0) setMsg(String("Paired: ") + ph[r].name + ". Rename it below if you like.");
     else if (r == -1) setMsg("Already 4 phones paired: forget one first.");
     else setMsg(String("This phone was already paired (") + ph[-2 - r].name + ").");
@@ -245,6 +277,7 @@ static void startBle() {
   sc.onResult(onAdv);
   up = true; err = "";
   dlog("Bluetooth on");
+  mapBonds();
 }
 
 static void bleOff() {
@@ -273,14 +306,15 @@ String ble_cmd(const String &word, const String &rest) {
     msg = "";
     rtcMsgMagic = 0;
     restartSoon(800);
-    return "Restarting into pairing mode: the page is back in about 10 s.";
+    return millis() > 65000 ? "Restarting into pairing mode: the page is back in about 15 s."
+                            : "Restarting into pairing mode within a minute (a fresh update must run 1 min first).";
   }
   if (word == "phone-stop") { stopPairing(); msg = ""; if (pairBoot) restartSoon(800); return "Stopped."; }
   int i = rest.toInt();
   if (i < 0 || i >= MAXP || !ph[i].used || !isDigit(rest.length() ? rest[0] : 'x')) return "No such phone.";
   if (word == "phone-forget") {
     portENTER_CRITICAL(&mux);
-    ph[i].used = false; phHeard[i] = phNear[i] = false; cache.clear();
+    ph[i].used = false; phHeard[i] = phNear[i] = false; phIdOk[i] = false; cache.clear();
     portEXIT_CRITICAL(&mux);
     savePhone(i);
     return "Forgotten.";
@@ -302,7 +336,9 @@ String ble_cmd(const String &word, const String &rest) {
 void ble_poll() {
   if (!loaded) loadPhones();
   uint32_t now = millis();
-  if (restartAt && (int32_t)(now - restartAt) >= 0 && !ota_busy()) {
+  // A restart in the first minute after an update makes the bootloader go back to the old firmware
+  // (ota_guard.h): wait until the new one has passed its trial.
+  if (restartAt && (int32_t)(now - restartAt) >= 0 && !ota_busy() && now > 65000) {
     dlog("restart (%s)", pairBoot ? "pairing done" : "into pairing");
     hist_save();
     delay(100);
@@ -368,7 +404,7 @@ String ble_json() {
              String(pairUntil ? (long)((pairUntil - now) / 1000) : 0L) + ",\"name\":\"" + jsonEsc(bleName()) + "\"";
   BLEScan sc = up ? BLE.getScan() : BLEScan();
   j += ",\"bt\":{\"up\":" + String(jb(up)) + ",\"scan\":" + jb(up && sc && sc.isScanning()) + ",\"pkt\":" + String(nPkt) +
-       ",\"rpa\":" + String(nRpa) + ",\"match\":" + String(nMatch) + ",\"mode\":" + String(matchMode) + ",\"free_kb\":" + String(ESP.getMaxAllocHeap() / 1024) + "}";
+       ",\"rpa\":" + String(nRpa) + ",\"match\":" + String(nMatch) + ",\"by_id\":" + String(nId) + ",\"mode\":" + String(matchMode) + ",\"free_kb\":" + String(ESP.getMaxAllocHeap() / 1024) + "}";
   j += ",\"msg\":\"" + jsonEsc(msg) + "\",\"err\":\"" + jsonEsc(err) + "\",\"threshold\":" + String(cfg.phRssi) + ",\"list\":[";
   bool first = true;
   for (int i = 0; i < MAXP; i++) {
