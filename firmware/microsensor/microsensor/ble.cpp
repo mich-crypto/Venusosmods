@@ -66,7 +66,7 @@ static void loadPhones() {
   loaded = true;
   if (rtcMsgMagic == MAGIC) { rtcMsg[sizeof rtcMsg - 1] = 0; msg = rtcMsg; }
   rtcMsgMagic = 0;                                                // shown after this one restart only
-  if (rtcPair == MAGIC) { pairBoot = true; pairUntil = millis() + PAIR_MS + 5000; }
+  if (rtcPair == MAGIC) { pairBoot = true; pairUntil = millis() + PAIR_MS + 10000; dlog("pairing mode: Bluetooth starts in a few seconds"); }
   rtcPair = 0;
 }
 
@@ -80,7 +80,7 @@ static void savePhone(int i) {
 }
 
 // ------------------------------------------------------------------ scanning
-static volatile uint32_t nPkt = 0, nRpa = 0, nMatch = 0;
+static volatile uint32_t nPkt = 0, nRpa = 0, nMatch = 0, nConn = 0;
 static volatile int8_t matchMode = -1;     // which byte order matched (0 = as the spec says), for the page
 
 // One phone against one address, in all four byte orders: the spec order first. The library's byte order
@@ -157,7 +157,7 @@ static bool makeServer() {
   srv = BLE.createServer();
   if (!srv) { err = "Bluetooth: no server"; return false; }
   srv.advertiseOnDisconnect(false);
-  srv.onConnect([](BLEServer &, const BLEConnInfo &c) { connHandle = c.getHandle(); secPending = true; });
+  srv.onConnect([](BLEServer &, const BLEConnInfo &c) { connHandle = c.getHandle(); secPending = true; nConn++; });
   srv.onDisconnect([](BLEServer &, const BLEConnInfo &, uint8_t) { connHandle = 0xFFFF; });
   BLEHIDDevice hid(srv);
   hid.manufacturer("Venus Mods");
@@ -196,6 +196,7 @@ static void stopPairing() {
 
 static void afterAuth() {
   authDone = false;
+  dlog("pairing: %s", authOk ? "phone paired" : "pairing failed");
   if (!authOk) { setMsg("Pairing failed. Try again; if the iPhone already lists the sensor, tap (i) → Forget This Device first."); restartSoon(3000); return; }
   uint8_t irk[16];
   bool got = BLE.getPeerIRK(authAddr, irk);
@@ -216,16 +217,18 @@ static void afterAuth() {
 }
 
 static String openPairing() {
-  if (!makeServer()) return err;
+  dlog("pairing: setting up");
+  if (!makeServer()) { dlog("pairing: %s", err.c_str()); return err; }
   BLEAdvertising adv = BLE.getAdvertising();
   adv.reset();
   adv.setName(bleName());
   adv.addServiceUUID(BLEUUID((uint16_t)0x1812));
   adv.setAppearance(0x03C0);
   adv.setScanResponse(true);
-  if (!adv.start(PAIR_MS)) return "Bluetooth: could not advertise.";
+  BTStatus as = adv.start(PAIR_MS);
+  if (!as) { dlog("pairing: advertising failed: %s", as.toString()); return String("Bluetooth: could not advertise (") + as.toString() + ")"; }
   pairUntil = millis() + PAIR_MS;
-  dlog("pairing: open for 3 min");
+  dlog("pairing: open for 3 min as '%s' (advertising %s)", bleName().c_str(), adv.isAdvertising() ? "on" : "OFF");
   return "";
 }
 
@@ -320,8 +323,9 @@ void ble_poll() {
     if (!anyPhone && !pairBoot) return;              // nothing to look for: Bluetooth stays off
     if (srvMade) { restartSoon(1000); return; }      // the pairing server can't be set up twice in one run
     if (lastTry && now - lastTry < 60000) return;
-    if (now < (pairBoot ? 3000u : 8000u)) return;    // Wi-Fi first
+    if (now < 8000u) return;                         // Wi-Fi first: starting both at once can hang
     lastTry = now ? now : 1;
+    dlog("Bluetooth starting (free %u kB)", (unsigned)(ESP.getMaxAllocHeap() / 1024));
     startBle();
     if (!up) return;
     if (pairBoot && !srvMade) {
@@ -329,7 +333,7 @@ void ble_poll() {
       if (e.length()) { setMsg("Pairing did not start: " + e); restartSoon(3000); }
     }
   }
-  if (secPending && connHandle != 0xFFFF) { secPending = false; BLE.getSecurity().startSecurity(connHandle); }
+  if (secPending && connHandle != 0xFFFF) { secPending = false; dlog("pairing: a phone connected, asking it to pair"); BLE.getSecurity().startSecurity(connHandle); }
   if (authDone) afterAuth();
   if (dropAt && (int32_t)(now - dropAt) >= 0) {
     dropAt = 0;
