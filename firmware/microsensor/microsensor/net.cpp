@@ -265,7 +265,7 @@ static String statusJson() {
   String j = "{\"fw\":\"" FW_VERSION "\",\"id\":\"" + nodeId + "\",\"type\":\"" + nodeTypeName(nodeType) + "\"";
   j += ",\"name\":\"" + jsonEsc(cfg.name) + "\",\"up\":" + String(millis() / 1000);
   j += ",\"detect\":\"" + jsonEsc(detectNote) + "\",\"led\":[" + c.r + "," + c.g + "," + c.b + "]";
-  j += ",\"locked\":" + String(jb(cfg.pagePass.length() > 0)) + ",\"heap\":" + String(ESP.getFreeHeap());
+  j += ",\"locked\":" + String(jb(cfg.pagePass.length() > 0)) + ",\"heap\":" + String(ESP.getFreeHeap()) + ",\"heap_max\":" + String(ESP.getMaxAllocHeap());
   j += "," + net_json() + "," + link_json() + "," + ble_json() + "," + ota_json() + "," + clock_json();
   if (nodeType == NODE_PRESENCE) j += "," + radar_json();
   if (nodeType == NODE_AIR) j += "," + scd_json() + ",\"led_on\":" + jb(cfg.ledOn);
@@ -451,6 +451,8 @@ static void handleCmd() {
       if (s != bkSsid || p != bkPass) { bkSsid = s; bkPass = p; saveWifi(); if (bk.onBackup) staDirty = true; }
       r = "ok backup '" + bkSsid + "'";
     }
+  } else if (word.startsWith("phone-")) {
+    r = ble_cmd(word, rest);
   } else if (word == "unpair") {
     link_unpair(); r = "Removed from Venus OS.";
   } else {

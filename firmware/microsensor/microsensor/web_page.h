@@ -69,13 +69,15 @@ details summary{cursor:pointer;color:var(--mut);font-size:14px;padding:4px 0}
 <section data-tab="Status">
   <div class="card hide" id="addHint" style="border-color:var(--bt)"><b>Add in Venus OS</b><div class="mut">Mods page → popup “New micro sensor” → Add</div></div>
 
-  <div class="card hide" id="trk">
-    <div class="row" style="margin:0;justify-content:space-between;align-items:center">
-      <div><div class="mut">Find My tracker</div><b id="trk-st" style="font-size:20px">–</b><div class="mut" id="trk-sub">–</div></div>
-      <div style="text-align:right"><div class="mut">Signal</div><b id="trk-rssi">–</b></div>
-    </div>
-    <div class="scale" style="margin-top:10px;background:linear-gradient(90deg,var(--line),var(--ok))"><i id="trk-needle"></i></div>
-    <div class="ticks"><span>far</span><span id="trk-thr">nearby from –75 dBm</span><span>close</span></div>
+  <div class="card hide" id="ph">
+    <div class="hhead"><h2>iPhones</h2><button id="phPair" onclick="phCmd('phone-pair')">Pair iPhone</button></div>
+    <div id="phPairing" class="hide" style="border:1px solid var(--bt);border-radius:10px;padding:10px;margin:8px 0">
+      <b>Pairing open · <span id="phLeft">3:00</span></b>
+      <ol style="margin:6px 0 4px 18px;padding:0;line-height:1.5"><li>On the iPhone: <b>Settings → Bluetooth</b></li>
+      <li>Under <i>Other devices</i> tap <b id="phName">–</b>, then <b>Pair</b></li></ol>
+      <button class="lnk" onclick="phCmd('phone-stop')">Cancel</button></div>
+    <div id="phList"></div>
+    <div class="msg" id="m-ph"></div>
   </div>
 
   <div id="st-air" class="hide">
@@ -255,14 +257,15 @@ function pres(){const r=S.radar,a=S.alarm;$('st-pres').classList.remove('hide');
   $('bars').innerHTML=r.gm.map((m,i)=>`<div><b style="height:${m}%"></b><b class="s" style="height:${r.gs[i]}%"></b>${ms[i]!=null?`<u style="bottom:${ms[i]}%"></u><u class="s" style="bottom:${ss[i]}%"></u>`:''}</div>`).join('');
   $('gticks').innerHTML=r.gm.map((_,i)=>`<span>${(i*r.gate_cm/100).toFixed(i?2:0)}</span>`).join('');
   $('calBtn').disabled=r.calib_s>0;if(r.calib_s>0)$('m-cal').textContent=r.calib_s+' s left';}
-function trk(){const t=S.trk;$('trk').classList.toggle('hide',!t||!t.on);if(!t||!t.on)return;
-  const any=t.count>0;$('trk-st').textContent=t.err?'Bluetooth off':t.near?'Nearby':any?'Further away':'Not seen';
-  $('trk-st').style.color=t.near?'var(--ok)':'';
-  $('trk-sub').textContent=t.err?t.err:any?(t.count>1?t.count+' Find My tags heard · ':'')+(t.state==='with owner'?'its iPhone is with it':'away from its iPhone'):'no AirTag or Find My tag heard in the last 30 s';
-  $('trk-rssi').textContent=any?t.rssi+' dBm':'–';
-  $('trk-needle').style.left=(any?Math.max(0,Math.min(100,(t.rssi+100)/60*100)):0)+'%';$('trk-needle').style.opacity=any?1:.25;
-  $('trk-thr').textContent='nearby from '+t.threshold+' dBm';}
-function render(){if(!S)return;$('name').innerHTML=esc(S.name)+` <span class="mut" style="font-size:14px;vertical-align:middle">v${esc(S.fw)}</span>`;pills();trk();
+async function phCmd(c){const r=await post('/api/cmd',{c});msg('m-ph',r);poll()}
+function phRen(i,old){const n=prompt('Name',old);if(n&&n.trim())phCmd('phone-name '+i+' '+n.trim())}
+function phAgo(s){return s<0?'not heard yet':s<60?s+' s ago':Math.floor(s/60)+' min ago'}
+function phones(){const p=S.phones;$('ph').classList.toggle('hide',!p||!p.on);if(!p||!p.on)return;
+  const open=p.pairing>0;$('phPairing').classList.toggle('hide',!open);$('phPair').classList.toggle('hide',open);
+  $('phLeft').textContent=Math.floor(p.pairing/60)+':'+String(p.pairing%60).padStart(2,'0');$('phName').textContent=p.name;
+  $('phList').innerHTML=p.err?`<div class="msg err">${esc(p.err)}</div>`:p.list.length?p.list.map(x=>`<div class="item"><span class="nm"><b style="color:${x.near?'var(--ok)':'var(--mut)'}">●</b> ${esc(x.name)}<br><span class="mut" style="font-size:13px">${x.near?'Here':'Away'} · ${x.rssi!=null?x.rssi+' dBm · ':''}${phAgo(x.ago_s)}</span></span><button class="lnk" onclick="phRen(${x.i},this.dataset.n)" data-n="${esc(x.name)}">Rename</button><button class="lnk" onclick="if(confirm('Forget this phone?'))phCmd('phone-forget ${x.i}')">Forget</button></div>`).join(''):'<div class="mut">No iPhone paired yet. Press Pair iPhone, then pair it in the iPhone’s Bluetooth settings (once).</div>';
+  if(p.msg&&!open&&$('m-ph').dataset.last!==p.msg){$('m-ph').dataset.last=p.msg;$('m-ph').textContent=p.msg;$('m-ph').className='msg '+(p.msg.startsWith('Paired')?'ok':'')}}
+function render(){if(!S)return;$('name').innerHTML=esc(S.name)+` <span class="mut" style="font-size:14px;vertical-align:middle">v${esc(S.fw)}</span>`;pills();phones();
   ['st-air','st-pres','st-unknown'].forEach(i=>$(i).classList.add('hide'));
   if(S.type==='air'&&S.air)air();else if(S.type==='presence'&&S.radar)pres();else{$('st-unknown').classList.remove('hide');$('detect').textContent=S.detect}
   const n=S.net,l=S.link;$('addHint').classList.toggle('hide',l.paired||!n.up);
@@ -334,7 +337,7 @@ function drawHist(){if(!H||!S)return;const now=Date.now()/1000,t0=now-HW,abs=t=>
 
 async function loadCfg(quiet){const r=await fetch('/api/config');C=await r.json();if(!quiet||tab==='Settings')renderCfg();render()}
 function renderCfg(){const groups={};C.fields.forEach(f=>(groups[f.g]=groups[f.g]||[]).push(f));
-  const order=['Radar','Alarm','LED','Sensor','Trackers','General'];
+  const order=['Radar','Alarm','LED','Sensor','Phones','General'];
   $('cfg').innerHTML=order.filter(g=>groups[g]).map(g=>`<div class="card"><h2>${g}</h2>${groups[g].map(field).join('')}</div>`).join('')+
     (groups.Advanced?`<details class="card"><summary>Advanced</summary>${groups.Advanced.map(field).join('')}</details>`:'');
   $('cfg-wifi').innerHTML=(groups['Wi-Fi']||[]).map(field).join('');}

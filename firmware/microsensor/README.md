@@ -49,17 +49,24 @@ Or with esptool: `esptool.py --chip esp32c3 write_flash 0x0 bin/FLASH-AT-0x0_mic
 4. Within about 10 s Venus Mods shows **New micro sensor found**. Press **Add**. The sensor is paired and
    appears in Venus Mods under **Micro sensors** and on the Venus OS D-Bus.
 
-## Find My trackers
+## iPhones nearby
 
-The node listens on Bluetooth for AirTags and other Find My tags (Fresh 'n Rebel Smart Finder, Chipolo
-Find My, …) and shows **Find My tracker: Nearby / Further away / Not seen** on its Status tab, with the
-signal strength and whether the tag's iPhone is with it. It only listens; it never connects or sends.
+The Status tab shows each paired iPhone as **Here** or **Away**, with its signal and when it was last heard.
 
-- Find My tags change their Bluetooth address all the time (that's Apple's privacy design), so the node
-  can't tell *your* tag from another one: it shows the strongest Find My tag it hears.
-- **Settings → Trackers**: turn it off, or set **Nearby from** (default −75 dBm, a few metres). Hold the
-  tag where it should count as "nearby" and read the signal on the Status tab.
-- A tag counts as gone after 30 s without hearing it.
+**Pairing (once per phone):** Status → **Pair iPhone**. For 3 min the sensor shows up on the iPhone under
+**Settings → Bluetooth → Other devices** (as a small remote control; it never sends anything to the phone).
+Tap it → **Pair**. The page says *Paired: iPhone 1*; rename it there. Up to 4 phones.
+
+- An iPhone changes its Bluetooth address every ~15 min. When it pairs it hands over its identity key (IRK),
+  and with that the sensor recognises each new address (AES, as the Bluetooth spec does it). Other people's
+  phones are never shown.
+- After pairing the sensor only listens. The iPhone keeps it in its list as *Not connected*; you can leave it or
+  tap (i) → **Forget This Device**: the sensor still recognises the phone. (A *Reset Network Settings* on the
+  iPhone gives it a new key: pair again.)
+- **Settings → Phones:** turn it off, **Here from** (default −85 dBm) and **Gone after** (default 2 min; a locked
+  iPhone in a pocket sends less often).
+- Bluetooth only runs while a phone is paired or pairing is open, and it goes off while the sensor talks to
+  GitHub or installs an update (HTTPS needs the memory).
 
 ## Updates
 

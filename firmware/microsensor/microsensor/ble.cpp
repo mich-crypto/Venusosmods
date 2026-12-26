@@ -1,79 +1,329 @@
-// Find My trackers nearby (AirTag, Fresh 'n Rebel Smart Finder and other Find My tags), by Bluetooth.
-// Listens only (passive scan, 30 % of the time, in 10 s rounds so the library's result list stays short);
-// never connects to anything. Find My tags change their address, so the page can only say that one is near,
-// how strong, and whether its owner's iPhone is with it (see logic.h).
+// Paired iPhones nearby, by Bluetooth.
+//
+// Pairing (once per phone): "Pair iPhone" on the page makes the sensor show up for 3 min in the iPhone's
+// Settings -> Bluetooth as a small remote control (a HID device, like a camera shutter button; it never sends
+// a key). Tapping it pairs the phone, and the phone hands over its identity key (IRK). The sensor keeps that key
+// and from then on recognises the phone's changing Bluetooth addresses (logic.h, rpaMatches). It only listens:
+// after pairing it doesn't advertise or connect any more.
+//
+// Bluetooth takes memory the HTTPS connection to GitHub needs: ble_pauseForNet() turns it off for updates.
 #include "common.h"
 #include <BLE.h>
+#include <Preferences.h>
 
-static TrackerTable table;
+static const int MAXP = 4;
+static const uint32_t PAIR_MS = 180000;
+
+struct Phone { bool used; char name[25]; uint8_t irk[16]; };
+static Phone ph[MAXP];
+static int16_t phRssi[MAXP];
+static uint32_t phSeen[MAXP];
+static bool phHeard[MAXP], phNear[MAXP];
+static AddrCache cache;
 static portMUX_TYPE mux = portMUX_INITIALIZER_UNLOCKED;
-static bool up = false, near = false;
-static uint32_t lastTry = 0;
-static String err;
-static TrackerTable::Best seen;
 
-static const uint32_t KEEP_MS = 30000;     // a tag not heard for this long is gone
+static bool up = false, srvMade = false, deadUntilRestart = false, loaded = false;
+static uint32_t lastTry = 0, holdUntil = 0, pairUntil = 0;
+static String err, msg;
+static BLEServer srv;
+static volatile bool authDone = false, authOk = false;
+static volatile uint16_t connHandle = 0xFFFF;
+static volatile bool secPending = false;
+static BTAddress authAddr;
+static uint32_t dropAt = 0;
 
+// ------------------------------------------------------------------ stored phones
+static void loadPhones() {
+  Preferences p;
+  memset(ph, 0, sizeof ph);
+  if (p.begin("phones", true)) {
+    for (int i = 0; i < MAXP; i++) {
+      String k = "k" + String(i);
+      if (p.getBytesLength(k.c_str()) != 16) continue;
+      p.getBytes(k.c_str(), ph[i].irk, 16);
+      String n = p.getString(("n" + String(i)).c_str(), "iPhone " + String(i + 1));
+      strlcpy(ph[i].name, n.c_str(), sizeof ph[i].name);
+      ph[i].used = true;
+    }
+    p.end();
+  }
+  loaded = true;
+}
+
+static void savePhone(int i) {
+  Preferences p;
+  if (!p.begin("phones", false)) return;
+  String k = "k" + String(i), n = "n" + String(i);
+  if (ph[i].used) { p.putBytes(k.c_str(), ph[i].irk, 16); p.putString(n.c_str(), ph[i].name); }
+  else { p.remove(k.c_str()); p.remove(n.c_str()); }
+  p.end();
+}
+
+// ------------------------------------------------------------------ scanning
 static void onAdv(const BLEAdvertisedDevice &d) {
-  size_t len = 0;
-  const uint8_t *m = d.getManufacturerData(&len);
-  FindMyState st = findMyState(m, len);
-  if (st == FM_NONE) return;
-  uint32_t key = fnv1a(d.getAddress().data(), 6);
-  uint32_t now = millis();
+  const uint8_t *a = d.getAddress().data();
+  if (!isResolvableAddr(a)) return;          // iPhones always use resolvable private addresses
+  int8_t who;
+  bool known;
   portENTER_CRITICAL(&mux);
-  table.see(key, d.getRSSI(), st, now);
+  known = cache.find(a, who);
+  portEXIT_CRITICAL(&mux);
+  if (!known) {
+    who = -1;
+    for (int i = 0; i < MAXP && who < 0; i++) {
+      uint8_t irk[16];
+      bool used;
+      portENTER_CRITICAL(&mux);
+      used = ph[i].used;
+      memcpy(irk, ph[i].irk, 16);
+      portEXIT_CRITICAL(&mux);
+      if (used && rpaMatches(irk, a)) who = i;
+    }
+    portENTER_CRITICAL(&mux);
+    cache.put(a, who);
+    portEXIT_CRITICAL(&mux);
+  }
+  if (who < 0) return;
+  int rssi = d.getRSSI();
+  portENTER_CRITICAL(&mux);
+  phRssi[who] = phHeard[who] ? (int16_t)((3 * phRssi[who] + rssi) / 4) : (int16_t)rssi;
+  phSeen[who] = millis();
+  phHeard[who] = true;
   portEXIT_CRITICAL(&mux);
 }
 
+// ------------------------------------------------------------------ pairing server
+// A consumer-control remote with volume up/down (never sent): iOS lists it under Settings -> Bluetooth.
+static const uint8_t REPORT_MAP[] = {
+  0x05, 0x0C, 0x09, 0x01, 0xA1, 0x01, 0x85, 0x01, 0x15, 0x00, 0x25, 0x01, 0x75, 0x01,
+  0x95, 0x02, 0x09, 0xE9, 0x09, 0xEA, 0x81, 0x02, 0x95, 0x06, 0x81, 0x03, 0xC0};
+
+static String bleName() {
+  String n = cfg.name.length() ? cfg.name : String("Micro sensor");
+  return n.substring(0, 18);
+}
+
+static bool makeServer() {
+  if (srvMade) return true;
+  BLESecurity sec = BLE.getSecurity();
+  sec.setIOCapability(BLEIOCapability::NoInputNoOutput);
+  sec.setAuthenticationMode(true, false, true);          // bond, no PIN (Just Works), Secure Connections
+  sec.setInitiatorKeys(BLESecurity::KeyDist::EncKey | BLESecurity::KeyDist::IdKey);
+  sec.setResponderKeys(BLESecurity::KeyDist::EncKey | BLESecurity::KeyDist::IdKey);
+  sec.onAuthenticationComplete([](const BLEConnInfo &c, bool ok) {
+    authAddr = c.getIdAddress(); authOk = ok; connHandle = c.getHandle(); authDone = true;
+  });
+  srv = BLE.createServer();
+  if (!srv) { err = "Bluetooth: no server"; return false; }
+  srv.advertiseOnDisconnect(false);
+  srv.onConnect([](BLEServer &, const BLEConnInfo &c) { connHandle = c.getHandle(); secPending = true; });
+  srv.onDisconnect([](BLEServer &, const BLEConnInfo &, uint8_t) { connHandle = 0xFFFF; });
+  BLEHIDDevice hid(srv);
+  hid.manufacturer("Venus Mods");
+  hid.pnp(0x02, 0x303A, 0x8001, 0x0100);
+  hid.hidInfo(0x00, 0x01);
+  hid.reportMap(REPORT_MAP, sizeof REPORT_MAP);
+  hid.inputReport(1);
+  if (!srv.start()) { err = "Bluetooth: server did not start"; return false; }
+  srvMade = true;
+  return true;
+}
+
+static int addPhone(const uint8_t irk[16]) {
+  for (int i = 0; i < MAXP; i++) if (ph[i].used && !memcmp(ph[i].irk, irk, 16)) return -2 - i;   // already known
+  for (int i = 0; i < MAXP; i++) {
+    if (ph[i].used) continue;
+    portENTER_CRITICAL(&mux);
+    ph[i].used = true;
+    memcpy(ph[i].irk, irk, 16);
+    snprintf(ph[i].name, sizeof ph[i].name, "iPhone %d", i + 1);
+    phHeard[i] = phNear[i] = false;
+    cache.clear();
+    portEXIT_CRITICAL(&mux);
+    savePhone(i);
+    return i;
+  }
+  return -1;
+}
+
+static void stopPairing() {
+  pairUntil = 0;
+  if (!up) return;
+  BLEAdvertising adv = BLE.getAdvertising();
+  if (adv && adv.isAdvertising()) adv.stop();
+}
+
+static void afterAuth() {
+  authDone = false;
+  if (!authOk) { msg = "Pairing failed. Try again; if the iPhone already lists the sensor, tap (i) → Forget This Device first."; return; }
+  uint8_t irk[16];
+  bool got = BLE.getPeerIRK(authAddr, irk);
+  if (!got) {                                                       // the bond under another address form
+    for (const BTAddress &b : BLE.getSecurity().getBondedDevices()) if (BLE.getPeerIRK(b, irk)) { got = true; break; }
+  }
+  if (!got) { msg = "The phone paired but did not hand over its Bluetooth identity. Try again."; dlog("pair: no IRK"); }
+  else {
+    int r = addPhone(irk);
+    if (r >= 0) msg = String("Paired: ") + ph[r].name + ". Rename it below if you like.";
+    else if (r == -1) msg = "Already 4 phones paired: forget one first.";
+    else msg = String("This phone was already paired (") + ph[-2 - r].name + ").";
+    dlog("pair: %s", msg.c_str());
+    stopPairing();
+  }
+  dropAt = millis() + 1500;                                         // let the phone finish, then hang up
+}
+
+// ------------------------------------------------------------------ start / stop
 static void startBle() {
-  BTStatus s = BLE.begin("");
+  BTStatus s = BLE.begin(bleName());
   if (!s) { err = String("Bluetooth did not start: ") + s.toString(); dlog("%s", err.c_str()); return; }
   BLEScan sc = BLE.getScan();
   if (!sc) { err = "no Bluetooth scanner"; return; }
-  sc.setActiveScan(false);           // listen only: nothing is sent
+  sc.setActiveScan(false);           // listen only
   sc.setInterval(100);
   sc.setWindow(30);                  // 30 % of the time: Wi-Fi keeps the radio the rest
   sc.setFilterDuplicates(false);     // every packet: the signal strength stays current
   sc.onResult(onAdv);
   up = true; err = "";
-  dlog("Bluetooth: looking for Find My trackers");
+  dlog("Bluetooth on");
+}
+
+static void bleOff() {
+  BLEScan sc = BLE.getScan();
+  if (sc && sc.isScanning()) sc.stop();
+  stopPairing();
+  BLE.end(false);
+  up = false;
+}
+
+void ble_pauseForNet(bool forUpdate) {
+  if (!up) return;
+  if (srvMade) {
+    // The pairing server can't be set up again after a restart of the stack: stop scanning only (an update
+    // restarts the sensor anyway when it works).
+    BLEScan sc = BLE.getScan();
+    if (sc && sc.isScanning()) sc.stop();
+    stopPairing();
+    holdUntil = millis() + 120000;
+    return;
+  }
+  bleOff();
+  holdUntil = millis() + (forUpdate ? 600000 : 60000);
+  dlog("Bluetooth off for %s", forUpdate ? "the update" : "GitHub");
+}
+
+String ble_cmd(const String &word, const String &rest) {
+  if (!loaded) loadPhones();
+  if (word == "phone-pair") {
+    if (!cfg.phOn) return "Turn on iPhone detection in Settings first.";
+    if (deadUntilRestart) return "Restart the sensor first.";
+    if (ota_busy()) return "An update is running.";
+    if (!up) { holdUntil = 0; startBle(); if (!up) return err; }
+    if (!makeServer()) return err;
+    BLEAdvertising adv = BLE.getAdvertising();
+    adv.reset();
+    adv.setName(bleName());
+    adv.addServiceUUID(BLEUUID((uint16_t)0x1812));
+    adv.setAppearance(0x03C0);
+    adv.setScanResponse(true);
+    if (!adv.start(PAIR_MS)) return "Bluetooth: could not advertise.";
+    pairUntil = millis() + PAIR_MS;
+    msg = "";
+    dlog("pairing: open for 3 min");
+    return "On the iPhone: Settings → Bluetooth → tap “" + bleName() + "” → Pair.";
+  }
+  if (word == "phone-stop") { stopPairing(); msg = ""; return "Stopped."; }
+  int i = rest.toInt();
+  if (i < 0 || i >= MAXP || !ph[i].used || !isDigit(rest.length() ? rest[0] : 'x')) return "No such phone.";
+  if (word == "phone-forget") {
+    portENTER_CRITICAL(&mux);
+    ph[i].used = false; phHeard[i] = phNear[i] = false; cache.clear();
+    portEXIT_CRITICAL(&mux);
+    savePhone(i);
+    return "Forgotten.";
+  }
+  if (word == "phone-name") {
+    int sp = rest.indexOf(' ');
+    String n = sp > 0 ? rest.substring(sp + 1) : String("");
+    n.trim();
+    if (!n.length() || n.length() > 24) return "A name of 1 to 24 characters.";
+    portENTER_CRITICAL(&mux);
+    strlcpy(ph[i].name, n.c_str(), sizeof ph[i].name);
+    portEXIT_CRITICAL(&mux);
+    savePhone(i);
+    return "Renamed.";
+  }
+  return "unknown command";
 }
 
 void ble_poll() {
+  if (!loaded) loadPhones();
   uint32_t now = millis();
-  if (!cfg.trkOn) {
-    if (up) { BLEScan sc = BLE.getScan(); if (sc && sc.isScanning()) sc.stop(); }
-    near = false; seen = TrackerTable::Best();
+  bool anyPhone = false;
+  for (int i = 0; i < MAXP; i++) anyPhone |= ph[i].used;
+  if (!cfg.phOn) {
+    if (up && !srvMade) bleOff();
+    else if (up) { BLEScan sc = BLE.getScan(); if (sc && sc.isScanning()) sc.stop(); stopPairing(); }
+    for (int i = 0; i < MAXP; i++) phNear[i] = false;
     return;
   }
-  if (ota_busy()) return;
+  if (ota_busy() || deadUntilRestart) return;
+  if (holdUntil && (int32_t)(now - holdUntil) < 0) return;
+  holdUntil = 0;
   if (!up) {
+    if (!anyPhone) return;                           // nothing to look for: Bluetooth stays off
+    if (srvMade) { deadUntilRestart = true; err = "Bluetooth is off until the sensor restarts."; return; }
     if (lastTry && now - lastTry < 60000) return;
     if (now < 8000) return;                          // Wi-Fi first
     lastTry = now ? now : 1;
     startBle();
     if (!up) return;
   }
+  if (secPending && connHandle != 0xFFFF) { secPending = false; BLE.getSecurity().startSecurity(connHandle); }
+  if (authDone) afterAuth();
+  if (dropAt && (int32_t)(now - dropAt) >= 0) {
+    dropAt = 0;
+    if (srvMade && connHandle != 0xFFFF) srv.disconnect(connHandle);
+  }
+  if (pairUntil && (int32_t)(now - pairUntil) >= 0) {
+    stopPairing();
+    if (!msg.length()) msg = "Pairing timed out: no phone paired.";
+  }
   BLEScan sc = BLE.getScan();
-  if (sc && !sc.isScanning()) sc.start(10000);        // a new round clears the library's list
+  if ((anyPhone || pairUntil) && sc && !sc.isScanning()) sc.start(10000);   // a new round clears the library's list
   static uint32_t lastSum = 0;
   if (now - lastSum < 1000) return;
   lastSum = now;
-  portENTER_CRITICAL(&mux);
-  TrackerTable::Best b = table.best(now, KEEP_MS);
-  portEXIT_CRITICAL(&mux);
-  bool was = near;
-  near = trackerNear(near, b.count > 0, b.rssi, cfg.trkRssi);
-  seen = b;
-  if (near != was) dlog("Find My tracker %s (%d dBm)", near ? "nearby" : "gone", b.count ? b.rssi : 0);
+  for (int i = 0; i < MAXP; i++) {
+    if (!ph[i].used) continue;
+    portENTER_CRITICAL(&mux);
+    bool heard = phHeard[i];
+    uint32_t ago = now - phSeen[i];
+    int rssi = phRssi[i];
+    portEXIT_CRITICAL(&mux);
+    bool was = phNear[i];
+    phNear[i] = heard && phoneNear(was, ago, (uint32_t)cfg.phAwayS * 1000, rssi, cfg.phRssi);
+    if (phNear[i] != was) dlog("%s %s (%d dBm)", ph[i].name, phNear[i] ? "here" : "gone", rssi);
+  }
 }
 
 String ble_json() {
-  String j = "\"trk\":{\"on\":" + String(jb(cfg.trkOn)) + ",\"near\":" + jb(near) + ",\"count\":" + String(seen.count);
-  j += ",\"rssi\":" + (seen.count ? String(seen.rssi) : String("null"));
-  j += ",\"state\":\"" + String(findMyName(seen.count ? seen.st : FM_NONE)) + "\"";
-  j += ",\"ago_s\":" + String(seen.count ? (long)(seen.agoMs / 1000) : -1L);
-  j += ",\"threshold\":" + String(cfg.trkRssi) + ",\"err\":\"" + jsonEsc(err) + "\"}";
-  return j;
+  uint32_t now = millis();
+  String j = "\"phones\":{\"on\":" + String(jb(cfg.phOn)) + ",\"pairing\":" +
+             String(pairUntil ? (long)((pairUntil - now) / 1000) : 0L) + ",\"name\":\"" + jsonEsc(bleName()) + "\"";
+  j += ",\"msg\":\"" + jsonEsc(msg) + "\",\"err\":\"" + jsonEsc(err) + "\",\"threshold\":" + String(cfg.phRssi) + ",\"list\":[";
+  bool first = true;
+  for (int i = 0; i < MAXP; i++) {
+    if (!ph[i].used) continue;
+    portENTER_CRITICAL(&mux);
+    bool heard = phHeard[i];
+    long ago = (long)((now - phSeen[i]) / 1000);
+    int rssi = phRssi[i];
+    portEXIT_CRITICAL(&mux);
+    if (!first) j += ",";
+    first = false;
+    j += "{\"i\":" + String(i) + ",\"name\":\"" + jsonEsc(ph[i].name) + "\",\"near\":" + jb(phNear[i]);
+    j += ",\"rssi\":" + (heard ? String(rssi) : String("null")) + ",\"ago_s\":" + String(heard ? ago : -1L) + "}";
+  }
+  return j + "]}";
 }

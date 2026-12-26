@@ -50,6 +50,7 @@ static String errText() {
 
 static void install(NetworkClient &client, const String &url) {
   busy = true;
+  ble_pauseForNet(true);
   state = "downloading";
   dlog("update from %s", url.c_str());
   updater.rebootOnUpdate(true);
@@ -76,6 +77,7 @@ static bool secureClient(NetworkClientSecure &c) {
 }
 
 static void ghCheck() {
+  ble_pauseForNet(false);
   NetworkClientSecure c;
   if (!secureClient(c)) return;
   HTTPClient http;

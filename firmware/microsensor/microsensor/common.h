@@ -49,9 +49,10 @@ struct Settings {
   int exitDelayS = 30, triggerMs = 1000, holdS = 60;
   bool stillCounts = true;
   int minCm = 0, maxCm = 600;
-  // Find My trackers nearby (Bluetooth, listen only)
-  bool trkOn = true;
-  int trkRssi = -75;               // "nearby" from this signal strength (dBm); about 2-5 m, through a wall less
+  // paired iPhones nearby (Bluetooth, listen only; pairing once from the page)
+  bool phOn = true;
+  int phRssi = -85;                // "here" from this signal strength (dBm)
+  int phAwayS = 120;               // "gone" after this long without hearing the phone (a locked iPhone sends less)
 };
 extern Settings cfg;
 void settings_load();
@@ -129,9 +130,11 @@ void link_unpair();
 void link_event(const char *event, const String &value);   // pushed to Venus Mods at once
 String link_json();
 
-// ------------------------------------------------------------------ ble.cpp (Find My trackers nearby)
+// ------------------------------------------------------------------ ble.cpp (paired iPhones nearby)
 void ble_poll();
-String ble_json();                 // "trk":{...} for /api/status
+String ble_json();                 // "phones":{...} for /api/status
+String ble_cmd(const String &word, const String &rest);   // phone-pair | phone-stop | phone-forget <i> | phone-name <i> <name>
+void ble_pauseForNet(bool forUpdate);                     // Bluetooth off: HTTPS needs its memory
 
 // ------------------------------------------------------------------ ota.cpp
 void ota_poll();

@@ -279,43 +279,48 @@ static void testPersist() {
   CHECK(strstr(wifiFailText(WF_PASSWORD), "password") != nullptr);
 }
 
-static void testTrackers() {
-  uint8_t away[29] = {0x4C, 0x00, 0x12, 0x19, 0x10};          // Find My, away from its owner (25 bytes follow the length)
-  uint8_t owner[6] = {0x4C, 0x00, 0x12, 0x02, 0x24, 0x00};     // its owner's iPhone near
-  uint8_t phone[6] = {0x4C, 0x00, 0x10, 0x05, 0x01, 0x18};     // an iPhone's "nearby" message: not a tracker
-  uint8_t other[6] = {0x75, 0x00, 0x12, 0x02, 0x00, 0x00};     // another company
-  CHECK(findMyState(away, sizeof away) == FM_AWAY);
-  CHECK(findMyState(owner, sizeof owner) == FM_OWNER);
-  CHECK(findMyState(phone, sizeof phone) == FM_NONE);
-  CHECK(findMyState(other, sizeof other) == FM_NONE);
-  CHECK(findMyState(away, 10) == FM_NONE);                     // cut short
-  CHECK(findMyState(nullptr, 0) == FM_NONE);
-  CHECK(!strcmp(findMyName(FM_AWAY), "away from owner"));
+static void testPhones() {
+  // FIPS-197 appendix C.1
+  uint8_t k[16], pt[16], ct[16];
+  for (int i = 0; i < 16; i++) { k[i] = i; pt[i] = (uint8_t)(i * 0x11); }
+  aes128Encrypt(k, pt, ct);
+  const uint8_t want[16] = {0x69,0xc4,0xe0,0xd8,0x6a,0x7b,0x04,0x30,0xd8,0xcd,0xb7,0x80,0x70,0xb4,0xc5,0x5a};
+  CHECK(!memcmp(ct, want, 16));
+  // Bluetooth Core spec sample for ah(): IRK ec0234a357c8ad05341010a60a397d9b, prand 708194 -> hash 0dfbaa
+  const uint8_t irkMsb[16] = {0xec,0x02,0x34,0xa3,0x57,0xc8,0xad,0x05,0x34,0x10,0x10,0xa6,0x0a,0x39,0x7d,0x9b};
+  uint8_t irk[16];
+  for (int i = 0; i < 16; i++) irk[i] = irkMsb[15 - i];         // as the phone sends it: LSB first
+  const uint8_t addr[6] = {0xaa, 0xfb, 0x0d, 0x94, 0x81, 0x70};  // 70:81:94:0d:fb:aa, LSB first
+  CHECK(isResolvableAddr(addr));
+  CHECK(rpaMatches(irk, addr));
+  uint8_t bad[6]; memcpy(bad, addr, 6); bad[0] ^= 1;
+  CHECK(!rpaMatches(irk, bad));
+  uint8_t other[16]; memcpy(other, irk, 16); other[3] ^= 0x80;
+  CHECK(!rpaMatches(other, addr));
+  const uint8_t stat[6] = {1, 2, 3, 4, 5, 0xC6};                 // static random: not resolvable
+  CHECK(!isResolvableAddr(stat) && !rpaMatches(irk, stat));
 
-  static TrackerTable t;
-  CHECK(t.best(1000, 30000).count == 0);
-  t.see(1, -80, FM_OWNER, 1000);
-  t.see(2, -60, FM_AWAY, 2000);
-  t.see(3, -70, FM_NONE, 2000);                                // not a tracker: ignored
-  TrackerTable::Best b = t.best(3000, 30000);
-  CHECK(b.count == 2 && b.rssi == -60 && b.st == FM_AWAY && b.agoMs == 1000);
-  t.see(2, -100, FM_AWAY, 4000);                               // one weak packet: smoothed
-  CHECK(t.best(4000, 30000).rssi == -70);
-  CHECK(t.best(40000, 30000).count == 0);                      // all gone after 30 s
-  for (uint32_t k = 10; k < 30; k++) t.see(k, -50, FM_AWAY, 50000 + k);   // more than N: oldest replaced
-  CHECK(t.best(50100, 30000).count == TrackerTable::N);
+  static AddrCache c;
+  int8_t who = 9;
+  CHECK(!c.find(addr, who));
+  c.put(addr, 2);
+  CHECK(c.find(addr, who) && who == 2);
+  c.put(bad, -1);
+  CHECK(c.find(bad, who) && who == -1);
+  for (int i = 0; i < AddrCache::N; i++) { uint8_t a[6] = {(uint8_t)i, 9, 9, 9, 9, 0x40}; c.put(a, 0); }
+  CHECK(!c.find(addr, who));                                     // pushed out
+  c.clear();
+  CHECK(!c.find(bad, who));
 
-  CHECK(trackerNear(false, true, -70, -75));
-  CHECK(!trackerNear(false, true, -78, -75));
-  CHECK(trackerNear(true, true, -79, -75));                    // hysteresis
-  CHECK(!trackerNear(true, true, -82, -75));
-  CHECK(!trackerNear(true, false, -50, -75));
-  const uint8_t mac[6] = {1, 2, 3, 4, 5, 6};
-  CHECK(fnv1a(mac, 6) == fnv1a(mac, 6) && fnv1a(mac, 6) != fnv1a(mac, 5));
+  CHECK(phoneNear(false, 1000, 120000, -70, -85));
+  CHECK(!phoneNear(false, 1000, 120000, -88, -85));
+  CHECK(phoneNear(true, 1000, 120000, -90, -85));               // hysteresis
+  CHECK(!phoneNear(true, 1000, 120000, -92, -85));
+  CHECK(!phoneNear(true, 130000, 120000, -50, -85));            // not heard for too long
 }
 
 int main() {
-  testHistory(); testPersist(); testTrackers();
+  testHistory(); testPersist(); testPhones();
   testCo2(); testLed(); testReset(); testAlarm(); testLdParser(); testVersion(); testNames(); testPressure();
   std::printf("%d checks, %d failed\n", checks, fails);
   return fails ? 1 : 0;

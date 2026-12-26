@@ -137,25 +137,25 @@ enum WifiFail : uint8_t { WF_OTHER = 0, WF_PASSWORD = 1, WF_NOT_FOUND = 2, WF_WE
 WifiFail wifiFailKind(int reason);
 const char *wifiFailText(WifiFail k);       // a sentence for the page
 
-// ------------------------------------------------------------------ Find My trackers (AirTag and Find My tags)
-// Apple's "offline finding" advertisement: manufacturer data 4C 00 12 <len> ... (company 0x004C, type 0x12).
-// len 0x19: away from its owner (the full key); len 0x02: its owner's iPhone is near. The address changes
-// every 15 min (near the owner) to 24 h, so a tag can't be told apart from another one: only "one is near".
-enum FindMyState : uint8_t { FM_NONE = 0, FM_OWNER = 1, FM_AWAY = 2 };
-FindMyState findMyState(const uint8_t *mfr, size_t len);   // mfr: the manufacturer data, company id first
-const char *findMyName(FindMyState s);                      // "none" | "with owner" | "away from owner"
+// ------------------------------------------------------------------ paired iPhones (Bluetooth identity key)
+// An iPhone changes its Bluetooth address every ~15 min, but each address is made from the phone's identity
+// key (IRK), which the phone hands over once when it pairs. With the IRK every new address can be checked:
+// the low 24 bits are AES-128(IRK, top 24 bits) (Bluetooth Core spec, Vol 3 Part H 2.2.2, "ah").
+// Byte orders as on the air: address and IRK LSB first (address[5] is the most significant byte).
+void aes128Encrypt(const uint8_t key[16], const uint8_t in[16], uint8_t out[16]);   // FIPS-197, MSB first
+bool isResolvableAddr(const uint8_t addr[6]);                // a random private address that can be resolved
+bool rpaMatches(const uint8_t irkLsbFirst[16], const uint8_t addr[6]);
 
-class TrackerTable {                // the Find My tags heard lately, by (hashed) address
+class AddrCache {                   // address -> which phone (or none), so each address costs one AES per phone
  public:
-  static const int N = 12;
-  void see(uint32_t key, int rssi, FindMyState st, uint32_t now);
-  struct Best { int count = 0; int rssi = -127; FindMyState st = FM_NONE; uint32_t agoMs = 0; };
-  Best best(uint32_t now, uint32_t keepMs) const;   // the strongest heard within keepMs, and how many
+  static const int N = 32;
+  bool find(const uint8_t addr[6], int8_t &who) const;
+  void put(const uint8_t addr[6], int8_t who);
+  void clear() { n = 0; next = 0; }
  private:
-  struct E { uint32_t key; int16_t rssi; uint8_t st; uint32_t seen; };
+  struct E { uint8_t a[6]; int8_t who; };
   E e[N] = {};
-  int n = 0;
+  int n = 0, next = 0;
 };
-// Nearby, with 6 dB hysteresis: on at rssi >= threshold, off below threshold - 6 or when none is heard.
-bool trackerNear(bool wasNear, bool any, int rssi, int threshold);
-uint32_t fnv1a(const uint8_t *p, size_t n);
+// Near, with 6 dB hysteresis: on at rssi >= threshold, off below threshold - 6 or when not heard for awayMs.
+bool phoneNear(bool wasNear, uint32_t agoMs, uint32_t awayMs, int rssi, int threshold);
