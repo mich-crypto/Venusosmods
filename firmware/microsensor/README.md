@@ -53,15 +53,15 @@ Or with esptool: `esptool.py --chip esp32c3 write_flash 0x0 bin/FLASH-AT-0x0_mic
 
 The Status tab shows each paired iPhone as **Here** or **Away**, with its signal and when it was last heard.
 
-**Pairing (once per phone):** Status → **Pair iPhone**. For 3 min the sensor shows up on the iPhone under
+**Pairing (once per phone):** Status → **Pair iPhone**. The sensor restarts into pairing mode (the page is back in about 10 s); for 3 min the sensor shows up on the iPhone under
 **Settings → Bluetooth → Other devices** (as a small remote control; it never sends anything to the phone).
-Tap it → **Pair**. The page says *Paired: iPhone 1*; rename it there. Up to 4 phones.
+Tap it → **Pair**. The sensor restarts once more into normal running and the page says *Paired: iPhone 1*; rename it there. Up to 4 phones.
 
 - An iPhone changes its Bluetooth address every ~15 min. When it pairs it hands over its identity key (IRK),
   and with that the sensor recognises each new address (AES, as the Bluetooth spec does it). Other people's
   phones are never shown.
-- After pairing the sensor only listens. The iPhone keeps it in its list as *Not connected*; you can leave it or
-  tap (i) → **Forget This Device**: the sensor still recognises the phone. (A *Reset Network Settings* on the
+- After pairing the sensor only listens. The iPhone keeps it in its list as *Not connected* and shows
+  *Connection Unsuccessful* when you tap it: tap (i) → **Forget This Device**; the sensor still recognises the phone. (A *Reset Network Settings* on the
   iPhone gives it a new key: pair again.)
 - **Settings → Phones:** turn it off, **Here from** (default −85 dBm) and **Gone after** (default 2 min; a locked
   iPhone in a pocket sends less often).

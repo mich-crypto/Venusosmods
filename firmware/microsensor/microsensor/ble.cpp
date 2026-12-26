@@ -30,7 +30,23 @@ static volatile bool authDone = false, authOk = false;
 static volatile uint16_t connHandle = 0xFFFF;
 static volatile bool secPending = false;
 static BTAddress authAddr;
-static uint32_t dropAt = 0;
+static uint32_t dropAt = 0, restartAt = 0;
+static bool pairBoot = false;
+// Pairing runs in its own start of the sensor (the pairing server takes memory that HTTPS and normal running
+// need): "Pair iPhone" restarts into pairing, and the end of pairing restarts back. These survive a restart.
+static const uint32_t MAGIC = 0x50a1e7c3;
+RTC_NOINIT_ATTR static uint32_t rtcPair, rtcMsgMagic;
+RTC_NOINIT_ATTR static char rtcMsg[160];
+
+static void setMsg(const String &m) {
+  msg = m;
+  strlcpy(rtcMsg, m.c_str(), sizeof rtcMsg);
+  rtcMsgMagic = MAGIC;
+}
+
+static void restartSoon(uint32_t ms) {
+  if (!restartAt) restartAt = millis() + ms;
+}
 
 // ------------------------------------------------------------------ stored phones
 static void loadPhones() {
@@ -48,6 +64,10 @@ static void loadPhones() {
     p.end();
   }
   loaded = true;
+  if (rtcMsgMagic == MAGIC) { rtcMsg[sizeof rtcMsg - 1] = 0; msg = rtcMsg; }
+  rtcMsgMagic = 0;                                                // shown after this one restart only
+  if (rtcPair == MAGIC) { pairBoot = true; pairUntil = millis() + PAIR_MS + 5000; }
+  rtcPair = 0;
 }
 
 static void savePhone(int i) {
@@ -176,22 +196,37 @@ static void stopPairing() {
 
 static void afterAuth() {
   authDone = false;
-  if (!authOk) { msg = "Pairing failed. Try again; if the iPhone already lists the sensor, tap (i) → Forget This Device first."; return; }
+  if (!authOk) { setMsg("Pairing failed. Try again; if the iPhone already lists the sensor, tap (i) → Forget This Device first."); restartSoon(3000); return; }
   uint8_t irk[16];
   bool got = BLE.getPeerIRK(authAddr, irk);
   if (!got) {                                                       // the bond under another address form
     for (const BTAddress &b : BLE.getSecurity().getBondedDevices()) if (BLE.getPeerIRK(b, irk)) { got = true; break; }
   }
-  if (!got) { msg = "The phone paired but did not hand over its Bluetooth identity. Try again."; dlog("pair: no IRK"); }
+  if (!got) { setMsg("The phone paired but did not hand over its Bluetooth identity. Try again."); dlog("pair: no IRK"); }
   else {
     int r = addPhone(irk);
-    if (r >= 0) msg = String("Paired: ") + ph[r].name + ". Rename it below if you like.";
-    else if (r == -1) msg = "Already 4 phones paired: forget one first.";
-    else msg = String("This phone was already paired (") + ph[-2 - r].name + ").";
+    if (r >= 0) setMsg(String("Paired: ") + ph[r].name + ". Rename it below if you like.");
+    else if (r == -1) setMsg("Already 4 phones paired: forget one first.");
+    else setMsg(String("This phone was already paired (") + ph[-2 - r].name + ").");
     dlog("pair: %s", msg.c_str());
     stopPairing();
   }
   dropAt = millis() + 1500;                                         // let the phone finish, then hang up
+  restartSoon(4000);                                                // back to normal running
+}
+
+static String openPairing() {
+  if (!makeServer()) return err;
+  BLEAdvertising adv = BLE.getAdvertising();
+  adv.reset();
+  adv.setName(bleName());
+  adv.addServiceUUID(BLEUUID((uint16_t)0x1812));
+  adv.setAppearance(0x03C0);
+  adv.setScanResponse(true);
+  if (!adv.start(PAIR_MS)) return "Bluetooth: could not advertise.";
+  pairUntil = millis() + PAIR_MS;
+  dlog("pairing: open for 3 min");
+  return "";
 }
 
 // ------------------------------------------------------------------ start / stop
@@ -219,17 +254,9 @@ static void bleOff() {
 
 void ble_pauseForNet(bool forUpdate) {
   if (!up) return;
-  if (srvMade) {
-    // The pairing server can't be set up again after a restart of the stack: stop scanning only (an update
-    // restarts the sensor anyway when it works).
-    BLEScan sc = BLE.getScan();
-    if (sc && sc.isScanning()) sc.stop();
-    stopPairing();
-    holdUntil = millis() + 120000;
-    return;
-  }
+  if (pairUntil) setMsg("Pairing stopped for the update. Press Pair iPhone again.");
   bleOff();
-  holdUntil = millis() + (forUpdate ? 600000 : 60000);
+  holdUntil = millis() + (forUpdate ? 600000 : 30000);
   dlog("Bluetooth off for %s", forUpdate ? "the update" : "GitHub");
 }
 
@@ -237,23 +264,15 @@ String ble_cmd(const String &word, const String &rest) {
   if (!loaded) loadPhones();
   if (word == "phone-pair") {
     if (!cfg.phOn) return "Turn on iPhone detection in Settings first.";
-    if (deadUntilRestart) return "Restart the sensor first.";
     if (ota_busy()) return "An update is running.";
-    if (!up) { holdUntil = 0; startBle(); if (!up) return err; }
-    if (!makeServer()) return err;
-    BLEAdvertising adv = BLE.getAdvertising();
-    adv.reset();
-    adv.setName(bleName());
-    adv.addServiceUUID(BLEUUID((uint16_t)0x1812));
-    adv.setAppearance(0x03C0);
-    adv.setScanResponse(true);
-    if (!adv.start(PAIR_MS)) return "Bluetooth: could not advertise.";
-    pairUntil = millis() + PAIR_MS;
+    if (pairBoot && up) { String e = openPairing(); return e.length() ? e : "Pairing open."; }
+    rtcPair = MAGIC;
     msg = "";
-    dlog("pairing: open for 3 min");
-    return "On the iPhone: Settings → Bluetooth → tap “" + bleName() + "” → Pair.";
+    rtcMsgMagic = 0;
+    restartSoon(800);
+    return "Restarting into pairing mode: the page is back in about 10 s.";
   }
-  if (word == "phone-stop") { stopPairing(); msg = ""; return "Stopped."; }
+  if (word == "phone-stop") { stopPairing(); msg = ""; if (pairBoot) restartSoon(800); return "Stopped."; }
   int i = rest.toInt();
   if (i < 0 || i >= MAXP || !ph[i].used || !isDigit(rest.length() ? rest[0] : 'x')) return "No such phone.";
   if (word == "phone-forget") {
@@ -280,6 +299,12 @@ String ble_cmd(const String &word, const String &rest) {
 void ble_poll() {
   if (!loaded) loadPhones();
   uint32_t now = millis();
+  if (restartAt && (int32_t)(now - restartAt) >= 0 && !ota_busy()) {
+    dlog("restart (%s)", pairBoot ? "pairing done" : "into pairing");
+    hist_save();
+    delay(100);
+    ESP.restart();
+  }
   bool anyPhone = false;
   for (int i = 0; i < MAXP; i++) anyPhone |= ph[i].used;
   if (!cfg.phOn) {
@@ -292,13 +317,17 @@ void ble_poll() {
   if (holdUntil && (int32_t)(now - holdUntil) < 0) return;
   holdUntil = 0;
   if (!up) {
-    if (!anyPhone) return;                           // nothing to look for: Bluetooth stays off
-    if (srvMade) { deadUntilRestart = true; err = "Bluetooth is off until the sensor restarts."; return; }
+    if (!anyPhone && !pairBoot) return;              // nothing to look for: Bluetooth stays off
+    if (srvMade) { restartSoon(1000); return; }      // the pairing server can't be set up twice in one run
     if (lastTry && now - lastTry < 60000) return;
-    if (now < 8000) return;                          // Wi-Fi first
+    if (now < (pairBoot ? 3000u : 8000u)) return;    // Wi-Fi first
     lastTry = now ? now : 1;
     startBle();
     if (!up) return;
+    if (pairBoot && !srvMade) {
+      String e = openPairing();
+      if (e.length()) { setMsg("Pairing did not start: " + e); restartSoon(3000); }
+    }
   }
   if (secPending && connHandle != 0xFFFF) { secPending = false; BLE.getSecurity().startSecurity(connHandle); }
   if (authDone) afterAuth();
@@ -308,7 +337,8 @@ void ble_poll() {
   }
   if (pairUntil && (int32_t)(now - pairUntil) >= 0) {
     stopPairing();
-    if (!msg.length()) msg = "Pairing timed out: no phone paired.";
+    if (!msg.length()) setMsg("Pairing timed out: no phone paired.");
+    if (pairBoot) restartSoon(1000);
   }
   BLEScan sc = BLE.getScan();
   if ((anyPhone || pairUntil) && sc && !sc.isScanning()) sc.start(10000);   // a new round clears the library's list
@@ -334,7 +364,7 @@ String ble_json() {
              String(pairUntil ? (long)((pairUntil - now) / 1000) : 0L) + ",\"name\":\"" + jsonEsc(bleName()) + "\"";
   BLEScan sc = up ? BLE.getScan() : BLEScan();
   j += ",\"bt\":{\"up\":" + String(jb(up)) + ",\"scan\":" + jb(up && sc && sc.isScanning()) + ",\"pkt\":" + String(nPkt) +
-       ",\"rpa\":" + String(nRpa) + ",\"match\":" + String(nMatch) + ",\"mode\":" + String(matchMode) + "}";
+       ",\"rpa\":" + String(nRpa) + ",\"match\":" + String(nMatch) + ",\"mode\":" + String(matchMode) + ",\"free_kb\":" + String(ESP.getMaxAllocHeap() / 1024) + "}";
   j += ",\"msg\":\"" + jsonEsc(msg) + "\",\"err\":\"" + jsonEsc(err) + "\",\"threshold\":" + String(cfg.phRssi) + ",\"list\":[";
   bool first = true;
   for (int i = 0; i < MAXP; i++) {
