@@ -275,7 +275,7 @@ function render(){if(!S)return;$('name').innerHTML=esc(S.name)+` <span class="mu
   $('s-fw').textContent=S.fw;$('s-id').textContent=S.id;$('s-up').textContent=Math.floor(S.up/3600)+' h '+Math.floor(S.up/60%60)+' m';
   $('s-det').textContent=S.detect;$('s-rfw').textContent=S.radar?S.radar.fw||'–':'–';
   $('s-ip').textContent=n.up?n.ip:'–';$('s-pi').textContent=l.pi||'–';
-  const o=S.ota;$('s-gh').textContent='GitHub: '+(o.err?o.err:o.latest?o.latest+(o.newer?' (new)':' (up to date)'):'not checked')+(o.rolled_back?' · last update did not start':'')+(o.trial?' · new firmware on trial':'');$('ghInstall').classList.toggle('hide',!o.newer);
+  const o=S.ota;$('s-gh').textContent='GitHub: '+(o.err?o.err.replace(/^GitHub: /,''):o.latest?o.latest+(o.newer?' (new)':' (up to date)'):'not checked')+(o.rolled_back?' · last update did not start':'')+(o.trial?' · new firmware on trial':'');$('ghInstall').classList.toggle('hide',!o.newer);
   if(o.state.startsWith('install')||o.state==='downloading')$('m-sys').textContent='Update: '+o.state;}
 async function poll(){try{const r=await fetch('/api/status?t='+Math.round(Date.now()/1000));S=await r.json();if(!C)loadCfg(true);render();if(!H&&(S.type==='air'||S.type==='presence'))loadHist();else histLive()}catch(e){}}
 // ---- history (GET /api/history: clock times when "now" is set, else seconds since the sensor started; t= gives it the phone's clock)
