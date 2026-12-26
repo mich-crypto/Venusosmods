@@ -69,6 +69,15 @@ details summary{cursor:pointer;color:var(--mut);font-size:14px;padding:4px 0}
 <section data-tab="Status">
   <div class="card hide" id="addHint" style="border-color:var(--bt)"><b>Add in Venus OS</b><div class="mut">Mods page → popup “New micro sensor” → Add</div></div>
 
+  <div class="card hide" id="trk">
+    <div class="row" style="margin:0;justify-content:space-between;align-items:center">
+      <div><div class="mut">Find My tracker</div><b id="trk-st" style="font-size:20px">–</b><div class="mut" id="trk-sub">–</div></div>
+      <div style="text-align:right"><div class="mut">Signal</div><b id="trk-rssi">–</b></div>
+    </div>
+    <div class="scale" style="margin-top:10px;background:linear-gradient(90deg,var(--line),var(--ok))"><i id="trk-needle"></i></div>
+    <div class="ticks"><span>far</span><span id="trk-thr">nearby from –75 dBm</span><span>close</span></div>
+  </div>
+
   <div id="st-air" class="hide">
     <div class="card">
       <div class="mut">CO₂</div>
@@ -246,7 +255,14 @@ function pres(){const r=S.radar,a=S.alarm;$('st-pres').classList.remove('hide');
   $('bars').innerHTML=r.gm.map((m,i)=>`<div><b style="height:${m}%"></b><b class="s" style="height:${r.gs[i]}%"></b>${ms[i]!=null?`<u style="bottom:${ms[i]}%"></u><u class="s" style="bottom:${ss[i]}%"></u>`:''}</div>`).join('');
   $('gticks').innerHTML=r.gm.map((_,i)=>`<span>${(i*r.gate_cm/100).toFixed(i?2:0)}</span>`).join('');
   $('calBtn').disabled=r.calib_s>0;if(r.calib_s>0)$('m-cal').textContent=r.calib_s+' s left';}
-function render(){if(!S)return;$('name').innerHTML=esc(S.name)+` <span class="mut" style="font-size:14px;vertical-align:middle">v${esc(S.fw)}</span>`;pills();
+function trk(){const t=S.trk;$('trk').classList.toggle('hide',!t||!t.on);if(!t||!t.on)return;
+  const any=t.count>0;$('trk-st').textContent=t.err?'Bluetooth off':t.near?'Nearby':any?'Further away':'Not seen';
+  $('trk-st').style.color=t.near?'var(--ok)':'';
+  $('trk-sub').textContent=t.err?t.err:any?(t.count>1?t.count+' Find My tags heard · ':'')+(t.state==='with owner'?'its iPhone is with it':'away from its iPhone'):'no AirTag or Find My tag heard in the last 30 s';
+  $('trk-rssi').textContent=any?t.rssi+' dBm':'–';
+  $('trk-needle').style.left=(any?Math.max(0,Math.min(100,(t.rssi+100)/60*100)):0)+'%';$('trk-needle').style.opacity=any?1:.25;
+  $('trk-thr').textContent='nearby from '+t.threshold+' dBm';}
+function render(){if(!S)return;$('name').innerHTML=esc(S.name)+` <span class="mut" style="font-size:14px;vertical-align:middle">v${esc(S.fw)}</span>`;pills();trk();
   ['st-air','st-pres','st-unknown'].forEach(i=>$(i).classList.add('hide'));
   if(S.type==='air'&&S.air)air();else if(S.type==='presence'&&S.radar)pres();else{$('st-unknown').classList.remove('hide');$('detect').textContent=S.detect}
   const n=S.net,l=S.link;$('addHint').classList.toggle('hide',l.paired||!n.up);
@@ -318,7 +334,7 @@ function drawHist(){if(!H||!S)return;const now=Date.now()/1000,t0=now-HW,abs=t=>
 
 async function loadCfg(quiet){const r=await fetch('/api/config');C=await r.json();if(!quiet||tab==='Settings')renderCfg();render()}
 function renderCfg(){const groups={};C.fields.forEach(f=>(groups[f.g]=groups[f.g]||[]).push(f));
-  const order=['Radar','Alarm','LED','Sensor','General'];
+  const order=['Radar','Alarm','LED','Sensor','Trackers','General'];
   $('cfg').innerHTML=order.filter(g=>groups[g]).map(g=>`<div class="card"><h2>${g}</h2>${groups[g].map(field).join('')}</div>`).join('')+
     (groups.Advanced?`<details class="card"><summary>Advanced</summary>${groups.Advanced.map(field).join('')}</details>`:'');
   $('cfg-wifi').innerHTML=(groups['Wi-Fi']||[]).map(field).join('');}

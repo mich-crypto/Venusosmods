@@ -95,6 +95,7 @@ void loop() {
   if (nodeType == NODE_AIR) scd_poll();
   net_poll();
   link_poll();
+  ble_poll();
   ota_poll();
   led_poll();
   ota_guard_poll();

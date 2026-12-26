@@ -279,3 +279,53 @@ const char *wifiFailText(WifiFail k) {
     default: return "The sensor could not join.";
   }
 }
+
+// ------------------------------------------------------------------ Find My trackers
+FindMyState findMyState(const uint8_t *m, size_t len) {
+  if (!m || len < 5 || m[0] != 0x4C || m[1] != 0x00 || m[2] != 0x12) return FM_NONE;
+  if (m[3] == 0x19 && len >= 4 + 0x19) return FM_AWAY;
+  if (m[3] == 0x02) return FM_OWNER;
+  return FM_NONE;
+}
+
+const char *findMyName(FindMyState s) {
+  return s == FM_AWAY ? "away from owner" : s == FM_OWNER ? "with owner" : "none";
+}
+
+void TrackerTable::see(uint32_t key, int rssi, FindMyState st, uint32_t now) {
+  if (st == FM_NONE) return;
+  for (int i = 0; i < n; i++) {
+    if (e[i].key == key) {
+      e[i].rssi = (int16_t)((3 * e[i].rssi + rssi) / 4);       // smoothed: one weak packet doesn't flip it
+      e[i].st = st; e[i].seen = now;
+      return;
+    }
+  }
+  int slot = n < N ? n++ : 0;
+  if (slot == 0 && n == N) {                                    // full: replace the oldest
+    for (int i = 1; i < N; i++) if ((int32_t)(e[i].seen - e[slot].seen) < 0) slot = i;
+  }
+  e[slot] = {key, (int16_t)rssi, (uint8_t)st, now};
+}
+
+TrackerTable::Best TrackerTable::best(uint32_t now, uint32_t keepMs) const {
+  Best b;
+  for (int i = 0; i < n; i++) {
+    uint32_t ago = now - e[i].seen;
+    if (ago > keepMs) continue;
+    b.count++;
+    if (e[i].rssi > b.rssi) { b.rssi = e[i].rssi; b.st = (FindMyState)e[i].st; b.agoMs = ago; }
+  }
+  return b;
+}
+
+bool trackerNear(bool wasNear, bool any, int rssi, int threshold) {
+  if (!any) return false;
+  return wasNear ? rssi >= threshold - 6 : rssi >= threshold;
+}
+
+uint32_t fnv1a(const uint8_t *p, size_t n) {
+  uint32_t h = 2166136261u;
+  for (size_t i = 0; i < n; i++) { h ^= p[i]; h *= 16777619u; }
+  return h;
+}

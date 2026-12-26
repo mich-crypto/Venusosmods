@@ -266,7 +266,7 @@ static String statusJson() {
   j += ",\"name\":\"" + jsonEsc(cfg.name) + "\",\"up\":" + String(millis() / 1000);
   j += ",\"detect\":\"" + jsonEsc(detectNote) + "\",\"led\":[" + c.r + "," + c.g + "," + c.b + "]";
   j += ",\"locked\":" + String(jb(cfg.pagePass.length() > 0)) + ",\"heap\":" + String(ESP.getFreeHeap());
-  j += "," + net_json() + "," + link_json() + "," + ota_json() + "," + clock_json();
+  j += "," + net_json() + "," + link_json() + "," + ble_json() + "," + ota_json() + "," + clock_json();
   if (nodeType == NODE_PRESENCE) j += "," + radar_json();
   if (nodeType == NODE_AIR) j += "," + scd_json() + ",\"led_on\":" + jb(cfg.ledOn);
   // 1.0.21: parts that are not used (the Pi leaves them out of Venus OS and the alarms)

@@ -49,6 +49,9 @@ struct Settings {
   int exitDelayS = 30, triggerMs = 1000, holdS = 60;
   bool stillCounts = true;
   int minCm = 0, maxCm = 600;
+  // Find My trackers nearby (Bluetooth, listen only)
+  bool trkOn = true;
+  int trkRssi = -75;               // "nearby" from this signal strength (dBm); about 2-5 m, through a wall less
 };
 extern Settings cfg;
 void settings_load();
@@ -125,6 +128,10 @@ String link_pair(const String &token, const String &ip, int port, const String &
 void link_unpair();
 void link_event(const char *event, const String &value);   // pushed to Venus Mods at once
 String link_json();
+
+// ------------------------------------------------------------------ ble.cpp (Find My trackers nearby)
+void ble_poll();
+String ble_json();                 // "trk":{...} for /api/status
 
 // ------------------------------------------------------------------ ota.cpp
 void ota_poll();

@@ -41,6 +41,7 @@ The contracts between them are in [protocols/](protocols/README.md).
 | The I/O extension keeps the EBL's 12 V system on (after a start and when it went off) | – | 5.23 (`ebl keep`, `io.ebl.keep`) | – | – |
 | Wi-Fi joining the same everywhere: saved and nearby networks, connecting / connected / wrong password under the list; Device pages card with links to every device | 2.37.4 | 5.28 (`join`, `jn`; older boards: no message, the rest works) | firmware 1.0.22 (page only) | – |
 | Homey support removed again (it was only in 1.0.23); a sensor on 1.0.23 stops pushing to Homey once updated | – | – | firmware 1.0.24 | – |
+| Find My trackers nearby (AirTag and Find My tags, Bluetooth, listen only) on the sensor's page; on by default, Settings → Trackers | – | – | firmware 1.0.25 | – |
 | No low-voltage protection on the I/O extension (the JK BMS protects the battery); names of outputs and inputs kept the same on the board, in Venus OS and in Venus OS mods | 2.37.3 | 5.27 (older boards work: their LOW warning is simply not shown) | – | – |
 | Any input, output or sensor can be set to *not used*: left out of Venus OS, the pages and the alarms; names given on the I/O extension show in Venus OS | 2.37.2 | 5.26 (`use`, `unused`) | firmware 1.0.21 (`use_*` settings, `unused`) | – |
 | No Bluetooth link between the I/O extension and Venus OS: the Pi reads it over the Wi-Fi network only, set up by its address | 2.37.0 | any on the van Wi-Fi (5.25 drops the broadcast, the GATT link and Bluetooth-only mode) | – | – |

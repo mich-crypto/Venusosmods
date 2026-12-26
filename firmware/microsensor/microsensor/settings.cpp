@@ -52,6 +52,9 @@ static const Field FIELDS[] = {
   {"ap_pass", "AP password", "Wi-Fi", 'p', &cfg.apPass, 0, 63, 0, "", ALL, false, false, "Empty = open"},
   {"page_pass", "Page password", "General", 'p', &cfg.pagePass, 0, 32, 0, "", ALL, false, false, "Optional"},
   {"pi_host", "Venus OS address", "General", 's', &cfg.piHost, 0, 64, 0, "", ALL, false, false, "Empty = automatic"},
+  // Find My trackers (AirTag and Find My tags): Bluetooth, listening only
+  {"trk_on", "Find My trackers", "Trackers", 'b', &cfg.trkOn, 0, 1, 1, "", ALL, false, false, "Shows when an AirTag or Find My tag is near"},
+  {"trk_rssi", "Nearby from", "Trackers", 'i', &cfg.trkRssi, -100, -40, 1, "dBm", ALL, false, false, "-60 = close, -85 = far; see the signal on the Status tab"},
 };
 static const size_t NFIELDS = sizeof(FIELDS) / sizeof(FIELDS[0]);
 

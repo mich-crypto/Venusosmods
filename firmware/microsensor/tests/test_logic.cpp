@@ -279,8 +279,43 @@ static void testPersist() {
   CHECK(strstr(wifiFailText(WF_PASSWORD), "password") != nullptr);
 }
 
+static void testTrackers() {
+  uint8_t away[29] = {0x4C, 0x00, 0x12, 0x19, 0x10};          // Find My, away from its owner (25 bytes follow the length)
+  uint8_t owner[6] = {0x4C, 0x00, 0x12, 0x02, 0x24, 0x00};     // its owner's iPhone near
+  uint8_t phone[6] = {0x4C, 0x00, 0x10, 0x05, 0x01, 0x18};     // an iPhone's "nearby" message: not a tracker
+  uint8_t other[6] = {0x75, 0x00, 0x12, 0x02, 0x00, 0x00};     // another company
+  CHECK(findMyState(away, sizeof away) == FM_AWAY);
+  CHECK(findMyState(owner, sizeof owner) == FM_OWNER);
+  CHECK(findMyState(phone, sizeof phone) == FM_NONE);
+  CHECK(findMyState(other, sizeof other) == FM_NONE);
+  CHECK(findMyState(away, 10) == FM_NONE);                     // cut short
+  CHECK(findMyState(nullptr, 0) == FM_NONE);
+  CHECK(!strcmp(findMyName(FM_AWAY), "away from owner"));
+
+  static TrackerTable t;
+  CHECK(t.best(1000, 30000).count == 0);
+  t.see(1, -80, FM_OWNER, 1000);
+  t.see(2, -60, FM_AWAY, 2000);
+  t.see(3, -70, FM_NONE, 2000);                                // not a tracker: ignored
+  TrackerTable::Best b = t.best(3000, 30000);
+  CHECK(b.count == 2 && b.rssi == -60 && b.st == FM_AWAY && b.agoMs == 1000);
+  t.see(2, -100, FM_AWAY, 4000);                               // one weak packet: smoothed
+  CHECK(t.best(4000, 30000).rssi == -70);
+  CHECK(t.best(40000, 30000).count == 0);                      // all gone after 30 s
+  for (uint32_t k = 10; k < 30; k++) t.see(k, -50, FM_AWAY, 50000 + k);   // more than N: oldest replaced
+  CHECK(t.best(50100, 30000).count == TrackerTable::N);
+
+  CHECK(trackerNear(false, true, -70, -75));
+  CHECK(!trackerNear(false, true, -78, -75));
+  CHECK(trackerNear(true, true, -79, -75));                    // hysteresis
+  CHECK(!trackerNear(true, true, -82, -75));
+  CHECK(!trackerNear(true, false, -50, -75));
+  const uint8_t mac[6] = {1, 2, 3, 4, 5, 6};
+  CHECK(fnv1a(mac, 6) == fnv1a(mac, 6) && fnv1a(mac, 6) != fnv1a(mac, 5));
+}
+
 int main() {
-  testHistory(); testPersist();
+  testHistory(); testPersist(); testTrackers();
   testCo2(); testLed(); testReset(); testAlarm(); testLdParser(); testVersion(); testNames(); testPressure();
   std::printf("%d checks, %d failed\n", checks, fails);
   return fails ? 1 : 0;

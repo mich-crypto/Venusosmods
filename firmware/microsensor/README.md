@@ -49,6 +49,18 @@ Or with esptool: `esptool.py --chip esp32c3 write_flash 0x0 bin/FLASH-AT-0x0_mic
 4. Within about 10 s Venus Mods shows **New micro sensor found**. Press **Add**. The sensor is paired and
    appears in Venus Mods under **Micro sensors** and on the Venus OS D-Bus.
 
+## Find My trackers
+
+The node listens on Bluetooth for AirTags and other Find My tags (Fresh 'n Rebel Smart Finder, Chipolo
+Find My, …) and shows **Find My tracker: Nearby / Further away / Not seen** on its Status tab, with the
+signal strength and whether the tag's iPhone is with it. It only listens; it never connects or sends.
+
+- Find My tags change their Bluetooth address all the time (that's Apple's privacy design), so the node
+  can't tell *your* tag from another one: it shows the strongest Find My tag it hears.
+- **Settings → Trackers**: turn it off, or set **Nearby from** (default −75 dBm, a few metres). Hold the
+  tag where it should count as "nearby" and read the signal on the Status tab.
+- A tag counts as gone after 30 s without hearing it.
+
 ## Updates
 
 - **Venus Mods:** Micro sensors → the sensor → Update. The Pi fetches `microsensor.bin` from GitHub, checks it

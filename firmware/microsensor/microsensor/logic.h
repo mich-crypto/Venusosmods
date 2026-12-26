@@ -136,3 +136,26 @@ bool clockTake(ClockSrc have, ClockSrc offered, uint32_t epoch);
 enum WifiFail : uint8_t { WF_OTHER = 0, WF_PASSWORD = 1, WF_NOT_FOUND = 2, WF_WEAK = 3, WF_SECURITY = 4 };
 WifiFail wifiFailKind(int reason);
 const char *wifiFailText(WifiFail k);       // a sentence for the page
+
+// ------------------------------------------------------------------ Find My trackers (AirTag and Find My tags)
+// Apple's "offline finding" advertisement: manufacturer data 4C 00 12 <len> ... (company 0x004C, type 0x12).
+// len 0x19: away from its owner (the full key); len 0x02: its owner's iPhone is near. The address changes
+// every 15 min (near the owner) to 24 h, so a tag can't be told apart from another one: only "one is near".
+enum FindMyState : uint8_t { FM_NONE = 0, FM_OWNER = 1, FM_AWAY = 2 };
+FindMyState findMyState(const uint8_t *mfr, size_t len);   // mfr: the manufacturer data, company id first
+const char *findMyName(FindMyState s);                      // "none" | "with owner" | "away from owner"
+
+class TrackerTable {                // the Find My tags heard lately, by (hashed) address
+ public:
+  static const int N = 12;
+  void see(uint32_t key, int rssi, FindMyState st, uint32_t now);
+  struct Best { int count = 0; int rssi = -127; FindMyState st = FM_NONE; uint32_t agoMs = 0; };
+  Best best(uint32_t now, uint32_t keepMs) const;   // the strongest heard within keepMs, and how many
+ private:
+  struct E { uint32_t key; int16_t rssi; uint8_t st; uint32_t seen; };
+  E e[N] = {};
+  int n = 0;
+};
+// Nearby, with 6 dB hysteresis: on at rssi >= threshold, off below threshold - 6 or when none is heard.
+bool trackerNear(bool wasNear, bool any, int rssi, int threshold);
+uint32_t fnv1a(const uint8_t *p, size_t n);
