@@ -100,6 +100,24 @@ static int matchAny(const uint8_t irk[16], const uint8_t a[6]) {
   return -1;
 }
 
+// What the last matched packet said about itself (for the page: is it really the phone?)
+static uint8_t lastAddr[6], lastMfr[10], lastAddrType = 0;
+static uint8_t lastMfrLen = 0;
+static char lastName[17] = "";
+
+static void noteMatch(const BLEAdvertisedDevice &d) {
+  size_t len = 0;
+  const uint8_t *m = d.getManufacturerData(&len);
+  String n = d.haveName() ? d.getName() : String("");
+  portENTER_CRITICAL(&mux);
+  memcpy(lastAddr, d.getAddress().data(), 6);
+  lastAddrType = (uint8_t)d.getAddressType();
+  lastMfrLen = m ? (uint8_t)(len < sizeof lastMfr ? len : sizeof lastMfr) : 0;
+  if (m) memcpy(lastMfr, m, lastMfrLen);
+  strlcpy(lastName, n.c_str(), sizeof lastName);
+  portEXIT_CRITICAL(&mux);
+}
+
 static void hit(int who, int rssi) {
   nMatch++;
   portENTER_CRITICAL(&mux);
@@ -117,7 +135,7 @@ static void onAdv(const BLEAdvertisedDevice &d) {
     portENTER_CRITICAL(&mux);
     same = ph[i].used && phIdOk[i] && !memcmp(phId[i], a, 6);
     portEXIT_CRITICAL(&mux);
-    if (same) { nId++; hit(i, d.getRSSI()); return; }
+    if (same) { nId++; noteMatch(d); hit(i, d.getRSSI()); return; }
   }
   if (!isResolvableAddr(a) && (a[0] & 0xC0) != 0x40) return;   // not a private address in either order
   nRpa++;
@@ -144,6 +162,7 @@ static void onAdv(const BLEAdvertisedDevice &d) {
     portEXIT_CRITICAL(&mux);
   }
   if (who < 0) return;
+  noteMatch(d);
   hit(who, d.getRSSI());
 }
 
@@ -404,7 +423,20 @@ String ble_json() {
              String(pairUntil ? (long)((pairUntil - now) / 1000) : 0L) + ",\"name\":\"" + jsonEsc(bleName()) + "\"";
   BLEScan sc = up ? BLE.getScan() : BLEScan();
   j += ",\"bt\":{\"up\":" + String(jb(up)) + ",\"scan\":" + jb(up && sc && sc.isScanning()) + ",\"pkt\":" + String(nPkt) +
-       ",\"rpa\":" + String(nRpa) + ",\"match\":" + String(nMatch) + ",\"by_id\":" + String(nId) + ",\"mode\":" + String(matchMode) + ",\"free_kb\":" + String(ESP.getMaxAllocHeap() / 1024) + "}";
+       ",\"rpa\":" + String(nRpa) + ",\"match\":" + String(nMatch) + ",\"by_id\":" + String(nId) + ",\"mode\":" + String(matchMode) + ",\"free_kb\":" + String(ESP.getMaxAllocHeap() / 1024);
+  {
+    char ab[18], mb[2 * sizeof lastMfr + 1] = "", ib[18] = "";
+    portENTER_CRITICAL(&mux);
+    snprintf(ab, sizeof ab, "%02x:%02x:%02x:%02x:%02x:%02x", lastAddr[5], lastAddr[4], lastAddr[3], lastAddr[2], lastAddr[1], lastAddr[0]);
+    for (int k = 0; k < lastMfrLen; k++) snprintf(mb + 2 * k, 3, "%02x", lastMfr[k]);
+    if (phIdOk[0]) snprintf(ib, sizeof ib, "%02x:%02x:%02x:%02x:%02x:%02x", phId[0][5], phId[0][4], phId[0][3], phId[0][2], phId[0][1], phId[0][0]);
+    String nm = lastName;
+    uint8_t at = lastAddrType;
+    portEXIT_CRITICAL(&mux);
+    if (nMatch) j += String(",\"last\":{\"addr\":\"") + ab + "\",\"type\":" + String(at) + ",\"mfr\":\"" + mb + "\",\"name\":\"" + jsonEsc(nm) + "\"}";
+    j += String(",\"id0\":\"") + ib + "\"";
+  }
+  j += "}";
   j += ",\"msg\":\"" + jsonEsc(msg) + "\",\"err\":\"" + jsonEsc(err) + "\",\"threshold\":" + String(cfg.phRssi) + ",\"list\":[";
   bool first = true;
   for (int i = 0; i < MAXP; i++) {

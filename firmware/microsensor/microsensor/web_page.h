@@ -261,11 +261,14 @@ function pres(){const r=S.radar,a=S.alarm;$('st-pres').classList.remove('hide');
 async function phCmd(c){const r=await post('/api/cmd',{c});msg('m-ph',r);poll()}
 function phRen(i,old){const n=prompt('Name',old);if(n&&n.trim())phCmd('phone-name '+i+' '+n.trim())}
 function phAgo(s){return s<0?'not heard yet':s<60?s+' s ago':Math.floor(s/60)+' min ago'}
+function btWho(l){const m=l.mfr||'';let w=m?'maker 0x'+m.slice(2,4)+m.slice(0,2):'no maker data';
+  if(m.startsWith('4c00')){const t=m.slice(4,6);w='Apple '+({'10':'nearby info (iPhone/iPad/Mac)','0c':'Handoff','0f':'nearby action','05':'AirDrop','07':'AirPods','12':'Find My','09':'AirPlay','16':'nearby'}[t]||'type 0x'+t)}
+  return w+(l.name?' “'+l.name+'”':'')+' '+l.addr}
 function phones(){const p=S.phones;$('ph').classList.toggle('hide',!p||!p.on);if(!p||!p.on)return;
   const open=p.pairing>0;$('phPairing').classList.toggle('hide',!open);$('phPair').classList.toggle('hide',open);
   $('phLeft').textContent=Math.floor(p.pairing/60)+':'+String(p.pairing%60).padStart(2,'0');$('phName').textContent=p.name;
   $('phList').innerHTML=p.err?`<div class="msg err">${esc(p.err)}</div>`:p.list.length?p.list.map(x=>`<div class="item"><span class="nm"><b style="color:${x.near?'var(--ok)':'var(--mut)'}">●</b> ${esc(x.name)}<br><span class="mut" style="font-size:13px">${x.near?'Here':'Away'} · ${x.rssi!=null?x.rssi+' dBm · ':''}${phAgo(x.ago_s)}</span></span><button class="lnk" onclick="phRen(${x.i},this.dataset.n)" data-n="${esc(x.name)}">Rename</button><button class="lnk" onclick="if(confirm('Forget this phone?'))phCmd('phone-forget ${x.i}')">Forget</button></div>`).join(''):'<div class="mut">No iPhone paired yet. Press Pair iPhone, then pair it in the iPhone’s Bluetooth settings (once).</div>';
-  const b=p.bt;$('phBt').textContent=b?'Bluetooth: '+(!b.up?'off':b.scan?'listening':'on, not listening')+' · '+b.pkt+' packets · '+b.rpa+' private · '+b.match+' from paired phones'+(b.by_id?' ('+b.by_id+' by fixed address)':'')+(b.mode>0?' · order '+b.mode:'')+' · free '+b.free_kb+' kB':'';
+  const b=p.bt;$('phBt').textContent=b?'Bluetooth: '+(!b.up?'off':b.scan?'listening':'on, not listening')+' · '+b.pkt+' packets · '+b.rpa+' private · '+b.match+' from paired phones'+(b.by_id?' ('+b.by_id+' by fixed address)':'')+(b.mode>0?' · order '+b.mode:'')+' · free '+b.free_kb+' kB'+(b.last?' · last match: '+btWho(b.last):''):'';
   if(p.msg&&!open&&$('m-ph').dataset.last!==p.msg){$('m-ph').dataset.last=p.msg;$('m-ph').textContent=p.msg;$('m-ph').className='msg '+(p.msg.startsWith('Paired')?'ok':'')}}
 function render(){if(!S)return;$('name').innerHTML=esc(S.name)+` <span class="mut" style="font-size:14px;vertical-align:middle">v${esc(S.fw)}</span>`;pills();phones();
   ['st-air','st-pres','st-unknown'].forEach(i=>$(i).classList.add('hide'));
