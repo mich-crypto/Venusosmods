@@ -70,7 +70,7 @@ A sensor that has not answered for 60 s is shown as disconnected (`/Connected = 
 
 The Pi doesn't read these (the sensor's own page does):
 - `phones` (1.0.26+): paired iPhones nearby, `{on, pairing, name, msg, err, threshold, list:[{i, name, near, rssi, ago_s}]}`.
-  `pairing` is the seconds left of an open pairing, 0 when closed. (1.0.25 had `trk` for Find My tags instead; dropped.)
+  `pairing` is the seconds left of an open pairing, 0 when closed. 1.0.28+: `bt: {up, scan, pkt, rpa, match, mode}`, what Bluetooth hears (packets, private addresses, matches; `mode` the byte order that matched). (1.0.25 had `trk` for Find My tags instead; dropped.)
 - `heap_max` (1.0.26+): the largest free memory block, next to `heap`.
 
 ## 4. Events (sensor → Pi)

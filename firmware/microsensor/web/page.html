@@ -74,6 +74,7 @@ details summary{cursor:pointer;color:var(--mut);font-size:14px;padding:4px 0}
       <button class="lnk" onclick="phCmd('phone-stop')">Cancel</button></div>
     <div id="phList"></div>
     <div class="msg" id="m-ph"></div>
+    <div class="mut" id="phBt" style="font-size:12px;margin-top:4px"></div>
   </div>
 
   <div id="st-air" class="hide">
@@ -260,6 +261,7 @@ function phones(){const p=S.phones;$('ph').classList.toggle('hide',!p||!p.on);if
   const open=p.pairing>0;$('phPairing').classList.toggle('hide',!open);$('phPair').classList.toggle('hide',open);
   $('phLeft').textContent=Math.floor(p.pairing/60)+':'+String(p.pairing%60).padStart(2,'0');$('phName').textContent=p.name;
   $('phList').innerHTML=p.err?`<div class="msg err">${esc(p.err)}</div>`:p.list.length?p.list.map(x=>`<div class="item"><span class="nm"><b style="color:${x.near?'var(--ok)':'var(--mut)'}">●</b> ${esc(x.name)}<br><span class="mut" style="font-size:13px">${x.near?'Here':'Away'} · ${x.rssi!=null?x.rssi+' dBm · ':''}${phAgo(x.ago_s)}</span></span><button class="lnk" onclick="phRen(${x.i},this.dataset.n)" data-n="${esc(x.name)}">Rename</button><button class="lnk" onclick="if(confirm('Forget this phone?'))phCmd('phone-forget ${x.i}')">Forget</button></div>`).join(''):'<div class="mut">No iPhone paired yet. Press Pair iPhone, then pair it in the iPhone’s Bluetooth settings (once).</div>';
+  const b=p.bt;$('phBt').textContent=b?'Bluetooth: '+(!b.up?'off':b.scan?'listening':'on, not listening')+' · '+b.pkt+' packets · '+b.rpa+' private · '+b.match+' from paired phones'+(b.mode>0?' · order '+b.mode:''):'';
   if(p.msg&&!open&&$('m-ph').dataset.last!==p.msg){$('m-ph').dataset.last=p.msg;$('m-ph').textContent=p.msg;$('m-ph').className='msg '+(p.msg.startsWith('Paired')?'ok':'')}}
 function render(){if(!S)return;$('name').innerHTML=esc(S.name)+` <span class="mut" style="font-size:14px;vertical-align:middle">v${esc(S.fw)}</span>`;pills();phones();
   ['st-air','st-pres','st-unknown'].forEach(i=>$(i).classList.add('hide'));

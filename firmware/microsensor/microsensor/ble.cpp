@@ -60,9 +60,27 @@ static void savePhone(int i) {
 }
 
 // ------------------------------------------------------------------ scanning
+static volatile uint32_t nPkt = 0, nRpa = 0, nMatch = 0;
+static volatile int8_t matchMode = -1;     // which byte order matched (0 = as the spec says), for the page
+
+// One phone against one address, in all four byte orders: the spec order first. The library's byte order
+// for addresses and keys isn't documented for every path; a wrong guess would just never match.
+static int matchAny(const uint8_t irk[16], const uint8_t a[6]) {
+  uint8_t ar[6], ir[16];
+  for (int i = 0; i < 6; i++) ar[i] = a[5 - i];
+  for (int i = 0; i < 16; i++) ir[i] = irk[15 - i];
+  if (rpaMatches(irk, a)) return 0;
+  if (rpaMatches(ir, a)) return 1;
+  if (rpaMatches(irk, ar)) return 2;
+  if (rpaMatches(ir, ar)) return 3;
+  return -1;
+}
+
 static void onAdv(const BLEAdvertisedDevice &d) {
+  nPkt++;
   const uint8_t *a = d.getAddress().data();
-  if (!isResolvableAddr(a)) return;          // iPhones always use resolvable private addresses
+  if (!isResolvableAddr(a) && (a[0] & 0xC0) != 0x40) return;   // not a private address in either order
+  nRpa++;
   int8_t who;
   bool known;
   portENTER_CRITICAL(&mux);
@@ -77,13 +95,16 @@ static void onAdv(const BLEAdvertisedDevice &d) {
       used = ph[i].used;
       memcpy(irk, ph[i].irk, 16);
       portEXIT_CRITICAL(&mux);
-      if (used && rpaMatches(irk, a)) who = i;
+      if (!used) continue;
+      int m = matchAny(irk, a);
+      if (m >= 0) { who = i; matchMode = m; }
     }
     portENTER_CRITICAL(&mux);
     cache.put(a, who);
     portEXIT_CRITICAL(&mux);
   }
   if (who < 0) return;
+  nMatch++;
   int rssi = d.getRSSI();
   portENTER_CRITICAL(&mux);
   phRssi[who] = phHeard[who] ? (int16_t)((3 * phRssi[who] + rssi) / 4) : (int16_t)rssi;
@@ -311,6 +332,9 @@ String ble_json() {
   uint32_t now = millis();
   String j = "\"phones\":{\"on\":" + String(jb(cfg.phOn)) + ",\"pairing\":" +
              String(pairUntil ? (long)((pairUntil - now) / 1000) : 0L) + ",\"name\":\"" + jsonEsc(bleName()) + "\"";
+  BLEScan sc = up ? BLE.getScan() : BLEScan();
+  j += ",\"bt\":{\"up\":" + String(jb(up)) + ",\"scan\":" + jb(up && sc && sc.isScanning()) + ",\"pkt\":" + String(nPkt) +
+       ",\"rpa\":" + String(nRpa) + ",\"match\":" + String(nMatch) + ",\"mode\":" + String(matchMode) + "}";
   j += ",\"msg\":\"" + jsonEsc(msg) + "\",\"err\":\"" + jsonEsc(err) + "\",\"threshold\":" + String(cfg.phRssi) + ",\"list\":[";
   bool first = true;
   for (int i = 0; i < MAXP; i++) {
