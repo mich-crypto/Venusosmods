@@ -451,7 +451,7 @@ static void handleCmd() {
       if (s != bkSsid || p != bkPass) { bkSsid = s; bkPass = p; saveWifi(); if (bk.onBackup) staDirty = true; }
       r = "ok backup '" + bkSsid + "'";
     }
-  } else if (word.startsWith("phone-") || word.startsWith("device-")) {
+  } else if (word.startsWith("phone-")) {
     r = ble_cmd(word, rest);
   } else if (word == "unpair") {
     link_unpair(); r = "Removed from Venus OS.";

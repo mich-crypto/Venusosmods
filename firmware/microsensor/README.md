@@ -51,36 +51,21 @@ Or with esptool: `esptool.py --chip esp32c3 write_flash 0x0 bin/FLASH-AT-0x0_mic
 
 ## iPhones nearby
 
-The Status tab shows each paired iPhone as **Here** or **Away**, with its signal and when it was last heard.
+The Status tab's **Phones** card shows each added iPhone as **Here** or **Away · last seen …**.
 
-**Pairing (once per phone):** Status → **Pair iPhone**. The sensor restarts into pairing mode (the page is back in about 10 s); for 3 min the sensor shows up on the iPhone under
-**Settings → Bluetooth → Other devices** (as a small remote control; it never sends anything to the phone).
-Tap it → **Pair**. The sensor restarts once more into normal running and the page says *Paired: iPhone 1*; rename it there. Up to 4 phones.
+**Adding a phone (once):** **Add iPhone** → **Start**. The sensor restarts into pairing mode (about 15 s), then
+on the iPhone: **Settings → Bluetooth → Other Devices** → tap the sensor → **Pair**. The sensor restarts once
+more and says *iPhone added*. Up to 4 phones; rename or remove them on the card.
 
-- An iPhone changes its Bluetooth address every ~15 min. When it pairs it hands over its identity key (IRK),
-  and with that the sensor recognises each new address (AES, as the Bluetooth spec does it). Other people's
-  phones are never shown.
-- After pairing the sensor only listens. The iPhone keeps it in its list as *Not connected* and shows
-  *Connection Unsuccessful* when you tap it: tap (i) → **Forget This Device**; the sensor still recognises the phone. (A *Reset Network Settings* on the
-  iPhone gives it a new key: pair again.)
+- An iPhone changes its Bluetooth address every ~15 min; pairing gives the sensor its identity key, so it
+  recognises every new address. Other people's phones are never shown. The sensor only listens.
+- Afterwards you can **Forget** the sensor in the iPhone's Bluetooth list: it still recognises the phone.
+  (*Reset Network Settings* on the iPhone gives it a new key: add it again.)
 - **Settings → Phones:** turn it off, **Here from** (default −85 dBm) and **Gone after** (default 2 min; a locked
-  iPhone in a pocket sends less often).
-- Bluetooth only runs while a phone is paired or pairing is open, and it goes off while the sensor talks to
-  GitHub or installs an update (HTTPS needs the memory).
-
-### Watches, tags and beacons (Add watch)
-
-Devices with a **fixed** Bluetooth address (a Garmin watch, a key tag, a Ruuvi tag, an iBeacon) need no pairing:
-
-1. Status → **Add watch**.
-2. **Make it send.** A Garmin watch only sends while it is *not* connected to the phone: switch the iPhone's
-   Bluetooth off (Settings → Bluetooth) for a minute. A tag: press its button.
-3. **Hold it against the sensor.** Once one device stays much stronger than everything else (≥ −55 dBm and
-   12 dB above the next, for 3 s) the page asks *Add fēnix 7?* → **Add** (or *Not this one*).
-
-Up to 4 devices, shown with ⌚. "Show everything heard" lists the rest if the guided way doesn't find it.
-In daily use a Garmin watch is silent while the phone is with it (the phone covers that); with the phone away
-the watch looks for it and is heard.
+  iPhone sends less often). With the Bluetooth switch off an iPhone may still send for Find My: *Away* needs the
+  phone out of range.
+- Bluetooth only runs while a phone is added, and goes off during updates (HTTPS needs the memory).
+- Venus Mods doesn't show it yet: see `docs/microsensor/handover-phones.md`.
 
 ## Updates
 

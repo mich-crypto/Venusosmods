@@ -69,8 +69,12 @@ The answer is JSON. The Pi reads exactly these fields (`microsensor_link.air_val
 A sensor that has not answered for 60 s is shown as disconnected (`/Connected = 0`).
 
 The Pi doesn't read these (the sensor's own page does):
-- `phones` (1.0.26+): paired iPhones nearby, `{on, pairing, name, msg, err, threshold, list:[{i, name, near, rssi, ago_s}]}`.
-  `pairing` is the seconds left of an open pairing, 0 when closed. 1.0.28+: `bt: {up, scan, pkt, rpa, match, mode}`, what Bluetooth hears (packets, private addresses, matches; `mode` the byte order that matched; 1.0.31+ `by_id`, packets matched by the identity address). 1.0.33+: list entries have `dev` (a device with a fixed address, slots 4-7), and while *Add device* listens `learn: {left, seen:[{addr, name, rssi, maker}]}`; 1.0.34+ `learn.found` (the device held against the sensor) and the command `device-skip`. (1.0.25 had `trk` for Find My tags instead; dropped.)
+- `phones` (1.0.26+, this form 1.0.35+): paired iPhones nearby,
+  `{on, here, pairing, name, msg, err, bt:{up, pkt, rpa, match, by_id, free_kb}, list:[{i, name, near, rssi, ago_s}]}`.
+  `here`: any paired phone near. `pairing`: 0 idle, −1 restarting into pairing mode, >0 seconds left. `msg`: the
+  last pairing result, `ok:…` or `fail:…`, cleared by `phone-ack`. `bt` is diagnostics. The Pi doesn't read it
+  yet: see `docs/microsensor/handover-phones.md`. (1.0.25 had `trk` for Find My tags; 1.0.28–1.0.34 had more
+  diagnostics and, 1.0.33–1.0.34, watches (`dev`, `learn`, `device-*`): all dropped.)
 - `heap_max` (1.0.26+): the largest free memory block, next to `heap`.
 
 ## 4. Events (sensor → Pi)
@@ -89,7 +93,7 @@ No PIN: the request is checked against the sensor's key. Wrong keys count toward
 
 - **Commands:** `POST /api/cmd` with `c=<command>`. The commands are `arm`, `disarm`, `reboot`,
   `factory-reset`, `calibrate <s>`, `frc <ppm>`, `led on|off`, `led test` (1.0.13+: red, green, blue), `fwget <url>`, `github-check`,
-  `github-install`, `unpair`, (1.0.26+) `phone-pair`, `phone-stop`, `phone-forget <i>`, `phone-name <i> <name>`, (1.0.33+) `device-learn`, `device-stop`, `device-add <aa:bb:cc:dd:ee:ff>`, and (firmware 1.0.5+) `backup` with the form fields `ssid` and `pass`: the backup
+  `github-install`, `unpair`, (1.0.26+) `phone-pair`, `phone-stop`, `phone-forget <i>`, `phone-name <i> <name>`, (1.0.35+) `phone-ack`, and (firmware 1.0.5+) `backup` with the form fields `ssid` and `pass`: the backup
   network (the phone hotspot), joined only while the van Wi-Fi is out of range; an empty `ssid` removes it. The
   status then has `net.bk` (its name) and `net.on_bk` (on it now); the Pi sends it when `net.bk` differs from
   the hotspot on its Backup Wi-Fi page (`routes_wifi.py`). Older firmware has no `net.bk`: the Pi sends nothing.
