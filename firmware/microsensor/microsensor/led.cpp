@@ -46,6 +46,7 @@ void led_poll() {
   in.bright = (uint8_t)cfg.bright;
   in.setup = net_setupMode();
   in.ota = ota_busy();
+  in.pairing = ble_ledPairing();
   if (nodeType == NODE_PRESENCE) {
     in.fault = radar_fault();
     in.armed = alarmSm.armed();

@@ -50,6 +50,10 @@ static BTAddress authAddr;
 static const uint32_t MAGIC = 0x50a1e7c3;
 RTC_NOINIT_ATTR static uint32_t rtcPair, rtcMsgMagic;
 RTC_NOINIT_ATTR static char rtcMsg[160];
+// The phone just added: 3 blue flashes once it is heard after the restart back, so "it works" is visible.
+RTC_NOINIT_ATTR static uint32_t rtcNewMagic, rtcNewSlot;
+static int newSlot = -1;
+static bool advOpen = false;        // the sensor is visible to iPhones right now
 
 static void setMsg(const String &m) {
   msg = m;
@@ -85,6 +89,8 @@ static void loadPhones() {
   loaded = true;
   if (rtcMsgMagic == MAGIC) { rtcMsg[sizeof rtcMsg - 1] = 0; msg = rtcMsg; }
   rtcMsgMagic = 0;                                                // shown after this one restart only
+  if (rtcNewMagic == MAGIC && rtcNewSlot < (uint32_t)MAXP) newSlot = (int)rtcNewSlot;
+  rtcNewMagic = 0;
   if (rtcPair == MAGIC) { pairBoot = true; pairUntil = millis() + PAIR_MS + 10000; dlog("pairing mode: Bluetooth starts in a few seconds"); }
   rtcPair = 0;
 }
@@ -230,6 +236,7 @@ static int addPhone(const uint8_t irk[16]) {
 
 static void stopPairing() {
   pairUntil = 0;
+  advOpen = false;
   if (!up) return;
   BLEAdvertising adv = BLE.getAdvertising();
   if (adv && adv.isAdvertising()) adv.stop();
@@ -239,6 +246,7 @@ static void afterAuth() {
   authDone = false;
   dlog("pairing: %s", authOk ? "phone paired" : "pairing failed");
   if (!authOk) {
+    led_flash(255, 0, 0, 3, 180);
     setMsg("fail:Pairing didn't work. On the iPhone tap (i) next to the sensor → Forget This Device, then try again.");
     restartSoon(3000);
     return;
@@ -249,11 +257,12 @@ static void afterAuth() {
   if (!got) setMsg("fail:The iPhone paired but didn't share its Bluetooth identity. Please try again.");
   else {
     int r = addPhone(irk);
-    if (r >= 0) setMsg(String("ok:") + ph[r].name + " added.");
+    if (r >= 0) { setMsg(String("ok:") + ph[r].name + " added."); rtcNewSlot = r; rtcNewMagic = MAGIC; }
     else if (r == -1) setMsg("fail:4 phones are added already: remove one first.");
     else setMsg(String("ok:This iPhone was added already (") + ph[-2 - r].name + ").");
   }
   dlog("pairing: %s", msg.c_str());
+  if (!msg.startsWith("ok:")) led_flash(255, 0, 0, 3, 180);
   stopPairing();
   dropAt = millis() + 1500;                                         // let the phone finish, then hang up
   restartSoon(4000);                                                // back to normal running
@@ -270,6 +279,7 @@ static String openPairing() {
   BTStatus as = adv.start(PAIR_MS);
   if (!as) { dlog("pairing: advertising failed: %s", as.toString()); return String("Bluetooth could not advertise (") + as.toString() + ")"; }
   pairUntil = millis() + PAIR_MS;
+  advOpen = true;
   dlog("pairing: open for 3 min as '%s'", bleName().c_str());
   return "";
 }
@@ -378,7 +388,10 @@ void ble_poll() {
     lastTry = now ? now : 1;
     dlog("Bluetooth starting (free %u kB)", (unsigned)(ESP.getMaxAllocHeap() / 1024));
     startBle();
-    if (!up) return;
+    if (!up) {
+      if (pairBoot) { setMsg("fail:Bluetooth didn't start (" + err + "). Please try again."); restartSoon(3000); }
+      return;
+    }
     if (pairBoot) {
       String e = openPairing();
       if (e.length()) { setMsg("fail:Adding didn't start: " + e); restartSoon(3000); }
@@ -408,11 +421,16 @@ void ble_poll() {
     int rssi = phRssi[i];
     portEXIT_CRITICAL(&mux);
     bool was = phNear[i];
+    if (i == newSlot && heard) { newSlot = -1; dlog("%s heard: blue flashes", ph[i].name); led_flash(0, 60, 255, 3, 220); }
     bool now_ = heard && phoneNear(was, ago, (uint32_t)cfg.phAwayS * 1000, rssi, cfg.phRssi);
     if (was && !now_ && (int32_t)(now - graceUntil) < 0) continue;     // just (re)started: not "left" yet
     phNear[i] = now_;
     if (now_ != was) { dlog("%s %s (%d dBm)", ph[i].name, now_ ? "here" : "gone", rssi); logEv(i, now_); }
   }
+}
+
+bool ble_ledPairing() {             // from "Add iPhone" until the result (both restarts included)
+  return pairBoot ? !restartAt || !msg.length() : (restartAt && rtcPair == MAGIC);
 }
 
 bool ble_anyHere() {
@@ -423,7 +441,8 @@ bool ble_anyHere() {
 String ble_json() {
   uint32_t now = millis();
   // pairing: -1 = restarting into pairing mode, 0 = not pairing, >0 = seconds left
-  long pairing = pairUntil ? (long)((pairUntil - now) / 1000) : (restartAt && !pairBoot && rtcPair == MAGIC ? -1L : 0L);
+  long pairing = advOpen && pairUntil ? (long)((pairUntil - now) / 1000)
+               : (pairBoot && !msg.length()) || (restartAt && !pairBoot && rtcPair == MAGIC) ? -1L : 0L;
   String j = "\"phones\":{\"on\":" + String(jb(cfg.phOn)) + ",\"here\":" + jb(ble_anyHere()) + ",\"pairing\":" + String(pairing) +
              ",\"name\":\"" + jsonEsc(bleName()) + "\",\"msg\":\"" + jsonEsc(msg) + "\",\"err\":\"" + jsonEsc(err) + "\"";
   j += ",\"bt\":{\"up\":" + String(jb(up)) + ",\"pkt\":" + String(nPkt) + ",\"rpa\":" + String(nRpa) + ",\"match\":" + String(nMatch) +

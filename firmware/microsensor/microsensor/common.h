@@ -133,7 +133,8 @@ String link_json();
 // ------------------------------------------------------------------ ble.cpp (paired iPhones nearby)
 void ble_poll();
 String ble_json();                 // "phones":{...} for /api/status
-bool ble_anyHere();                // a paired iPhone is near
+bool ble_anyHere();
+bool ble_ledPairing();             // adding an iPhone: the LED breathes blue                // a paired iPhone is near
 String ble_cmd(const String &word, const String &rest);   // phone-pair | phone-stop | phone-forget <i> | phone-name <i> <name>
 void ble_pauseForNet(bool forUpdate);                     // Bluetooth off: HTTPS needs its memory
 

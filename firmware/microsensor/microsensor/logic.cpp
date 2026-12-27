@@ -39,6 +39,11 @@ Rgb ledColor(const LedInputs &in) {
   // the same signals as the I/O extension: update = red/green alternating every 250 ms,
   // AP on (not set up yet) = a short dim green flash every 2 s
   if (in.ota) return (t / 250) % 2 ? scale(0, 255, 0, br) : scale(255, 0, 0, br);
+  if (in.pairing) {                                    // adding an iPhone: blue breathing, 1.6 s
+    uint32_t p = t % 1600, ramp = p < 800 ? p : 1600 - p;          // 0..800
+    uint16_t top = br < 40 ? 40 : br;                               // visible even with a dim LED setting
+    return scale(0, 60, 255, 3 + (top - 3) * ramp / 800);
+  }
   if (in.setup) return (t % 2000) < 120 ? scale(0, 255, 0, br / 4 + 1) : off;
   if (in.type == NODE_AIR) {
     if (in.fault) return (t % 2000) < 150 ? scale(160, 0, 255, br) : off;      // purple blip: sensor not answering

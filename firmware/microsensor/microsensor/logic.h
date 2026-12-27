@@ -24,6 +24,7 @@ struct LedInputs {
   bool setup = false;         // own Wi-Fi on and no network set up yet: white breathing
   bool ota = false;           // firmware update running
   bool fault = false;         // sensor not answering
+  bool pairing = false;       // adding an iPhone: blue breathing (both node types)
   // presence
   bool armed = false, exitDelay = false, intrusion = false, connected = false;
   // air

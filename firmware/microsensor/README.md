@@ -59,6 +59,10 @@ false "left").
 on the iPhone: **Settings → Bluetooth → Other Devices** → tap the sensor → **Pair**. The sensor restarts once
 more and says *iPhone added*. Up to 4 phones; rename or remove them on the card.
 
+**The LED while adding:** it breathes **blue** from *Start* until the result (both restarts included).
+3 red flashes: it didn't work. **3 blue flashes** after the restart back: the new phone is heard, all working.
+No blue at all after *Start*: the sensor didn't go into pairing mode (wait a minute after an update and try again).
+
 - An iPhone changes its Bluetooth address every ~15 min; pairing gives the sensor its identity key, so it
   recognises every new address. Other people's phones are never shown. The sensor only listens.
 - Afterwards you can **Forget** the sensor in the iPhone's Bluetooth list: it still recognises the phone.

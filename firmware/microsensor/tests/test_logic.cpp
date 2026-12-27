@@ -41,6 +41,11 @@ static void testLed() {
   CHECK((ledColor(in) == Rgb{0, 0, 0}));
   in.ledOff = false; in.bright = 50; in.co2 = CO2_GOOD;
   CHECK((ledColor(in) == Rgb{0, 127, 0}));
+  { LedInputs q; q.type = NODE_AIR; q.bright = 100; q.co2 = CO2_BAD; q.pairing = true;   // pairing: blue breathing
+    q.now = 800; Rgb top = ledColor(q); q.now = 0; Rgb low = ledColor(q);
+    CHECK(top.b == 255 && top.r == 0 && low.b < 20);
+    q.bright = 5; q.now = 800; CHECK(ledColor(q).b == 102);                       // at least 40 % while pairing
+    q.ota = true; CHECK(ledColor(q).b == 0); }                                    // an update still shows
   in.setup = true; in.now = 50;                             // AP on: short green flash ...
   CHECK((ledColor(in).g > 0 && ledColor(in).r == 0 && ledColor(in).b == 0));
   in.now = 500;
