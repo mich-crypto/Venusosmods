@@ -4,7 +4,7 @@ The version is shown at the top of the settings page (`VERSION` in `data/shared_
 The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van Display app too
 (`android/release/latest.json`).
 
-## 2.38.0 – not released yet
+## 2.38.0 – 2026-12-27
 - **Updates in the right order.** Settings → Updates has **Update all**: Venus OS mods, then the I/O extension, then the
   sensors one by one. The next starts only when the one before works again; it stops when one fails. The buttons per device
   keep the same order and never run two updates at once. An update and a Wi-Fi change wait for each other.
@@ -19,7 +19,7 @@ The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van
   - A wrong password is not kept, and the Pi goes back to the network it was on.
   - The devices learn the networks the Pi knows, and pick another known one when theirs is out of range.
   - The I/O extension is found again when its address changes, also with an old address in `config.ini`.
-  - Needs I/O extension 5.29 and micro sensor 1.0.24; older ones keep working, but do not come along.
+  - Needs I/O extension 5.29 and micro sensor 1.0.42; older ones keep working, but do not come along.
 - **Heater, checked against published Truma sources.** The communication was right; these were not:
   - A schedule or the frost guard whose change the heater did not take is sent again (a schedule could leave the heating on).
   - Changing the temperature no longer drops a BOOST fan chosen on the CP plus.
@@ -40,6 +40,7 @@ The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van
   one page; the Raspberry Pi page also has the drivers. Heater response times and the LIN bus log: under Debug.
   Starlink: the seldom-used settings are under Advanced. Raw setting names are gone from Energy.
 - **Telegram**: the groups are closed and say how many are on; the setup steps go away once it is connected.
+- **No alarm photo gets lost** when two arrive at the very end of the same second (one overwrote the other).
 - Chart dates no longer overlap on a phone. Code and styles that nothing used are removed.
 
 ## Van Display 1.4.5 – 2026-12-22

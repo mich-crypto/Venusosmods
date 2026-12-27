@@ -52,11 +52,10 @@ static const Field FIELDS[] = {
   {"ap_pass", "AP password", "Wi-Fi", 'p', &cfg.apPass, 0, 63, 0, "", ALL, false, false, "Empty = open"},
   {"page_pass", "Page password", "General", 'p', &cfg.pagePass, 0, 32, 0, "", ALL, false, false, "Optional"},
   {"pi_host", "Venus OS address", "General", 's', &cfg.piHost, 0, 64, 0, "", ALL, false, false, "Empty = automatic"},
-  // Homey: pushed to its built-in webhook (Flow: Logic > Webhook event received), no app needed
-  {"homey_host", "Homey address", "Homey", 's', &cfg.homeyHost, 0, 64, 0, "", ALL, false, false, "Your Homey Pro's IP address. Empty = off"},
-  {"homey_model", "Homey model", "Homey", 'e', &cfg.homeyModel, 0, 0, 0, "2023:Homey Pro 2023 / mini|2019:Homey Pro 2016-2019", ALL, false, false, ""},
-  {"homey_event", "Event name", "Homey", 's', &cfg.homeyEvent, 0, 24, 0, "", ALL, false, false, "Empty = from the name (Van air: van_air_co2 ...)"},
-  {"homey_every", "Send values every", "Homey", 'i', &cfg.homeyEvery, 10, 3600, 10, "s", AIR, false, false, "CO\xE2\x82\x82 alarm: at once"},
+  // paired iPhones: Bluetooth, listening only
+  {"ph_on", "iPhone detection", "Phones", 'b', &cfg.phOn, 0, 1, 1, "", ALL, false, false, "Shows when your iPhone is near (Status tab)"},
+  {"ph_rssi", "Here from", "Phones", 'i', &cfg.phRssi, -100, -40, 1, "dBm", ALL, false, false, "-60 = close, -90 = far; see the signal on the Status tab"},
+  {"ph_away", "Gone after", "Phones", 'i', &cfg.phAwayS, 30, 900, 10, "s", ALL, false, false, "A locked iPhone sends less often: 2 min is safe"},
 };
 static const size_t NFIELDS = sizeof(FIELDS) / sizeof(FIELDS[0]);
 

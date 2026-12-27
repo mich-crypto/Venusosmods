@@ -11,7 +11,7 @@ Pure functions; routes_wifi.py runs them every TICK_S in the page's GLib loop.
     themselves (firmware wifi_backup.h).
 
 One Wi-Fi for the whole van (2.38): every network typed in here stays saved on the Pi, and the devices (I/O extension
-5.29+, micro sensors 1.0.24+) are told about it too ("wifi add"), so they find their way when the van changes network.
+5.29+, micro sensors 1.0.42+) are told about it too ("wifi add"), so they find their way when the van changes network.
 A join can take the devices along ("wifi try"): they go first, and come back by themselves when the Pi does not follow.
 """
 

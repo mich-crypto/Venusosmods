@@ -188,5 +188,3 @@ String radar_json() {
   j += ",\"exit_left_s\":" + String((alarmSm.exitLeftMs(millis(), s) + 999) / 1000) + "}";
   return j;
 }
-
-bool radar_present() { return !radar_fault() && alarmSm.detects(radar_view(), alarmSettings()); }

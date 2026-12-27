@@ -47,6 +47,12 @@ class CameraStoreTests(unittest.TestCase):
         self.assertEqual(self.store.read(ids[-1]), JPEG)
         self.assertIsNone(self.store.read(ids[0]))                     # the oldest are gone
 
+    def test_photos_in_one_millisecond_are_all_kept(self):
+        self.clock.t = int(self.clock.t) + 0.9985                       # the end of a second: the next id is in the next one
+        ids = [self.store.add(JPEG, 'motion')[0] for _ in range(4)]
+        self.assertEqual(len(set(ids)), 4)
+        self.assertEqual([p['id'] for p in self.store.photos()], ids[::-1])
+
     def test_refuses_bad_photos_and_ids(self):
         self.assertEqual(self.store.add(b'GIF89a' + b'x' * 400, 'motion')[1], 'not a JPEG photo')
         self.assertEqual(self.store.add(JPEG, 'party')[1], 'reason must be motion or request')

@@ -110,7 +110,7 @@ class UpdateAllTests(AppTestCase):
         self.io = ('5.28', '5.29', True)
         app.io_state = lambda: self.io
         app.ms_configured = lambda: {'a1': {'custom_name': 'Air'}, 'b2': {'custom_name': 'Radar'}}
-        app.ms_fw_info = {'latest': '1.0.24'}
+        app.ms_fw_info = {'latest': '1.0.42'}
         self.near = ['a1', 'b2']
 
         def start(kind):

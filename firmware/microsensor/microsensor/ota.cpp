@@ -50,6 +50,7 @@ static String errText() {
 
 static void install(NetworkClient &client, const String &url) {
   busy = true;
+  ble_pauseForNet(true);
   state = "downloading";
   dlog("update from %s", url.c_str());
   updater.rebootOnUpdate(true);
@@ -76,7 +77,20 @@ static bool secureClient(NetworkClientSecure &c) {
 #endif
 }
 
+// Why a connection to GitHub failed, in words: name lookup, no clock (certificates need the date), TLS, memory.
+static String ghWhy(NetworkClientSecure &c, int code) {
+  String w = HTTPClient::errorToString(code);
+  IPAddress ip;
+  if (!WiFi.hostByName("raw.githubusercontent.com", ip)) return "GitHub: can't look up raw.githubusercontent.com (DNS; internet on this Wi-Fi?)";
+  char buf[96] = "";
+  if (c.lastError(buf, sizeof buf) != 0 && buf[0]) w += String(" (") + buf + ")";
+  if (!clock_now()) w += "; the sensor has no clock yet";
+  w += "; free " + String(ESP.getMaxAllocHeap() / 1024) + " kB";
+  return "GitHub: " + w;
+}
+
 static void ghCheck() {
+  ble_pauseForNet(false);
   NetworkClientSecure c;
   if (!secureClient(c)) return;
   HTTPClient http;
@@ -89,7 +103,7 @@ static void ghCheck() {
     if (v.length() && v.length() < 16 && isDigit(v[0])) { ghLatest = v; ghChecked = millis() ? millis() : 1; lastError = ""; }
     else lastError = "GitHub: unexpected VERSION file";
   } else {
-    lastError = "GitHub: " + (code < 0 ? http.errorToString(code) : "HTTP " + String(code));
+    lastError = code < 0 ? ghWhy(c, code) : "GitHub: HTTP " + String(code);
   }
   http.end();
   dlog("GitHub: latest %s %s", ghLatest.c_str(), lastError.c_str());

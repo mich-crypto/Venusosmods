@@ -65,12 +65,12 @@ class CameraStore(object):
         if not self.is_jpeg(data):
             return None, 'not a JPEG photo'
         os.makedirs(self.folder, exist_ok=True)
-        now = self.clock()
-        stamp, ms = time.strftime('%Y%m%d-%H%M%S', time.localtime(now)), int(now * 1000) % 1000
-        pid = '%s-%03d-%s' % (stamp, ms, reason)
-        while os.path.exists(self.path(pid)) and ms < 999:          # two photos in one millisecond: both kept
-            ms += 1
-            pid = '%s-%03d-%s' % (stamp, ms, reason)
+        t = int(self.clock() * 1000)
+        while True:                                                 # two photos in one millisecond: both kept
+            pid = '%s-%03d-%s' % (time.strftime('%Y%m%d-%H%M%S', time.localtime(t // 1000)), t % 1000, reason)
+            if not os.path.exists(self.path(pid)):
+                break
+            t += 1
         tmp = os.path.join(self.folder, pid + '.tmp')
         with open(tmp, 'wb') as f:
             f.write(data)

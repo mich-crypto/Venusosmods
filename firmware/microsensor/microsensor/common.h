@@ -49,11 +49,10 @@ struct Settings {
   int exitDelayS = 30, triggerMs = 1000, holdS = 60;
   bool stillCounts = true;
   int minCm = 0, maxCm = 600;
-  // Homey (its built-in webhook: no app on the Homey)
-  String homeyHost;                // Homey Pro's IP address; empty = off
-  String homeyModel = "2023";      // 2023: Homey Pro 2023 / mini | 2019: Homey Pro 2016-2019 (other webhook path)
-  String homeyEvent;               // event name start; empty = from the name ("Van air" -> van_air)
-  int homeyEvery = 60;             // air: send CO2 / temperature / humidity this often (s)
+  // paired iPhones nearby (Bluetooth, listen only; pairing once from the page)
+  bool phOn = true;
+  int phRssi = -85;                // "here" from this signal strength (dBm)
+  int phAwayS = 120;               // "gone" after this long without hearing the phone (a locked iPhone sends less)
 };
 extern Settings cfg;
 void settings_load();
@@ -79,7 +78,6 @@ RadarView radar_view();
 extern PresenceAlarm alarmSm;
 void alarm_setArmed(bool on, const char *by);
 bool alarm_poll();                 // true when the alarm state changed
-bool radar_present();              // someone there (moving or still, within the alarm's distances)
 
 // ------------------------------------------------------------------ scd40.cpp (air)
 void scd_begin();
@@ -91,7 +89,6 @@ void scd_setAltitude(int metres);   // from Venus OS (GPS): pressure compensatio
 String scd_json();
 Co2Level scd_level();
 int scd_co2();
-bool scd_reading(int &co2, float &temp, float &rh);   // false while there is no reading
 
 // ------------------------------------------------------------------ history.cpp (the page's graphs)
 uint32_t uptimeS();
@@ -133,10 +130,13 @@ void link_unpair();
 void link_event(const char *event, const String &value);   // pushed to Venus Mods at once
 String link_json();
 
-// ------------------------------------------------------------------ homey.cpp (Homey's webhook)
-void homey_poll();
-String homey_test();               // sends <event>_test now; "" or an error
-String homey_json();
+// ------------------------------------------------------------------ ble.cpp (paired iPhones nearby)
+void ble_poll();
+String ble_json();                 // "phones":{...} for /api/status
+bool ble_anyHere();
+bool ble_ledPairing();             // adding an iPhone: the LED breathes blue                // a paired iPhone is near
+String ble_cmd(const String &word, const String &rest);   // phone-pair | phone-stop | phone-forget <i> | phone-name <i> <name>
+void ble_pauseForNet(bool forUpdate);                     // Bluetooth off: HTTPS needs its memory
 
 // ------------------------------------------------------------------ ota.cpp
 void ota_poll();

@@ -6,8 +6,7 @@ every part is through-hole. It takes 12 V from the boat (8–28 V works) and mak
 The radar (LD2410C) and the CO₂ sensor (SCD40) both have a place, so one board design covers both node types: fit the
 sensor you need. Fitting both at once needs a combined firmware node type, which doesn't exist yet.
 
-![board](img/scene-board.png)
-![in the case](img/scene-exploded.png)
+![board](img/assembly-board.png)
 
 | file | what |
 |---|---|
@@ -29,9 +28,9 @@ The board needs no assembly service, no stencil and no special options. Order 5 
 J1 12V+ ─ F1 PTC 200 mA ─ D1 1N5819 (reverse polarity) ─┬─ C1 22µF/35V ─ U1 K7805-500R3 ─┬─ C2 22µF ─ D3 1N5817 ─ +5V
 J1 GND ──────────────────────────────────────────────── GND                                  (D3 lets USB and 12 V both be plugged in)
 
-+5V → ESP 5V pin, radar VCC, D2 1N4148 → LED 5V (J2.1)        ESP 3V3 → SCD40 VCC
++5V → ESP 5V pin, radar VCC, D2 1N4148 → LED VDD                ESP 3V3 → SCD40 VCC
 radar TX → IO1   radar RX ← IO2   radar OUT → IO5            SCD40 SDA → IO3   SCL → IO4
-IO7 → R1 330 Ω → LED DIN (J2.3)
+IO7 → R1 330 Ω → LED DIN (D4 pin 4)       D4 VDD from +5V through D2 (so 3.3 V data is enough)
 ```
 
 The ESP's PCB antenna sits over a copper-free area. Don't put a ground pour or tracks there if you edit the board.
@@ -52,9 +51,27 @@ The ESP's PCB antenna sits over a copper-free area. Don't put a ground pour or t
 | U2 | ESP32-C3 SuperMini, soldered flat on its two 8-pin headers | USB-C toward the board edge |
 | U3 | HLK-LD2410C on its 5-pin header | presence node |
 | U4 | SCD40 module, 4-pin (GND VCC SCL SDA) | air node. **Check your module's pin order against the silkscreen**: modules differ |
-| J2 + LED | WS2812B module, glued face up on the marked spot, 3 short wires to J2 | |
+| D4 | **WS2812D-F5**: 5 mm through-hole addressable RGB LED (Worldsemi, LCSC C190565) | flat side to the "flat side" mark; the longest leg is 5V. Solder it with its rim about 1 mm above the board (8.6 mm LED, the cap's diffuser is just above). No wires, no glue |
 
 Parts cost about $1.30–2.20 per board, plus the ESP and the sensor you already have.
+
+## Assembly
+
+1. **Nuts into the cap.** Turn the cap over and press an M3 nut into the hex pocket at the end of each of the 4 corner posts.
+   ![step 1](img/assembly-step1.png)
+2. **Board onto the base.** Screw the 12 V wires into the terminal, then lay the board on the base's 4 posts: USB-C to the
+   front opening, the wires out through the slot on the left.
+   ![step 2](img/assembly-step2.png)
+3. **Cap on.** Lower it straight down; its lip goes inside the base wall.
+   ![step 3](img/assembly-step3.png)
+4. **Screws from below.** Turn it over and drive the 4 × M3×10 countersunk screws up into the nuts. Snug, not tight.
+   ![step 4](img/assembly-step4.png)
+
+How one corner is held (to scale):
+
+![corner section](img/assembly-section.png)
+
+![finished](img/assembly-closed.png)
 
 ## The case
 
@@ -69,7 +86,6 @@ for VHB tape.
 There are vents beside the SCD40 and the converter, a slot for the 12 V wires on the left, and the USB-C port is
 reachable through the front.
 
-![closed](img/scene-closed.png)
 
 ## Firmware
 

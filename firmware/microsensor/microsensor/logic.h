@@ -2,7 +2,6 @@
 // the presence alarm. Tested on a PC (firmware/tests/test_logic.cpp).
 #pragma once
 #include <stdint.h>
-#include <stddef.h>
 
 enum NodeType : uint8_t { NODE_UNKNOWN = 0, NODE_PRESENCE = 1, NODE_AIR = 2 };
 const char *nodeTypeName(NodeType t);            // "unknown" | "presence" | "air"
@@ -25,6 +24,7 @@ struct LedInputs {
   bool setup = false;         // own Wi-Fi on and no network set up yet: white breathing
   bool ota = false;           // firmware update running
   bool fault = false;         // sensor not answering
+  bool pairing = false;       // adding an iPhone: blue breathing (both node types)
   // presence
   bool armed = false, exitDelay = false, intrusion = false, connected = false;
   // air
@@ -138,11 +138,25 @@ enum WifiFail : uint8_t { WF_OTHER = 0, WF_PASSWORD = 1, WF_NOT_FOUND = 2, WF_WE
 WifiFail wifiFailKind(int reason);
 const char *wifiFailText(WifiFail k);       // a sentence for the page
 
-// ------------------------------------------------------------------ Homey (built-in webhook, no app)
-// The event names: the sensor's name as a webhook event, lower case a-z 0-9 and '_', at most 24 characters
-// ("Van air" -> "van_air"); an empty result becomes "microsensor".
-void homeySlug(const char *name, char *out, size_t n);
-// The request path for a webhook event with a tag, URL-encoded. model 2023 (Homey Pro 2023 and mini):
-// /webhook?event=E&tag=T; model 2019 (Homey Pro 2016-2019): /api/manager/logic/webhook/E?tag=T.
-// Returns false when it doesn't fit.
-bool homeyPath(int model, const char *event, const char *tag, char *out, size_t n);
+// ------------------------------------------------------------------ paired iPhones (Bluetooth identity key)
+// An iPhone changes its Bluetooth address every ~15 min, but each address is made from the phone's identity
+// key (IRK), which the phone hands over once when it pairs. With the IRK every new address can be checked:
+// the low 24 bits are AES-128(IRK, top 24 bits) (Bluetooth Core spec, Vol 3 Part H 2.2.2, "ah").
+// Byte orders as on the air: address and IRK LSB first (address[5] is the most significant byte).
+void aes128Encrypt(const uint8_t key[16], const uint8_t in[16], uint8_t out[16]);   // FIPS-197, MSB first
+bool isResolvableAddr(const uint8_t addr[6]);                // a random private address that can be resolved
+bool rpaMatches(const uint8_t irkLsbFirst[16], const uint8_t addr[6]);
+
+class AddrCache {                   // address -> which phone (or none), so each address costs one AES per phone
+ public:
+  static const int N = 32;
+  bool find(const uint8_t addr[6], int8_t &who) const;
+  void put(const uint8_t addr[6], int8_t who);
+  void clear() { n = 0; next = 0; }
+ private:
+  struct E { uint8_t a[6]; int8_t who; };
+  E e[N] = {};
+  int n = 0, next = 0;
+};
+// Near, with 6 dB hysteresis: on at rssi >= threshold, off below threshold - 6 or when not heard for awayMs.
+bool phoneNear(bool wasNear, uint32_t agoMs, uint32_t awayMs, int rssi, int threshold);

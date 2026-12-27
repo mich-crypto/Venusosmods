@@ -49,6 +49,35 @@ Or with esptool: `esptool.py --chip esp32c3 write_flash 0x0 bin/FLASH-AT-0x0_mic
 4. Within about 10 s Venus Mods shows **New micro sensor found**. Press **Add**. The sensor is paired and
    appears in Venus Mods under **Micro sensors** and on the Venus OS D-Bus.
 
+## iPhones nearby
+
+The Status tab shows each added iPhone as **Here** or **Away · last seen …**. Setting them up is on the
+**Settings** tab (**Phones**: Add iPhone, Rename, Remove), with under **History** the last 30 times a phone arrived or left (kept through restarts; updates and pairing don't log a
+false "left").
+
+**Adding a phone (once):** Settings → **Add iPhone** → **Start**. The sensor restarts into pairing mode (about 15 s), then
+on the iPhone: **Settings → Bluetooth → Other Devices** → tap the sensor → **Pair**. The sensor restarts once
+more and says *iPhone added*. Up to 4 phones; rename or remove them on the card.
+
+**Testing it:** Settings → Phones → **Test** next to a phone opens a live view: signal bars, *Hearing it* or
+*Not heard for 47 s*, and when it will show Away. Walk 30 m or more away with the phone, or switch Bluetooth off
+in **Settings → Bluetooth**. Switching it off in **Control Center** only disconnects accessories: Bluetooth stays
+on and the phone stays *Here*. After the last packet it takes **Gone after** (default 2 min) to show Away.
+
+**The LED while adding:** it breathes **blue** from *Start* until the result (both restarts included).
+3 red flashes: it didn't work. **3 blue flashes** after the restart back: the new phone is heard, all working.
+No blue at all after *Start*: the sensor didn't go into pairing mode (wait a minute after an update and try again).
+
+- An iPhone changes its Bluetooth address every ~15 min; pairing gives the sensor its identity key, so it
+  recognises every new address. Other people's phones are never shown. The sensor only listens.
+- Afterwards you can **Forget** the sensor in the iPhone's Bluetooth list: it still recognises the phone.
+  (*Reset Network Settings* on the iPhone gives it a new key: add it again.)
+- **Settings → Phones:** turn it off, **Here from** (default −85 dBm) and **Gone after** (default 2 min; a locked
+  iPhone sends less often). With the Bluetooth switch off an iPhone may still send for Find My: *Away* needs the
+  phone out of range.
+- Bluetooth only runs while a phone is added, and goes off during updates (HTTPS needs the memory).
+- Venus Mods doesn't show it yet: see `docs/microsensor/handover-phones.md`.
+
 ## Updates
 
 - **Venus Mods:** Micro sensors → the sensor → Update. The Pi fetches `microsensor.bin` from GitHub, checks it

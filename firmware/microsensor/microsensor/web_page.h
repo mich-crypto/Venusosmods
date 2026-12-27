@@ -45,11 +45,11 @@ dialog{border:0!important;border-radius:18px!important;padding:20px}dialog::back
 .gates{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:3px;flex-basis:100%}.item .gates input{padding:6px 0;text-align:center;width:100%;min-width:0;border-radius:8px;font-size:14px;-moz-appearance:textfield}.gates input::-webkit-inner-spin-button,.gates input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
 .msg{font-size:14px;color:var(--mut);min-height:1em;margin-top:6px}.msg.err{color:var(--bad);font-weight:600}.msg.ok{color:var(--ok);font-weight:600}
 .msg.busy{color:var(--acc);font-weight:600}.msg.busy::before{content:'';display:inline-block;width:.8em;height:.8em;margin-right:6px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:spin 1s linear infinite;vertical-align:-1px}
-@keyframes spin{to{transform:rotate(360deg)}}.lnk{background:none;border:0;color:var(--acc);padding:0 4px;font:inherit;cursor:pointer}
+@keyframes spin{to{transform:rotate(360deg)}}@keyframes tap{0%{r:6;opacity:.9}70%{r:16;opacity:0}100%{r:16;opacity:0}}.tap{animation:tap 1.4s ease-out infinite}.phDot{width:7px;height:7px;border-radius:50%;background:var(--line);border:0;padding:0}.phDot.on{background:var(--fg)}#phArt svg{width:165px;height:auto;display:block;margin:0 auto}.lnk{background:none;border:0;color:var(--acc);padding:0 4px;font:inherit;cursor:pointer}
 .scale{position:relative;height:10px;border-radius:5px;margin:14px 0 4px;background:linear-gradient(90deg,var(--ok) 0 var(--w1),var(--warn) var(--w1) var(--w2),var(--bad) var(--w2))}
 .scale i{position:absolute;top:-5px;width:4px;height:20px;border-radius:2px;background:var(--fg);box-shadow:0 0 0 2px var(--card);transform:translateX(-2px)}
 .ticks{display:flex;justify-content:space-between;color:var(--mut);font-size:12px}
-.led{display:inline-block;width:12px;height:12px;border-radius:50%;vertical-align:-1px;margin-right:5px}
+.led{display:inline-block;width:8px;height:8px;border-radius:50%;vertical-align:-1px;margin-right:5px}
 #fan{display:block;width:100%;max-width:360px;margin:4px auto 0}
 .bars{display:grid;grid-template-columns:repeat(9,1fr);gap:4px;align-items:end;height:90px;margin-top:8px}
 .bars div{position:relative;height:100%;background:var(--soft);border-radius:6px;overflow:hidden}
@@ -67,7 +67,33 @@ details summary{cursor:pointer;color:var(--mut);font-size:14px;padding:4px 0}
 <nav id="tabs"></nav>
 
 <section data-tab="Status">
+  <div class="card hide" id="phSt" style="padding:12px 18px"></div>
   <div class="card hide" id="addHint" style="border-color:var(--bt)"><b>Add in Venus OS</b><div class="mut">Mods page → popup “New micro sensor” → Add</div></div>
+
+
+  <dialog id="phTst" style="background:var(--card);color:var(--fg);max-width:340px;width:calc(100% - 40px);text-align:center">
+    <div style="font-size:20px;font-weight:600" id="tsN">–</div>
+    <div class="mut" style="margin:2px 0 14px">Live test · updates every second</div>
+    <svg id="tsBars" viewBox="0 0 120 64" style="width:150px;display:block;margin:0 auto"></svg>
+    <div id="tsV" style="font-size:22px;font-weight:600;margin:12px 0 2px">–</div>
+    <div class="mut" id="tsS" style="min-height:40px">–</div>
+    <div style="text-align:left;background:var(--soft);border-radius:14px;padding:12px 14px;margin:14px 0;font-size:14px;line-height:1.55">
+      <b>How to test</b>
+      <ol style="margin:6px 0 0 18px;padding:0">
+        <li>Next to the sensor the bars are full: <b>Hearing it</b>.</li>
+        <li>Then either walk away 30 m or more with the phone, or switch Bluetooth off in <b>Settings → Bluetooth</b> (not in Control Center: that leaves Bluetooth on).</li>
+        <li>The bars empty and <b>last heard</b> counts up. After <b id="tsAway">2 min</b> it shows Away.</li></ol></div>
+    <div class="row" style="margin:0;justify-content:center"><button class="p" onclick="tsId=-1;$('phTst').close()">Done</button></div>
+  </dialog>
+
+  <dialog id="phDlg" style="background:var(--card);color:var(--fg);max-width:340px;width:calc(100% - 40px);text-align:center">
+    <div id="phT" style="font-size:20px;font-weight:600">Add your iPhone</div>
+    <div class="mut" id="phS" style="margin:4px 0 12px;min-height:20px">–</div>
+    <div id="phArt"></div>
+    <div id="phCap" style="font-weight:600;margin:12px 0 4px;min-height:22px"></div>
+    <div id="phDots" style="display:flex;gap:6px;justify-content:center;margin-bottom:14px"></div>
+    <div class="row" style="margin:0;justify-content:center" id="phBtns"></div>
+  </dialog>
 
   <div id="st-air" class="hide">
     <div class="card">
@@ -99,7 +125,7 @@ details summary{cursor:pointer;color:var(--mut);font-size:14px;padding:4px 0}
         <button class="p" id="armBtn" onclick="cmd(S.alarm.armed?'disarm':'arm')">Arm</button>
       </div>
       <svg id="fan" viewBox="0 0 300 170" role="img" aria-label="What the radar sees, from above"></svg>
-      <div class="ticks" style="justify-content:center;gap:14px"><span><span class="led" style="background:var(--bt)"></span>moving</span><span><span class="led" style="background:var(--still)"></span>still</span><span><span class="led" style="background:var(--zone);border:1px solid var(--line)"></span>ignored</span></div>
+      <div class="ticks" style="justify-content:center;gap:14px;font-size:12px"><span><span class="led" style="background:var(--bt)"></span>moving</span><span><span class="led" style="background:var(--still)"></span>still</span><span><span class="led" style="background:#000;border:1px solid var(--line)"></span>ignored</span></div>
       <div class="msg" id="m-arm"></div>
     </div>
     <div class="row"><button id="calBtn" onclick="if(confirm('Leave the van and close the door. 60 s.'))cmd('calibrate 60')">Calibrate empty van</button></div>
@@ -148,6 +174,11 @@ details summary{cursor:pointer;color:var(--mut);font-size:14px;padding:4px 0}
 </section>
 
 <section data-tab="Settings">
+  <div class="card hide" id="ph">
+    <div class="hhead"><h2>Phones</h2><button id="phAdd" class="p" onclick="phOpen()">Add iPhone</button></div>
+    <div id="phList"></div>
+    <details id="phHist" class="hide" style="margin-top:6px"><summary class="mut">History</summary><div id="phLog" style="max-height:260px;overflow:auto"></div></details>
+  </div>
   <div id="cfg"></div>
   <div class="row save"><button class="p" onclick="save()">Save</button></div>
   <div class="msg" id="m-cfg"></div>
@@ -168,13 +199,12 @@ details summary{cursor:pointer;color:var(--mut);font-size:14px;padding:4px 0}
     <div class="msg" id="m-sys"></div>
   </div>
   <div class="card">
-    <div class="row" style="margin:0"><button onclick="cmd('reboot')">Restart</button><button onclick="cmd('led test')">Test LED</button><button onclick="cmd('homey test')">Test Homey</button>
+    <div class="row" style="margin:0"><button onclick="cmd('reboot')">Restart</button><button onclick="cmd('led test')">Test LED</button>
       <button class="bad" onclick="if(confirm('Wipe Wi-Fi, Venus OS link and settings?\n\nWithout this page: plug in 5× in a row, unplugging within 5 s.'))cmd('factory-reset')">Factory reset</button></div>
   </div>
   <details class="card"><summary>Details</summary>
     <div class="item"><span class="nm mut">Sensor</span><span class="v" id="s-det">–</span></div>
     <div class="item"><span class="nm mut">Radar firmware</span><span class="v" id="s-rfw">–</span></div>
-    <div class="item"><span class="nm mut">Homey</span><span class="v" id="s-homey">–</span></div>
     <div class="item"><span class="nm mut">Address</span><span class="v" id="s-ip">–</span></div>
     <div class="item"><span class="nm mut">Venus OS</span><span class="v" id="s-pi">–</span></div>
     <div class="row"><button onclick="showLog()">Log</button></div><pre id="log" class="hide"></pre>
@@ -200,7 +230,7 @@ async function post(url,body){
   return{ok:false,text:'Wrong password.'};
 }
 function msg(id,r){const m=$(id);if(!m)return;m.textContent=r.text;m.className='msg '+(r.ok?'ok':'err')}
-async function cmd(c){const r=await post('/api/cmd',{c});const id=c==='led test'||c==='homey test'?'m-sys':{arm:'m-arm',disarm:'m-arm',calibrate:'m-cal',frc:'m-air',led:'m-air'}[c.split(' ')[0]]||'m-sys';msg(id,r);poll()}
+async function cmd(c){const r=await post('/api/cmd',{c});const id=c==='led test'?'m-sys':{arm:'m-arm',disarm:'m-arm',calibrate:'m-cal',frc:'m-air',led:'m-air'}[c.split(' ')[0]]||'m-sys';msg(id,r);poll()}
 const rgb=l=>`rgb(${l.map(v=>Math.min(255,v*2.5|0)).join(',')})`;
 const ledDot=l=>l.some(v=>v>0)?`<span class="led" style="background:${rgb(l)}"></span>on`:'off';
 const pill=(dot,text)=>`<span class="pill">${dot!==null?`<span class="dot ${dot}"></span>`:''}${text}</span>`;
@@ -226,14 +256,18 @@ function sector(r0,r1){const[a,b]=pt(r1,-A),[c,d]=pt(r1,A),[e,f]=pt(r0,A),[g,h]=
   return `M${g} ${h}L${a} ${b}A${r1} ${r1} 0 0 1 ${c} ${d}L${e} ${f}`+(r0>0?`A${r0} ${r0} 0 0 0 ${g} ${h}`:'')+'Z'}
 function arc(r){const[a,b]=pt(r,-A),[c,d]=pt(r,A);return `M${a} ${b}A${r} ${r} 0 0 1 ${c} ${d}`}
 function fan(r){const max=Math.max(150,r.range_cm||450),k=R/max,lo=cfgV('min_cm')||0,hi=Math.min(cfgV('max_cm')||600,max);
-  let s=`<path d="${sector(0,R)}" fill="var(--bg)" stroke="var(--line)"/>`;
-  if(lo>0)s+=`<path d="${sector(0,lo*k)}" fill="var(--zone)"/>`;
-  if(hi<max)s+=`<path d="${sector(hi*k,R)}" fill="var(--zone)"/>`;
-  for(let m=100;m<max;m+=100){const[x,y]=pt(m*k,A);s+=`<path d="${arc(m*k)}" fill="none" stroke="var(--line)" stroke-dasharray="3 4"/><text x="${+x+4}" y="${y}" font-size="10" fill="var(--mut)">${m/100} m</text>`}
-  const tgt=(cm,col)=>`<path d="${arc(Math.min(cm,max)*k)}" fill="none" stroke="${col}" stroke-width="9" stroke-linecap="round" opacity=".85"/>`;
+  let s=`<defs><radialGradient id="fg" cx="${CX}" cy="${CY}" r="${R}" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#5b9be0" stop-opacity=".16"/><stop offset="1" stop-color="#5b9be0" stop-opacity=".02"/></radialGradient>`+
+    `<filter id="gl" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="3"/></filter></defs>`;
+  s+=`<path d="${sector(0,R)}" fill="url(#fg)"/>`;
+  if(lo>0)s+=`<path d="${sector(0,lo*k)}" fill="#000" opacity=".45"/>`;
+  if(hi<max)s+=`<path d="${sector(hi*k,R)}" fill="#000" opacity=".45"/>`;
+  for(let m=100;m<max;m+=100){const[x,y]=pt(m*k,A);s+=`<path d="${arc(m*k)}" fill="none" stroke="#ffffff" stroke-opacity=".07" stroke-width=".6"/><text x="${+x+5}" y="${+y+3}" font-size="8" fill="var(--mut)" opacity=".7">${m/100} m</text>`}
+  const[ex1,ey1]=pt(R,-A),[ex2,ey2]=pt(R,A);
+  s+=`<path d="M${ex1} ${ey1}L${CX} ${CY}L${ex2} ${ey2}" fill="none" stroke="#ffffff" stroke-opacity=".1" stroke-width=".6"/>`;
+  const tgt=(cm,col)=>{const rr=Math.min(cm,max)*k;return `<path d="${arc(rr)}" fill="none" stroke="${col}" stroke-width="6" opacity=".35" filter="url(#gl)"/><path d="${arc(rr)}" fill="none" stroke="${col}" stroke-width="1.8" stroke-linecap="round"/>`};
   if(r.ok&&r.still)s+=tgt(r.st_cm,'var(--still)');
   if(r.ok&&r.moving)s+=tgt(r.mv_cm,'var(--bt)');
-  s+=`<rect x="${CX-9}" y="${CY-4}" width="18" height="8" rx="2" fill="var(--fg)"/>`;
+  s+=`<circle cx="${CX}" cy="${CY-1}" r="3" fill="var(--fg)"/><circle cx="${CX}" cy="${CY-1}" r="3" fill="none" stroke="var(--fg)" opacity=".5"><animate attributeName="r" values="3;12" dur="2.4s" repeatCount="indefinite"/><animate attributeName="opacity" values=".5;0" dur="2.4s" repeatCount="indefinite"/></circle>`;
   $('fan').innerHTML=s;}
 const ALARM={disarmed:'Disarmed',exit_delay:'Leaving',armed:'Armed',intrusion:'Intrusion!'};
 function pres(){const r=S.radar,a=S.alarm;$('st-pres').classList.remove('hide');
@@ -247,7 +281,83 @@ function pres(){const r=S.radar,a=S.alarm;$('st-pres').classList.remove('hide');
   $('bars').innerHTML=r.gm.map((m,i)=>`<div><b style="height:${m}%"></b><b class="s" style="height:${r.gs[i]}%"></b>${ms[i]!=null?`<u style="bottom:${ms[i]}%"></u><u class="s" style="bottom:${ss[i]}%"></u>`:''}</div>`).join('');
   $('gticks').innerHTML=r.gm.map((_,i)=>`<span>${(i*r.gate_cm/100).toFixed(i?2:0)}</span>`).join('');
   $('calBtn').disabled=r.calib_s>0;if(r.calib_s>0)$('m-cal').textContent=r.calib_s+' s left';}
-function render(){if(!S)return;$('name').innerHTML=esc(S.name)+` <span class="mut" style="font-size:14px;vertical-align:middle">v${esc(S.fw)}</span>`;pills();
+async function phCmd(c){const r=await post('/api/cmd',{c});if(!r.ok)alert(r.text);poll()}
+let phWant=false,phStep=0,phMode='',phTimer=null;
+// a drawn iPhone with the three screens to tap: Settings, Bluetooth, the pairing question
+function phPhone(step,nm,busy){const W=180,H=360,F='font-family="-apple-system,system-ui,sans-serif"';
+  const row=(y,ic,t,hl,sub)=>`<rect x="14" y="${y}" width="152" height="30" rx="${hl?8:0}" fill="${hl?'#2c2c2e':'none'}"/>`+(ic?`<rect x="22" y="${y+7}" width="16" height="16" rx="4" fill="${ic}"/>`:'')+
+    `<text x="${ic?46:24}" y="${y+19.5}" font-size="10.5" fill="#fff" ${F}>${t}</text>`+(sub?`<text x="158" y="${y+19.5}" font-size="9" fill="#8e8e93" text-anchor="end" ${F}>${sub}</text>`:`<path d="M154 ${y+11}l4 4-4 4" stroke="#5a5a5e" stroke-width="1.5" fill="none"/>`);
+  const tap=(x,y)=>`<circle class="tap" cx="${x}" cy="${y}" r="6" fill="none" stroke="#fff" stroke-width="2"/><circle cx="${x}" cy="${y}" r="5" fill="#fff" opacity=".45"/>`;
+  const sep=y=>`<line x1="46" x2="166" y1="${y}" y2="${y}" stroke="#38383a" stroke-width=".6"/>`;
+  let sc='';
+  if(busy){sc=`<g transform="translate(90 170)"><circle r="16" fill="none" stroke="#38383a" stroke-width="3"/><path d="M0-16a16 16 0 0 1 16 16" stroke="#5b9be0" stroke-width="3" fill="none" stroke-linecap="round"><animateTransform attributeName="transform" type="rotate" from="0" to="360" dur="1s" repeatCount="indefinite"/></path></g><text x="90" y="215" font-size="10" fill="#8e8e93" text-anchor="middle" ${F}>sensor restarting …</text>`}
+  else if(step===0){sc=`<text x="22" y="74" font-size="20" font-weight="700" fill="#fff" ${F}>Settings</text>`+
+    `<rect x="14" y="88" width="152" height="94" rx="10" fill="#1c1c1e"/>`+row(90,'#ff9f0a','Airplane Mode',0,' ')+sep(120)+row(120,'#0a84ff','Wi-Fi',0,'Van')+sep(150)+row(151,'#0a84ff','Bluetooth',1,'On')+
+    `<path d="M27 165l6-5-3-2.5v10l3-2.5-6-5" stroke="#fff" stroke-width="1.3" fill="none"/>`+
+    `<rect x="14" y="192" width="152" height="62" rx="10" fill="#1c1c1e"/>`+row(194,'#ff453a','Notifications',0,'')+sep(224)+row(224,'#5e5ce6','Focus',0,'')+tap(132,166)}
+  else{sc=`<text x="20" y="62" font-size="10" fill="#0a84ff" ${F}>‹ Settings</text><text x="22" y="86" font-size="20" font-weight="700" fill="#fff" ${F}>Bluetooth</text>`+
+    `<rect x="14" y="98" width="152" height="30" rx="10" fill="#1c1c1e"/><text x="24" y="117" font-size="10.5" fill="#fff" ${F}>Bluetooth</text><rect x="132" y="105" width="28" height="16" rx="8" fill="#30d158"/><circle cx="152" cy="113" r="6.5" fill="#fff"/>`+
+    `<text x="22" y="146" font-size="8" fill="#8e8e93" ${F}>MY DEVICES</text><rect x="14" y="151" width="152" height="30" rx="10" fill="#1c1c1e"/><text x="24" y="170" font-size="10.5" fill="#fff" ${F}>AirPods</text><text x="158" y="170" font-size="9" fill="#8e8e93" text-anchor="end" ${F}>Not Connected</text>`+
+    `<text x="22" y="200" font-size="8" fill="#8e8e93" ${F}>OTHER DEVICES</text><rect x="14" y="205" width="152" height="30" rx="10" fill="${step===1?'#2c2c2e':'#1c1c1e'}"/><text x="24" y="224" font-size="10.5" fill="#fff" ${F}>${esc(nm)}</text>`;
+    if(step===1)sc+=tap(146,220);
+    else sc+=`<rect x="8" y="30" width="164" height="320" fill="#000" opacity=".55"/><rect x="26" y="138" width="128" height="106" rx="14" fill="#2c2c2e"/>`+
+      `<text x="90" y="160" font-size="10" font-weight="600" fill="#fff" text-anchor="middle" ${F}>Bluetooth Pairing</text><text x="90" y="173" font-size="10" font-weight="600" fill="#fff" text-anchor="middle" ${F}>Request</text>`+
+      `<text x="90" y="190" font-size="8.5" fill="#d1d1d6" text-anchor="middle" ${F}>“${esc(nm.slice(0,18))}” would</text><text x="90" y="201" font-size="8.5" fill="#d1d1d6" text-anchor="middle" ${F}>like to pair with your iPhone.</text>`+
+      `<line x1="26" x2="154" y1="212" y2="212" stroke="#48484a" stroke-width=".6"/><line x1="90" x2="90" y1="212" y2="244" stroke="#48484a" stroke-width=".6"/>`+
+      `<text x="58" y="232" font-size="10.5" fill="#0a84ff" text-anchor="middle" ${F}>Cancel</text><text x="122" y="232" font-size="10.5" font-weight="600" fill="#0a84ff" text-anchor="middle" ${F}>Pair</text>`+tap(142,236)}
+  return `<svg viewBox="0 0 ${W} ${H}" aria-hidden="true"><rect x="2" y="2" width="176" height="356" rx="30" fill="#0b0b0c" stroke="#3a3a3c" stroke-width="2"/>`+
+    `<rect x="8" y="8" width="164" height="344" rx="25" fill="#000"/><rect x="64" y="16" width="52" height="15" rx="7.5" fill="#0b0b0c"/>`+
+    `<text x="28" y="27" font-size="9" font-weight="600" fill="#fff" ${F}>9:41</text><rect x="146" y="20" width="16" height="8" rx="2" fill="none" stroke="#fff" stroke-width=".8"/><rect x="147.5" y="21.5" width="11" height="5" rx="1" fill="#fff"/>`+
+    sc+`<rect x="62" y="340" width="56" height="4" rx="2" fill="#fff" opacity=".8"/></svg>`}
+function phResult(ok){const c=ok?'var(--ok)':'var(--bad)';return `<svg viewBox="0 0 120 120" style="width:96px!important"><circle cx="60" cy="60" r="44" fill="none" stroke="${c}" stroke-width="4" opacity=".25"/><circle cx="60" cy="60" r="44" fill="none" stroke="${c}" stroke-width="4" stroke-dasharray="277" stroke-dashoffset="277" stroke-linecap="round" transform="rotate(-90 60 60)"><animate attributeName="stroke-dashoffset" to="0" dur=".6s" fill="freeze"/></circle>`+
+  (ok?`<path d="M40 61l13 13 27-28" stroke="${c}" stroke-width="6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`:`<path d="M44 44l32 32M76 44l-32 32" stroke="${c}" stroke-width="6" stroke-linecap="round"/>`)+`</svg>`}
+const PHCAP=['Open Settings → Bluetooth','Tap the sensor under Other Devices','Tap Pair'];
+function phDraw(){const nm=(S.phones&&S.phones.name)||'Micro sensor',busy=phMode==='wait';
+  if(phMode==='done')return;
+  $('phArt').innerHTML=phPhone(phStep,nm,busy);
+  $('phCap').innerHTML=busy?'':`<span style="display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--acc);font-size:12px;margin-right:6px">${phStep+1}</span>`+PHCAP[phStep];
+  $('phDots').innerHTML=busy?'':[0,1,2].map(i=>`<button class="phDot${i===phStep?' on':''}" onclick="phStep=${i};phDraw()" aria-label="Step ${i+1}"></button>`).join('')}
+function phSet(mode,t,sub,btns){if(phMode!==mode){phMode=mode;phStep=0;$('phBtns').innerHTML=btns}
+  $('phT').textContent=t;$('phS').textContent=sub;
+  clearInterval(phTimer);phTimer=null;
+  if(mode==='intro'||mode==='open')phTimer=setInterval(()=>{phStep=(phStep+1)%3;phDraw()},2600);
+  phDraw()}
+function phOpen(){phWant=false;phMode='';phSet('intro','Add your iPhone','Takes about a minute. The sensor only listens.','<button onclick="phClose()">Cancel</button><button class="p" onclick="phStart()">Start</button>');$('phDlg').showModal()}
+function phClose(){phWant=false;clearInterval(phTimer);phMode='';$('phDlg').close()}
+function phStart(){phWant=true;phSet('wait','Getting ready …','About 15 seconds','<button onclick="phCmd(\'phone-stop\');phClose()">Cancel</button>');phCmd('phone-pair')}
+// set HTML only when it changed: rebuilding buttons every poll swallows taps on phones
+function setH(id,h){const e=$(id);if(e._h!==h){e._h=h;e.innerHTML=h}}
+let tsId=-1;
+function phTest(i){tsId=i;$('phTst').showModal();phTestDraw()}
+function phTestDraw(){if(tsId<0||!$('phTst').open)return;const p=S.phones,x=p&&p.list.find(y=>y.i===tsId);if(!x)return;
+  const away=cfgV('ph_away')||120,thr=cfgV('ph_rssi')||-85,fresh=x.ago_s>=0&&x.ago_s<6,r=x.rssi==null?-120:x.rssi;
+  const lv=!fresh?0:r>=-60?4:r>=-70?3:r>=-80?2:r>=thr?1:0;
+  $('tsN').textContent=x.name;$('tsAway').textContent=away>=120?Math.round(away/60)+' min':away+' s';
+  $('tsBars').innerHTML=[0,1,2,3].map(k=>`<rect x="${8+k*28}" y="${50-k*14}" width="20" height="${14+k*14}" rx="4" fill="${k<lv?'var(--ok)':'var(--line)'}"/>`).join('');
+  $('tsV').textContent=fresh?'Hearing it':x.ago_s<0?'Not heard yet':'Not heard for '+(x.ago_s<120?x.ago_s+' s':Math.round(x.ago_s/60)+' min');
+  $('tsV').style.color=fresh?'var(--ok)':'var(--warn)';
+  $('tsS').textContent=(x.near?'Shows: Here':'Shows: Away')+(fresh?' · signal '+r+' dBm':!x.near?'':' · Away in '+Math.max(0,away-x.ago_s)+' s')}
+function phRen(i,old){const n=prompt('Name',old);if(n&&n.trim())phCmd('phone-name '+i+' '+n.trim())}
+function phAgo(s){return s<0?'not seen yet':s<90?'just now':s<3600?Math.round(s/60)+' min ago':Math.round(s/3600)+' h ago'}
+function phWhen(e,p){if(!e[3])return Math.round((p.up-e[0])/60)+' min ago';const d=new Date(e[0]*1000),t=d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}),
+  days=Math.floor(new Date().setHours(0,0,0,0)/864e5)-Math.floor(new Date(d).setHours(0,0,0,0)/864e5);return (days==0?'today':days==1?'yesterday':d.toLocaleDateString([],{day:'numeric',month:'short'}))+' '+t}
+function phones(){const p=S.phones;$('ph').classList.toggle('hide',!p||!p.on);$('phSt').classList.toggle('hide',!p||!p.on||!p.list.length);if(!p||!p.on)return;
+  $('phSt').classList.toggle('hide',!p.list.length);
+  setH('phSt',p.list.map(x=>`<div style="display:flex;align-items:center;gap:8px;padding:4px 0"><b style="color:${x.near?'var(--ok)':'var(--mut)'}">●</b><span style="flex:1">${esc(x.name)}</span><span class="mut">${x.near?'Here':'Away · last seen '+phAgo(x.ago_s)}</span></div>`).join(''));
+  phTestDraw();
+  document.querySelectorAll('.phNm').forEach(e=>e.textContent=p.name);
+  setH('phList',p.list.length?p.list.map(x=>`<div class="item"><span class="nm"><b style="color:${x.near?'var(--ok)':'var(--mut)'}">●</b> ${esc(x.name)}<br><span class="mut" style="font-size:13px">${x.near?'Here':'Away · last seen '+phAgo(x.ago_s)}</span></span><button class="lnk" onclick="phTest(${x.i})">Test</button><button class="lnk" onclick="phRen(${x.i},this.dataset.n)" data-n="${esc(x.name)}">Rename</button><button class="lnk" onclick="if(confirm('Remove this phone?'))phCmd('phone-forget ${x.i}')">Remove</button></div>`).join(''):'<div class="mut">Add your iPhone so the sensor knows when you\'re in the van. It then shows on the Status tab.</div>');
+  const lg=p.log||[],nm=i=>(p.list.find(x=>x.i===i)||{}).name||'A removed phone';$('phHist').classList.toggle('hide',!lg.length);
+  setH('phLog',lg.map(e=>`<div class="item" style="padding:7px 0"><span class="nm"><b style="color:${e[2]?'var(--ok)':'var(--mut)'}">●</b> ${esc(nm(e[1]))} ${e[2]?'arrived':'left'}</span><span class="mut">${phWhen(e,p)}</span></div>`).join(''));
+  const d=$('phDlg'),m=p.msg||'',cancel='<button onclick="phCmd(\'phone-stop\');phClose()">Cancel</button>';
+  if(p.pairing!==0||phWant){if(!d.open)d.showModal();phWant=true;
+    if(p.pairing>0)phSet('open','Now on your iPhone',Math.floor(p.pairing/60)+':'+String(p.pairing%60).padStart(2,'0')+' left',cancel);
+    else phSet('wait','Getting ready …','About 15 seconds',cancel)}
+  if(m&&p.pairing===0&&(phWant||d.open||m.startsWith('ok:'))){if(!d.open)d.showModal();phWant=false;clearInterval(phTimer);const ok=m.startsWith('ok:');
+    if(phMode!=='done'){phMode='done';$('phArt').innerHTML=phResult(ok);$('phDots').innerHTML='';$('phBtns').innerHTML='<button class="p" onclick="phCmd(\'phone-ack\');phClose()">OK</button>'}
+    $('phT').textContent=ok?'iPhone added':'Not added';$('phS').textContent='';
+    $('phCap').innerHTML=`<span class="mut" style="font-weight:400">${esc(m.replace(/^(ok|fail):/,''))}</span>`}}
+function render(){if(!S)return;$('name').innerHTML=esc(S.name)+` <span class="mut" style="font-size:14px;vertical-align:middle">v${esc(S.fw)}</span>`;pills();phones();
   ['st-air','st-pres','st-unknown'].forEach(i=>$(i).classList.add('hide'));
   if(S.type==='air'&&S.air)air();else if(S.type==='presence'&&S.radar)pres();else{$('st-unknown').classList.remove('hide');$('detect').textContent=S.detect}
   const n=S.net,l=S.link;$('addHint').classList.toggle('hide',l.paired||!n.up);
@@ -255,9 +365,9 @@ function render(){if(!S)return;$('name').innerHTML=esc(S.name)+` <span class="mu
   $('w-ap').textContent=n.ap?'on':'off';$('w-apname').textContent=n.ap_name;
   $('known').innerHTML=n.known.length?n.known.map(k=>`<div class="item"><span class="nm">${esc(k)}</span>${n.up&&k===n.ssid?'<b style="color:var(--ok)">connected</b>':`<button data-s="${esc(k)}" onclick="joinSaved(this.dataset.s)">Connect</button>`}<button class="lnk" data-s="${esc(k)}" onclick="forget(this.dataset.s)">Forget</button></div>`).join(''):'<div class="mut">None yet</div>';
   $('s-fw').textContent=S.fw;$('s-id').textContent=S.id;$('s-up').textContent=Math.floor(S.up/3600)+' h '+Math.floor(S.up/60%60)+' m';
-  $('s-det').textContent=S.detect;{const h=S.homey;$('s-homey').textContent=!h||!h.on?'off':h.err?h.err:h.ok_ago_s>=0?h.last+' ('+h.ok_ago_s+' s ago)':'events: '+h.event+'_…';}$('s-rfw').textContent=S.radar?S.radar.fw||'–':'–';
+  $('s-det').textContent=S.detect;$('s-rfw').textContent=S.radar?S.radar.fw||'–':'–';
   $('s-ip').textContent=n.up?n.ip:'–';$('s-pi').textContent=l.pi||'–';
-  const o=S.ota;$('s-gh').textContent='GitHub: '+(o.err?o.err:o.latest?o.latest+(o.newer?' (new)':' (up to date)'):'not checked')+(o.rolled_back?' · last update did not start':'')+(o.trial?' · new firmware on trial':'');$('ghInstall').classList.toggle('hide',!o.newer);
+  const o=S.ota;$('s-gh').textContent='GitHub: '+(o.err?o.err.replace(/^GitHub: /,''):o.latest?o.latest+(o.newer?' (new)':' (up to date)'):'not checked')+(o.rolled_back?' · last update did not start':'')+(o.trial?' · new firmware on trial':'');$('ghInstall').classList.toggle('hide',!o.newer);
   if(o.state.startsWith('install')||o.state==='downloading')$('m-sys').textContent='Update: '+o.state;}
 async function poll(){try{const r=await fetch('/api/status?t='+Math.round(Date.now()/1000));S=await r.json();if(!C)loadCfg(true);render();if(!H&&(S.type==='air'||S.type==='presence'))loadHist();else histLive()}catch(e){}}
 // ---- history (GET /api/history: clock times when "now" is set, else seconds since the sensor started; t= gives it the phone's clock)
@@ -319,7 +429,7 @@ function drawHist(){if(!H||!S)return;const now=Date.now()/1000,t0=now-HW,abs=t=>
 
 async function loadCfg(quiet){const r=await fetch('/api/config');C=await r.json();if(!quiet||tab==='Settings')renderCfg();render()}
 function renderCfg(){const groups={};C.fields.forEach(f=>(groups[f.g]=groups[f.g]||[]).push(f));
-  const order=['Radar','Alarm','LED','Sensor','General'];
+  const order=['Radar','Alarm','LED','Sensor','Phones','General'];
   $('cfg').innerHTML=order.filter(g=>groups[g]).map(g=>`<div class="card"><h2>${g}</h2>${groups[g].map(field).join('')}</div>`).join('')+
     (groups.Advanced?`<details class="card"><summary>Advanced</summary>${groups.Advanced.map(field).join('')}</details>`:'');
   $('cfg-wifi').innerHTML=(groups['Wi-Fi']||[]).map(field).join('');}

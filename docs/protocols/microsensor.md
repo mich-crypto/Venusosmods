@@ -68,31 +68,14 @@ The answer is JSON. The Pi reads exactly these fields (`microsensor_link.air_val
 
 A sensor that has not answered for 60 s is shown as disconnected (`/Connected = 0`).
 
-### Homey without an app (firmware 1.0.23+)
-
-With the *Homey address* setting filled in, the sensor pushes to the Homey Pro's built-in webhook (no Pi needed):
-`GET http://<homey>/webhook?event=<e>&tag=<v>` (Homey Pro 2023 / mini) or
-`GET http://<homey>/api/manager/logic/webhook/<e>?tag=<v>` (2016–2019, setting *Homey model*). `<e>` is the
-*Event name* setting or the sensor's name, lower case with `_` (`logic.cpp` `homeySlug`), plus:
-
-| Event | Tag | When |
-|---|---|---|
-| `_co2`, `_temperature`, `_humidity` | ppm, °C (1 decimal), % | air: every *Send values every* (60 s) |
-| `_co2_alarm` | `on` / `off` | air: CO₂ into / out of red |
-| `_presence` | `on` / `off` | presence: at once; `off` after 3 s without anyone |
-| `_intrusion` | `on` / `off` | presence: the sensor's alarm goes off / ends |
-| `_test` | `ok` | the `homey test` command (*Test Homey* button) |
-
-Up to 3 tries per event, 5 s apart; up to 8 waiting. `/api/status` has
-`homey: {on, event, queued, ok_ago_s, last, err}`.
-
-### Other readers (Homey app)
-
-`GET /api/status` without `pi=1` needs no key and changes nothing, so other systems can read a sensor that is
-paired with the Pi. The Homey app (`integrations/homey/com.venusosmods.microsensor`, `lib/parse.js`) does this:
-it finds the sensors through the mDNS service `_microsensor._tcp` (TXT `type`, `id`, `fw`) and reads `id`, `type`,
-`name`, `fw`, `air.{ok,co2,t,rh,level}` and `radar.{ok,present,moving,mv_cm,still,st_cm}`. Keep the mDNS service and
-these fields like the Pi's.
+The Pi doesn't read these (the sensor's own page does):
+- `phones` (1.0.26+, this form 1.0.35+): paired iPhones nearby,
+  `{on, here, pairing, name, msg, err, bt:{up, pkt, rpa, match, by_id, free_kb}, list:[{i, name, near, rssi, ago_s}]}`.
+  `here`: any paired phone near. `pairing`: 0 idle, −1 restarting into pairing mode, >0 seconds left. `msg`: the
+  last pairing result, `ok:…` or `fail:…`, cleared by `phone-ack`. `bt` is diagnostics. 1.0.36+: `now` (clock, 0 = none), `up` (seconds since the start) and `log`, the last 30 arrived/left events newest first as `[t, i, here, clock]`: `t` is a clock time when `clock` is 1, else seconds since the start (compare with `up`); `i` the phone's slot. The Pi doesn't read it
+  yet: see `docs/microsensor/handover-phones.md`. (1.0.25 had `trk` for Find My tags; 1.0.28–1.0.34 had more
+  diagnostics and, 1.0.33–1.0.34, watches (`dev`, `learn`, `device-*`): all dropped.)
+- `heap_max` (1.0.26+): the largest free memory block, next to `heap`.
 
 ## 4. Events (sensor → Pi)
 
@@ -110,14 +93,14 @@ No PIN: the request is checked against the sensor's key. Wrong keys count toward
 
 - **Commands:** `POST /api/cmd` with `c=<command>`. The commands are `arm`, `disarm`, `reboot`,
   `factory-reset`, `calibrate <s>`, `frc <ppm>`, `led on|off`, `led test` (1.0.13+: red, green, blue), `fwget <url>`, `github-check`,
-  `github-install`, `unpair` and (firmware 1.0.5+) `backup` with the form fields `ssid` and `pass`: the backup
+  `github-install`, `unpair`, (1.0.26+) `phone-pair`, `phone-stop`, `phone-forget <i>`, `phone-name <i> <name>`, (1.0.35+) `phone-ack`, and (firmware 1.0.5+) `backup` with the form fields `ssid` and `pass`: the backup
   network (the phone hotspot), joined only while the van Wi-Fi is out of range; an empty `ssid` removes it. The
   status then has `net.bk` (its name) and `net.on_bk` (on it now); the Pi sends it when `net.bk` differs from
   the hotspot on its Backup Wi-Fi page (`routes_wifi.py`). Older firmware has no `net.bk`: the Pi sends nothing.
 - **Settings:** `GET|POST /api/config`. It is a schema with the types `i f b s p g e`; `e` is a choice whose
   options in `o` are written `key:Label|…`. The mods page builds its settings dialog from it, leaving out the
   `Wi-Fi` group and folding `Advanced`. A new setting therefore needs no change on the Pi.
-- **Also:** `GET /api/wifiscan`, `POST /api/wifi` (`ssid`, `pass`; since 1.0.24 `add=1`: only
+- **Also:** `GET /api/wifiscan`, `POST /api/wifi` (`ssid`, `pass`; since 1.0.42 `add=1`: only
   remember it, `try=1`: join, and go back when Venus OS is not heard there within 5 minutes; `net.add` in the status tells
   that the sensor knows both), `POST /api/wifi/forget`, `GET /api/log`.
   - `GET /api/wifiscan` (1.0.19+) scans in the background: `202` while it scans (the first call starts it), then

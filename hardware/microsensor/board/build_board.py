@@ -184,9 +184,9 @@ module('U4', 'SCD40 module', [(i + 1, g.SCD_PIN_X0 + i * g.P, g.SCD_PIN_Y, snet[
 # ------------------------------------------------------------------ LED
 place(lib('Resistor_THT', 'R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal'), 'R1', '330', 29.0, 23.6, 0, {'1': 'LED_IO', '2': 'LED_DIN'})
 place(lib('Diode_THT', 'D_DO-35_SOD27_P7.62mm_Horizontal'), 'D2', '1N4148', 29.0, 26.6, 0, {'1': 'VLED', '2': '+5V'})
-J2X, J2Y = 26.2, 28.8
-module('J2', 'LED', [(1, J2X, J2Y, 'VLED'), (2, J2X, J2Y + g.P, 'GND'), (3, J2X, J2Y + 2 * g.P, 'LED_DIN')],
-       (J2X - 1.27, J2Y - 1.27, J2X + 1.27, J2Y + 2 * g.P + 1.27))
+lx, ly = g.LED_PIN1
+d4 = place(lib('LED_THT', 'LED_D5.0mm-4_RGB_Wide_Pins'), 'D4', 'WS2812D-F5', lx, ly, 0, {'2': 'VLED', '3': 'GND', '4': 'LED_DIN'})
+d4.Reference().SetPosition(V(g.LED[0], ly - 3.9))
 
 # ------------------------------------------------------------------ rule area: no copper under the ESP's antenna
 def rule_area(rect):
@@ -227,12 +227,10 @@ for i, n in enumerate(['5V', 'G', '3V3', '4', '3', '2', '1', '0']):
     silk_text(n, g.ESP_COL_A + 1.4, g.ESP_ROW0 + i * g.P, 0.8, just=-1)
 for i, n in enumerate(['5', '6', '7', '8', '9', '10', '20', '21']):
     silk_text(n, g.ESP_COL_B - 1.4, g.ESP_ROW0 + i * g.P, 0.8, just=1)
-for i, n in enumerate(['5V', 'G', 'DIN']):
-    silk_text(n, J2X - 1.3, J2Y + i * g.P, 0.8, just=1)
-la = g.LED_AREA
-silk_rect(*la, w=0.12)
-silk_text('LED module here', (la[0] + la[2]) / 2, (la[1] + la[3]) / 2, 0.9)
-silk_text('(glue face up)', (la[0] + la[2]) / 2, (la[1] + la[3]) / 2 + 1.5, 0.8)
+for i, n in enumerate(['DO', '5V', 'G', 'DI']):
+    silk_text(n, lx + i * 2.16, ly + 4.3, 0.8)
+silk_text('flat side', lx - 2.2, ly - 0.7, 0.8, just=1)
+silk_text('WS2812D-F5', lx - 2.2, ly + 0.8, 0.8, just=1)
 
 # ------------------------------------------------------------------ the home-made footprints, as a project library
 LIBDIR = os.path.join(HERE, 'microsensor.pretty')
@@ -247,7 +245,7 @@ for fp in board.GetFootprints():
             pd.SetNetCode(0)
         io.FootprintSave(LIBDIR, c)
 open(os.path.join(HERE, 'fp-lib-table'), 'w').write(
-    '(fp_lib_table\n  (version 7)\n  (lib (name "microsensor")(type "KiCad")(uri "${KIPRJMOD}/microsensor.pretty")(options "")(descr "micro sensor board: ESP32-C3 SuperMini, LD2410C, SCD40, LED pads"))\n)\n')
+    '(fp_lib_table\n  (version 7)\n  (lib (name "microsensor")(type "KiCad")(uri "${KIPRJMOD}/microsensor.pretty")(options "")(descr "micro sensor board: ESP32-C3 SuperMini, LD2410C, SCD40"))\n)\n')
 
 # ------------------------------------------------------------------ route or finish
 if not os.path.exists(SES):

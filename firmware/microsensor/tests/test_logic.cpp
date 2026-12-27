@@ -41,6 +41,11 @@ static void testLed() {
   CHECK((ledColor(in) == Rgb{0, 0, 0}));
   in.ledOff = false; in.bright = 50; in.co2 = CO2_GOOD;
   CHECK((ledColor(in) == Rgb{0, 127, 0}));
+  { LedInputs q; q.type = NODE_AIR; q.bright = 100; q.co2 = CO2_BAD; q.pairing = true;   // pairing: blue breathing
+    q.now = 800; Rgb top = ledColor(q); q.now = 0; Rgb low = ledColor(q);
+    CHECK(top.b == 255 && top.r == 0 && low.b < 20);
+    q.bright = 5; q.now = 800; CHECK(ledColor(q).b == 102);                       // at least 40 % while pairing
+    q.ota = true; CHECK(ledColor(q).b == 0); }                                    // an update still shows
   in.setup = true; in.now = 50;                             // AP on: short green flash ...
   CHECK((ledColor(in).g > 0 && ledColor(in).r == 0 && ledColor(in).b == 0));
   in.now = 500;
@@ -279,23 +284,48 @@ static void testPersist() {
   CHECK(strstr(wifiFailText(WF_PASSWORD), "password") != nullptr);
 }
 
-static void testHomey() {
-  char b[64];
-  homeySlug("Van air", b, sizeof b); CHECK(!strcmp(b, "van_air"));
-  homeySlug("  CO\xE2\x82\x82 -- Bed room!  ", b, sizeof b); CHECK(!strcmp(b, "co_bed_room"));
-  homeySlug("", b, sizeof b); CHECK(!strcmp(b, "microsensor"));
-  homeySlug("!!!", b, sizeof b); CHECK(!strcmp(b, "microsensor"));
-  homeySlug(nullptr, b, sizeof b); CHECK(!strcmp(b, "microsensor"));
-  homeySlug("a very long sensor name that goes on", b, sizeof b); CHECK(strlen(b) <= 24 && !strncmp(b, "a_very_long_sensor_name", 23));
-  char s[6]; homeySlug("abcdefgh", s, sizeof s); CHECK(!strcmp(s, "abcde"));
-  CHECK(homeyPath(2023, "van_air_co2", "640", b, sizeof b) && !strcmp(b, "/webhook?event=van_air_co2&tag=640"));
-  CHECK(homeyPath(2019, "van_air_co2", "21.4", b, sizeof b) && !strcmp(b, "/api/manager/logic/webhook/van_air_co2?tag=21.4"));
-  CHECK(homeyPath(2023, "x", "a b&c", b, sizeof b) && !strcmp(b, "/webhook?event=x&tag=a%20b%26c"));
-  char t[20]; CHECK(!homeyPath(2023, "van_air_co2", "640", t, sizeof t));
+static void testPhones() {
+  // FIPS-197 appendix C.1
+  uint8_t k[16], pt[16], ct[16];
+  for (int i = 0; i < 16; i++) { k[i] = i; pt[i] = (uint8_t)(i * 0x11); }
+  aes128Encrypt(k, pt, ct);
+  const uint8_t want[16] = {0x69,0xc4,0xe0,0xd8,0x6a,0x7b,0x04,0x30,0xd8,0xcd,0xb7,0x80,0x70,0xb4,0xc5,0x5a};
+  CHECK(!memcmp(ct, want, 16));
+  // Bluetooth Core spec sample for ah(): IRK ec0234a357c8ad05341010a60a397d9b, prand 708194 -> hash 0dfbaa
+  const uint8_t irkMsb[16] = {0xec,0x02,0x34,0xa3,0x57,0xc8,0xad,0x05,0x34,0x10,0x10,0xa6,0x0a,0x39,0x7d,0x9b};
+  uint8_t irk[16];
+  for (int i = 0; i < 16; i++) irk[i] = irkMsb[15 - i];         // as the phone sends it: LSB first
+  const uint8_t addr[6] = {0xaa, 0xfb, 0x0d, 0x94, 0x81, 0x70};  // 70:81:94:0d:fb:aa, LSB first
+  CHECK(isResolvableAddr(addr));
+  CHECK(rpaMatches(irk, addr));
+  uint8_t bad[6]; memcpy(bad, addr, 6); bad[0] ^= 1;
+  CHECK(!rpaMatches(irk, bad));
+  uint8_t other[16]; memcpy(other, irk, 16); other[3] ^= 0x80;
+  CHECK(!rpaMatches(other, addr));
+  const uint8_t stat[6] = {1, 2, 3, 4, 5, 0xC6};                 // static random: not resolvable
+  CHECK(!isResolvableAddr(stat) && !rpaMatches(irk, stat));
+
+  static AddrCache c;
+  int8_t who = 9;
+  CHECK(!c.find(addr, who));
+  c.put(addr, 2);
+  CHECK(c.find(addr, who) && who == 2);
+  c.put(bad, -1);
+  CHECK(c.find(bad, who) && who == -1);
+  for (int i = 0; i < AddrCache::N; i++) { uint8_t a[6] = {(uint8_t)i, 9, 9, 9, 9, 0x40}; c.put(a, 0); }
+  CHECK(!c.find(addr, who));                                     // pushed out
+  c.clear();
+  CHECK(!c.find(bad, who));
+
+  CHECK(phoneNear(false, 1000, 120000, -70, -85));
+  CHECK(!phoneNear(false, 1000, 120000, -88, -85));
+  CHECK(phoneNear(true, 1000, 120000, -90, -85));               // hysteresis
+  CHECK(!phoneNear(true, 1000, 120000, -92, -85));
+  CHECK(!phoneNear(true, 130000, 120000, -50, -85));            // not heard for too long
 }
 
 int main() {
-  testHistory(); testPersist(); testHomey();
+  testHistory(); testPersist(); testPhones();
   testCo2(); testLed(); testReset(); testAlarm(); testLdParser(); testVersion(); testNames(); testPressure();
   std::printf("%d checks, %d failed\n", checks, fails);
   return fails ? 1 : 0;
