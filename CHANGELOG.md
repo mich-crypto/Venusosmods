@@ -43,6 +43,11 @@ The I/O extension firmware has its own version (`firmware/bin/VERSION`), the Van
 - **No alarm photo gets lost** when two arrive at the very end of the same second (one overwrote the other).
 - Chart dates no longer overlap on a phone. Code and styles that nothing used are removed.
 
+## Van Display 1.5.0 – 2026-12-27
+- **Car radio** (needs mods 2.38.0): on an Android car radio choose *Car radio* at *Where is this screen?*. Large buttons
+  for the heater and hot water, the van level, battery and tanks. It opens only by its icon, is no home screen and leaves
+  the hotspot and camera alone. A phone on the wall works as before.
+
 ## Van Display 1.4.5 – 2026-12-22
 - **Wi-Fi joins like the other devices** (on the dedicated phone): *Saved* networks with Connect and Forget,
   *Nearby* with a "saved" tag (tap a saved one: no password again), a *Show password* tick, and a line that says
