@@ -41,11 +41,11 @@ dialog{border:0!important;border-radius:18px!important;padding:20px}dialog::back
 .gates{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:3px;flex-basis:100%}.item .gates input{padding:6px 0;text-align:center;width:100%;min-width:0;border-radius:8px;font-size:14px;-moz-appearance:textfield}.gates input::-webkit-inner-spin-button,.gates input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
 .msg{font-size:14px;color:var(--mut);min-height:1em;margin-top:6px}.msg.err{color:var(--bad);font-weight:600}.msg.ok{color:var(--ok);font-weight:600}
 .msg.busy{color:var(--acc);font-weight:600}.msg.busy::before{content:'';display:inline-block;width:.8em;height:.8em;margin-right:6px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:spin 1s linear infinite;vertical-align:-1px}
-@keyframes spin{to{transform:rotate(360deg)}}.lnk{background:none;border:0;color:var(--acc);padding:0 4px;font:inherit;cursor:pointer}
+@keyframes spin{to{transform:rotate(360deg)}}@keyframes tap{0%{r:6;opacity:.9}70%{r:16;opacity:0}100%{r:16;opacity:0}}.tap{animation:tap 1.4s ease-out infinite}.phDot{width:7px;height:7px;border-radius:50%;background:var(--line);border:0;padding:0}.phDot.on{background:var(--fg)}#phArt svg{width:165px;height:auto;display:block;margin:0 auto}.lnk{background:none;border:0;color:var(--acc);padding:0 4px;font:inherit;cursor:pointer}
 .scale{position:relative;height:10px;border-radius:5px;margin:14px 0 4px;background:linear-gradient(90deg,var(--ok) 0 var(--w1),var(--warn) var(--w1) var(--w2),var(--bad) var(--w2))}
 .scale i{position:absolute;top:-5px;width:4px;height:20px;border-radius:2px;background:var(--fg);box-shadow:0 0 0 2px var(--card);transform:translateX(-2px)}
 .ticks{display:flex;justify-content:space-between;color:var(--mut);font-size:12px}
-.led{display:inline-block;width:12px;height:12px;border-radius:50%;vertical-align:-1px;margin-right:5px}
+.led{display:inline-block;width:8px;height:8px;border-radius:50%;vertical-align:-1px;margin-right:5px}
 #fan{display:block;width:100%;max-width:360px;margin:4px auto 0}
 .bars{display:grid;grid-template-columns:repeat(9,1fr);gap:4px;align-items:end;height:90px;margin-top:8px}
 .bars div{position:relative;height:100%;background:var(--soft);border-radius:6px;overflow:hidden}
@@ -71,28 +71,13 @@ details summary{cursor:pointer;color:var(--mut);font-size:14px;padding:4px 0}
     <details id="phHist" class="hide" style="margin-top:6px"><summary class="mut">History</summary><div id="phLog" style="max-height:260px;overflow:auto"></div></details>
   </div>
 
-  <dialog id="phDlg" style="background:var(--card);color:var(--fg);max-width:380px;width:calc(100% - 40px)">
-    <div id="phD0">
-      <div style="font-size:20px;font-weight:600;margin:0 0 6px">Add your iPhone</div>
-      <div class="mut" style="margin-bottom:12px">Once added, the sensor knows when you're in the van. It only listens: it never sends anything to your phone.</div>
-      <ol style="margin:0 0 14px 18px;padding:0;line-height:1.6">
-        <li>Press <b>Start</b>. The sensor restarts (about 15 s).</li>
-        <li>On your iPhone open <b>Settings → Bluetooth</b>.</li>
-        <li>Under <b>Other Devices</b> tap <b class="phNm">–</b>, then <b>Pair</b>.</li></ol>
-      <div class="row" style="margin:0;justify-content:flex-end"><button onclick="phClose()">Cancel</button><button class="p" onclick="phStart()">Start</button></div>
-    </div>
-    <div id="phD1" class="hide">
-      <div style="font-size:20px;font-weight:600;margin:0 0 6px" id="phD1t">Getting ready …</div>
-      <div class="mut" id="phD1s" style="margin-bottom:12px">The sensor is restarting. This takes about 15 seconds.</div>
-      <div id="phD1steps" class="hide" style="line-height:1.6;margin-bottom:12px">On your iPhone: <b>Settings → Bluetooth</b> →
-        under <b>Other Devices</b> tap <b class="phNm">–</b> → <b>Pair</b>.<div class="mut" style="margin-top:6px">Is it in the upper list already? Tap (i) next to it → Forget This Device, then look under Other Devices.</div></div>
-      <div class="row" style="margin:0;justify-content:flex-end"><button onclick="phCmd('phone-stop');phClose()">Cancel</button></div>
-    </div>
-    <div id="phD2" class="hide">
-      <div style="font-size:20px;font-weight:600;margin:0 0 6px" id="phD2t">–</div>
-      <div class="mut" id="phD2s" style="margin-bottom:14px">–</div>
-      <div class="row" style="margin:0;justify-content:flex-end"><button class="p" onclick="phCmd('phone-ack');phClose()">OK</button></div>
-    </div>
+  <dialog id="phDlg" style="background:var(--card);color:var(--fg);max-width:340px;width:calc(100% - 40px);text-align:center">
+    <div id="phT" style="font-size:20px;font-weight:600">Add your iPhone</div>
+    <div class="mut" id="phS" style="margin:4px 0 12px;min-height:20px">–</div>
+    <div id="phArt"></div>
+    <div id="phCap" style="font-weight:600;margin:12px 0 4px;min-height:22px"></div>
+    <div id="phDots" style="display:flex;gap:6px;justify-content:center;margin-bottom:14px"></div>
+    <div class="row" style="margin:0;justify-content:center" id="phBtns"></div>
   </dialog>
 
   <div id="st-air" class="hide">
@@ -125,7 +110,7 @@ details summary{cursor:pointer;color:var(--mut);font-size:14px;padding:4px 0}
         <button class="p" id="armBtn" onclick="cmd(S.alarm.armed?'disarm':'arm')">Arm</button>
       </div>
       <svg id="fan" viewBox="0 0 300 170" role="img" aria-label="What the radar sees, from above"></svg>
-      <div class="ticks" style="justify-content:center;gap:14px"><span><span class="led" style="background:var(--bt)"></span>moving</span><span><span class="led" style="background:var(--still)"></span>still</span><span><span class="led" style="background:var(--zone);border:1px solid var(--line)"></span>ignored</span></div>
+      <div class="ticks" style="justify-content:center;gap:14px;font-size:12px"><span><span class="led" style="background:var(--bt)"></span>moving</span><span><span class="led" style="background:var(--still)"></span>still</span><span><span class="led" style="background:#000;border:1px solid var(--line)"></span>ignored</span></div>
       <div class="msg" id="m-arm"></div>
     </div>
     <div class="row"><button id="calBtn" onclick="if(confirm('Leave the van and close the door. 60 s.'))cmd('calibrate 60')">Calibrate empty van</button></div>
@@ -251,14 +236,18 @@ function sector(r0,r1){const[a,b]=pt(r1,-A),[c,d]=pt(r1,A),[e,f]=pt(r0,A),[g,h]=
   return `M${g} ${h}L${a} ${b}A${r1} ${r1} 0 0 1 ${c} ${d}L${e} ${f}`+(r0>0?`A${r0} ${r0} 0 0 0 ${g} ${h}`:'')+'Z'}
 function arc(r){const[a,b]=pt(r,-A),[c,d]=pt(r,A);return `M${a} ${b}A${r} ${r} 0 0 1 ${c} ${d}`}
 function fan(r){const max=Math.max(150,r.range_cm||450),k=R/max,lo=cfgV('min_cm')||0,hi=Math.min(cfgV('max_cm')||600,max);
-  let s=`<path d="${sector(0,R)}" fill="var(--bg)" stroke="var(--line)"/>`;
-  if(lo>0)s+=`<path d="${sector(0,lo*k)}" fill="var(--zone)"/>`;
-  if(hi<max)s+=`<path d="${sector(hi*k,R)}" fill="var(--zone)"/>`;
-  for(let m=100;m<max;m+=100){const[x,y]=pt(m*k,A);s+=`<path d="${arc(m*k)}" fill="none" stroke="var(--line)" stroke-dasharray="3 4"/><text x="${+x+4}" y="${y}" font-size="10" fill="var(--mut)">${m/100} m</text>`}
-  const tgt=(cm,col)=>`<path d="${arc(Math.min(cm,max)*k)}" fill="none" stroke="${col}" stroke-width="9" stroke-linecap="round" opacity=".85"/>`;
+  let s=`<defs><radialGradient id="fg" cx="${CX}" cy="${CY}" r="${R}" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#5b9be0" stop-opacity=".16"/><stop offset="1" stop-color="#5b9be0" stop-opacity=".02"/></radialGradient>`+
+    `<filter id="gl" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="3"/></filter></defs>`;
+  s+=`<path d="${sector(0,R)}" fill="url(#fg)"/>`;
+  if(lo>0)s+=`<path d="${sector(0,lo*k)}" fill="#000" opacity=".45"/>`;
+  if(hi<max)s+=`<path d="${sector(hi*k,R)}" fill="#000" opacity=".45"/>`;
+  for(let m=100;m<max;m+=100){const[x,y]=pt(m*k,A);s+=`<path d="${arc(m*k)}" fill="none" stroke="#ffffff" stroke-opacity=".07" stroke-width=".6"/><text x="${+x+5}" y="${+y+3}" font-size="8" fill="var(--mut)" opacity=".7">${m/100} m</text>`}
+  const[ex1,ey1]=pt(R,-A),[ex2,ey2]=pt(R,A);
+  s+=`<path d="M${ex1} ${ey1}L${CX} ${CY}L${ex2} ${ey2}" fill="none" stroke="#ffffff" stroke-opacity=".1" stroke-width=".6"/>`;
+  const tgt=(cm,col)=>{const rr=Math.min(cm,max)*k;return `<path d="${arc(rr)}" fill="none" stroke="${col}" stroke-width="6" opacity=".35" filter="url(#gl)"/><path d="${arc(rr)}" fill="none" stroke="${col}" stroke-width="1.8" stroke-linecap="round"/>`};
   if(r.ok&&r.still)s+=tgt(r.st_cm,'var(--still)');
   if(r.ok&&r.moving)s+=tgt(r.mv_cm,'var(--bt)');
-  s+=`<rect x="${CX-9}" y="${CY-4}" width="18" height="8" rx="2" fill="var(--fg)"/>`;
+  s+=`<circle cx="${CX}" cy="${CY-1}" r="3" fill="var(--fg)"/><circle cx="${CX}" cy="${CY-1}" r="3" fill="none" stroke="var(--fg)" opacity=".5"><animate attributeName="r" values="3;12" dur="2.4s" repeatCount="indefinite"/><animate attributeName="opacity" values=".5;0" dur="2.4s" repeatCount="indefinite"/></circle>`;
   $('fan').innerHTML=s;}
 const ALARM={disarmed:'Disarmed',exit_delay:'Leaving',armed:'Armed',intrusion:'Intrusion!'};
 function pres(){const r=S.radar,a=S.alarm;$('st-pres').classList.remove('hide');
@@ -273,11 +262,49 @@ function pres(){const r=S.radar,a=S.alarm;$('st-pres').classList.remove('hide');
   $('gticks').innerHTML=r.gm.map((_,i)=>`<span>${(i*r.gate_cm/100).toFixed(i?2:0)}</span>`).join('');
   $('calBtn').disabled=r.calib_s>0;if(r.calib_s>0)$('m-cal').textContent=r.calib_s+' s left';}
 async function phCmd(c){const r=await post('/api/cmd',{c});if(!r.ok)alert(r.text);poll()}
-let phWant=false;
-function phOpen(){phWant=false;phShow(0);$('phDlg').showModal()}
-function phClose(){phWant=false;$('phDlg').close()}
-function phStart(){phWant=true;phShow(1);phCmd('phone-pair')}
-function phShow(n){[0,1,2].forEach(i=>$('phD'+i).classList.toggle('hide',i!==n))}
+let phWant=false,phStep=0,phMode='',phTimer=null;
+// a drawn iPhone with the three screens to tap: Settings, Bluetooth, the pairing question
+function phPhone(step,nm,busy){const W=180,H=360,F='font-family="-apple-system,system-ui,sans-serif"';
+  const row=(y,ic,t,hl,sub)=>`<rect x="14" y="${y}" width="152" height="30" rx="${hl?8:0}" fill="${hl?'#2c2c2e':'none'}"/>`+(ic?`<rect x="22" y="${y+7}" width="16" height="16" rx="4" fill="${ic}"/>`:'')+
+    `<text x="${ic?46:24}" y="${y+19.5}" font-size="10.5" fill="#fff" ${F}>${t}</text>`+(sub?`<text x="158" y="${y+19.5}" font-size="9" fill="#8e8e93" text-anchor="end" ${F}>${sub}</text>`:`<path d="M154 ${y+11}l4 4-4 4" stroke="#5a5a5e" stroke-width="1.5" fill="none"/>`);
+  const tap=(x,y)=>`<circle class="tap" cx="${x}" cy="${y}" r="6" fill="none" stroke="#fff" stroke-width="2"/><circle cx="${x}" cy="${y}" r="5" fill="#fff" opacity=".45"/>`;
+  const sep=y=>`<line x1="46" x2="166" y1="${y}" y2="${y}" stroke="#38383a" stroke-width=".6"/>`;
+  let sc='';
+  if(busy){sc=`<g transform="translate(90 170)"><circle r="16" fill="none" stroke="#38383a" stroke-width="3"/><path d="M0-16a16 16 0 0 1 16 16" stroke="#5b9be0" stroke-width="3" fill="none" stroke-linecap="round"><animateTransform attributeName="transform" type="rotate" from="0" to="360" dur="1s" repeatCount="indefinite"/></path></g><text x="90" y="215" font-size="10" fill="#8e8e93" text-anchor="middle" ${F}>sensor restarting …</text>`}
+  else if(step===0){sc=`<text x="22" y="74" font-size="20" font-weight="700" fill="#fff" ${F}>Settings</text>`+
+    `<rect x="14" y="88" width="152" height="94" rx="10" fill="#1c1c1e"/>`+row(90,'#ff9f0a','Airplane Mode',0,' ')+sep(120)+row(120,'#0a84ff','Wi-Fi',0,'Van')+sep(150)+row(151,'#0a84ff','Bluetooth',1,'On')+
+    `<path d="M27 165l6-5-3-2.5v10l3-2.5-6-5" stroke="#fff" stroke-width="1.3" fill="none"/>`+
+    `<rect x="14" y="192" width="152" height="62" rx="10" fill="#1c1c1e"/>`+row(194,'#ff453a','Notifications',0,'')+sep(224)+row(224,'#5e5ce6','Focus',0,'')+tap(132,166)}
+  else{sc=`<text x="20" y="62" font-size="10" fill="#0a84ff" ${F}>‹ Settings</text><text x="22" y="86" font-size="20" font-weight="700" fill="#fff" ${F}>Bluetooth</text>`+
+    `<rect x="14" y="98" width="152" height="30" rx="10" fill="#1c1c1e"/><text x="24" y="117" font-size="10.5" fill="#fff" ${F}>Bluetooth</text><rect x="132" y="105" width="28" height="16" rx="8" fill="#30d158"/><circle cx="152" cy="113" r="6.5" fill="#fff"/>`+
+    `<text x="22" y="146" font-size="8" fill="#8e8e93" ${F}>MY DEVICES</text><rect x="14" y="151" width="152" height="30" rx="10" fill="#1c1c1e"/><text x="24" y="170" font-size="10.5" fill="#fff" ${F}>AirPods</text><text x="158" y="170" font-size="9" fill="#8e8e93" text-anchor="end" ${F}>Not Connected</text>`+
+    `<text x="22" y="200" font-size="8" fill="#8e8e93" ${F}>OTHER DEVICES</text><rect x="14" y="205" width="152" height="30" rx="10" fill="${step===1?'#2c2c2e':'#1c1c1e'}"/><text x="24" y="224" font-size="10.5" fill="#fff" ${F}>${esc(nm)}</text>`;
+    if(step===1)sc+=tap(146,220);
+    else sc+=`<rect x="8" y="30" width="164" height="320" fill="#000" opacity=".55"/><rect x="26" y="138" width="128" height="106" rx="14" fill="#2c2c2e"/>`+
+      `<text x="90" y="160" font-size="10" font-weight="600" fill="#fff" text-anchor="middle" ${F}>Bluetooth Pairing</text><text x="90" y="173" font-size="10" font-weight="600" fill="#fff" text-anchor="middle" ${F}>Request</text>`+
+      `<text x="90" y="190" font-size="8.5" fill="#d1d1d6" text-anchor="middle" ${F}>“${esc(nm.slice(0,18))}” would</text><text x="90" y="201" font-size="8.5" fill="#d1d1d6" text-anchor="middle" ${F}>like to pair with your iPhone.</text>`+
+      `<line x1="26" x2="154" y1="212" y2="212" stroke="#48484a" stroke-width=".6"/><line x1="90" x2="90" y1="212" y2="244" stroke="#48484a" stroke-width=".6"/>`+
+      `<text x="58" y="232" font-size="10.5" fill="#0a84ff" text-anchor="middle" ${F}>Cancel</text><text x="122" y="232" font-size="10.5" font-weight="600" fill="#0a84ff" text-anchor="middle" ${F}>Pair</text>`+tap(142,236)}
+  return `<svg viewBox="0 0 ${W} ${H}" aria-hidden="true"><rect x="2" y="2" width="176" height="356" rx="30" fill="#0b0b0c" stroke="#3a3a3c" stroke-width="2"/>`+
+    `<rect x="8" y="8" width="164" height="344" rx="25" fill="#000"/><rect x="64" y="16" width="52" height="15" rx="7.5" fill="#0b0b0c"/>`+
+    `<text x="28" y="27" font-size="9" font-weight="600" fill="#fff" ${F}>9:41</text><rect x="146" y="20" width="16" height="8" rx="2" fill="none" stroke="#fff" stroke-width=".8"/><rect x="147.5" y="21.5" width="11" height="5" rx="1" fill="#fff"/>`+
+    sc+`<rect x="62" y="340" width="56" height="4" rx="2" fill="#fff" opacity=".8"/></svg>`}
+function phResult(ok){const c=ok?'var(--ok)':'var(--bad)';return `<svg viewBox="0 0 120 120" style="width:96px!important"><circle cx="60" cy="60" r="44" fill="none" stroke="${c}" stroke-width="4" opacity=".25"/><circle cx="60" cy="60" r="44" fill="none" stroke="${c}" stroke-width="4" stroke-dasharray="277" stroke-dashoffset="277" stroke-linecap="round" transform="rotate(-90 60 60)"><animate attributeName="stroke-dashoffset" to="0" dur=".6s" fill="freeze"/></circle>`+
+  (ok?`<path d="M40 61l13 13 27-28" stroke="${c}" stroke-width="6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`:`<path d="M44 44l32 32M76 44l-32 32" stroke="${c}" stroke-width="6" stroke-linecap="round"/>`)+`</svg>`}
+const PHCAP=['Open Settings → Bluetooth','Tap the sensor under Other Devices','Tap Pair'];
+function phDraw(){const nm=(S.phones&&S.phones.name)||'Micro sensor',busy=phMode==='wait';
+  if(phMode==='done')return;
+  $('phArt').innerHTML=phPhone(phStep,nm,busy);
+  $('phCap').innerHTML=busy?'':`<span style="display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--acc);font-size:12px;margin-right:6px">${phStep+1}</span>`+PHCAP[phStep];
+  $('phDots').innerHTML=busy?'':[0,1,2].map(i=>`<button class="phDot${i===phStep?' on':''}" onclick="phStep=${i};phDraw()" aria-label="Step ${i+1}"></button>`).join('')}
+function phSet(mode,t,sub,btns){if(phMode!==mode){phMode=mode;phStep=0;$('phBtns').innerHTML=btns}
+  $('phT').textContent=t;$('phS').textContent=sub;
+  clearInterval(phTimer);phTimer=null;
+  if(mode==='intro'||mode==='open')phTimer=setInterval(()=>{phStep=(phStep+1)%3;phDraw()},2600);
+  phDraw()}
+function phOpen(){phWant=false;phMode='';phSet('intro','Add your iPhone','Takes about a minute. The sensor only listens.','<button onclick="phClose()">Cancel</button><button class="p" onclick="phStart()">Start</button>');$('phDlg').showModal()}
+function phClose(){phWant=false;clearInterval(phTimer);phMode='';$('phDlg').close()}
+function phStart(){phWant=true;phSet('wait','Getting ready …','About 15 seconds','<button onclick="phCmd(\'phone-stop\');phClose()">Cancel</button>');phCmd('phone-pair')}
 function phRen(i,old){const n=prompt('Name',old);if(n&&n.trim())phCmd('phone-name '+i+' '+n.trim())}
 function phAgo(s){return s<0?'not seen yet':s<90?'just now':s<3600?Math.round(s/60)+' min ago':Math.round(s/3600)+' h ago'}
 function phWhen(e,p){if(!e[3])return Math.round((p.up-e[0])/60)+' min ago';const d=new Date(e[0]*1000),t=d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}),
@@ -287,13 +314,14 @@ function phones(){const p=S.phones;$('ph').classList.toggle('hide',!p||!p.on);if
   $('phList').innerHTML=p.list.length?p.list.map(x=>`<div class="item"><span class="nm"><b style="color:${x.near?'var(--ok)':'var(--mut)'}">●</b> ${esc(x.name)}<br><span class="mut" style="font-size:13px">${x.near?'Here':'Away · last seen '+phAgo(x.ago_s)}</span></span><button class="lnk" onclick="phRen(${x.i},this.dataset.n)" data-n="${esc(x.name)}">Rename</button><button class="lnk" onclick="if(confirm('Remove this phone?'))phCmd('phone-forget ${x.i}')">Remove</button></div>`).join(''):'<div class="mut">Add your iPhone so the sensor knows when you\'re in the van.</div>';
   const lg=p.log||[],nm=i=>(p.list.find(x=>x.i===i)||{}).name||'A removed phone';$('phHist').classList.toggle('hide',!lg.length);
   $('phLog').innerHTML=lg.map(e=>`<div class="item" style="padding:7px 0"><span class="nm"><b style="color:${e[2]?'var(--ok)':'var(--mut)'}">●</b> ${esc(nm(e[1]))} ${e[2]?'arrived':'left'}</span><span class="mut">${phWhen(e,p)}</span></div>`).join('');
-  const d=$('phDlg'),m=p.msg||'';
-  if(p.pairing!==0||phWant){if(!d.open){d.showModal()}phWant=true;phShow(1);
-    const open=p.pairing>0;$('phD1t').textContent=open?'Pair it on your iPhone':'Getting ready …';
-    $('phD1s').textContent=open?Math.floor(p.pairing/60)+':'+String(p.pairing%60).padStart(2,'0')+' left':'The sensor is restarting. This takes about 15 seconds.';
-    $('phD1steps').classList.toggle('hide',!open)}
-  if(m&&p.pairing===0&&(phWant||d.open||m.startsWith('ok:'))){if(!d.open)d.showModal();phWant=false;phShow(2);const ok=m.startsWith('ok:');
-    $('phD2t').textContent=ok?'iPhone added':'Not added';$('phD2s').textContent=m.replace(/^(ok|fail):/,'')+(ok?' You can now Forget the sensor in the iPhone\'s Bluetooth list: it still recognises your phone.':'')}}
+  const d=$('phDlg'),m=p.msg||'',cancel='<button onclick="phCmd(\'phone-stop\');phClose()">Cancel</button>';
+  if(p.pairing!==0||phWant){if(!d.open)d.showModal();phWant=true;
+    if(p.pairing>0)phSet('open','Now on your iPhone',Math.floor(p.pairing/60)+':'+String(p.pairing%60).padStart(2,'0')+' left',cancel);
+    else phSet('wait','Getting ready …','About 15 seconds',cancel)}
+  if(m&&p.pairing===0&&(phWant||d.open||m.startsWith('ok:'))){if(!d.open)d.showModal();phWant=false;clearInterval(phTimer);const ok=m.startsWith('ok:');
+    if(phMode!=='done'){phMode='done';$('phArt').innerHTML=phResult(ok);$('phDots').innerHTML='';$('phBtns').innerHTML='<button class="p" onclick="phCmd(\'phone-ack\');phClose()">OK</button>'}
+    $('phT').textContent=ok?'iPhone added':'Not added';$('phS').textContent='';
+    $('phCap').innerHTML=`<span class="mut" style="font-weight:400">${esc(m.replace(/^(ok|fail):/,''))}</span>`}}
 function render(){if(!S)return;$('name').innerHTML=esc(S.name)+` <span class="mut" style="font-size:14px;vertical-align:middle">v${esc(S.fw)}</span>`;pills();phones();
   ['st-air','st-pres','st-unknown'].forEach(i=>$(i).classList.add('hide'));
   if(S.type==='air'&&S.air)air();else if(S.type==='presence'&&S.radar)pres();else{$('st-unknown').classList.remove('hide');$('detect').textContent=S.detect}
