@@ -59,6 +59,11 @@ false "left").
 on the iPhone: **Settings → Bluetooth → Other Devices** → tap the sensor → **Pair**. The sensor restarts once
 more and says *iPhone added*. Up to 4 phones; rename or remove them on the card.
 
+**Testing it:** Settings → Phones → **Test** next to a phone opens a live view: signal bars, *Hearing it* or
+*Not heard for 47 s*, and when it will show Away. Walk 30 m or more away with the phone, or switch Bluetooth off
+in **Settings → Bluetooth**. Switching it off in **Control Center** only disconnects accessories: Bluetooth stays
+on and the phone stays *Here*. After the last packet it takes **Gone after** (default 2 min) to show Away.
+
 **The LED while adding:** it breathes **blue** from *Start* until the result (both restarts included).
 3 red flashes: it didn't work. **3 blue flashes** after the restart back: the new phone is heard, all working.
 No blue at all after *Start*: the sensor didn't go into pairing mode (wait a minute after an update and try again).

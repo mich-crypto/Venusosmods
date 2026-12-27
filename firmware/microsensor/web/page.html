@@ -67,6 +67,21 @@ details summary{cursor:pointer;color:var(--mut);font-size:14px;padding:4px 0}
   <div class="card hide" id="addHint" style="border-color:var(--bt)"><b>Add in Venus OS</b><div class="mut">Mods page → popup “New micro sensor” → Add</div></div>
 
 
+  <dialog id="phTst" style="background:var(--card);color:var(--fg);max-width:340px;width:calc(100% - 40px);text-align:center">
+    <div style="font-size:20px;font-weight:600" id="tsN">–</div>
+    <div class="mut" style="margin:2px 0 14px">Live test · updates every second</div>
+    <svg id="tsBars" viewBox="0 0 120 64" style="width:150px;display:block;margin:0 auto"></svg>
+    <div id="tsV" style="font-size:22px;font-weight:600;margin:12px 0 2px">–</div>
+    <div class="mut" id="tsS" style="min-height:40px">–</div>
+    <div style="text-align:left;background:var(--soft);border-radius:14px;padding:12px 14px;margin:14px 0;font-size:14px;line-height:1.55">
+      <b>How to test</b>
+      <ol style="margin:6px 0 0 18px;padding:0">
+        <li>Next to the sensor the bars are full: <b>Hearing it</b>.</li>
+        <li>Then either walk away 30 m or more with the phone, or switch Bluetooth off in <b>Settings → Bluetooth</b> (not in Control Center: that leaves Bluetooth on).</li>
+        <li>The bars empty and <b>last heard</b> counts up. After <b id="tsAway">2 min</b> it shows Away.</li></ol></div>
+    <div class="row" style="margin:0;justify-content:center"><button class="p" onclick="tsId=-1;$('phTst').close()">Done</button></div>
+  </dialog>
+
   <dialog id="phDlg" style="background:var(--card);color:var(--fg);max-width:340px;width:calc(100% - 40px);text-align:center">
     <div id="phT" style="font-size:20px;font-weight:600">Add your iPhone</div>
     <div class="mut" id="phS" style="margin:4px 0 12px;min-height:20px">–</div>
@@ -306,6 +321,16 @@ function phSet(mode,t,sub,btns){if(phMode!==mode){phMode=mode;phStep=0;$('phBtns
 function phOpen(){phWant=false;phMode='';phSet('intro','Add your iPhone','Takes about a minute. The sensor only listens.','<button onclick="phClose()">Cancel</button><button class="p" onclick="phStart()">Start</button>');$('phDlg').showModal()}
 function phClose(){phWant=false;clearInterval(phTimer);phMode='';$('phDlg').close()}
 function phStart(){phWant=true;phSet('wait','Getting ready …','About 15 seconds','<button onclick="phCmd(\'phone-stop\');phClose()">Cancel</button>');phCmd('phone-pair')}
+let tsId=-1;
+function phTest(i){tsId=i;$('phTst').showModal();phTestDraw()}
+function phTestDraw(){if(tsId<0||!$('phTst').open)return;const p=S.phones,x=p&&p.list.find(y=>y.i===tsId);if(!x)return;
+  const away=cfgV('ph_away')||120,thr=cfgV('ph_rssi')||-85,fresh=x.ago_s>=0&&x.ago_s<6,r=x.rssi==null?-120:x.rssi;
+  const lv=!fresh?0:r>=-60?4:r>=-70?3:r>=-80?2:r>=thr?1:0;
+  $('tsN').textContent=x.name;$('tsAway').textContent=away>=120?Math.round(away/60)+' min':away+' s';
+  $('tsBars').innerHTML=[0,1,2,3].map(k=>`<rect x="${8+k*28}" y="${50-k*14}" width="20" height="${14+k*14}" rx="4" fill="${k<lv?'var(--ok)':'var(--line)'}"/>`).join('');
+  $('tsV').textContent=fresh?'Hearing it':x.ago_s<0?'Not heard yet':'Not heard for '+(x.ago_s<120?x.ago_s+' s':Math.round(x.ago_s/60)+' min');
+  $('tsV').style.color=fresh?'var(--ok)':'var(--warn)';
+  $('tsS').textContent=(x.near?'Shows: Here':'Shows: Away')+(fresh?' · signal '+r+' dBm':!x.near?'':' · Away in '+Math.max(0,away-x.ago_s)+' s')}
 function phRen(i,old){const n=prompt('Name',old);if(n&&n.trim())phCmd('phone-name '+i+' '+n.trim())}
 function phAgo(s){return s<0?'not seen yet':s<90?'just now':s<3600?Math.round(s/60)+' min ago':Math.round(s/3600)+' h ago'}
 function phWhen(e,p){if(!e[3])return Math.round((p.up-e[0])/60)+' min ago';const d=new Date(e[0]*1000),t=d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}),
@@ -313,8 +338,9 @@ function phWhen(e,p){if(!e[3])return Math.round((p.up-e[0])/60)+' min ago';const
 function phones(){const p=S.phones;$('ph').classList.toggle('hide',!p||!p.on);$('phSt').classList.toggle('hide',!p||!p.on||!p.list.length);if(!p||!p.on)return;
   $('phSt').classList.toggle('hide',!p.list.length);
   $('phSt').innerHTML=p.list.map(x=>`<div style="display:flex;align-items:center;gap:8px;padding:4px 0"><b style="color:${x.near?'var(--ok)':'var(--mut)'}">●</b><span style="flex:1">${esc(x.name)}</span><span class="mut">${x.near?'Here':'Away · last seen '+phAgo(x.ago_s)}</span></div>`).join('');
+  phTestDraw();
   document.querySelectorAll('.phNm').forEach(e=>e.textContent=p.name);
-  $('phList').innerHTML=p.list.length?p.list.map(x=>`<div class="item"><span class="nm"><b style="color:${x.near?'var(--ok)':'var(--mut)'}">●</b> ${esc(x.name)}<br><span class="mut" style="font-size:13px">${x.near?'Here':'Away · last seen '+phAgo(x.ago_s)}</span></span><button class="lnk" onclick="phRen(${x.i},this.dataset.n)" data-n="${esc(x.name)}">Rename</button><button class="lnk" onclick="if(confirm('Remove this phone?'))phCmd('phone-forget ${x.i}')">Remove</button></div>`).join(''):'<div class="mut">Add your iPhone so the sensor knows when you\'re in the van. It then shows on the Status tab.</div>';
+  $('phList').innerHTML=p.list.length?p.list.map(x=>`<div class="item"><span class="nm"><b style="color:${x.near?'var(--ok)':'var(--mut)'}">●</b> ${esc(x.name)}<br><span class="mut" style="font-size:13px">${x.near?'Here':'Away · last seen '+phAgo(x.ago_s)}</span></span><button class="lnk" onclick="phTest(${x.i})">Test</button><button class="lnk" onclick="phRen(${x.i},this.dataset.n)" data-n="${esc(x.name)}">Rename</button><button class="lnk" onclick="if(confirm('Remove this phone?'))phCmd('phone-forget ${x.i}')">Remove</button></div>`).join(''):'<div class="mut">Add your iPhone so the sensor knows when you\'re in the van. It then shows on the Status tab.</div>';
   const lg=p.log||[],nm=i=>(p.list.find(x=>x.i===i)||{}).name||'A removed phone';$('phHist').classList.toggle('hide',!lg.length);
   $('phLog').innerHTML=lg.map(e=>`<div class="item" style="padding:7px 0"><span class="nm"><b style="color:${e[2]?'var(--ok)':'var(--mut)'}">●</b> ${esc(nm(e[1]))} ${e[2]?'arrived':'left'}</span><span class="mut">${phWhen(e,p)}</span></div>`).join('');
   const d=$('phDlg'),m=p.msg||'',cancel='<button onclick="phCmd(\'phone-stop\');phClose()">Cancel</button>';
