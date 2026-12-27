@@ -28,6 +28,15 @@ static AddrCache cache;
 static portMUX_TYPE mux = portMUX_INITIALIZER_UNLOCKED;
 static volatile uint32_t nPkt = 0, nRpa = 0, nMatch = 0, nId = 0;
 
+// Arrived / left history, newest last, kept in the NVS. t is a clock time, or seconds since the start with
+// UPT set when the sensor had no clock yet. A phone gets an entry only when its state really changes.
+struct PhEv { uint32_t t; uint8_t who; uint8_t here; };
+static const int NEV = 30;
+static const uint8_t UPT = 0x80;
+static PhEv ev[NEV];
+static int nEv = 0;
+static uint32_t graceUntil = 0;      // no "left" before this: Bluetooth was just (re)started
+
 static bool up = false, srvMade = false, loaded = false, pairBoot = false;
 static uint32_t lastTry = 0, holdUntil = 0, pairUntil = 0, dropAt = 0, restartAt = 0;
 static String err, msg;
@@ -67,6 +76,12 @@ static void loadPhones() {
     }
     p.end();
   }
+  if (p.begin("phones", true)) {
+    size_t len = p.getBytesLength("ev");
+    if (len && len % sizeof(PhEv) == 0 && len <= sizeof ev) { p.getBytes("ev", ev, len); nEv = len / sizeof(PhEv); }
+    p.end();
+  }
+  for (int k = 0; k < nEv; k++) { int w = ev[k].who & 0x7F; if (w < MAXP) phNear[w] = ev[k].here; }   // where we left off
   loaded = true;
   if (rtcMsgMagic == MAGIC) { rtcMsg[sizeof rtcMsg - 1] = 0; msg = rtcMsg; }
   rtcMsgMagic = 0;                                                // shown after this one restart only
@@ -81,6 +96,14 @@ static void savePhone(int i) {
   if (ph[i].used) { p.putBytes(k.c_str(), ph[i].irk, 16); p.putString(n.c_str(), ph[i].name); }
   else { p.remove(k.c_str()); p.remove(n.c_str()); }
   p.end();
+}
+
+static void logEv(int who, bool here) {
+  uint32_t c = clock_now();
+  if (nEv == NEV) { memmove(ev, ev + 1, sizeof(PhEv) * (NEV - 1)); nEv--; }
+  ev[nEv++] = {c ? c : millis() / 1000, (uint8_t)(who | (c ? 0 : UPT)), (uint8_t)here};
+  Preferences p;
+  if (p.begin("phones", false)) { p.putBytes("ev", ev, sizeof(PhEv) * nEv); p.end(); }
 }
 
 // ------------------------------------------------------------------ listening
@@ -263,6 +286,7 @@ static void startBle() {
   sc.setFilterDuplicates(false);     // every packet: the signal strength stays current
   sc.onResult(onAdv);
   up = true; err = "";
+  graceUntil = millis() + (uint32_t)cfg.phAwayS * 1000 + 15000;
   dlog("Bluetooth on");
   mapBonds();
 }
@@ -280,6 +304,7 @@ void ble_pauseForNet(bool forUpdate) {
   if (pairUntil) setMsg("fail:Adding was stopped for an update. Please try again.");
   bleOff();
   holdUntil = millis() + (forUpdate ? 600000 : 30000);
+  graceUntil = holdUntil + (uint32_t)cfg.phAwayS * 1000 + 15000;
   dlog("Bluetooth off for %s", forUpdate ? "the update" : "GitHub");
 }
 
@@ -305,6 +330,8 @@ String ble_cmd(const String &word, const String &rest) {
     ph[i].used = false; phHeard[i] = phNear[i] = false; phIdOk[i] = false; cache.clear();
     portEXIT_CRITICAL(&mux);
     savePhone(i);
+    { int k2 = 0; for (int k = 0; k < nEv; k++) if ((ev[k].who & 0x7F) != i) ev[k2++] = ev[k]; nEv = k2;
+      Preferences p; if (p.begin("phones", false)) { p.putBytes("ev", ev, sizeof(PhEv) * nEv); p.end(); } }
     return "Removed.";
   }
   if (word == "phone-name") {
@@ -381,8 +408,10 @@ void ble_poll() {
     int rssi = phRssi[i];
     portEXIT_CRITICAL(&mux);
     bool was = phNear[i];
-    phNear[i] = heard && phoneNear(was, ago, (uint32_t)cfg.phAwayS * 1000, rssi, cfg.phRssi);
-    if (phNear[i] != was) dlog("%s %s (%d dBm)", ph[i].name, phNear[i] ? "here" : "gone", rssi);
+    bool now_ = heard && phoneNear(was, ago, (uint32_t)cfg.phAwayS * 1000, rssi, cfg.phRssi);
+    if (was && !now_ && (int32_t)(now - graceUntil) < 0) continue;     // just (re)started: not "left" yet
+    phNear[i] = now_;
+    if (now_ != was) { dlog("%s %s (%d dBm)", ph[i].name, now_ ? "here" : "gone", rssi); logEv(i, now_); }
   }
 }
 
@@ -412,6 +441,11 @@ String ble_json() {
     first = false;
     j += "{\"i\":" + String(i) + ",\"name\":\"" + jsonEsc(ph[i].name) + "\",\"near\":" + jb(phNear[i]);
     j += ",\"rssi\":" + (heard ? String(rssi) : String("null")) + ",\"ago_s\":" + String(heard ? ago : -1L) + "}";
+  }
+  // history, newest first: [t, i, here, clock] (clock 0: t is seconds since the start)
+  j += "],\"now\":" + String(clock_now()) + ",\"up\":" + String(now / 1000) + ",\"log\":[";
+  for (int k = nEv - 1; k >= 0; k--) {
+    j += String(k == nEv - 1 ? "" : ",") + "[" + String(ev[k].t) + "," + String(ev[k].who & 0x7F) + "," + String(ev[k].here) + "," + String((ev[k].who & UPT) ? 0 : 1) + "]";
   }
   return j + "]}";
 }

@@ -68,6 +68,7 @@ details summary{cursor:pointer;color:var(--mut);font-size:14px;padding:4px 0}
   <div class="card hide" id="ph">
     <div class="hhead"><h2>Phones</h2><button id="phAdd" onclick="phOpen()">Add iPhone</button></div>
     <div id="phList"></div>
+    <details id="phHist" class="hide" style="margin-top:6px"><summary class="mut">History</summary><div id="phLog" style="max-height:260px;overflow:auto"></div></details>
   </div>
 
   <dialog id="phDlg" style="background:var(--card);color:var(--fg);max-width:380px;width:calc(100% - 40px)">
@@ -279,9 +280,13 @@ function phStart(){phWant=true;phShow(1);phCmd('phone-pair')}
 function phShow(n){[0,1,2].forEach(i=>$('phD'+i).classList.toggle('hide',i!==n))}
 function phRen(i,old){const n=prompt('Name',old);if(n&&n.trim())phCmd('phone-name '+i+' '+n.trim())}
 function phAgo(s){return s<0?'not seen yet':s<90?'just now':s<3600?Math.round(s/60)+' min ago':Math.round(s/3600)+' h ago'}
+function phWhen(e,p){if(!e[3])return Math.round((p.up-e[0])/60)+' min ago';const d=new Date(e[0]*1000),t=d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}),
+  days=Math.floor(new Date().setHours(0,0,0,0)/864e5)-Math.floor(new Date(d).setHours(0,0,0,0)/864e5);return (days==0?'today':days==1?'yesterday':d.toLocaleDateString([],{day:'numeric',month:'short'}))+' '+t}
 function phones(){const p=S.phones;$('ph').classList.toggle('hide',!p||!p.on);if(!p||!p.on)return;
   document.querySelectorAll('.phNm').forEach(e=>e.textContent=p.name);
   $('phList').innerHTML=p.list.length?p.list.map(x=>`<div class="item"><span class="nm"><b style="color:${x.near?'var(--ok)':'var(--mut)'}">●</b> ${esc(x.name)}<br><span class="mut" style="font-size:13px">${x.near?'Here':'Away · last seen '+phAgo(x.ago_s)}</span></span><button class="lnk" onclick="phRen(${x.i},this.dataset.n)" data-n="${esc(x.name)}">Rename</button><button class="lnk" onclick="if(confirm('Remove this phone?'))phCmd('phone-forget ${x.i}')">Remove</button></div>`).join(''):'<div class="mut">Add your iPhone so the sensor knows when you\'re in the van.</div>';
+  const lg=p.log||[],nm=i=>(p.list.find(x=>x.i===i)||{}).name||'A removed phone';$('phHist').classList.toggle('hide',!lg.length);
+  $('phLog').innerHTML=lg.map(e=>`<div class="item" style="padding:7px 0"><span class="nm"><b style="color:${e[2]?'var(--ok)':'var(--mut)'}">●</b> ${esc(nm(e[1]))} ${e[2]?'arrived':'left'}</span><span class="mut">${phWhen(e,p)}</span></div>`).join('');
   const d=$('phDlg'),m=p.msg||'';
   if(p.pairing!==0||phWant){if(!d.open){d.showModal()}phWant=true;phShow(1);
     const open=p.pairing>0;$('phD1t').textContent=open?'Pair it on your iPhone':'Getting ready …';

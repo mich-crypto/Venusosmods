@@ -72,7 +72,7 @@ The Pi doesn't read these (the sensor's own page does):
 - `phones` (1.0.26+, this form 1.0.35+): paired iPhones nearby,
   `{on, here, pairing, name, msg, err, bt:{up, pkt, rpa, match, by_id, free_kb}, list:[{i, name, near, rssi, ago_s}]}`.
   `here`: any paired phone near. `pairing`: 0 idle, −1 restarting into pairing mode, >0 seconds left. `msg`: the
-  last pairing result, `ok:…` or `fail:…`, cleared by `phone-ack`. `bt` is diagnostics. The Pi doesn't read it
+  last pairing result, `ok:…` or `fail:…`, cleared by `phone-ack`. `bt` is diagnostics. 1.0.36+: `now` (clock, 0 = none), `up` (seconds since the start) and `log`, the last 30 arrived/left events newest first as `[t, i, here, clock]`: `t` is a clock time when `clock` is 1, else seconds since the start (compare with `up`); `i` the phone's slot. The Pi doesn't read it
   yet: see `docs/microsensor/handover-phones.md`. (1.0.25 had `trk` for Find My tags; 1.0.28–1.0.34 had more
   diagnostics and, 1.0.33–1.0.34, watches (`dev`, `learn`, `device-*`): all dropped.)
 - `heap_max` (1.0.26+): the largest free memory block, next to `heap`.

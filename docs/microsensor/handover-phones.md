@@ -1,6 +1,6 @@
 # Handover: "iPhone here" from the micro sensors → Venus Mods
 
-**Status:** the sensor side is done (micro sensor firmware **1.0.35**, on master). The Venus Mods side isn't
+**Status:** the sensor side is done (micro sensor firmware **1.0.36**, on master). The Venus Mods side isn't
 started. This note is everything the Pi work needs.
 
 ## What the sensor does now
@@ -33,6 +33,7 @@ In `GET /api/status` (the poll the Pi already does every 5 s):
 | `here` | **The one to publish:** any paired phone near this sensor |
 | `list[].near`, `list[].name` | Per phone: who is here (for names in the UI / notifications) |
 | `list[].ago_s` | Seconds since last heard (−1 = never); for "last seen 25 min ago" |
+| `log` | (1.0.36+) last 30 arrived/left events, newest first, `[t, i, here, clock]`; `t` is a clock time when `clock` is 1, else seconds since the start (then compare with `up`). The Pi can show it as is, or keep its own longer history from `near` changes |
 | `on` | Detection switched on (setting `ph_on`); `false` → show nothing |
 | `pairing` | `0` idle, `-1` restarting into pairing mode, `>0` seconds left of an open pairing |
 | `msg` | Result of the last pairing, `ok:<text>` or `fail:<text>`; cleared by `phone-ack` |
@@ -58,7 +59,7 @@ dialog builds itself from the schema, so they show up without Pi changes.
    - Notification (Telegram) "Michel arrived" / "Michel left the van".
    - Alarm: remind to arm when everyone's phone has left with the van unarmed; or disarm when a phone arrives
      (only as an opt-in: a phone isn't a key).
-   - A "Who's in the van" tile on the dashboard.
+   - A "Who's in the van" tile on the dashboard, with the arrived/left history.
 
 ## Things to know
 

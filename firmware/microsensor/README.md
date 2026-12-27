@@ -51,7 +51,9 @@ Or with esptool: `esptool.py --chip esp32c3 write_flash 0x0 bin/FLASH-AT-0x0_mic
 
 ## iPhones nearby
 
-The Status tab's **Phones** card shows each added iPhone as **Here** or **Away · last seen …**.
+The Status tab's **Phones** card shows each added iPhone as **Here** or **Away · last seen …**, and under
+**History** the last 30 times a phone arrived or left (kept through restarts; updates and pairing don't log a
+false "left").
 
 **Adding a phone (once):** **Add iPhone** → **Start**. The sensor restarts into pairing mode (about 15 s), then
 on the iPhone: **Settings → Bluetooth → Other Devices** → tap the sensor → **Pair**. The sensor restarts once
