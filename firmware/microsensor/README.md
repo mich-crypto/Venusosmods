@@ -68,15 +68,19 @@ Tap it → **Pair**. The sensor restarts once more into normal running and the p
 - Bluetooth only runs while a phone is paired or pairing is open, and it goes off while the sensor talks to
   GitHub or installs an update (HTTPS needs the memory).
 
-### Watches, tags and beacons (Add device)
+### Watches, tags and beacons (Add watch)
 
 Devices with a **fixed** Bluetooth address (a Garmin watch, a key tag, a Ruuvi tag, an iBeacon) need no pairing:
-Status → **Add device** listens for 2 min and lists what it hears with a fixed address, strongest first. Hold
-the device next to the sensor and press **Add** on the top one. Up to 4 devices, shown with ⌚.
 
-- **Garmin watches** only send while they are *not* connected to the phone. To add one, switch the phone's
-  Bluetooth off for a moment (or start an activity with *Broadcast Heart Rate*). In daily use the watch is silent
-  while the phone is with it: the phone covers that; with the phone away, the watch looks for it and is heard.
+1. Status → **Add watch**.
+2. **Make it send.** A Garmin watch only sends while it is *not* connected to the phone: switch the iPhone's
+   Bluetooth off (Settings → Bluetooth) for a minute. A tag: press its button.
+3. **Hold it against the sensor.** Once one device stays much stronger than everything else (≥ −55 dBm and
+   12 dB above the next, for 3 s) the page asks *Add fēnix 7?* → **Add** (or *Not this one*).
+
+Up to 4 devices, shown with ⌚. "Show everything heard" lists the rest if the guided way doesn't find it.
+In daily use a Garmin watch is silent while the phone is with it (the phone covers that); with the phone away
+the watch looks for it and is heard.
 
 ## Updates
 

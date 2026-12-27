@@ -139,6 +139,11 @@ static const int NSEEN = 16;
 static Seen seenT[NSEEN];
 static int nSeen = 0;
 static uint32_t learnUntil = 0;
+// Guided adding: the device held against the sensor is much stronger than anything else. Once one stays
+// >= -55 dBm and 12 dB above the next for 3 s, it is offered ("Add fenix 7?"). "Not this one" skips it.
+static uint8_t candA[6], foundA[6], skipA[4][6];
+static int candN = 0, nSkip = 0;
+static bool found = false;
 
 static bool fixedAddr(const BLEAdvertisedDevice &d) {
   uint8_t t = (uint8_t)d.getAddressType();
@@ -377,12 +382,18 @@ String ble_cmd(const String &word, const String &rest) {
     if (!up) { holdUntil = 0; lastTry = millis(); startBle(); if (!up) return err; }
     portENTER_CRITICAL(&mux); nSeen = 0; portEXIT_CRITICAL(&mux);
     learnUntil = millis() + LEARN_MS;
+    found = false; candN = 0; nSkip = 0;
     BLEScan sc = BLE.getScan();
     if (sc && sc.isScanning()) sc.stop();                 // the next round asks for names (active scan)
     dlog("devices: listening for 2 min");
     return "Listening for 2 minutes: hold the device next to the sensor.";
   }
-  if (word == "device-stop") { learnUntil = 0; return "Stopped."; }
+  if (word == "device-stop") { learnUntil = 0; found = false; return "Stopped."; }
+  if (word == "device-skip") {
+    if (found && nSkip < 4) memcpy(skipA[nSkip++], foundA, 6);
+    found = false; candN = 0;
+    return "Looking for another one.";
+  }
   if (word == "device-add") {
     uint8_t a[6];
     unsigned v[6];
@@ -402,7 +413,7 @@ String ble_cmd(const String &word, const String &rest) {
     phHeard[slot] = phNear[slot] = false;
     portEXIT_CRITICAL(&mux);
     savePhone(slot);
-    learnUntil = 0;
+    learnUntil = 0; found = false;
     dlog("devices: added %s", nm);
     return String("Added: ") + nm + ".";
   }
@@ -477,7 +488,28 @@ void ble_poll() {
     if (!msg.length()) setMsg("Pairing timed out: no phone paired.");
     if (pairBoot) restartSoon(1000);
   }
-  if (learnUntil && (int32_t)(now - learnUntil) >= 0) { learnUntil = 0; dlog("devices: stopped listening"); }
+  if (learnUntil && (int32_t)(now - learnUntil) >= 0) { learnUntil = 0; found = false; dlog("devices: stopped listening"); }
+  static uint32_t lastCand = 0;
+  if (learnUntil && !found && now - lastCand >= 1000) {
+    lastCand = now;
+    int b = -1, b2 = -1;
+    portENTER_CRITICAL(&mux);
+    for (int i = 0; i < nSeen; i++) {
+      if (now - seenT[i].seen > 4000) continue;
+      bool skip = false;
+      for (int k = 0; k < nSkip; k++) skip |= !memcmp(skipA[k], seenT[i].a, 6);
+      if (skip) continue;
+      if (b < 0 || seenT[i].rssi > seenT[b].rssi) { b2 = b; b = i; }
+      else if (b2 < 0 || seenT[i].rssi > seenT[b2].rssi) b2 = i;
+    }
+    bool ok = b >= 0 && seenT[b].rssi >= -55 && (b2 < 0 || seenT[b].rssi - seenT[b2].rssi >= 12);
+    if (ok && candN && !memcmp(candA, seenT[b].a, 6)) candN++;
+    else if (ok) { memcpy(candA, seenT[b].a, 6); candN = 1; }
+    else candN = 0;
+    if (candN >= 3) { memcpy(foundA, candA, 6); found = true; }
+    portEXIT_CRITICAL(&mux);
+    if (found) dlog("devices: one held against the sensor");
+  }
   BLEScan sc = BLE.getScan();
   if ((anyPhone || pairUntil || learnUntil) && sc && !sc.isScanning()) {
     sc.setActiveScan(learnUntil != 0);                  // names come in the scan response
@@ -535,7 +567,18 @@ String ble_json() {
   }
   j += "]";
   if (learnUntil) {
-    j += ",\"learn\":{\"left\":" + String((long)((learnUntil - now) / 1000)) + ",\"seen\":[";
+    j += ",\"learn\":{\"left\":" + String((long)((learnUntil - now) / 1000));
+    if (found) {
+      portENTER_CRITICAL(&mux);
+      Seen f = {};
+      for (int i = 0; i < nSeen; i++) if (!memcmp(seenT[i].a, foundA, 6)) f = seenT[i];
+      portEXIT_CRITICAL(&mux);
+      char fb[18];
+      snprintf(fb, sizeof fb, "%02x:%02x:%02x:%02x:%02x:%02x", foundA[5], foundA[4], foundA[3], foundA[2], foundA[1], foundA[0]);
+      j += String(",\"found\":{\"addr\":\"") + fb + "\",\"name\":\"" + jsonEsc(f.name) + "\",\"rssi\":" + String(f.rssi) +
+           ",\"maker\":" + String(f.maker == 0xFFFF ? -1 : (int)f.maker) + "}";
+    }
+    j += ",\"seen\":[";
     Seen cp[NSEEN];
     int n;
     portENTER_CRITICAL(&mux);
