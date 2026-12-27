@@ -11,10 +11,11 @@
 #include <BLE.h>
 #include <Preferences.h>
 
-static const int MAXP = 4;
+static const int MAXP = 8, PHONES = 4;          // slots 0-3 iPhones (key), 4-7 devices (fixed address)
+static const uint32_t LEARN_MS = 120000;
 static const uint32_t PAIR_MS = 180000;
 
-struct Phone { bool used; char name[25]; uint8_t irk[16]; };
+struct Phone { bool used; bool dev; char name[25]; uint8_t irk[16]; };
 static Phone ph[MAXP];
 static int16_t phRssi[MAXP];
 static uint32_t phSeen[MAXP];
@@ -58,12 +59,14 @@ static void loadPhones() {
   memset(ph, 0, sizeof ph);
   if (p.begin("phones", true)) {
     for (int i = 0; i < MAXP; i++) {
-      String k = "k" + String(i);
-      if (p.getBytesLength(k.c_str()) != 16) continue;
-      p.getBytes(k.c_str(), ph[i].irk, 16);
-      String n = p.getString(("n" + String(i)).c_str(), "iPhone " + String(i + 1));
+      bool dev = i >= PHONES;
+      String k = (dev ? "a" : "k") + String(i);
+      if (p.getBytesLength(k.c_str()) != (dev ? 6u : 16u)) continue;
+      if (dev) { p.getBytes(k.c_str(), phId[i], 6); phIdOk[i] = true; }
+      else p.getBytes(k.c_str(), ph[i].irk, 16);
+      String n = p.getString(("n" + String(i)).c_str(), (dev ? "Device " + String(i - PHONES + 1) : "iPhone " + String(i + 1)));
       strlcpy(ph[i].name, n.c_str(), sizeof ph[i].name);
-      ph[i].used = true;
+      ph[i].used = true; ph[i].dev = dev;
     }
     p.end();
   }
@@ -77,8 +80,11 @@ static void loadPhones() {
 static void savePhone(int i) {
   Preferences p;
   if (!p.begin("phones", false)) return;
-  String k = "k" + String(i), n = "n" + String(i);
-  if (ph[i].used) { p.putBytes(k.c_str(), ph[i].irk, 16); p.putString(n.c_str(), ph[i].name); }
+  String k = (i >= PHONES ? "a" : "k") + String(i), n = "n" + String(i);
+  if (ph[i].used) {
+    if (i >= PHONES) p.putBytes(k.c_str(), phId[i], 6); else p.putBytes(k.c_str(), ph[i].irk, 16);
+    p.putString(n.c_str(), ph[i].name);
+  }
   else { p.remove(k.c_str()); p.remove(n.c_str()); }
   p.end();
 }
@@ -127,9 +133,45 @@ static void hit(int who, int rssi) {
   portEXIT_CRITICAL(&mux);
 }
 
+// "Add device": the devices with a fixed address heard lately (a watch, tag or beacon; phones use changing ones)
+struct Seen { uint8_t a[6]; char name[21]; int16_t rssi; uint16_t maker; uint32_t seen; };
+static const int NSEEN = 16;
+static Seen seenT[NSEEN];
+static int nSeen = 0;
+static uint32_t learnUntil = 0;
+
+static bool fixedAddr(const BLEAdvertisedDevice &d) {
+  uint8_t t = (uint8_t)d.getAddressType();
+  if (t == BTAddress::Public || t == BTAddress::PublicID || t == BTAddress::RandomID) return true;
+  return (d.getAddress().data()[5] & 0xC0) == 0xC0;              // random static
+}
+
+static void noteSeen(const BLEAdvertisedDevice &d) {
+  const uint8_t *a = d.getAddress().data();
+  String n = d.haveName() ? d.getName() : String("");
+  uint16_t mk = d.haveManufacturerData() ? d.getManufacturerCompanyId() : 0xFFFF;
+  int rssi = d.getRSSI();
+  uint32_t now = millis();
+  portENTER_CRITICAL(&mux);
+  int slot = -1;
+  for (int i = 0; i < nSeen; i++) if (!memcmp(seenT[i].a, a, 6)) { slot = i; break; }
+  if (slot < 0) {
+    if (nSeen < NSEEN) slot = nSeen++;
+    else { slot = 0; for (int i = 1; i < NSEEN; i++) if ((int32_t)(seenT[i].seen - seenT[slot].seen) < 0) slot = i; }
+    memcpy(seenT[slot].a, a, 6); seenT[slot].name[0] = 0; seenT[slot].rssi = (int16_t)rssi; seenT[slot].maker = 0xFFFF;
+  }
+  Seen &e = seenT[slot];
+  e.rssi = (int16_t)((e.rssi + rssi) / 2);
+  e.seen = now;
+  if (n.length()) strlcpy(e.name, n.c_str(), sizeof e.name);
+  if (mk != 0xFFFF) e.maker = mk;
+  portEXIT_CRITICAL(&mux);
+}
+
 static void onAdv(const BLEAdvertisedDevice &d) {
   nPkt++;
   const uint8_t *a = d.getAddress().data();
+  if (learnUntil && fixedAddr(d)) noteSeen(d);
   for (int i = 0; i < MAXP; i++) {
     bool same;
     portENTER_CRITICAL(&mux);
@@ -153,7 +195,7 @@ static void onAdv(const BLEAdvertisedDevice &d) {
       used = ph[i].used;
       memcpy(irk, ph[i].irk, 16);
       portEXIT_CRITICAL(&mux);
-      if (!used) continue;
+      if (!used || ph[i].dev) continue;
       int m = matchAny(irk, a);
       if (m >= 0) { who = i; matchMode = m; }
     }
@@ -172,7 +214,7 @@ static void mapBonds() {
   for (const BTAddress &b : BLE.getSecurity().getBondedDevices()) {
     uint8_t irk[16];
     if (!BLE.getPeerIRK(b, irk)) continue;
-    for (int i = 0; i < MAXP; i++) {
+    for (int i = 0; i < PHONES; i++) {
       if (!ph[i].used || memcmp(ph[i].irk, irk, 16)) continue;
       portENTER_CRITICAL(&mux);
       memcpy(phId[i], b.data(), 6); phIdOk[i] = true;
@@ -221,8 +263,8 @@ static bool makeServer() {
 }
 
 static int addPhone(const uint8_t irk[16]) {
-  for (int i = 0; i < MAXP; i++) if (ph[i].used && !memcmp(ph[i].irk, irk, 16)) return -2 - i;   // already known
-  for (int i = 0; i < MAXP; i++) {
+  for (int i = 0; i < PHONES; i++) if (ph[i].used && !memcmp(ph[i].irk, irk, 16)) return -2 - i;   // already known
+  for (int i = 0; i < PHONES; i++) {
     if (ph[i].used) continue;
     portENTER_CRITICAL(&mux);
     ph[i].used = true;
@@ -328,9 +370,45 @@ String ble_cmd(const String &word, const String &rest) {
     return millis() > 65000 ? "Restarting into pairing mode: the page is back in about 15 s."
                             : "Restarting into pairing mode within a minute (a fresh update must run 1 min first).";
   }
+  if (word == "device-learn") {
+    if (!cfg.phOn) return "Turn on detection in Settings → Phones first.";
+    if (ota_busy()) return "An update is running.";
+    if (pairBoot) return "Pairing an iPhone is running: try again after it.";
+    if (!up) { holdUntil = 0; lastTry = millis(); startBle(); if (!up) return err; }
+    portENTER_CRITICAL(&mux); nSeen = 0; portEXIT_CRITICAL(&mux);
+    learnUntil = millis() + LEARN_MS;
+    BLEScan sc = BLE.getScan();
+    if (sc && sc.isScanning()) sc.stop();                 // the next round asks for names (active scan)
+    dlog("devices: listening for 2 min");
+    return "Listening for 2 minutes: hold the device next to the sensor.";
+  }
+  if (word == "device-stop") { learnUntil = 0; return "Stopped."; }
+  if (word == "device-add") {
+    uint8_t a[6];
+    unsigned v[6];
+    if (sscanf(rest.c_str(), "%x:%x:%x:%x:%x:%x", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5]) != 6) return "No such device.";
+    for (int k = 0; k < 6; k++) a[k] = (uint8_t)v[5 - k];
+    for (int i = PHONES; i < MAXP; i++) if (ph[i].used && !memcmp(phId[i], a, 6)) return String("Already added (") + ph[i].name + ").";
+    int slot = -1;
+    for (int i = PHONES; i < MAXP && slot < 0; i++) if (!ph[i].used) slot = i;
+    if (slot < 0) return "Already 4 devices: forget one first.";
+    char nm[25] = "";
+    portENTER_CRITICAL(&mux);
+    for (int i = 0; i < nSeen; i++) if (!memcmp(seenT[i].a, a, 6)) strlcpy(nm, seenT[i].name, sizeof nm);
+    if (!nm[0]) snprintf(nm, sizeof nm, "Device %d", slot - PHONES + 1);
+    ph[slot].used = true; ph[slot].dev = true;
+    strlcpy(ph[slot].name, nm, sizeof ph[slot].name);
+    memcpy(phId[slot], a, 6); phIdOk[slot] = true;
+    phHeard[slot] = phNear[slot] = false;
+    portEXIT_CRITICAL(&mux);
+    savePhone(slot);
+    learnUntil = 0;
+    dlog("devices: added %s", nm);
+    return String("Added: ") + nm + ".";
+  }
   if (word == "phone-stop") { stopPairing(); msg = ""; if (pairBoot) restartSoon(800); return "Stopped."; }
   int i = rest.toInt();
-  if (i < 0 || i >= MAXP || !ph[i].used || !isDigit(rest.length() ? rest[0] : 'x')) return "No such phone.";
+  if (i < 0 || i >= MAXP || !ph[i].used || !isDigit(rest.length() ? rest[0] : 'x')) return "Not in the list.";
   if (word == "phone-forget") {
     portENTER_CRITICAL(&mux);
     ph[i].used = false; phHeard[i] = phNear[i] = false; phIdOk[i] = false; cache.clear();
@@ -375,7 +453,7 @@ void ble_poll() {
   if (holdUntil && (int32_t)(now - holdUntil) < 0) return;
   holdUntil = 0;
   if (!up) {
-    if (!anyPhone && !pairBoot) return;              // nothing to look for: Bluetooth stays off
+    if (!anyPhone && !pairBoot && !learnUntil) return;   // nothing to look for: Bluetooth stays off
     if (srvMade) { restartSoon(1000); return; }      // the pairing server can't be set up twice in one run
     if (lastTry && now - lastTry < 60000) return;
     if (now < 8000u) return;                         // Wi-Fi first: starting both at once can hang
@@ -399,8 +477,12 @@ void ble_poll() {
     if (!msg.length()) setMsg("Pairing timed out: no phone paired.");
     if (pairBoot) restartSoon(1000);
   }
+  if (learnUntil && (int32_t)(now - learnUntil) >= 0) { learnUntil = 0; dlog("devices: stopped listening"); }
   BLEScan sc = BLE.getScan();
-  if ((anyPhone || pairUntil) && sc && !sc.isScanning()) sc.start(10000);   // a new round clears the library's list
+  if ((anyPhone || pairUntil || learnUntil) && sc && !sc.isScanning()) {
+    sc.setActiveScan(learnUntil != 0);                  // names come in the scan response
+    sc.start(10000);                                    // a new round clears the library's list
+  }
   static uint32_t lastSum = 0;
   if (now - lastSum < 1000) return;
   lastSum = now;
@@ -448,8 +530,32 @@ String ble_json() {
     portEXIT_CRITICAL(&mux);
     if (!first) j += ",";
     first = false;
-    j += "{\"i\":" + String(i) + ",\"name\":\"" + jsonEsc(ph[i].name) + "\",\"near\":" + jb(phNear[i]);
+    j += "{\"i\":" + String(i) + ",\"dev\":" + jb(ph[i].dev) + ",\"name\":\"" + jsonEsc(ph[i].name) + "\",\"near\":" + jb(phNear[i]);
     j += ",\"rssi\":" + (heard ? String(rssi) : String("null")) + ",\"ago_s\":" + String(heard ? ago : -1L) + "}";
   }
-  return j + "]}";
+  j += "]";
+  if (learnUntil) {
+    j += ",\"learn\":{\"left\":" + String((long)((learnUntil - now) / 1000)) + ",\"seen\":[";
+    Seen cp[NSEEN];
+    int n;
+    portENTER_CRITICAL(&mux);
+    n = nSeen;
+    memcpy(cp, seenT, sizeof cp);
+    portEXIT_CRITICAL(&mux);
+    bool f = true;
+    for (int r = 0; r < 10; r++) {                         // the 10 strongest heard in the last 20 s
+      int best = -1;
+      for (int i = 0; i < n; i++) if (cp[i].seen && now - cp[i].seen < 20000 && (best < 0 || cp[i].rssi > cp[best].rssi)) best = i;
+      if (best < 0) break;
+      Seen &e = cp[best];
+      char ab[18];
+      snprintf(ab, sizeof ab, "%02x:%02x:%02x:%02x:%02x:%02x", e.a[5], e.a[4], e.a[3], e.a[2], e.a[1], e.a[0]);
+      if (!f) j += ",";
+      f = false;
+      j += String("{\"addr\":\"") + ab + "\",\"name\":\"" + jsonEsc(e.name) + "\",\"rssi\":" + String(e.rssi) + ",\"maker\":" + String(e.maker == 0xFFFF ? -1 : (int)e.maker) + "}";
+      e.seen = 0;
+    }
+    j += "]}";
+  }
+  return j + "}";
 }

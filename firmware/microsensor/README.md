@@ -68,6 +68,16 @@ Tap it → **Pair**. The sensor restarts once more into normal running and the p
 - Bluetooth only runs while a phone is paired or pairing is open, and it goes off while the sensor talks to
   GitHub or installs an update (HTTPS needs the memory).
 
+### Watches, tags and beacons (Add device)
+
+Devices with a **fixed** Bluetooth address (a Garmin watch, a key tag, a Ruuvi tag, an iBeacon) need no pairing:
+Status → **Add device** listens for 2 min and lists what it hears with a fixed address, strongest first. Hold
+the device next to the sensor and press **Add** on the top one. Up to 4 devices, shown with ⌚.
+
+- **Garmin watches** only send while they are *not* connected to the phone. To add one, switch the phone's
+  Bluetooth off for a moment (or start an activity with *Broadcast Heart Rate*). In daily use the watch is silent
+  while the phone is with it: the phone covers that; with the phone away, the watch looks for it and is heard.
+
 ## Updates
 
 - **Venus Mods:** Micro sensors → the sensor → Update. The Pi fetches `microsensor.bin` from GitHub, checks it

@@ -53,7 +53,7 @@ static const Field FIELDS[] = {
   {"page_pass", "Page password", "General", 'p', &cfg.pagePass, 0, 32, 0, "", ALL, false, false, "Optional"},
   {"pi_host", "Venus OS address", "General", 's', &cfg.piHost, 0, 64, 0, "", ALL, false, false, "Empty = automatic"},
   // paired iPhones: Bluetooth, listening only
-  {"ph_on", "iPhone detection", "Phones", 'b', &cfg.phOn, 0, 1, 1, "", ALL, false, false, "Shows when a paired iPhone is near (Status tab)"},
+  {"ph_on", "iPhones and devices", "Phones", 'b', &cfg.phOn, 0, 1, 1, "", ALL, false, false, "Shows when a paired iPhone or added device is near (Status tab)"},
   {"ph_rssi", "Here from", "Phones", 'i', &cfg.phRssi, -100, -40, 1, "dBm", ALL, false, false, "-60 = close, -90 = far; see the signal on the Status tab"},
   {"ph_away", "Gone after", "Phones", 'i', &cfg.phAwayS, 30, 900, 10, "s", ALL, false, false, "A locked iPhone sends less often: 2 min is safe"},
 };

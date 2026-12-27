@@ -70,12 +70,19 @@ details summary{cursor:pointer;color:var(--mut);font-size:14px;padding:4px 0}
   <div class="card hide" id="addHint" style="border-color:var(--bt)"><b>Add in Venus OS</b><div class="mut">Mods page → popup “New micro sensor” → Add</div></div>
 
   <div class="card hide" id="ph">
-    <div class="hhead"><h2>iPhones</h2><button id="phPair" onclick="phCmd('phone-pair')">Pair iPhone</button></div>
+    <div class="hhead"><h2>iPhones &amp; devices</h2><div class="row" style="margin:0;gap:6px"><button id="phPair" onclick="phCmd('phone-pair')">Pair iPhone</button><button id="dvAdd" onclick="phCmd('device-learn')">Add device</button></div></div>
     <div id="phPairing" class="hide" style="border:1px solid var(--bt);border-radius:10px;padding:10px;margin:8px 0">
       <b>Pairing open · <span id="phLeft">3:00</span></b>
       <ol style="margin:6px 0 4px 18px;padding:0;line-height:1.5"><li>On the iPhone: <b>Settings → Bluetooth</b></li>
       <li>Under <i>Other devices</i> tap <b id="phName">–</b>, then <b>Pair</b></li></ol>
       <button class="lnk" onclick="phCmd('phone-stop')">Cancel</button></div>
+    <div id="dvLearn" class="hide" style="border:1px solid var(--bt);border-radius:10px;padding:10px;margin:8px 0">
+      <b>Listening · <span id="dvLeft">2:00</span></b>
+      <div class="mut" style="margin:4px 0 6px">Hold the device next to the sensor. A <b>Garmin watch</b> is only heard while it is
+        <i>not</i> connected to your phone: switch the phone's Bluetooth off for a moment (or start an activity with
+        <i>Broadcast Heart Rate</i> on). Pick the one at the top with the strongest signal.</div>
+      <div id="dvSeen"></div>
+      <button class="lnk" onclick="phCmd('device-stop')">Cancel</button></div>
     <div id="phList"></div>
     <div class="msg" id="m-ph"></div>
     <div class="mut" id="phBt" style="font-size:12px;margin-top:4px"></div>
@@ -264,10 +271,14 @@ function phAgo(s){return s<0?'not heard yet':s<60?s+' s ago':Math.floor(s/60)+' 
 function btWho(l){const m=l.mfr||'';let w=m?'maker 0x'+m.slice(2,4)+m.slice(0,2):'no maker data';
   if(m.startsWith('4c00')){const t=m.slice(4,6);w='Apple '+({'10':'nearby info (iPhone/iPad/Mac)','0c':'Handoff','0f':'nearby action','05':'AirDrop','07':'AirPods','12':'Find My','09':'AirPlay','16':'nearby'}[t]||'type 0x'+t)}
   return w+(l.name?' “'+l.name+'”':'')+' '+l.addr}
+const MAKERS={135:'Garmin',76:'Apple',117:'Samsung',224:'Google',6:'Microsoft',89:'Nordic',13:'TI',1177:'Ruuvi',343:'Xiaomi',637:'Fitbit',157:'Polar',271:'Suunto',2271:'Wahoo'};
+function dvRow(d){return `<div class="item"><span class="nm">${esc(d.name||'(no name)')}<br><span class="mut" style="font-size:13px">${d.rssi} dBm · ${d.maker>=0?(MAKERS[d.maker]||'maker '+d.maker):'no maker'} · ${d.addr}</span></span><button data-a="${d.addr}" onclick="phCmd('device-add '+this.dataset.a)">Add</button></div>`}
 function phones(){const p=S.phones;$('ph').classList.toggle('hide',!p||!p.on);if(!p||!p.on)return;
   const open=p.pairing>0;$('phPairing').classList.toggle('hide',!open);$('phPair').classList.toggle('hide',open);
   $('phLeft').textContent=Math.floor(p.pairing/60)+':'+String(p.pairing%60).padStart(2,'0');$('phName').textContent=p.name;
-  $('phList').innerHTML=p.err?`<div class="msg err">${esc(p.err)}</div>`:p.list.length?p.list.map(x=>`<div class="item"><span class="nm"><b style="color:${x.near?'var(--ok)':'var(--mut)'}">●</b> ${esc(x.name)}<br><span class="mut" style="font-size:13px">${x.near?'Here':'Away'} · ${x.rssi!=null?x.rssi+' dBm · ':''}${phAgo(x.ago_s)}</span></span><button class="lnk" onclick="phRen(${x.i},this.dataset.n)" data-n="${esc(x.name)}">Rename</button><button class="lnk" onclick="if(confirm('Forget this phone?'))phCmd('phone-forget ${x.i}')">Forget</button></div>`).join(''):'<div class="mut">No iPhone paired yet. Press Pair iPhone, then pair it in the iPhone’s Bluetooth settings (once).</div>';
+  const L=p.learn;$('dvLearn').classList.toggle('hide',!L);$('dvAdd').classList.toggle('hide',!!L||open);
+  if(L){$('dvLeft').textContent=Math.floor(L.left/60)+':'+String(L.left%60).padStart(2,'0');$('dvSeen').innerHTML=L.seen.length?L.seen.map(dvRow).join(''):'<div class="mut">Nothing with a fixed address heard yet …</div>'}
+  $('phList').innerHTML=p.err?`<div class="msg err">${esc(p.err)}</div>`:p.list.length?p.list.map(x=>`<div class="item"><span class="nm"><b style="color:${x.near?'var(--ok)':'var(--mut)'}">●</b> ${x.dev?'⌚ ':''}${esc(x.name)}<br><span class="mut" style="font-size:13px">${x.near?'Here':'Away'} · ${x.rssi!=null?x.rssi+' dBm · ':''}${phAgo(x.ago_s)}</span></span><button class="lnk" onclick="phRen(${x.i},this.dataset.n)" data-n="${esc(x.name)}">Rename</button><button class="lnk" onclick="if(confirm('Forget this phone?'))phCmd('phone-forget ${x.i}')">Forget</button></div>`).join(''):'<div class="mut">Nothing added yet. <b>Pair iPhone</b> for a phone, <b>Add device</b> for a watch, tag or beacon.</div>';
   const b=p.bt;$('phBt').textContent=b?'Bluetooth: '+(!b.up?'off':b.scan?'listening':'on, not listening')+' · '+b.pkt+' packets · '+b.rpa+' private · '+b.match+' from paired phones'+(b.by_id?' ('+b.by_id+' by fixed address)':'')+(b.mode>0?' · order '+b.mode:'')+' · free '+b.free_kb+' kB'+(b.last?' · last match: '+btWho(b.last):''):'';
   if(p.msg&&!open&&$('m-ph').dataset.last!==p.msg){$('m-ph').dataset.last=p.msg;$('m-ph').textContent=p.msg;$('m-ph').className='msg '+(p.msg.startsWith('Paired')?'ok':'')}}
 function render(){if(!S)return;$('name').innerHTML=esc(S.name)+` <span class="mut" style="font-size:14px;vertical-align:middle">v${esc(S.fw)}</span>`;pills();phones();
