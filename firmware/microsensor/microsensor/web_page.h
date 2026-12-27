@@ -67,13 +67,9 @@ details summary{cursor:pointer;color:var(--mut);font-size:14px;padding:4px 0}
 <nav id="tabs"></nav>
 
 <section data-tab="Status">
+  <div class="card hide" id="phSt" style="padding:12px 18px"></div>
   <div class="card hide" id="addHint" style="border-color:var(--bt)"><b>Add in Venus OS</b><div class="mut">Mods page → popup “New micro sensor” → Add</div></div>
 
-  <div class="card hide" id="ph">
-    <div class="hhead"><h2>Phones</h2><button id="phAdd" onclick="phOpen()">Add iPhone</button></div>
-    <div id="phList"></div>
-    <details id="phHist" class="hide" style="margin-top:6px"><summary class="mut">History</summary><div id="phLog" style="max-height:260px;overflow:auto"></div></details>
-  </div>
 
   <dialog id="phDlg" style="background:var(--card);color:var(--fg);max-width:340px;width:calc(100% - 40px);text-align:center">
     <div id="phT" style="font-size:20px;font-weight:600">Add your iPhone</div>
@@ -163,6 +159,11 @@ details summary{cursor:pointer;color:var(--mut);font-size:14px;padding:4px 0}
 </section>
 
 <section data-tab="Settings">
+  <div class="card hide" id="ph">
+    <div class="hhead"><h2>Phones</h2><button id="phAdd" class="p" onclick="phOpen()">Add iPhone</button></div>
+    <div id="phList"></div>
+    <details id="phHist" class="hide" style="margin-top:6px"><summary class="mut">History</summary><div id="phLog" style="max-height:260px;overflow:auto"></div></details>
+  </div>
   <div id="cfg"></div>
   <div class="row save"><button class="p" onclick="save()">Save</button></div>
   <div class="msg" id="m-cfg"></div>
@@ -313,9 +314,11 @@ function phRen(i,old){const n=prompt('Name',old);if(n&&n.trim())phCmd('phone-nam
 function phAgo(s){return s<0?'not seen yet':s<90?'just now':s<3600?Math.round(s/60)+' min ago':Math.round(s/3600)+' h ago'}
 function phWhen(e,p){if(!e[3])return Math.round((p.up-e[0])/60)+' min ago';const d=new Date(e[0]*1000),t=d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}),
   days=Math.floor(new Date().setHours(0,0,0,0)/864e5)-Math.floor(new Date(d).setHours(0,0,0,0)/864e5);return (days==0?'today':days==1?'yesterday':d.toLocaleDateString([],{day:'numeric',month:'short'}))+' '+t}
-function phones(){const p=S.phones;$('ph').classList.toggle('hide',!p||!p.on);if(!p||!p.on)return;
+function phones(){const p=S.phones;$('ph').classList.toggle('hide',!p||!p.on);$('phSt').classList.toggle('hide',!p||!p.on||!p.list.length);if(!p||!p.on)return;
+  $('phSt').classList.toggle('hide',!p.list.length);
+  $('phSt').innerHTML=p.list.map(x=>`<div style="display:flex;align-items:center;gap:8px;padding:4px 0"><b style="color:${x.near?'var(--ok)':'var(--mut)'}">●</b><span style="flex:1">${esc(x.name)}</span><span class="mut">${x.near?'Here':'Away · last seen '+phAgo(x.ago_s)}</span></div>`).join('');
   document.querySelectorAll('.phNm').forEach(e=>e.textContent=p.name);
-  $('phList').innerHTML=p.list.length?p.list.map(x=>`<div class="item"><span class="nm"><b style="color:${x.near?'var(--ok)':'var(--mut)'}">●</b> ${esc(x.name)}<br><span class="mut" style="font-size:13px">${x.near?'Here':'Away · last seen '+phAgo(x.ago_s)}</span></span><button class="lnk" onclick="phRen(${x.i},this.dataset.n)" data-n="${esc(x.name)}">Rename</button><button class="lnk" onclick="if(confirm('Remove this phone?'))phCmd('phone-forget ${x.i}')">Remove</button></div>`).join(''):'<div class="mut">Add your iPhone so the sensor knows when you\'re in the van.</div>';
+  $('phList').innerHTML=p.list.length?p.list.map(x=>`<div class="item"><span class="nm"><b style="color:${x.near?'var(--ok)':'var(--mut)'}">●</b> ${esc(x.name)}<br><span class="mut" style="font-size:13px">${x.near?'Here':'Away · last seen '+phAgo(x.ago_s)}</span></span><button class="lnk" onclick="phRen(${x.i},this.dataset.n)" data-n="${esc(x.name)}">Rename</button><button class="lnk" onclick="if(confirm('Remove this phone?'))phCmd('phone-forget ${x.i}')">Remove</button></div>`).join(''):'<div class="mut">Add your iPhone so the sensor knows when you\'re in the van. It then shows on the Status tab.</div>';
   const lg=p.log||[],nm=i=>(p.list.find(x=>x.i===i)||{}).name||'A removed phone';$('phHist').classList.toggle('hide',!lg.length);
   $('phLog').innerHTML=lg.map(e=>`<div class="item" style="padding:7px 0"><span class="nm"><b style="color:${e[2]?'var(--ok)':'var(--mut)'}">●</b> ${esc(nm(e[1]))} ${e[2]?'arrived':'left'}</span><span class="mut">${phWhen(e,p)}</span></div>`).join('');
   const d=$('phDlg'),m=p.msg||'',cancel='<button onclick="phCmd(\'phone-stop\');phClose()">Cancel</button>';
