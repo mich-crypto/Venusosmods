@@ -265,7 +265,7 @@ try {
     await card.locator('button', { hasText: 'Set up' }).click();
     await card.locator('#ph-ble').waitFor();
     check(/Bluetooth is off/.test(await card.innerText()) && await card.locator('button', { hasText: 'Pair' }).count() === 0, `${w}: iPhone set-up offers to switch the Bluetooth on first`);
-    await card.locator('button', { hasText: 'Switch on' }).click();
+    await card.locator('button', { hasText: 'Switch on' }).first().click();
     phone = Object.assign(phone, { bt: 1 });
     await page.evaluate(() => { selectTab('geofence', ''); selectTab('geofence', 'settings'); });
     await card.locator('button', { hasText: 'Pair the iPhone' }).click();
@@ -278,7 +278,7 @@ try {
       phone_log: [[now - 600, 'here'], [now - 9000, 'away'], [now - 90000, 'here']], ble: { paired: true, fresh: true, seen: 12, rssi: -62 }, bt: 1 };
     await page.reload();
     await page.evaluate(() => selectTab('geofence', 'settings'));
-    await card.locator('summary').click();
+    await card.locator('summary').first().click();
     check(/Paired · seen just now · -62 dBm/.test(await card.innerText()) && await card.locator('input[readonly]').first().inputValue().then(v => /token=abc&event=arrive$/.test(v)), `${w}: iPhone set-up shows the pairing and the Shortcuts link`);
     check(await noHScroll(page), `${w}: iPhone set-up fits the width`);
     await shot(page, `${w}-iphone-settings`);
@@ -286,6 +286,22 @@ try {
     await card.locator('.hkv').first().waitFor();
     check(/In the van/i.test(await card.innerText()) && /Bluetooth, -62 dBm/.test(await card.innerText()) && (await card.locator('.hkv b').allInnerTexts()).join() === 'Came,Left,Came', `${w}: the Alarm page shows where the iPhone is, how it was found and when it came and left`);
     await shot(page, `${w}-iphone`);
+    // the position on the map (OwnTracks)
+    Object.assign(phone, { track_token: 'pos1', track_ago: 240 });
+    await page.route('**/api/geofence', async route => route.fulfill({ json: { ok: true, gps: { lat: 52.09, lon: 5.12 }, gps_found: true, gps_fix: true, home: null, radius: 200, track: [],
+      phone: { lat: 52.1, lon: 5.14, acc: 40, batt: 63, ago: 240, distance_m: 1764 } } }));
+    await page.evaluate(() => { selectTab('home', ''); selectTab('geofence', ''); });
+    await page.locator('#phonepos', { hasText: 'from the camper' }).waitFor();
+    check(/^iPhone 1[.,]8 km from the camper · 4 min ago · battery 63 %$/.test(await page.locator('#phonepos').innerText())
+      && (await page.locator('.fmap .phone').count()) === 1 && (await page.locator('.fmap .van').count()) === 1, `${w}: the map shows the iPhone and the camper: ${await page.locator('#phonepos').innerText()}`);
+    await page.locator('.fmap').scrollIntoViewIfNeeded();
+    await shot(page, `${w}-iphone-map`);
+    await page.evaluate(() => selectTab('geofence', 'settings'));
+    await card.locator('#ph-pos summary').click();
+    const cfg = await card.locator('#ph-pos a').evaluate(a => JSON.parse(atob(new URL(a.href).searchParams.get('inline'))));
+    check(cfg._type === 'configuration' && cfg.mode === 3 && /\/api\/phone_position\?token=pos1$/.test(cfg.url), `${w}: one tap sets OwnTracks up (${cfg.url})`);
+    check(await noHScroll(page), `${w}: the position set-up fits the width`);
+    await shot(page, `${w}-iphone-map-settings`);
     await page.close();
   }
 

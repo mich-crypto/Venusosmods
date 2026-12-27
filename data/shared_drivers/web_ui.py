@@ -682,6 +682,7 @@ class App(routes_updates.UpdateRoutes, routes_wifi.WifiRoutes, routes_system.Sys
         self.camera_sent = 0              # when the last alarm photo went to Telegram
         # the alarm: modes, triggers, the iPhone search, Telegram commands (security.py)
         self.security = security.Security(os.path.join(self.state_dir, 'security.json'), opts.get('security') or {})
+        self.phone_pos = security.PhonePosition(os.path.join(self.state_dir, 'phone_position.json'))
         self.started = time.time()
         self._orion_states = {}           # for the engine trigger
         self._scan_busy = self._tg_busy = False
@@ -823,6 +824,8 @@ class App(routes_updates.UpdateRoutes, routes_wifi.WifiRoutes, routes_system.Sys
             return self.serve_microsensor_fw(req.path) or self.serve_sensor_fw(req.path)   # one-time addresses
         if req.method in ('GET', 'POST') and req.path == '/api/presence':
             return self.api_presence(req, ip)          # the iPhone's Shortcuts: its own token, no PIN
+        if req.method in ('GET', 'POST') and req.path == '/api/phone_position':
+            return self.api_phone_position(req, ip)    # the iPhone's OwnTracks app: its own token, no PIN
         if req.method == 'POST' and req.path == '/api/microsensor':
             return self.api_microsensor_event(req, ip)  # a micro sensor: its own key, no PIN
         if req.method == 'POST' and req.path == '/api/pin_setup':
@@ -1840,7 +1843,57 @@ class App(routes_updates.UpdateRoutes, routes_wifi.WifiRoutes, routes_system.Sys
         v = self.security_view()
         if self.security.hook_token and (self.authed(req) or not self.login):
             v['webhook_token'] = self.security.hook_token  # for the Shortcuts set-up; only with the PIN
+        if self.security.track_token and (self.authed(req) or not self.login):
+            v['track_token'] = self.security.track_token
+            v['track_ago'] = self.phone_pos.pos and max(0, int(time.time() - self.phone_pos.pos['time']))
         return jsonr(dict(v, ok=True))
+
+    def wrong_token(self, req, ip, token, want, what):
+        """The error answer for a wrong token (counted like a wrong password), or None."""
+        if self.throttled(ip):
+            return jsonr({'ok': False, 'error': 'too many wrong tries, wait 5 minutes'}, 429)
+        if not want:
+            return jsonr({'ok': False, 'error': 'the %s link is switched off (mods page → Alarm)' % what}, 403)
+        token = str(token or '')
+        ok = len(token) == len(want)
+        for x, y in zip(token.ljust(len(want)), want):
+            ok = ok and x == y                         # no early exit on the first wrong character
+        if ok:
+            return None
+        self.note_failure(ip, '%s:%s' % (what, token[:64]))
+        log.warning('alarm: wrong %s token from %s', what, ip)
+        return jsonr({'ok': False, 'error': 'wrong token'}, 403)
+
+    def api_phone_position(self, req, ip):
+        """Where the iPhone is: OwnTracks in HTTP mode posts JSON to ?token=...; a Shortcut can call it with lat and lon.
+        Only for the map: the alarm's "in the van" does not use it."""
+        bad = self.wrong_token(req, ip, (req.query or {}).get('token'), self.security.track_token, 'position')
+        if bad:
+            return bad
+        now = time.time()
+        d = dict(req.query or {})
+        if req.body.strip():
+            try:
+                d = json.loads(req.body.decode('utf-8'))
+            except ValueError:
+                return jsonr({'ok': False, 'error': 'send JSON'}, 400)
+        elif 'lat' not in d:
+            return jsonr([])                           # OwnTracks sends empty messages too
+        try:
+            pos = security.parse_position(d, now)
+        except ValueError as e:
+            return jsonr({'ok': False, 'error': str(e)}, 400)
+        if pos:
+            self.phone_pos.put(pos, now)
+        return jsonr([])                               # what OwnTracks expects: no messages for it
+
+    def phone_on_map(self, gps):
+        """The iPhone for /api/geofence, or None (off, or nothing received yet)."""
+        p = self.phone_pos.pos
+        if not p or not self.security.track_token:
+            return None
+        return {'lat': p['lat'], 'lon': p['lon'], 'acc': p['acc'], 'batt': p['batt'], 'ago': max(0, int(time.time() - p['time'])),
+                'distance_m': round(notifier.distance_m(p['lat'], p['lon'], gps['lat'], gps['lon'])) if gps else None}
 
     def api_presence(self, req, ip):
         """The iPhone's Shortcuts automation: GET or POST /api/presence with token=... and event=arrive|leave
@@ -1849,18 +1902,9 @@ class App(routes_updates.UpdateRoutes, routes_wifi.WifiRoutes, routes_system.Sys
         sec = self.security
         args = dict(req.query or {})
         args.update(req.form or {})
-        if self.throttled(ip):
-            return jsonr({'ok': False, 'error': 'too many wrong tries, wait 5 minutes'}, 429)
-        if not sec.hook_token:
-            return jsonr({'ok': False, 'error': 'the Shortcuts link is switched off (mods page → Alarm)'}, 403)
-        token = str(args.get('token') or '')
-        ok = len(token) == len(sec.hook_token)
-        for x, y in zip(token.ljust(len(sec.hook_token)), sec.hook_token):
-            ok = ok and x == y                         # no early exit on the first wrong character
-        if not ok:
-            self.note_failure(ip, 'presence:' + token[:64])
-            log.warning('alarm: wrong Shortcuts token from %s', ip)
-            return jsonr({'ok': False, 'error': 'wrong token'}, 403)
+        bad = self.wrong_token(req, ip, args.get('token'), sec.hook_token, 'Shortcuts')
+        if bad:
+            return bad
         event = str(args.get('event') or '').strip().lower()
         try:
             back = sec.webhook(event)
@@ -1937,6 +1981,8 @@ class App(routes_updates.UpdateRoutes, routes_wifi.WifiRoutes, routes_system.Sys
             values['disarm_code'] = f['disarm_code']
         if f.get('webhook') in ('new', 'off'):           # the Shortcuts link: a new token, or none (switched off)
             values['webhook_token'] = os.urandom(12).hex() if f['webhook'] == 'new' else None
+        if f.get('track') in ('new', 'off'):             # the iPhone's position: the same
+            values['track_token'] = os.urandom(12).hex() if f['track'] == 'new' else None
         if f.get('webhook_hold_h', '') != '':
             try:
                 n = int(f['webhook_hold_h'])
@@ -1972,6 +2018,8 @@ class App(routes_updates.UpdateRoutes, routes_wifi.WifiRoutes, routes_system.Sys
             return jsonr({'ok': False, 'error': 'file would be invalid: ' + problem}, 400)
         ct.write_file(self.driver_config, new)
         self.reload_security()
+        if f.get('track') == 'off':
+            self.phone_pos.clear()
         if 'webhook_token' in values:
             self.security.hook_until = None                # a new or no link: an old "arrive" no longer counts
             self.security.save()
@@ -2625,7 +2673,8 @@ class App(routes_updates.UpdateRoutes, routes_wifi.WifiRoutes, routes_system.Sys
         if home and gps:
             distance = round(notifier.distance_m(home['lat'], home['lon'], gps['lat'], gps['lon']))
             state = 'out' if distance > sec.fence_m else 'in'
-        return jsonr({'ok': True, 'gps': gps, 'home': home, 'radius': sec.fence_m, 'distance_m': distance, 'state': state,
+        phone = self.phone_on_map(gps) if self.authed(req) or not self.login else None
+        return jsonr({'ok': True, 'gps': gps, 'phone': phone, 'home': home, 'radius': sec.fence_m, 'distance_m': distance, 'state': state,
                       'armed': sec.armed(), 'on': sec.triggers.get('geofence'), 'track': rows[-200:],
                       'gps_found': bool(self.gps_info), 'gps_fix': bool(self.gps_info and self.gps_info.get('fix'))})
 

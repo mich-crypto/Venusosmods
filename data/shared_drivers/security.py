@@ -95,6 +95,7 @@ class Security(object):
         self.code = str(cfg.get('disarm_code') or DEFAULT_CODE).strip()
         self.fence_m = num('fence_m', 200, 20, 100000)  # the geofence: how far the van may move while armed
         self.hook_token = str(cfg.get('webhook_token') or '').strip()
+        self.track_token = str(cfg.get('track_token') or '').strip()     # the iPhone's position (OwnTracks)
         self.hook_hold_s = num('webhook_hold_h', 12, 0, 48) * 3600
 
     def code_ok(self, given):
@@ -314,6 +315,59 @@ def write_phone(phone, path=None, now=None):
         os.replace(path + '.tmp', path)
     except OSError:
         pass
+
+
+# ---------------------------------------------------------------- the iPhone's position (the OwnTracks app)
+def parse_position(d, now):
+    """An OwnTracks message (or lat / lon from a Shortcut) -> {'lat', 'lon', 'time', 'acc', 'batt'}; None when it is
+    another kind of message; ValueError when it is a position with wrong numbers."""
+    if not isinstance(d, dict) or d.get('_type', 'location') != 'location':
+        return None
+
+    def num(key, lo, hi):
+        try:
+            v = float(d.get(key))
+        except (TypeError, ValueError):
+            return None
+        return v if lo <= v <= hi else None            # nan is in no range
+    lat, lon = num('lat', -90, 90), num('lon', -180, 180)
+    if lat is None or lon is None:
+        raise ValueError('lat and lon are needed')
+    t, acc, batt = num('tst', 1, 1e11), num('acc', 0, 1e6), num('batt', 0, 100)
+    return {'lat': round(lat, 6), 'lon': round(lon, 6), 'time': int(min(t or now, now)),
+            'acc': None if acc is None else int(acc), 'batt': None if batt is None else int(batt)}
+
+
+class PhonePosition(object):
+    """The last known position only, no trail. In its own file: not part of the settings backup."""
+
+    def __init__(self, path):
+        self.path = path
+        self.pos = None
+        try:
+            with open(path) as f:
+                p = json.load(f)
+            self.pos = dict(parse_position(p, time.time()), time=int(p['time']))
+        except (OSError, ValueError, TypeError, KeyError):
+            pass
+
+    def put(self, pos, now):
+        """True when it is news: posts that waited on the iPhone without internet can arrive late."""
+        if self.pos and pos['time'] < self.pos['time'] <= now + 60:      # later than now: the Pi's clock was wrong then
+            return False
+        self.pos = pos
+        os.makedirs(os.path.dirname(self.path) or '.', exist_ok=True)
+        with open(self.path + '.tmp', 'w') as f:
+            json.dump(pos, f)
+        os.replace(self.path + '.tmp', self.path)
+        return True
+
+    def clear(self):
+        self.pos = None
+        try:
+            os.remove(self.path)
+        except OSError:
+            pass
 
 
 ARMED_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'state', 'van_armed')

@@ -454,6 +454,8 @@ SCHEMA = {
             F('webhook_token', 'secret', 'Shortcuts token', 'For "Auto": the iPhone\'s Shortcuts automation calls '
               '/api/presence?token=…&event=arrive (or leave) when it joins (leaves) the van Wi-Fi. Made on the Alarm card; '
               'empty = off.', advanced=True),
+            F('track_token', 'secret', 'iPhone position token', 'The OwnTracks app on the iPhone sends its position to '
+              '/api/phone_position?token=… for the map. Made on the Alarm page; empty = off.', advanced=True),
             F('webhook_hold_h', 'int', 'Shortcuts "arrive" counts for', 'The iPhone counts as in the van this long after '
               '"arrive", or until "leave"; 0 = only at that moment.', unit='h', min=0, max=48, advanced=True, default='12'),
             F('interval_s', 'int', 'Photo and position every', 'While the alarm runs.', unit='s', min=15, max=600, default='30'),

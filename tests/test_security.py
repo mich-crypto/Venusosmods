@@ -83,6 +83,26 @@ class SecurityTests(unittest.TestCase):
         s.scanned(False)
         self.assertTrue(s.armed())
 
+    def test_position_from_owntracks(self):
+        now = 1700000000
+        p = security.parse_position({'_type': 'location', 'lat': 52.1, 'lon': 5.2, 'tst': now - 60, 'acc': 12, 'batt': 63}, now)
+        self.assertEqual(p, {'lat': 52.1, 'lon': 5.2, 'time': now - 60, 'acc': 12, 'batt': 63})
+        self.assertIsNone(security.parse_position({'_type': 'transition', 'lat': 1, 'lon': 2}, now))
+        self.assertIsNone(security.parse_position([1], now))
+        self.assertEqual(security.parse_position({'lat': '52.1', 'lon': '5.2'}, now)['time'], now)          # a Shortcut
+        self.assertEqual(security.parse_position({'lat': 1, 'lon': 2, 'tst': now + 9999}, now)['time'], now)
+        for bad in ({'lat': 91, 'lon': 1}, {'lat': 'nan', 'lon': 1}, {'lat': 1}, {'lat': None, 'lon': 2}):
+            with self.assertRaises(ValueError):
+                security.parse_position(dict(bad, _type='location'), now)
+        f = os.path.join(os.path.dirname(self.file), 'pos.json')
+        store = security.PhonePosition(f)
+        self.assertTrue(store.put(p, now))
+        self.assertFalse(store.put(dict(p, time=now - 600, lat=1), now))        # a late old one
+        self.assertEqual(security.PhonePosition(f).pos, p)                      # after a restart
+        self.assertTrue(store.put(dict(p, time=now - 9000), now - 9000))        # the clock was wrong before
+        store.clear()
+        self.assertIsNone(security.PhonePosition(f).pos)
+
     def test_log_of_coming_and_going(self):
         s = self.make()
         self.assertFalse(s.phone_track())                       # not set up

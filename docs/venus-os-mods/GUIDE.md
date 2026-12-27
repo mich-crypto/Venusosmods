@@ -746,7 +746,12 @@ you switched on by hand is left alone. Telegram tells you when the Pi moves to t
     leaving* with the second. That one goes over Tailscale: the iPhone is off the van Wi-Fi by then. "Joined" counts as
     in the van for 12 h or until "left", so without the second link *Auto* arms up to 12 h late.
 
-  This is in the van or not, no position on a map. Any one of the three finding the iPhone is enough. While
+  - **Position on the map** (optional): *Switch on*, install the free app **OwnTracks** on the iPhone, open this page on
+    the iPhone and tap *Set up OwnTracks*. Allow location *Always*. It sends when the iPhone moved more than about 500 m,
+    at most every 5 minutes; Tailscale has to be on, on the iPhone and the Pi. Without internet it sends later. The Pi
+    keeps only the last position; *Switch off* deletes it. It is only for the map, the alarm does not use it.
+
+  Any one of the first three finding the iPhone is enough. While
   armed, movement in front of the dashboard phone, starting the engine (the Orion
   XS starts charging) or the van moving further than the geofence distance from
   where it was armed raises the alarm. Venus OS then shows the notification

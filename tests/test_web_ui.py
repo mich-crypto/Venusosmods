@@ -5,6 +5,7 @@ scripts that record how they were called. The real sockets and the real D-Bus
 are exercised by tests/integration_dbus.py.
 """
 
+import json
 import os
 import socket
 import stat
@@ -1041,6 +1042,28 @@ class VenusFeatureTests(AppTestCase):
         self.assertEqual(self.post('/api/dashboard_set', {'what': 'relay', 'output': '0', 'value': '1'}, auth=False).status, 401)
 
     # --- the alarm camera
+    def test_phone_position(self):
+        post = lambda q, body: self.app.handle(web_ui.Request('POST', '/api/phone_position', web_ui.parse_form(q),
+                                              {'content-type': 'application/json'}, json.dumps(body).encode(), ('9.9.9.8', 1)))
+        loc = {'_type': 'location', 'lat': 52.1, 'lon': 5.2, 'tst': 1700000000, 'batt': 63}
+        self.assertEqual(post('token=x', loc).status, 403)                                     # off
+        self.assertTrue(body_of(self.post('/api/security_settings', {'track': 'new'}))['ok'])
+        token = body_of(self.get('/api/security'))['track_token']
+        self.assertFalse(body_of(self.get('/api/security'))['webhook'])                        # not a way to arm
+        self.assertNotIn('track_token', body_of(self.get('/api/security', auth=False)) or {})
+        self.assertIsNone(body_of(self.get('/api/geofence'))['phone'])
+        r = post('token=' + token, loc)
+        self.assertEqual((r.status, json.loads(r.body.decode())), (200, []))
+        self.assertEqual(post('token=' + token, {'_type': 'status'}).status, 200)
+        self.assertEqual(post('token=' + token, dict(loc, lat=200)).status, 400)
+        p = body_of(self.get('/api/geofence'))['phone']
+        self.assertEqual((p['lat'], p['lon'], p['batt']), (52.1, 5.2, 63))
+        self.assertIsNone((body_of(self.get('/api/geofence', auth=False)) or {}).get('phone'))
+        self.assertEqual(post('token=wrong', loc).status, 403)
+        self.post('/api/security_settings', {'track': 'off'})
+        self.assertEqual(post('token=' + token, loc).status, 403)
+        self.assertIsNone(self.app.phone_pos.pos)
+
     def test_presence_webhook(self):
         self.app.security_scan = lambda: True
         alerts = []

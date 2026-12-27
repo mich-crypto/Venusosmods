@@ -355,6 +355,7 @@ dialog#wiz { max-width:min(680px,96vw); max-height:92vh; padding:0; overflow:hid
 .fmap .trail { fill:none; stroke:#8fb8ff; stroke-width:2; opacity:.8; }
 .fmap .home { fill:#000; stroke:#fff; stroke-width:2.5; } .fmap .van { fill:var(--ok); stroke:#000; stroke-width:2.5; } .fmap .van.out { fill:var(--bad); }
 .fmap .pend { fill:var(--warn); stroke:#000; stroke-width:2.5; }
+.fmap .phone { fill:var(--accent); stroke:#fff; stroke-width:2.5; } .fmap .pacc { fill:var(--accent); opacity:.15; }
 .fmap .tag { fill:#fff; font-size:12px; font-weight:600; paint-order:stroke; stroke:#000; stroke-width:3px; }
 .fmap .zoom { position:absolute; right:8px; top:8px; display:flex; flex-direction:column; gap:6px; }
 .fmap .zoom button { width:38px; height:38px; background:rgba(0,0,0,.75); border:1px solid #555; border-radius:3px; color:#fff; font-size:1.2rem; cursor:pointer; }
@@ -4885,10 +4886,16 @@ function fenceMap(onPick) {
       svg.append(ns('circle', { class: 'home', cx: hx, cy: hy, r: 7 }));
       const t = ns('text', { class: 'tag', x: hx + 11, y: hy - 9 }); t.textContent = 'Armed here'; svg.append(t);
     }
+    if (d.phone) {
+      const [px, py] = at(d.phone.lat, d.phone.lon), r = (d.phone.acc || 0) / fenceMetersPerPx(d.phone.lat, z);
+      if (r > 9) svg.append(ns('circle', { class: 'pacc', cx: px, cy: py, r }));
+      svg.append(ns('circle', { class: 'phone', cx: px, cy: py, r: 6 }));
+      const left = px > W - 110, t = ns('text', { class: 'tag', x: left ? px - 12 : px + 12, y: py + 19, 'text-anchor': left ? 'end' : 'start' }); t.textContent = 'iPhone'; svg.append(t);
+    }
     if (d.gps) {
       const [vx, vy] = at(d.gps.lat, d.gps.lon);
       svg.append(ns('circle', { class: 'van' + (out ? ' out' : ''), cx: vx, cy: vy, r: 8 }));
-      const t = ns('text', { class: 'tag', x: vx + 12, y: vy + 4 }); t.textContent = 'Camper'; svg.append(t);
+      const left = vx > W - 110, t = ns('text', { class: 'tag', x: left ? vx - 12 : vx + 12, y: vy + 4, 'text-anchor': left ? 'end' : 'start' }); t.textContent = 'Camper'; svg.append(t);
     }
     if (st.pending) { const [px, py] = at(st.pending[0], st.pending[1]); svg.append(ns('circle', { class: 'pend', cx: px, cy: py, r: 8 })); }
   }
@@ -4901,13 +4908,14 @@ function fenceMap(onPick) {
       pts.push([d.home.lat + dLat, d.home.lon - dLon], [d.home.lat - dLat, d.home.lon + dLon]);
     }
     if (d.gps) pts.push([d.gps.lat, d.gps.lon]);
+    if (d.phone) pts.push([d.phone.lat, d.phone.lon]);
     if (!pts.length) { view.lat = 52; view.lon = 5; view.z = 4; return; }
     const lats = pts.map(p => p[0]), lons = pts.map(p => p[1]);
     view.lat = (Math.max(...lats) + Math.min(...lats)) / 2; view.lon = (Math.max(...lons) + Math.min(...lons)) / 2;
     view.z = 3;
     for (let z = 18; z >= 3; z--) {
       const a = fenceMerc(Math.max(...lats), Math.min(...lons), z), b = fenceMerc(Math.min(...lats), Math.max(...lons), z);
-      if (Math.abs(b[0] - a[0]) <= W * 0.8 && Math.abs(b[1] - a[1]) <= H * 0.8) { view.z = Math.min(z, 17); break; }
+      if (Math.abs(b[0] - a[0]) <= W * (d.phone ? 0.6 : 0.8) && Math.abs(b[1] - a[1]) <= H * 0.8) { view.z = Math.min(z, 17); break; }
     }
   }
 
@@ -4949,7 +4957,7 @@ const phoneState = d => !d.phone_set ? ['Not set up', ''] : d.phone_here ? ['In 
 function securityCard() {
   let d = null, dirty = false;
   const box = h('div', { class: 'card', id: 'security' }), phoneBox = h('div', { class: 'card', id: 'iphonecard' });
-  let advOpen = false, pairUntil = 0;
+  let advOpen = false, posOpen = false, pairUntil = 0;
   // where the iPhone is, how it was found, and when it came and left
   const phoneCard = () => {
     clear(phoneBox);
@@ -4977,13 +4985,13 @@ function securityCard() {
     if (action === 'pair') { pairUntil = Date.now() + 210000; setTimeout(pairWatch, 5000); toast('The I/O extension restarts for pairing'); } else toast('iPhone forgotten');
     if (!dirty) paint();
   };
-  const webhookAction = async what => {
+  const linkAction = async (key, what) => {
     if (dirty) { toast('Save your changes first', true); return; }
-    const form = withCode({ webhook: what });
+    const form = withCode({ [key]: what });
     if (!form) return;
     const x = await api('/api/security_settings', form);
-    toast(x.ok ? (what === 'new' ? 'New links made' : 'Shortcuts off') : x.data.error, !x.ok);
-    if (x.ok) { advOpen = true; again(); }
+    toast(x.ok ? (what === 'new' ? 'Link made' : 'Switched off') : x.data.error, !x.ok);
+    if (x.ok) { if (key === 'track') posOpen = true; else advOpen = true; again(); }
   };
   // Settings: Bluetooth (through the I/O extension), the Wi-Fi address, Shortcuts. Any one of them seeing the iPhone counts.
   const phoneSettings = (mac, away, hold) => {
@@ -4995,6 +5003,20 @@ function securityCard() {
     const url = (base, ev) => base + '/api/presence?token=' + encodeURIComponent(d.webhook_token) + '&event=' + ev;
     const line = (label, u) => h('div', { class: 'field' }, h('div', { class: 'lbl' }, label), h('div', { class: 'row' },
       h('input', { type: 'text', readonly: true, value: u, style: 'flex:1;min-width:0', onfocus: e => e.target.select() }), h('button', { type: 'button', class: 'btn small', onclick: () => copyText(u) }, 'Copy')));
+    // the position on the map: the OwnTracks app, set up by one tap on the iPhone (HTTP mode, "significant changes")
+    const posUrl = (ad.tailscale || inVan) + '/api/phone_position?token=' + encodeURIComponent(d.track_token || '');
+    const ownTracks = 'owntracks:///config?inline=' + encodeURIComponent(btoa(JSON.stringify({ _type: 'configuration', mode: 3, url: posUrl,
+      auth: false, monitoring: 1, deviceId: 'iphone', tid: 'iP', cmd: false })));
+    const position = h('details', { class: 'adv', id: 'ph-pos', open: posOpen, ontoggle: e => { posOpen = e.target.open; } },
+      h('summary', {}, 'Position on the map (optional)' + (d.track_token ? ': on' : '')),
+      h('div', { class: 'row', style: 'margin:8px 0 14px' }, btn(d.track_token ? 'New link' : 'Switch on', () => d.track_token
+          ? confirmThen('Make a new link? The old one stops working.', () => linkAction('track', 'new')) : linkAction('track', 'new')),
+        ...(d.track_token ? [btn('Switch off', () => confirmThen('Switch the position off and delete it?', () => linkAction('track', 'off'))),
+          h('span', { class: 'muted' }, d.track_ago == null ? 'Nothing received yet' : 'Received ' + agoText(d.track_ago))] : [])),
+      ...(d.track_token ? [h('div', { class: 'help' }, 'On the iPhone: install OwnTracks, then open this page there and tap:'),
+        h('div', { class: 'row', style: 'margin:8px 0 14px' }, h('a', { class: 'btn small primary', href: ownTracks }, 'Set up OwnTracks')),
+        line('Or by hand: mode HTTP, URL', posUrl),
+        ...(ad.tailscale ? [] : [h('div', { class: 'help' }, 'Needs Tailscale to work outside the van.')])] : []));
     clear(phoneBox);
     phoneBox.append(h('h3', {}, 'iPhone'),
       h('div', { class: 'field' }, h('div', { class: 'lbl' }, 'Bluetooth (recommended)'), h('div', { class: 'row' }, h('span', { id: 'ph-ble' }, st),
@@ -5006,11 +5028,11 @@ function securityCard() {
         h('div', { class: 'field' }, h('div', { class: 'lbl' }, 'Wi-Fi address (optional)'), mac),
         h('div', { class: 'field' }, h('div', { class: 'lbl' }, 'Away after'), h('div', { class: 'with-unit' }, away, h('span', { class: 'unit' }, 'min')))),
       h('details', { class: 'adv', open: advOpen, ontoggle: e => { advOpen = e.target.open; } }, h('summary', {}, 'Shortcuts (optional)' + (d.webhook ? ': on' : '')),
-        h('div', { class: 'row', style: 'margin:8px 0 14px' }, btn(d.webhook ? 'New links' : 'Make the links', () => d.webhook ? confirmThen('Make new links? The old ones stop working.', () => webhookAction('new')) : webhookAction('new')),
-          ...(d.webhook ? [btn('Switch off', () => confirmThen('Switch Shortcuts off?', () => webhookAction('off')))] : [])),
+        h('div', { class: 'row', style: 'margin:8px 0 14px' }, btn(d.webhook ? 'New links' : 'Make the links', () => d.webhook ? confirmThen('Make new links? The old ones stop working.', () => linkAction('webhook', 'new')) : linkAction('webhook', 'new')),
+          ...(d.webhook ? [btn('Switch off', () => confirmThen('Switch Shortcuts off?', () => linkAction('webhook', 'off')))] : [])),
         ...(d.webhook_token ? [line('When joining the van Wi-Fi', url(inVan, 'arrive')),
           ...(ad.tailscale ? [line('When leaving the van Wi-Fi', url(ad.tailscale, 'leave'))] : [h('div', { class: 'help' }, 'Leaving needs Tailscale: without it the Pi is out of reach.')]),
-          h('div', { class: 'field', oninput: () => { dirty = true; } }, h('div', { class: 'lbl' }, 'Joining counts for'), h('div', { class: 'with-unit' }, hold, h('span', { class: 'unit' }, 'h')))] : [])));
+          h('div', { class: 'field', oninput: () => { dirty = true; } }, h('div', { class: 'lbl' }, 'Joining counts for'), h('div', { class: 'with-unit' }, hold, h('span', { class: 'unit' }, 'h')))] : [])), position);
   };
   const send = async (form, okText) => {
     if ((form.action === 'disarm' || form.mode === 'off') && (d.mode !== 'off' || d.alarm)) {
@@ -5099,7 +5121,7 @@ async function tabGeofence(main) {
   if (!canEdit() && S.state.password_set) { main.append(lockedNotice()); return; }
   let data = null, ready = false;
   const statusBox = h('div', { class: 'fenceline' });
-  const map = fenceMap(null);
+  const map = fenceMap(null), phoneLine = h('div', { class: 'muted', id: 'phonepos', style: 'margin-top:10px' });
   let radiusNew = null;
   const radius = stepper({ value: 200, min: 20, max: 2000, step: 10, unit: 'm', onchange: v => {
     if (!ready) return;
@@ -5118,11 +5140,14 @@ async function tabGeofence(main) {
       h('b', {}, d.distance_m == null ? '' : metersText(d.distance_m) + ' from where it was armed'), h('span', { class: 'muted' }, 'Geofence: ' + metersText(d.radius)));
     ready = false; radius.set(d.radius); ready = true;
     map.update(d);
+    const p = d.phone;
+    phoneLine.textContent = !p ? '' : ['iPhone ' + (p.distance_m == null ? '' : p.distance_m < 100 ? 'at the camper' : metersText(p.distance_m) + ' from the camper'),
+      agoText(p.ago), p.batt == null ? '' : 'battery ' + p.batt + ' %'].filter(Boolean).join(' · ');
   };
   const sec = securityCard();
   const load = async () => { sec.load(); const r = await api('/api/geofence'); if (r.ok) { data = r.data; paint(); } };
   main.append(sec.node, sec.phone);
-  if (!onSettings()) main.append(h('div', { class: 'card' }, h('h3', {}, 'Where is the camper?'), statusBox, map.node));
+  if (!onSettings()) main.append(h('div', { class: 'card' }, h('h3', {}, 'Map'), statusBox, map.node, phoneLine));
   else main.append(h('div', { class: 'card' }, h('h3', {}, 'Geofence'),
     h('div', { class: 'field' }, h('div', { class: 'lbl' }, 'How far the van may move'), radius.node)));
   if (onSettings()) {
