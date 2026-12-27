@@ -736,17 +736,17 @@ you switched on by hand is left alone. Telegram tells you when the Pi moves to t
   output.
 * **Alarm & geofence** – at the top the **alarm**: *Off*, *On* (armed until you
   switch it off) or *Auto* (armed while your iPhone has not been on the van Wi-Fi for
-  10 minutes). The iPhone is found over **Bluetooth** by the I/O extension
-  (firmware 5.4): *Settings and test → Pair the iPhone*, then on the iPhone
-  *Settings → Bluetooth*, tap *Van alarm*, *Pair* (once; it works while the iPhone
-  sleeps and costs it no battery). Optionally also its Wi-Fi address (*Settings →
-  Wi-Fi → (i)* → *Wi-Fi address*, *Private Wi-Fi address* on *Fixed*), and/or
-  **Shortcuts**: *Settings and test → Or: the iPhone tells the Pi (Shortcuts) →
-  Make the link*, then on the iPhone *Shortcuts → Automation → + → Wi-Fi*, the van
-  network, *When joining*, *Run immediately*, action *Get contents of URL* with the
-  first link; a second automation *When leaving* with the second link. "Joined"
-  counts as in the van for 12 h or until "left", also when the iPhone sleeps or is
-  switched off. Any one of the three finding the iPhone is enough. While
+  10 minutes). The **iPhone** card below it says whether it is in the van or away, how it was found and when it came
+  and left. Set it up under *Settings* on the same page:
+  - **Bluetooth** (recommended; I/O extension 5.4+): *Pair the iPhone*, then on the iPhone *Settings → Bluetooth*, tap
+    *Van alarm*, *Pair* (once; it works while the iPhone sleeps and costs it no battery).
+  - **Wi-Fi address** (optional): on the iPhone *Settings → Wi-Fi → (i)*, with *Private Wi-Fi address* on *Fixed*.
+  - **Shortcuts** (optional): *Make the links*, then on the iPhone *Shortcuts → Automation → + → Wi-Fi*, the van network,
+    *When joining*, *Run immediately*, action *Get contents of URL* with the first link; a second automation *When
+    leaving* with the second. That one goes over Tailscale: the iPhone is off the van Wi-Fi by then. "Joined" counts as
+    in the van for 12 h or until "left", so without the second link *Auto* arms up to 12 h late.
+
+  This is in the van or not, no position on a map. Any one of the three finding the iPhone is enough. While
   armed, movement in front of the dashboard phone, starting the engine (the Orion
   XS starts charging) or the van moving further than the geofence distance from
   where it was armed raises the alarm. Venus OS then shows the notification

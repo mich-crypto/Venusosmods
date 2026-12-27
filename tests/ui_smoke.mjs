@@ -246,6 +246,49 @@ try {
     await page.context().close();
   }
 
+  // ---- 2a. the iPhone on the Alarm page: status, log, and the set-up in Settings
+  for (const w of [390, 1280]) {
+    const page = await newPage(w, { Authorization: auth });
+    let phone = { phone_set: false, phone_here: null, phone_away: null, phone_log: [], ble: { paired: false, fresh: true }, bt: 0 };
+    const posts = [];
+    page.on('dialog', d => d.dismiss());
+    await page.route('**/api/security*', async route => {
+      const rq = route.request();
+      if (rq.method() === 'POST') { posts.push(rq.url().split('/api/')[1] + ' ' + rq.postData()); return route.fulfill({ json: { ok: true, message: 'x' } }); }
+      const r = await route.fetch(); return route.fulfill({ json: Object.assign(await r.json(), phone) });
+    });
+    await page.route('**/api/sender_cmd', route => { posts.push('cmd ' + route.request().postData()); return route.fulfill({ json: { ok: true } }); });
+    await page.goto(base + '/#geofence');
+    const card = page.locator('#iphonecard');
+    await card.locator('.chip').waitFor();
+    check(/Not set up/i.test(await card.innerText()), `${w}: the Alarm page says the iPhone is not set up`);
+    await card.locator('button', { hasText: 'Set up' }).click();
+    await card.locator('#ph-ble').waitFor();
+    check(/Bluetooth is off/.test(await card.innerText()) && await card.locator('button', { hasText: 'Pair' }).count() === 0, `${w}: iPhone set-up offers to switch the Bluetooth on first`);
+    await card.locator('button', { hasText: 'Switch on' }).click();
+    phone = Object.assign(phone, { bt: 1 });
+    await page.evaluate(() => { selectTab('geofence', ''); selectTab('geofence', 'settings'); });
+    await card.locator('button', { hasText: 'Pair the iPhone' }).click();
+    await page.locator('dialog[open] button, #dlg[open] button').last().click();
+    await card.locator('.help', { hasText: 'Van alarm' }).waitFor();
+    check(posts[0] === 'cmd c=bt+on' && posts.some(x => x === 'security_phone action=pair'), `${w}: pairing starts from the mods page: ${posts.join(' | ')}`);
+    await shot(page, `${w}-iphone-pairing`);
+    const now = Math.floor(Date.now() / 1000);
+    phone = { phone_set: true, phone_here: true, phone_away: false, phone_how: 'bluetooth', phone_seen_ago: 12, webhook: true, webhook_token: 'abc', webhook_hold_h: 12,
+      phone_log: [[now - 600, 'here'], [now - 9000, 'away'], [now - 90000, 'here']], ble: { paired: true, fresh: true, seen: 12, rssi: -62 }, bt: 1 };
+    await page.reload();
+    await page.evaluate(() => selectTab('geofence', 'settings'));
+    await card.locator('summary').click();
+    check(/Paired · seen just now · -62 dBm/.test(await card.innerText()) && await card.locator('input[readonly]').first().inputValue().then(v => /token=abc&event=arrive$/.test(v)), `${w}: iPhone set-up shows the pairing and the Shortcuts link`);
+    check(await noHScroll(page), `${w}: iPhone set-up fits the width`);
+    await shot(page, `${w}-iphone-settings`);
+    await page.evaluate(() => selectTab('geofence', ''));
+    await card.locator('.hkv').first().waitFor();
+    check(/In the van/i.test(await card.innerText()) && /Bluetooth, -62 dBm/.test(await card.innerText()) && (await card.locator('.hkv b').allInnerTexts()).join() === 'Came,Left,Came', `${w}: the Alarm page shows where the iPhone is, how it was found and when it came and left`);
+    await shot(page, `${w}-iphone`);
+    await page.close();
+  }
+
   // ---- 2b. little text: every page at phone width stays under a budget of explanation words, help is behind ⓘ
   {
     const page = await newPage(390, { Authorization: auth });

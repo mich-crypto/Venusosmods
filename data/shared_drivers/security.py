@@ -49,6 +49,8 @@ def norm_mac(text):
 
 
 class Security(object):
+    PHONE_LOG = 20                         # comings and goings kept
+
     def __init__(self, state_file, cfg=None, clock=time.time):
         self.state_file = state_file
         self.clock = clock
@@ -66,6 +68,7 @@ class Security(object):
         self.arm_pos = None                # where the van was when the alarm was armed (the geofence trigger)
         self.hook_until = None             # a Shortcuts "arrive": the iPhone counts as in the van until then
         self.hook_last = None              # the last Shortcuts call: {'event', 'time'}
+        self.phone_log = []                # the iPhone came or left: [[time, 'here' | 'away'], ...], oldest first
         self.configure(cfg or {})
         try:
             with open(state_file) as f:
@@ -77,6 +80,8 @@ class Security(object):
             self.arm_pos = st.get('arm_pos') if isinstance(st.get('arm_pos'), list) else None
             self.hook_until = st.get('hook_until') if isinstance(st.get('hook_until'), (int, float)) else None
             self.hook_last = st.get('hook_last') if isinstance(st.get('hook_last'), dict) else None
+            log = st.get('phone_log') if isinstance(st.get('phone_log'), list) else []
+            self.phone_log = [x for x in log if isinstance(x, list) and len(x) == 2 and x[1] in ('here', 'away')][-self.PHONE_LOG:]
         except (OSError, ValueError, TypeError):
             pass
 
@@ -106,7 +111,8 @@ class Security(object):
         with open(tmp, 'w') as f:
             json.dump({'mode': self.mode, 'alarm': self.alarm, 'tg_offset': self.tg_offset,
                        'live_message': self.live_message, 'arm_pos': self.arm_pos,
-                       'hook_until': self.hook_until, 'hook_last': self.hook_last}, f)
+                       'hook_until': self.hook_until, 'hook_last': self.hook_last,
+                       'phone_log': self.phone_log}, f)
         os.replace(tmp, self.state_file)
 
     # ---------------------------------------------------------- armed or not
@@ -159,6 +165,20 @@ class Security(object):
             back = None
         self.save()
         return back
+
+    def phone_track(self):
+        """Note when the iPhone came or left. Seen = here; away only after phone_away_min, with the time it was last
+        seen. In between, or after a restart before the first search finds it, nothing is noted. True: a new entry."""
+        if not self.phone_set():
+            return False
+        away = self.phone_away()
+        what = 'away' if away else 'here' if self.phone_held() or (away is False and self.phone_present) else None
+        if what is None or (self.phone_log and self.phone_log[-1][1] == what):
+            return False
+        t = (self.phone_seen or self.clock()) if what == 'away' else self.clock()
+        self.phone_log = (self.phone_log + [[int(t), what]])[-self.PHONE_LOG:]
+        self.save()
+        return True
 
     def armed(self):
         if self.mode == 'on':
@@ -251,6 +271,7 @@ class Security(object):
                 'webhook_until_in': int(self.hook_until - self.clock()) if self.phone_held() else None,
                 'webhook_last': None if not self.hook_last else {'event': self.hook_last.get('event'),
                                                                  'ago': int(self.clock() - (self.hook_last.get('time') or 0))},
+                'phone_log': self.phone_log[::-1],
                 'phone_seen_ago': None if not self.phone_seen else int(self.clock() - self.phone_seen),
                 'away_min': self.away_s // 60, 'fence_m': self.fence_m, 'code_default': self.code == DEFAULT_CODE,
                 'arm_pos': None if not self.arm_pos else {'lat': self.arm_pos[0], 'lon': self.arm_pos[1]}, 'interval_s': self.interval_s, 'triggers': self.triggers}

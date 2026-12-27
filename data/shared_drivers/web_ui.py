@@ -1827,6 +1827,9 @@ class App(routes_updates.UpdateRoutes, routes_wifi.WifiRoutes, routes_system.Sys
     def security_view(self):
         v = self.security.view()
         ble = self.phone_ble_state()
+        # the board's own Bluetooth (the pairing needs it): 1, 0, None = not known
+        v['bt'] = next((hit[1]['/Hydro/Bluetooth'] for hit in list(self._dumps.values())
+                        if hit and hit[1] and '/Hydro/Bluetooth' in hit[1]), None)
         v.update(ble=None if not ble else {k: ble.get(k) for k in ('paired', 'pairing', 'msg', 'seen', 'rssi', 'fresh')})
         v.update(telegram=self.starlink.tg_ready(), gps=bool(self.notifier.last.get('gps')),
                  camera_age=None if not self.phone else int(time.time() - self.phone['time']),
@@ -2045,6 +2048,8 @@ class App(routes_updates.UpdateRoutes, routes_wifi.WifiRoutes, routes_system.Sys
         """Timer: keep the camera in step, report while the alarm runs, tell when auto arms or disarms."""
         try:
             sec = self.security
+            if sec.phone_track():
+                self.notify_change('security')
             armed = sec.armed()
             if self._sec_armed is not None and armed != self._sec_armed and sec.mode == 'auto':
                 self.starlink.alert('security-auto', '🔒 Alarm armed: your iPhone left the van.' if armed else

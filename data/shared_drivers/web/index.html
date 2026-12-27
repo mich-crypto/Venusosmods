@@ -1396,7 +1396,7 @@ async function tabHome(main) {
   group('Alarm', 1);
   const sec = d.security;
   if (sec) tiles.push(tile('geofence', 'Alarm', 'geofence', [big(sec.alarm ? 'ALARM' : sec.armed ? 'Armed' : { auto: 'Auto', off: 'Off', on: 'On' }[sec.mode] || sec.mode, '', sec.alarm ? 'var(--bad)' : null),
-    sm(sec.alarm ? sec.reason_text || '' : sec.mode === 'auto' ? 'arms when your phone leaves' : sec.armed ? 'the van is watched' : 'not watching')]));
+    sm(sec.alarm ? sec.reason_text || '' : sec.phone_set ? 'iPhone ' + phoneState(sec)[0].toLowerCase() : sec.armed ? 'the van is watched' : 'not watching')]));
   // ---- Starlink
   group('Starlink', 1);
   const sl = d.starlink;
@@ -4941,11 +4941,77 @@ function fenceMap(onPick) {
   };
 }
 
+// where the iPhone is, in words: [text, chip colour]
+const agoText = s => s == null ? 'never' : s < 90 ? 'just now' : s < 5400 ? Math.round(s / 60) + ' min ago' : s < 172800 ? Math.round(s / 3600) + ' h ago' : Math.round(s / 86400) + ' days ago';
+const phoneState = d => !d.phone_set ? ['Not set up', ''] : d.phone_here ? ['In the van', ' ok'] : d.phone_away === null ? ['Searching…', '']
+  : d.phone_away ? ['Away', ''] : ['Not seen now', ' warn'];
 // the alarm (security.py): Off / Auto / On, the iPhone, triggers, the running alarm
 function securityCard() {
   let d = null, dirty = false;
-  const box = h('div', { class: 'card', id: 'security' });
-  const ago = s => s == null ? 'never' : s < 90 ? 'just now' : s < 5400 ? Math.round(s / 60) + ' min ago' : Math.round(s / 3600) + ' h ago';
+  const box = h('div', { class: 'card', id: 'security' }), phoneBox = h('div', { class: 'card', id: 'iphonecard' });
+  let advOpen = false, pairUntil = 0;
+  // where the iPhone is, how it was found, and when it came and left
+  const phoneCard = () => {
+    clear(phoneBox);
+    const [text, cls] = phoneState(d), b = d.ble;
+    const how = d.webhook_until_in != null ? 'Shortcuts' : d.phone_how === 'bluetooth' ? 'Bluetooth' + (b && b.rssi ? ', ' + b.rssi + ' dBm' : '')
+      : d.phone_how === 'shortcut' ? 'Shortcuts' : d.phone_how === 'wifi' ? 'Wi-Fi' : '';
+    phoneBox.append(h('h3', {}, 'iPhone'), h('div', { class: 'fenceline' }, h('span', { class: 'chip' + cls }, text),
+      d.phone_set ? h('span', { class: 'muted' }, [d.phone_seen_ago == null ? '' : 'seen ' + agoText(d.phone_seen_ago), d.phone_here ? how : ''].filter(Boolean).join(' · '))
+        : h('button', { type: 'button', class: 'btn small', onclick: () => selectTab('geofence', 'settings') }, 'Set up')));
+    const when = t => new Date(t * 1000).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    phoneBox.append(...(d.phone_log || []).slice(0, 6).map(([t, what]) => h('div', { class: 'hkv' }, h('span', {}, when(t)), h('b', {}, what === 'here' ? 'Came' : 'Left'))));
+  };
+  const withCode = form => {
+    if (!d.armed && !d.alarm) return form;
+    const code = window.prompt('The alarm is armed: enter the code:');
+    return code ? Object.assign({ code }, form) : null;
+  };
+  const again = async () => { const r = await api('/api/security'); if (r.ok && !dirty && phoneBox.isConnected) { d = r.data; paint(); } };
+  const pairWatch = () => { if (Date.now() > pairUntil || !phoneBox.isConnected) return; again(); setTimeout(pairWatch, 5000); };
+  const phoneAction = async action => {
+    const form = withCode({ action });
+    if (!form) return;
+    const x = await api('/api/security_phone', form);
+    if (!x.ok) { toast(x.data.error, true); return; }
+    if (action === 'pair') { pairUntil = Date.now() + 210000; setTimeout(pairWatch, 5000); toast('The I/O extension restarts for pairing'); } else toast('iPhone forgotten');
+    if (!dirty) paint();
+  };
+  const webhookAction = async what => {
+    if (dirty) { toast('Save your changes first', true); return; }
+    const form = withCode({ webhook: what });
+    if (!form) return;
+    const x = await api('/api/security_settings', form);
+    toast(x.ok ? (what === 'new' ? 'New links made' : 'Shortcuts off') : x.data.error, !x.ok);
+    if (x.ok) { advOpen = true; again(); }
+  };
+  // Settings: Bluetooth (through the I/O extension), the Wi-Fi address, Shortcuts. Any one of them seeing the iPhone counts.
+  const phoneSettings = (mac, away, hold) => {
+    const b = d.ble, pairing = Date.now() < pairUntil && !(b && b.paired && b.fresh && !b.pairing && Date.now() > pairUntil - 190000), off = !canEdit();
+    const btn = (text, fn, main) => h('button', { type: 'button', class: 'btn small' + (main ? ' primary' : ''), disabled: off, onclick: fn }, text);
+    const st = d.bt === 0 ? 'Bluetooth is off' : pairing || (b && b.pairing) ? 'Pairing for 3 minutes' : !b || !b.fresh ? 'No answer from the I/O extension'
+      : b.paired ? 'Paired' + (b.seen >= 0 ? ' · seen ' + agoText(b.seen) + (b.rssi ? ' · ' + b.rssi + ' dBm' : '') : ' · not seen yet') : 'Not paired';
+    const ad = (S.state && S.state.addresses) || {}, inVan = ad.local || location.origin;
+    const url = (base, ev) => base + '/api/presence?token=' + encodeURIComponent(d.webhook_token) + '&event=' + ev;
+    const line = (label, u) => h('div', { class: 'field' }, h('div', { class: 'lbl' }, label), h('div', { class: 'row' },
+      h('input', { type: 'text', readonly: true, value: u, style: 'flex:1;min-width:0', onfocus: e => e.target.select() }), h('button', { type: 'button', class: 'btn small', onclick: () => copyText(u) }, 'Copy')));
+    clear(phoneBox);
+    phoneBox.append(h('h3', {}, 'iPhone'),
+      h('div', { class: 'field' }, h('div', { class: 'lbl' }, 'Bluetooth (recommended)'), h('div', { class: 'row' }, h('span', { id: 'ph-ble' }, st),
+        ...(d.bt === 0 ? [btn('Switch on', async () => { const x = await api('/api/sender_cmd', { c: 'bt on' }); toast(x.ok ? 'The I/O extension restarts with Bluetooth on' : x.data.error, !x.ok); if (x.ok) setTimeout(again, 15000); }, true)]
+          : [btn(b && b.paired ? 'Pair again' : 'Pair the iPhone', () => confirmThen('The I/O extension restarts and can be paired for 3 minutes. Go on?', () => phoneAction('pair')), !(b && b.paired)),
+            ...(b && b.paired ? [btn('Forget', () => confirmThen('Forget the paired iPhone?', () => phoneAction('forget')))] : [])])),
+        ...(pairing ? [h('div', { class: 'help' }, 'On the iPhone: Settings → Bluetooth → Van alarm → Pair')] : [])),
+      h('div', { oninput: () => { dirty = true; } },
+        h('div', { class: 'field' }, h('div', { class: 'lbl' }, 'Wi-Fi address (optional)'), mac),
+        h('div', { class: 'field' }, h('div', { class: 'lbl' }, 'Away after'), h('div', { class: 'with-unit' }, away, h('span', { class: 'unit' }, 'min')))),
+      h('details', { class: 'adv', open: advOpen, ontoggle: e => { advOpen = e.target.open; } }, h('summary', {}, 'Shortcuts (optional)' + (d.webhook ? ': on' : '')),
+        h('div', { class: 'row', style: 'margin:8px 0 14px' }, btn(d.webhook ? 'New links' : 'Make the links', () => d.webhook ? confirmThen('Make new links? The old ones stop working.', () => webhookAction('new')) : webhookAction('new')),
+          ...(d.webhook ? [btn('Switch off', () => confirmThen('Switch Shortcuts off?', () => webhookAction('off')))] : [])),
+        ...(d.webhook_token ? [line('When joining the van Wi-Fi', url(inVan, 'arrive')),
+          ...(ad.tailscale ? [line('When leaving the van Wi-Fi', url(ad.tailscale, 'leave'))] : [h('div', { class: 'help' }, 'Leaving needs Tailscale: without it the Pi is out of reach.')]),
+          h('div', { class: 'field', oninput: () => { dirty = true; } }, h('div', { class: 'lbl' }, 'Joining counts for'), h('div', { class: 'with-unit' }, hold, h('span', { class: 'unit' }, 'h')))] : [])));
+  };
   const send = async (form, okText) => {
     if ((form.action === 'disarm' || form.mode === 'off') && (d.mode !== 'off' || d.alarm)) {
       const code = window.prompt('Code to switch the alarm off:');           // checked by the Pi
@@ -4969,23 +5035,17 @@ function securityCard() {
         m === 'off' ? 'Alarm off' : m === 'on' ? 'Alarm armed' : 'Alarm on auto') }, label))));
     const state = d.alarm ? h('span', { class: 'chip bad' }, 'Alarm running')
       : d.armed ? h('span', { class: 'chip ok' }, 'Armed') : h('span', { class: 'chip' }, 'Not armed');
-    let phone;
-    const via = d.phone_how === 'shortcut' || d.webhook_until_in != null ? ' (Shortcuts: joined the Wi-Fi ' + ago(d.webhook_last ? d.webhook_last.ago : null) + ')'
-      : d.phone_how === 'bluetooth' ? ' (Bluetooth' + (d.ble && d.ble.rssi ? ', ' + d.ble.rssi + ' dBm' : '') + ')' : d.phone_ip ? ' (Wi-Fi ' + d.phone_ip + ')' : '';
-    if (!d.phone_set) phone = 'iPhone not set up';
-    else if (d.phone_away === null) phone = 'iPhone: searching…';
-    else if (d.phone_here) phone = 'iPhone in the van' + via;
-    else if (!d.phone_away) phone = 'iPhone not found (last seen ' + ago(d.phone_seen_ago) + '): Auto arms after ' + d.away_min + ' min away';
-    else phone = 'iPhone away (last seen ' + ago(d.phone_seen_ago) + ')';
-    box.append(h('div', { class: 'fenceline' }, state, h('span', { class: 'muted' }, phone),
+    box.append(h('div', { class: 'fenceline' }, state,
       ...(d.telegram ? [] : [h('span', { class: 'chip warn' }, 'Telegram not set up')]),
       ...(d.camera_age == null || d.camera_age > 180 ? [h('span', { class: 'chip warn' }, 'Dashboard phone not reporting')] : [])));
     if (d.mode === 'auto') box.append(h('div', { class: 'help' }, 'Arms after ' + d.away_min + ' min without your iPhone'));
+    phoneCard();
     return;
     }
     // the Settings screen
     const mac = h('input', { type: 'text', value: d.phone_mac || '', placeholder: 'aa:bb:cc:dd:ee:ff', autocomplete: 'off', spellcheck: 'false', style: 'max-width:220px' });
     const away = h('input', { type: 'number', value: d.away_min, min: 2, max: 120, style: 'max-width:90px' });
+    const hold = h('input', { type: 'number', value: d.webhook_hold_h, min: 0, max: 48, style: 'max-width:90px' });
     const every = h('input', { type: 'number', value: d.interval_s, min: 15, max: 600, style: 'max-width:90px' });
     const tMove = h('input', { type: 'checkbox', checked: d.triggers.movement });
     const tEngine = h('input', { type: 'checkbox', checked: d.triggers.engine });
@@ -5003,7 +5063,7 @@ function securityCard() {
     // saved with the page's one Save (tabGeofence), together with the geofence and the movement alarm
     saveFn = async code => {
       if (!dirty) return true;
-      const form = { phone_mac: mac.value.trim(), phone_away_min: away.value, interval_s: every.value,
+      const form = { phone_mac: mac.value.trim(), phone_away_min: away.value, webhook_hold_h: hold.value, interval_s: every.value,
         trigger_movement: tMove.checked ? '1' : '0', trigger_engine: tEngine.checked ? '1' : '0', trigger_geofence: tFence.checked ? '1' : '0',
         trigger_presence: tPresence.checked ? '1' : '0' };
       if (code) form.code = code;
@@ -5012,6 +5072,7 @@ function securityCard() {
       d = x.data; paint(); return true;
     };
     dirty = false;
+    phoneSettings(mac, away, hold);
     const trig = (inp, label) => h('label', { class: 'switch', style: 'display:flex;margin:6px 0' }, inp, h('span', {}, label));
     box.append(h('h3', {}, 'Alarm settings'), h('div', { oninput: () => { dirty = true; }, onchange: () => { dirty = true; } },
       h('div', { class: 'field' }, h('div', { class: 'lbl' }, 'Triggers'),
@@ -5019,8 +5080,6 @@ function securityCard() {
         trig(tEngine, 'Engine start (Orion XS)'),
         trig(tFence, 'Van moves (geofence)'),
         trig(tPresence, 'Presence sensor')),
-      h('div', { class: 'field' }, h('div', { class: 'lbl' }, 'iPhone Wi-Fi address (for Auto)'), mac),
-      h('div', { class: 'field' }, h('div', { class: 'lbl' }, 'Away after'), h('div', { class: 'with-unit' }, away, h('span', { class: 'unit' }, 'min'))),
       h('div', { class: 'field' }, h('div', { class: 'lbl' }, 'Photo and position every'), h('div', { class: 'with-unit' }, every, h('span', { class: 'unit' }, 's'))),
       h('div', { class: 'field' }, h('div', { class: 'lbl' }, 'Disarm code'),
         h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn small', disabled: !canEdit(), onclick: changeCode }, 'Change the code'))),
@@ -5029,10 +5088,10 @@ function securityCard() {
   };
   let saveFn = async () => true;
   const load = async () => {
-    if (dirty || box.querySelector('input:focus')) return;        // do not redraw over unsaved settings
+    if (dirty || box.querySelector('input:focus') || phoneBox.querySelector('input:focus')) return;        // do not redraw over unsaved settings
     const r = await api('/api/security'); if (r.ok) { d = r.data; paint(); }
   };
-  return { node: box, load, save: code => saveFn(code), armed: () => !!(d && (d.armed || d.alarm)), dirty: () => dirty };
+  return { node: box, phone: phoneBox, load, save: code => saveFn(code), armed: () => !!(d && (d.armed || d.alarm)), dirty: () => dirty };
 }
 
 async function tabGeofence(main) {
@@ -5062,7 +5121,7 @@ async function tabGeofence(main) {
   };
   const sec = securityCard();
   const load = async () => { sec.load(); const r = await api('/api/geofence'); if (r.ok) { data = r.data; paint(); } };
-  main.append(sec.node);
+  main.append(sec.node, sec.phone);
   if (!onSettings()) main.append(h('div', { class: 'card' }, h('h3', {}, 'Where is the camper?'), statusBox, map.node));
   else main.append(h('div', { class: 'card' }, h('h3', {}, 'Geofence'),
     h('div', { class: 'field' }, h('div', { class: 'lbl' }, 'How far the van may move'), radius.node)));

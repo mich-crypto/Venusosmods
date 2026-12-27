@@ -83,6 +83,29 @@ class SecurityTests(unittest.TestCase):
         s.scanned(False)
         self.assertTrue(s.armed())
 
+    def test_log_of_coming_and_going(self):
+        s = self.make()
+        self.assertFalse(s.phone_track())                       # not set up
+        s.phone_ble = True
+        self.assertFalse(s.phone_track())                       # no search yet
+        t0 = self.clock.t
+        s.scanned(True, how='bluetooth')
+        self.assertTrue(s.phone_track())
+        self.assertFalse(s.phone_track())                       # still here: one entry
+        self.clock.t += 60
+        s.scanned(False)
+        self.assertFalse(s.phone_track())                       # not seen for a moment: nothing
+        self.clock.t += s.away_s
+        self.assertTrue(s.phone_track())
+        self.assertEqual(s.view()['phone_log'], [[int(t0), 'away'], [int(t0), 'here']])     # left = last seen
+        again = self.make()                                      # the Pi restarted while it is away
+        again.phone_ble = True
+        again.scanned(False)
+        self.assertFalse(again.phone_track())                   # not "came" because of the restart
+        again.scanned(True)
+        self.assertTrue(again.phone_track())
+        self.assertEqual([w for _, w in again.view()['phone_log']], ['here', 'away', 'here'])
+
     def test_shortcuts_arrive_holds_until_leave(self):
         s = self.make(webhook_token='abc', webhook_hold_h='12', phone_away_min='10')
         s.set_mode('auto')
